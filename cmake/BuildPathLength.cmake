@@ -7,11 +7,14 @@
 # The limit is CMake's own for an object file (CMAKE_OBJECT_PATH_MAX, 250 on
 # Windows), which leaves room for the ".d" and temporary files the compiler
 # writes beside it: within it CMake places every object without a warning.
+# That is the slack: 9 characters below what the compiler itself can open.
 #
-# The deepest object, relative to the build directory, measured from
-# build.ninja: telemetry-ux's QML resource initialiser. To measure it again
-# after a library changes its layout:
-#   grep -oE "^build [^:|]+" build.ninja | tr ' ' '\n' | awk '{print length}' | sort -n | tail -1
+# The deepest object, relative to the build directory, that CMake cannot
+# shorten: telemetry-ux's QML resource initialiser. (CMake turns a long folder
+# under "<target>.dir/" into a 32-digit hash when that helps; this one's folder
+# is shorter than a hash.) tests/check_build_paths.py, run by run_all.py,
+# measures a build's build.ninja and fails when a library has made an object
+# deeper than this record.
 set(TELEMETRY_CLIENT_DEEPEST_OBJECT
     "ux/lib/qml/Telemetry/UX/CMakeFiles/telemetry_ux_configurator_resources_2.dir/.qt/rcc/qrc_telemetry_ux_configurator_raw_qml_0_init.cpp.obj")
 

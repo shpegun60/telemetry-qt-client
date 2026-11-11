@@ -23,7 +23,9 @@ this is:
    folder) can exceed that; configuration then stops and says so. Use
    `build/Debug` (**Projects → Build → Build directory**), or for every project
    **Preferences → Build & Run → Default Build Properties → Default build
-   directory** = `./build/%{BuildConfig:Name}`.
+   directory** = `./build/%{BuildConfig:Name}`. A build directory made before
+   the libraries moved to `sdk/`, `ux/` and `kdd/` builds them once more there;
+   the old `_deps/*-build` folders can be deleted.
 2. Press **Connect**: on first launch the header has **Emulated device**
    selected, a device built into the program, so there is nothing else to start.
    For a real device, click the selector beside Connect, choose **TCP** and enter
@@ -109,6 +111,7 @@ to a directory outside this folder.
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
 | Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
+| No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |

@@ -88,6 +88,8 @@ def main() -> int:
         run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
         run('The C++ palette equals the Theme roles it names',
             [python, HERE / 'check_palette.py'] + (['--theme', theme] if theme else [])),
+        run('Build paths: no object deeper than the Windows guard records',
+            [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
