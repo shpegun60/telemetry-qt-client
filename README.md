@@ -16,6 +16,14 @@ this is:
 1. In Qt Creator, **Open Project** → this folder's `CMakeLists.txt`, choose a Qt
    6.4+ desktop kit, **Run**. The first configuration downloads the two libraries
    and [KDDockWidgets](https://github.com/KDAB/KDDockWidgets) (network access once).
+
+   On Windows the build directory must be short: the build writes files about
+   140 characters below it, and the compiler cannot open a path longer than 259
+   characters. Qt Creator's default (`build/Desktop_Qt_…_Debug` under a deep
+   folder) can exceed that; configuration then stops and says so. Use
+   `build/Debug` (**Projects → Build → Build directory**), or for every project
+   **Preferences → Build & Run → Default Build Properties → Default build
+   directory** = `./build/%{BuildConfig:Name}`.
 2. Press **Connect**: on first launch the header has **Emulated device**
    selected, a device built into the program, so there is nothing else to start.
    For a real device, click the selector beside Connect, choose **TCP** and enter
@@ -64,7 +72,7 @@ One CMake project, in subdirectories:
 | `app/methods/` | The connection methods: the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device |
-| `cmake/` | The libraries (`TelemetryDeps.cmake`) and the docking (`KDDockWidgets.cmake`) |
+| `cmake/` | The libraries (`TelemetryDeps.cmake`), the docking (`KDDockWidgets.cmake`) and the Windows build-path check (`BuildPathLength.cmake`) |
 | `doc/` | The window design; the connection methods and how to add one |
 
 Options:
