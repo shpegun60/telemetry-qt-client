@@ -45,6 +45,21 @@ the [connection methods](CONNECTION_METHODS.md).
 - **No web client repository for now.** No real device speaks the browser's WebSocket
   profile yet. Web applications stay as examples in telemetry-ux.
 - **Versions:** each library accepts any patch of the same minor version.
+- **A Files window** (asked for on 11 November 2026): an optional dock that lists the
+  device's files, downloads them and opens them for analysis. Hidden by default,
+  opened from the View menu, floating or docked like any panel. A device lists only
+  the files it registers - today `descriptor.bin`, `session.bin` and
+  `read-many.bin` - so logs or configurations appear once the firmware adds them.
+  - The files are shown as a tree. The filesystem is flat, but the names carry
+    paths, so the folders are virtual, built from the path segments.
+  - Download one file, the selected ones or all, with progress and cancel.
+  - System files are standardised and open in their own viewers: values, settings
+    and logs as plain tables. Any other file opens in a text editor, binary in hex.
+  - A device registers its special files, so the registration can also say what a
+    file is and the client knows how to open it. Where that kind lives without
+    adding metadata to the structural type model is for the architect (F-1).
+  - How the Descriptor is shown as a file is still to be designed with the designer.
+  Slices F-1 to F-3.
 
 ## Stages
 
@@ -127,13 +142,16 @@ One reviewable change each, normally one pull request.
 | S7-A | Command-line tool `list/read/write/call/watch --csv` with JSON output; a Python package later | SDK | S1-A | planned |
 | S7-B | Device-side access levels | SDK | a device that serves writes | later |
 | W6 | The old web page's handling of connection attempts and retirement folded into `examples/web_device_starter`, Dynamic only | UX | B1–B5 | planned |
-| C2-2 | Links and framings in the SDK: `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour, proved by an equivalence trace | SDK | C2 | planned in detail in [CONNECTION_METHODS.md](CONNECTION_METHODS.md#step-2-in-detail-links-and-framings-in-the-sdk) |
+| C2-2 | Links and framings in the SDK: `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour, proved by an equivalence trace | SDK | C2 | in review ([SDK #49](https://github.com/shpegun60/telemetry-sdk/pull/49)); the plan is in [CONNECTION_METHODS.md](CONNECTION_METHODS.md#step-2-in-detail-links-and-framings-in-the-sdk) |
 | A-1 | Accessibility of the connection UI: every link reachable from the keyboard, names for screen readers, contrast to WCAG, the interrupted-request state led by the main button | this repository | C2 | merged ([#3](https://github.com/shpegun60/telemetry-qt-client/pull/3)) |
 | DS-1 | Design system in the library: a `Theme` singleton of colour roles (about 24 instead of 43 raw colours) and a `Type` scale on a 16 px base (major second), host-overridable; no panel changes yet | UX | — | in review ([UX #59](https://github.com/shpegun60/telemetry-ux/pull/59)) |
 | DS-2 | The program adopts it: colour roles, the type scale with the application font set once, controls and rows 32 px, `qsTr` on every visible string with a check that fails on an unwrapped one | this repository | DS-1 | planned |
 | DS-3 | The panels adopt it: no panel-own palettes or raw colours, status colours as roles (a value is data, not status), the system fixed font for values, one row height, `framed: false` for docked panels, `qsTr` | UX | DS-1 | planned |
 | DS-4 | The `TelemetryDark` style moves into the library, since the panels only look right with it | UX | DS-3 | planned |
 | E-1 | The emulated device's model moves into the SDK as the shared example device, behind a store interface, with its windowless executable; the program keeps the built-in one. It is the base of a WebAssembly device for a browser later | SDK, this repository | S1-A | planned |
+| F-1 | Resource exchanges after discovery: List, Stat, Read in pieces (with progress and cancel) and Write as client operations in the same queue as Encoded requests, one exchange outstanding; the framer switches the reply it expects at a frame boundary; how a device says what a registered file is | SDK | C2-2 | planned |
+| F-2 | A Files panel: the device's files as a tree of their path segments, with size and access; download one, the selected or all; open in a viewer chosen by the file's kind - tables for values, settings and logs, the Descriptor view, text or hex for anything else | UX | F-1, DS-3 | planned |
+| F-3 | The Files dock in the program: optional, hidden by default, opened from the View menu, floats or docks like every panel, kept in the saved layout | this repository | F-2, DS-2c | planned |
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
 "not a Telemetry device") joins the header with the error kinds of C2.
