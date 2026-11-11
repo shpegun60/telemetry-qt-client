@@ -39,7 +39,8 @@ Window {
         font.family: Type.fixedFamily
         Layout.fillWidth: true
         onEditingFinished: if (acceptableInput) field.edited(Number(text))
-        onActiveFocusChanged: if (!activeFocus) text = Number(value).toFixed(3)
+        // Leaving the field shows the device's value again, still bound to it.
+        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => Number(field.value).toFixed(3))
         Label {
             anchors.right: parent.right
             anchors.rightMargin: -width - 6
@@ -56,6 +57,11 @@ Window {
 
         // Who the device says it is: its identity file. A client names the
         // device's folder from it when it connects.
+        Label {
+            text: qsTr("Identity")
+            color: Theme.textPrimary
+            font.weight: Type.headingWeight
+        }
         GridLayout {
             columns: 2
             columnSpacing: 12
@@ -71,13 +77,25 @@ Window {
                 maximumLength: 64
                 Accessible.name: qsTr("Device name")
                 onEditingFinished: settings.device.deviceName = text
-                onActiveFocusChanged: if (!activeFocus) text = settings.device.deviceName
+                // A name refused by the device shows the one it kept, bound again.
+                onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => settings.device.deviceName)
             }
-            Caption { text: qsTr("Id") }
-            Value {
+            Caption { text: qsTr("ID") }
+            // Selectable: the ID is what people copy.
+            TextEdit {
                 objectName: "emulatedId"
-                horizontalAlignment: Text.AlignLeft
+                Layout.fillWidth: true
+                readOnly: true
+                selectByMouse: true
+                selectByKeyboard: true
+                activeFocusOnTab: true
+                color: Theme.textPrimary
+                selectionColor: Theme.stateSelected
+                selectedTextColor: Theme.selectedForeground
+                font.family: Type.fixedFamily
                 text: settings.device.deviceId
+                Accessible.role: Accessible.StaticText
+                Accessible.name: qsTr("Device ID %1").arg(settings.device.deviceId)
             }
             Item { Layout.preferredWidth: 1 }
             Label {
@@ -85,7 +103,7 @@ Window {
                 wrapMode: Text.Wrap
                 font.pointSize: Type.caption
                 color: Theme.textMuted
-                text: qsTr("A new name reaches the client when it connects again.")
+                text: qsTr("A new name takes effect when you connect again.")
             }
         }
 

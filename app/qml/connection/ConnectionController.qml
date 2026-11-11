@@ -37,6 +37,8 @@ QtObject {
     property var activeMethod: null
     property var activeSettings: ({})
     property string activeText: ""
+    // Where the connected device's files go when it has no identity file.
+    property string activeFolderName: ""
     // Why the last open() was refused before the session started; the
     // session's own error otherwise.
     property string openFailure: ""
@@ -117,6 +119,7 @@ QtObject {
         activeMethod = method
         activeSettings = settings
         activeText = textFor(method, settings)
+        activeFolderName = method.folderName(settings)
         openFailure = ""
         const reason = method.open(settings)
         if (reason.length > 0) {

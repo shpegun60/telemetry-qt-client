@@ -64,9 +64,10 @@ device.
   - Files are kept beside the program, in `Device files\<device>\` under
     their device paths. A device that serves an identity file gets a folder named
     `<name> [<id>]`, which follows it across connections and is renamed with it;
-    any other device's folder is named after the connection. If the program's
+    any other device's folder is named after the connection in plain text
+    (`TCP 192.168.1.10 port 5577`). If the program's
     folder cannot be written (an installed copy), they go to the user's local
-    data folder instead. **Device → Open device files folder** shows the folder.
+    data folder instead. **Device → Show downloaded files** opens it.
   - **Download…** saves the marked files, or the current one, byte for byte:
     one file through a save dialog, several into a chosen folder under their
     device paths. It starts in the device's folder.

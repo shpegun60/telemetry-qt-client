@@ -635,7 +635,8 @@ int main(int argc, char** argv)
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
                 QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
-                QStringLiteral("&Allow changes and calls"), QStringLiteral("Open device files &folder"),
+                QStringLiteral("&Allow changes and calls"),
+                QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
                 QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
             if (menus != expectedMenus)
                 std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
@@ -650,6 +651,9 @@ int main(int argc, char** argv)
             auto* tcp = app.method(QStringLiteral("tcp"));
             expect(tcp && tcp->label({{QStringLiteral("host"), QStringLiteral("::1")}, {QStringLiteral("port"), 5577}}) ==
                               QStringLiteral("[::1]:5577"), "an IPv6 host in brackets");
+            expect(tcp && tcp->folderName({{QStringLiteral("host"), QStringLiteral("10.0.0.5")},
+                                           {QStringLiteral("port"), 5577}}) == QStringLiteral("TCP 10.0.0.5 port 5577"),
+                   "a device without an identity keeps its files under a plain folder name");
             expect(tcp && tcp->problem({{QStringLiteral("host"), QStringLiteral("h")}, {QStringLiteral("port"), 0}}) ==
                               QStringLiteral("Enter a port from 1 to 65535"), "a missing port named");
             // A real connection to the device on --port: remembered first, the

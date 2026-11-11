@@ -16,6 +16,9 @@ MenuBar {
     signal resetLayoutRequested()
     signal methodWindowRequested()
     signal deviceFolderRequested()
+    // The Device menu is opening: the host says whether anything was downloaded.
+    signal deviceMenuOpening()
+    property bool downloadsExist: false
     signal pollingToggled()
     signal aboutRequested()
     signal exitRequested()
@@ -82,6 +85,7 @@ MenuBar {
     }
     Menu {
         title: qsTr("&Device")
+        onAboutToShow: bar.deviceMenuOpening()
         // The connection method's own window (the emulated device's settings),
         // only while connected with that method.
         MenuItem {
@@ -115,8 +119,15 @@ MenuBar {
             }
         }
         MenuSeparator {}
-        // Where this device's files are kept on this computer.
-        MenuItem { text: qsTr("Open device files &folder"); onTriggered: bar.deviceFolderRequested() }
+        // Where the devices' files are kept on this computer: the connected
+        // device's folder, or all of them while not connected.
+        MenuItem {
+            objectName: "showDownloadsItem"
+            text: bar.downloadsExist ? qsTr("Show &downloaded files")
+                                     : qsTr("Show &downloaded files (nothing downloaded yet)")
+            enabled: bar.downloadsExist
+            onTriggered: bar.deviceFolderRequested()
+        }
     }
     Menu {
         title: qsTr("&Help")

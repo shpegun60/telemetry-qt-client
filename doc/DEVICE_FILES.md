@@ -637,7 +637,7 @@ device's folder to be named after the device rather than the connection.
 
 **The folder.** Files are kept in `Device files\` beside the program; when that
 folder cannot be written (an installed copy), in the user's local application data
-folder. **Device → Open device files folder** shows it.
+folder. **Device → Show downloaded files** opens it.
 
 **The identity file** (SDK, `wire/IdentityWire.hpp`). A connection label names the
 transport, not the unit: one device over TCP and over serial got two folders, and
@@ -671,7 +671,7 @@ it.
 and cut to 32 characters, or `<id>` alone when the name is empty. The folder is
 found by its `[<id>]` suffix, so a renamed device keeps its folder; it is renamed
 when no open file or transfer uses it. Without an identity the connection label
-names the folder, as before.
+names the folder in plain text (`TCP 192.168.1.10 port 5577`).
 
 ## The hex editor (designer, revised against established tools)
 
@@ -756,7 +756,7 @@ buttons.
 
 | Slice | What |
 |---|---|
-| I-1 | The identity file in the SDK, read by the session; the emulated device serves one; the folder named from it |
+| I-1 | The identity file in the SDK, read by the session; the emulated device serves one; the folder named from it; the device's name in the header chip and the window title. Follow-up: `decodeIdentity` in the SDK's `web/telemetry.js`, checked against the same bytes as the C++ test |
 | H-1 | The hex view: anatomy, cursor and selection, inspector, Go to, select block, Find, Copy as, regions drawn |
 | V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views |
 | H-2 | Editing, Save, the guards, the three layers |

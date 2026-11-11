@@ -7,7 +7,7 @@ add_library(telemetry_demo_device STATIC
 target_include_directories(telemetry_demo_device PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_demo_device PUBLIC cxx_std_20)
 target_link_libraries(telemetry_demo_device PUBLIC Qt6::Core Qt6::Network
-    Telemetry::core Telemetry::tcp_encoded_profile)
+    Telemetry::core Telemetry::tcp_encoded_profile Telemetry::resource_adapter)
 target_compile_definitions(telemetry_demo_device PRIVATE QT_NO_KEYWORDS)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device PRIVATE -Wall -Wextra -Wpedantic)

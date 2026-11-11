@@ -12,8 +12,18 @@ set(TELEMETRY_UX_GIT_TAG "main" CACHE STRING "telemetry-ux tag or commit")
 
 # What the client needs from each library. Defaults only: a value already in the
 # cache (set by the user) is kept.
-set(TELEMETRY_COMPONENTS "qt_connection;tcp_encoded_profile" CACHE STRING
-    "telemetry-sdk components: the Qt session, and the TCP profile the emulated device serves")
+set(TELEMETRY_COMPONENTS "qt_connection;tcp_encoded_profile;resource_adapter" CACHE STRING
+    "telemetry-sdk components: the Qt session, the TCP profile the emulated device serves, its files")
+# A build directory configured before the emulated device served its identity
+# file has the shorter list cached: add what the program itself needs, once,
+# keeping whatever else the user listed.
+foreach(_needed qt_connection tcp_encoded_profile resource_adapter)
+    if(NOT _needed IN_LIST TELEMETRY_COMPONENTS)
+        list(APPEND TELEMETRY_COMPONENTS ${_needed})
+        set(TELEMETRY_COMPONENTS "${TELEMETRY_COMPONENTS}" CACHE STRING
+            "telemetry-sdk components: the Qt session, the TCP profile the emulated device serves, its files" FORCE)
+    endif()
+endforeach()
 set(TELEMETRY_UX_BUILD_INSPECTOR OFF CACHE BOOL "telemetry-ux: the Inspector example")
 set(TELEMETRY_UX_BUILD_CONFIGURATOR ON CACHE BOOL "telemetry-ux: the panels")
 set(TELEMETRY_UX_BUILD_QT_CONNECTION ON CACHE BOOL "telemetry-ux: the session binding")

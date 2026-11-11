@@ -17,8 +17,10 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: connection.ready && activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText)
-                                                    : qsTr("Telemetry Client")
+    // The device's own name when it gives one, else where the program connected.
+    title: !connection.ready ? qsTr("Telemetry Client")
+         : connection.deviceName.length > 0 ? qsTr("%1 — Telemetry Client").arg(connection.deviceName)
+         : activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText) : qsTr("Telemetry Client")
     color: Theme.surfaceWindow
     property bool restartLayoutRestored: false
     property bool layoutReady: false
@@ -119,6 +121,7 @@ ApplicationWindow {
         onFindRequested: window.findEndpoint()
         onResetLayoutRequested: window.resetLayout()
         onMethodWindowRequested: window.showMethodWindow()
+        onDeviceMenuOpening: downloadsExist = window.downloadsExist()
         onDeviceFolderRequested: window.showDeviceFolder()
         onPollingToggled: window.togglePolling()
         onAboutRequested: about.open()
@@ -485,12 +488,19 @@ ApplicationWindow {
     // or from the connection when it has none; beside the program, else in the
     // user's local data folder.
     function deviceFolder() {
-        const label = "/" + (activeText.length > 0 ? activeText : qsTr("Unnamed device"))
+        const name = connectionController.activeFolderName
+        const label = "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
         const beside = fileTransfers.deviceFolder(deviceFilesRoot, label, openFiles)
         return beside.length > 0 ? beside : fileTransfers.deviceFolder(deviceFilesFallbackRoot, label, openFiles)
     }
+    // Whether anything was ever downloaded, beside the program or in the
+    // fallback folder; nothing is made to find out.
+    function downloadsExist() {
+        return fileTransfers.folderHasFiles(deviceFilesRoot) || fileTransfers.folderHasFiles(deviceFilesFallbackRoot)
+    }
     function showDeviceFolder() {
-        const folder = deviceFolder()
+        const all = fileTransfers.folderHasFiles(deviceFilesRoot) ? deviceFilesRoot : deviceFilesFallbackRoot
+        const folder = connection.ready || connection.filesOnly ? deviceFolder() : all
         if (fileTransfers.makeFolder(folder))
             Qt.openUrlExternally(fileTransfers.urlOfLocalFile(folder))
     }

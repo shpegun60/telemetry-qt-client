@@ -13,6 +13,13 @@ Rectangle {
     required property QtObject session
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
+    readonly property string deviceName: chip.session.deviceName
+    readonly property string deviceId: chip.session.deviceId
+    // The unit's ID, which people paste: on hover and for screen readers.
+    readonly property string idText: chip.deviceId.length > 0 ? qsTr("ID %1").arg(chip.deviceId) : ""
+    Accessible.role: Accessible.StaticText
+    Accessible.name: connectionStateLabel.text
+    Accessible.description: chip.session.ready ? chip.idText : ""
 
     objectName: "connectionChip"
     implicitWidth: chipRow.implicitWidth + 20
@@ -25,8 +32,11 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 8
         Label {
+            id: connectionStateLabel
             objectName: "connectionState"
-            text: chip.session.ready ? qsTr("Connected")
+            // The device's own name, from its identity file, once it has said it.
+            text: chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
+                                                                   : qsTr("Connected"))
                 : chip.session.connecting ? qsTr("Connecting…")
                 : chip.controller.recoveryPending ? qsTr("! Interrupted: reconnect to finish")
                 : chip.controller.failure.length > 0
@@ -49,7 +59,9 @@ Rectangle {
             ToolTip.text: chip.controller.failure
         }
     }
-    ToolTip.visible: chipArea.containsMouse && (controller.failure.length > 0 || controller.recoveryPending)
-    ToolTip.text: controller.recoveryPending ? controller.recoveryExplanation : controller.failure
+    ToolTip.visible: chipArea.containsMouse && (controller.failure.length > 0 || controller.recoveryPending
+                                                || (chip.session.ready && chip.idText.length > 0))
+    ToolTip.text: controller.recoveryPending ? controller.recoveryExplanation
+                : controller.failure.length > 0 ? controller.failure : chip.idText
     MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
 }

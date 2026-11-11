@@ -92,7 +92,9 @@ public:
     // characters); otherwise it is kept as it was.
     void setDeviceName(const QString& name);
     // "EMU-" and eight hex digits from this computer's id: the same on every
-    // start, different on another computer.
+    // start, different on another computer. Every emulated device on one
+    // computer has it, so two at once would share a folder - a demo's limit; a
+    // computer without a machine id uses its host name instead.
     static QString machineDeviceId();
 
 Q_SIGNALS:

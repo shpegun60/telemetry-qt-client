@@ -44,6 +44,14 @@ QString TcpMethod::label(const QVariantMap& settings) const
                                            : host + QLatin1Char(':') + port;
 }
 
+QString TcpMethod::folderName(const QVariantMap& settings) const
+{
+    // An IPv6 address's colons become dashes: a folder name cannot hold them.
+    auto host = hostOf(settings).toLower();
+    host.replace(QLatin1Char(':'), QLatin1Char('-'));
+    return QStringLiteral("TCP %1 port %2").arg(host).arg(portOf(settings));
+}
+
 QString TcpMethod::open(const QVariantMap& settings)
 {
     if (const auto missing = problem(settings); !missing.isEmpty())
