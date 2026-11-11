@@ -54,6 +54,41 @@ Window {
         anchors.margins: 16
         spacing: 12
 
+        // Who the device says it is: its identity file. A client names the
+        // device's folder from it when it connects.
+        GridLayout {
+            columns: 2
+            columnSpacing: 12
+            rowSpacing: 8
+            Layout.fillWidth: true
+            Layout.rightMargin: 24
+            Caption { text: qsTr("Name") }
+            TextField {
+                objectName: "emulatedName"
+                Layout.fillWidth: true
+                text: settings.device.deviceName
+                placeholderText: qsTr("No name")
+                maximumLength: 64
+                Accessible.name: qsTr("Device name")
+                onEditingFinished: settings.device.deviceName = text
+                onActiveFocusChanged: if (!activeFocus) text = settings.device.deviceName
+            }
+            Caption { text: qsTr("Id") }
+            Value {
+                objectName: "emulatedId"
+                horizontalAlignment: Text.AlignLeft
+                text: settings.device.deviceId
+            }
+            Item { Layout.preferredWidth: 1 }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                font.pointSize: Type.caption
+                color: Theme.textMuted
+                text: qsTr("A new name reaches the client when it connects again.")
+            }
+        }
+
         Label {
             text: qsTr("Simulated inputs")
             color: Theme.textPrimary

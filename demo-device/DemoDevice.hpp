@@ -36,6 +36,9 @@ class DemoDevice final : public QObject {
     Q_PROPERTY(quint64 services READ services NOTIFY valuesChanged)
     Q_PROPERTY(quint64 requests READ requests NOTIFY valuesChanged)
     Q_PROPERTY(bool clientConnected READ clientConnected NOTIFY valuesChanged)
+    // Which unit it is and what its user calls it: its identity file.
+    Q_PROPERTY(QString deviceId READ deviceId NOTIFY identityChanged)
+    Q_PROPERTY(QString deviceName READ deviceName WRITE setDeviceName NOTIFY identityChanged)
     // Newest first, bounded: requests the device served and what it did.
     Q_PROPERTY(QStringList activity READ activity NOTIFY activityChanged)
 public:
@@ -46,6 +49,8 @@ public:
         bool trace = false;         // print Encoded reply summaries to stdout
         bool paused = false;        // the simulated Counter does not advance
         QString configFile;         // opt-in persistence of device.Config
+        QString deviceId;           // empty: one derived from this computer
+        QString deviceName = QStringLiteral("Emulated device");
     };
 
     explicit DemoDevice(QObject* parent = nullptr);
@@ -81,12 +86,21 @@ public:
     quint64 requests() const;
     bool clientConnected() const;
     QStringList activity() const;
+    QString deviceId() const { return deviceId_; }
+    QString deviceName() const { return deviceName_; }
+    // A name the identity file can carry (UTF-8, at most 64 bytes, no control
+    // characters); otherwise it is kept as it was.
+    void setDeviceName(const QString& name);
+    // "EMU-" and eight hex digits from this computer's id: the same on every
+    // start, different on another computer.
+    static QString machineDeviceId();
 
 Q_SIGNALS:
     void stateChanged();
     void valuesChanged();
     void activityChanged();
     void ready(QString address);
+    void identityChanged();
 
 private:
     std::unique_ptr<emulator::ConfigStore> store_;
@@ -95,6 +109,7 @@ private:
     QTimer refresh_;
     QString error_;
     QStringList activity_;
+    QString deviceId_, deviceName_;
     bool advancing_ = true;
 };
 } // namespace demo

@@ -61,10 +61,12 @@ device.
   low priority, and writes always go first.
 - **Device files** (a tab beside Details; **View → Device files**): the device's
   files as a tree of their paths, with size and access.
-  - Files are kept beside the program, in `Device files\<connection>\` under
-    their device paths. If the program's folder cannot be written (an installed
-    copy), they go to the user's local data folder instead. **Device → Open
-    device files folder** shows the folder.
+  - Files are kept beside the program, in `Device files\<device>\` under
+    their device paths. A device that serves an identity file gets a folder named
+    `<name> [<id>]`, which follows it across connections and is renamed with it;
+    any other device's folder is named after the connection. If the program's
+    folder cannot be written (an installed copy), they go to the user's local
+    data folder instead. **Device → Open device files folder** shows the folder.
   - **Download…** saves the marked files, or the current one, byte for byte:
     one file through a save dialog, several into a chosen folder under their
     device paths. It starts in the device's folder.
@@ -78,8 +80,10 @@ device.
       are on the tab.
     - **Ctrl+W** closes a tab, **Ctrl+Tab** moves between tabs, and a middle
       click closes one.
-  - The emulated device serves demo files after its protocol files: a log, a
-    settings table, a 1 MiB capture and a note.
+  - The emulated device serves its identity and demo files after its protocol
+    files: a log, a settings table, a 1 MiB capture and a note. Its id is derived
+    from this computer; its name can be changed in **Device → Emulated device
+    settings…** and reaches the client on the next connection.
 - **Status bar:** the connection, the Watchlist's last result and an error count;
   clicking the count opens the **Log**.
 

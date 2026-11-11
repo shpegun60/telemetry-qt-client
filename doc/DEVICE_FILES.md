@@ -715,6 +715,18 @@ Wireshark; patterns and interaction are taken, never their look.
   Hex only when nothing parsed.
 - **Registry:** a codec declares its formats and how sure a match is (path,
   signature, format); the most certain match wins, then the order of registration.
+  The owner asked that a file be bound by its place and name as well as its
+  content: a codec names the paths it reads (`/telemetry/descriptor.bin`,
+  `/logs/*.csv`) and the signature it expects (`TDS3`, `TID1`). Both agreeing is
+  the surest match; a signature alone still opens a file that was renamed or
+  moved; a path alone is tried, and a failed parse says why and falls back.
+  Downloads keep the device's folders, so a file opened from disk has the same
+  place under its device's folder.
+- **A companion file** (the descriptor that `values.bin` needs) is looked for by
+  place and name first - `telemetry/descriptor.bin` in the same device's folder -
+  and accepted only when its fingerprint is the one `values.bin` names; otherwise
+  any descriptor with that fingerprint. A descriptor with another fingerprint is
+  never used.
   Parsing that defines a format lives in the SDK without Qt; the views and their
   models in telemetry-ux; a program may register codecs of its own. `values.bin`
   needs a context that finds a descriptor by fingerprint.
@@ -749,3 +761,4 @@ buttons.
 | V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views |
 | H-2 | Editing, Save, the guards, the three layers |
 | F-4 | Write to the device; renaming the device |
+| F-5 | The SDK document "Device file conventions", written once the slices above are done (the owner's call): every file a device serves, its exact path and format, which the SDK writes and which the firmware, what is required and what optional, and the naming rules for a device's own files |

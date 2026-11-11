@@ -321,6 +321,17 @@ int main(int argc, char** argv)
                                      "/data/capture.bin", "/readme.txt"})
                 listed = listed && files.indexOfPath(QString::fromLatin1(path)).isValid();
             std::printf("listed=%d files=%d\n", listed, files.fileCount());
+            // Its identity names its folder beside the program.
+            using IdentityState = telemetry::integration::qt::ConnectionSession::IdentityState;
+            const auto id = connection.deviceId();
+            const bool identified = connection.identityState() == IdentityState::Known &&
+                                    id.startsWith(QStringLiteral("EMU-")) &&
+                                    connection.deviceName() == QStringLiteral("Emulated device") &&
+                                    files.indexOfPath(QStringLiteral("/telemetry/identity.bin")).isValid();
+            const auto firstFolder = call(root, "deviceFolder").toString();
+            const bool named = QFileInfo(firstFolder).isDir() &&
+                               firstFolder.endsWith(QStringLiteral("/Device files/Emulated device [%1]").arg(id));
+            std::printf("identity: known=%d named=%d (%s)\n", identified, named, qPrintable(firstFolder));
             const auto open = [&](const char* path) {
                 call(root, "openDeviceFile", files.fileAt(files.indexOfPath(QString::fromLatin1(path))));
             };
@@ -375,7 +386,32 @@ int main(int argc, char** argv)
                                     QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
             std::printf("download: queued=%d saved capture=%d all=%d (%s)\n", queued, captured, downloaded,
                         qPrintable(taken.join(QLatin1Char(' '))));
-            return listed && table && hex && twoTabs && downloaded;
+            // Renamed on the device: the next connection keeps the same folder
+            // under the new name, once no tab holds a file in it.
+            call(root, "closeViewerTab", 1);
+            call(root, "closeViewerTab", 0);
+            auto* method = app.method(QStringLiteral("emulated"));
+            auto* emulated = method ? method->property("device").value<QObject*>() : nullptr;
+            const bool renamedOnDevice =
+                emulated && emulated->setProperty("deviceName", QStringLiteral("Bench 2")) &&
+                emulated->property("deviceName").toString() == QStringLiteral("Bench 2");
+            connection.disconnect();
+            const bool reopened = method && method->open({}).isEmpty();
+            timer.restart();
+            while (!(connection.ready() && connection.identityState() == IdentityState::Known) &&
+                   timer.elapsed() < 15000)
+                wait(50);
+            const auto secondFolder = call(root, "deviceFolder").toString();
+            const bool followed = renamedOnDevice && reopened && connection.deviceName() == QStringLiteral("Bench 2") &&
+                                  secondFolder.endsWith(QStringLiteral("/Device files/Bench 2 [%1]").arg(id)) &&
+                                  QFileInfo(secondFolder).isDir() && !QFileInfo::exists(firstFolder) &&
+                                  QFileInfo::exists(secondFolder + QStringLiteral("/logs/events.csv"));
+            std::printf("renamed: on the device=%d folder followed=%d (%s)\n", renamedOnDevice, followed,
+                        qPrintable(secondFolder));
+            // Back to its own name, so the next run starts where this one did.
+            if (emulated)
+                emulated->setProperty("deviceName", QStringLiteral("Emulated device"));
+            return listed && identified && named && table && hex && twoTabs && downloaded && followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the

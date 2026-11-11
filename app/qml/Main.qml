@@ -481,11 +481,13 @@ ApplicationWindow {
     // says where): a folder per device under its connection's label, the
     // device's paths below it. Open keeps its copy there - the latest read of
     // each file stays - and Download starts there until another place is chosen.
+    // The device's own folder: named from its identity file ("<name> [<id>]"),
+    // or from the connection when it has none; beside the program, else in the
+    // user's local data folder.
     function deviceFolder() {
         const label = "/" + (activeText.length > 0 ? activeText : qsTr("Unnamed device"))
-        const beside = fileTransfers.localPathFor(deviceFilesRoot, label)
-        return fileTransfers.makeFolder(beside) ? beside
-                                                : fileTransfers.localPathFor(deviceFilesFallbackRoot, label)
+        const beside = fileTransfers.deviceFolder(deviceFilesRoot, label, openFiles)
+        return beside.length > 0 ? beside : fileTransfers.deviceFolder(deviceFilesFallbackRoot, label, openFiles)
     }
     function showDeviceFolder() {
         const folder = deviceFolder()

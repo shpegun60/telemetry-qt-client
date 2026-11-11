@@ -15,6 +15,10 @@ public:
 	void setTraceEnabled(bool enabled);
 	// Select before listen(); legacy device mode always disables extensions.
 	void setBatchEnabled(bool enabled);
+	// The unit's identity, served as /telemetry/identity.bin after the
+	// profile's files; false, with nothing changed, when a text is invalid.
+	bool setIdentity(const QString& id, const QString& name, const QString& model, const QString& firmware);
+	bool renameIdentity(const QString& name);
 	void close();
 	void disconnectClient();
 	quint16 port() const;

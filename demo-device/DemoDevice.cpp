@@ -5,7 +5,11 @@
 #include "Device.hpp"
 #include "DeviceServer.hpp"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QDateTime>
+#include <QtCore/QSysInfo>
+#include <wire/IdentityWire.hpp>
 
 namespace demo {
 DemoDevice::DemoDevice(QObject* parent) : QObject(parent)
@@ -59,6 +63,21 @@ bool DemoDevice::start(const Options& options)
     auto server = std::make_unique<DeviceServer>();
     server->setTraceEnabled(options.trace);
     server->setBatchEnabled(options.batch);
+    const auto id = options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
+    const auto firmware = QCoreApplication::applicationVersion();
+    if (!server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),
+                             firmware.isEmpty() ? QStringLiteral("demo") : firmware)) {
+        error_ = QStringLiteral("The device id or name cannot be served: ") + id;
+        device.configStore = nullptr;
+        store_.reset();
+        Q_EMIT stateChanged();
+        return false;
+    }
+    const bool identityMoved = deviceId_ != id || deviceName_ != options.deviceName;
+    deviceId_ = id;
+    deviceName_ = options.deviceName;
+    if (identityMoved)
+        Q_EMIT identityChanged();
     if (!server->listen(options.port)) {
         error_ = server->errorString();
         device.configStore = nullptr;
@@ -215,5 +234,26 @@ bool DemoDevice::clientConnected() const
 QStringList DemoDevice::activity() const
 {
     return activity_;
+}
+
+void DemoDevice::setDeviceName(const QString& name)
+{
+    const auto bytes = name.toUtf8();
+    const std::string_view text(bytes.constData(), static_cast<std::size_t>(bytes.size()));
+    if (name == deviceName_ || !telemetry::protocol::identity::validText(text))
+        return;
+    if (server_ && !server_->renameIdentity(name))
+        return;
+    deviceName_ = name;
+    Q_EMIT identityChanged();
+}
+
+QString DemoDevice::machineDeviceId()
+{
+    auto source = QSysInfo::machineUniqueId();
+    if (source.isEmpty())
+        source = QSysInfo::machineHostName().toUtf8();
+    const auto hash = QCryptographicHash::hash(source, QCryptographicHash::Sha256);
+    return QStringLiteral("EMU-") + QString::fromLatin1(hash.left(4).toHex().toUpper());
 }
 } // namespace demo
