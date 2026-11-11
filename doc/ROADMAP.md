@@ -45,6 +45,27 @@ the [connection methods](CONNECTION_METHODS.md).
 - **No web client repository for now.** No real device speaks the browser's WebSocket
   profile yet. Web applications stay as examples in telemetry-ux.
 - **Versions:** each library accepts any patch of the same minor version.
+- **A Device files window** (asked for on 11 November 2026): an optional dock that lists the
+  device's files, downloads them and opens them for analysis. Hidden by default,
+  opened from the View menu, floating or docked like any panel. A device lists only
+  the files it registers - today `descriptor.bin`, `session.bin` and
+  `read-many.bin` - so logs or configurations appear once the firmware adds them.
+  - The files are shown as a tree. The filesystem is flat, but the names carry
+    paths, so the folders are virtual, built from the path segments.
+  - Download one file, the selected ones or all, with progress and cancel.
+  - System files are standardised and open in their own viewers: values, settings
+    and logs as plain tables. Any other file opens in a text editor, binary in hex.
+  - A codec reads one or more file formats. While Telemetry is in development a
+    file's format follows from its path, by a convention that an SDK document,
+    "Device file conventions", writes down for the firmware developer: which files to
+    create, what goes in them, what they are called. Tables are proposed as CSV
+    with a header row. A file with no codec opens as text or hex.
+  - How the Descriptor is shown as a file is still to be designed with the designer.
+  - The program always connects. A device without a descriptor, or with a rejected
+    one, connects as "files only": telemetry is unavailable and says why, the files
+    stay navigable, and a likely typo in the descriptor's name is pointed out. A
+    device that does not speak the protocol is an error with no files.
+  Slices F-1 to F-4; the design is in [DEVICE_FILES.md](DEVICE_FILES.md).
 
 ## Stages
 
@@ -127,7 +148,7 @@ One reviewable change each, normally one pull request.
 | S7-A | Command-line tool `list/read/write/call/watch --csv` with JSON output; a Python package later | SDK | S1-A | planned |
 | S7-B | Device-side access levels | SDK | a device that serves writes | later |
 | W6 | The old web page's handling of connection attempts and retirement folded into `examples/web_device_starter`, Dynamic only | UX | B1–B5 | planned |
-| C2-2 | Links and framings in the SDK: `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour, proved by an equivalence trace | SDK | C2 | planned in detail in [CONNECTION_METHODS.md](CONNECTION_METHODS.md#step-2-in-detail-links-and-framings-in-the-sdk) |
+| C2-2 | Links and framings in the SDK: `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour, proved by an equivalence trace | SDK | C2 | in review ([SDK #49](https://github.com/shpegun60/telemetry-sdk/pull/49)); the plan is in [CONNECTION_METHODS.md](CONNECTION_METHODS.md#step-2-in-detail-links-and-framings-in-the-sdk) |
 | A-1 | Accessibility of the connection UI: every link reachable from the keyboard, names for screen readers, contrast to WCAG, the interrupted-request state led by the main button | this repository | C2 | merged ([#3](https://github.com/shpegun60/telemetry-qt-client/pull/3)) |
 | DS-1 | Design system in the library: a `Theme` singleton of colour roles (about 24 instead of 43 raw colours) and a `Type` scale on a 16 px base (major second), host-overridable; no panel changes yet | UX | — | in review ([UX #59](https://github.com/shpegun60/telemetry-ux/pull/59)) |
 | DS-2 | The program adopts it: colour roles, the type scale with the application font set once, controls and rows 32 px, `qsTr` on every visible string with a check that fails on an unwrapped one | this repository | DS-1 | planned |
@@ -135,6 +156,10 @@ One reviewable change each, normally one pull request.
 | DS-3 | The panels adopt it: no panel-own palettes or raw colours, status colours as roles (a value is data, not status), the system fixed font for values, one row height, `framed: false` for docked panels, `qsTr` | UX | DS-1 | planned |
 | DS-4 | The `TelemetryDark` style moves into the library, since the panels only look right with it | UX | DS-3 | planned |
 | E-1 | The emulated device's model moves into the SDK as the shared example device, behind a store interface, with its windowless executable; the program keeps the built-in one. It is the base of a WebAssembly device for a browser later | SDK, this repository | S1-A | planned |
+| F-1 | Read-only file access after discovery: List, Stat and Read in pieces through the client's one queue, with progress and cancel; the framer switches the reply it expects at a frame boundary | SDK | C2-2 | planned ([DEVICE_FILES.md](DEVICE_FILES.md#the-sdk-plan-architect-11-november-2026)) |
+| F-2 | The Device files panel and the optional dock: the files as a tree of their path segments, download one, the selected or all, the text and hex viewers | UX, this repository | F-1, DS-3, DS-2c | planned |
+| F-3 | Formats and codecs: the system formats (the descriptor; CSV tables for values, settings and logs) with their viewers; the SDK document "Device file conventions" - which files to create, what goes in them, their names | SDK, UX | F-2 | planned |
+| F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository | F-3 | planned |
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
 "not a Telemetry device") joins the header with the error kinds of C2.

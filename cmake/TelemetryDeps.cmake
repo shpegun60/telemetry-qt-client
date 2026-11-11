@@ -18,10 +18,15 @@ set(TELEMETRY_UX_BUILD_INSPECTOR OFF CACHE BOOL "telemetry-ux: the Inspector exa
 set(TELEMETRY_UX_BUILD_CONFIGURATOR ON CACHE BOOL "telemetry-ux: the panels")
 set(TELEMETRY_UX_BUILD_QT_CONNECTION ON CACHE BOOL "telemetry-ux: the session binding")
 
+# Each library builds in a short directory (sdk/, ux/) rather than the default
+# _deps/<name>-build/: its deepest files sit close to the Windows path limit,
+# see BuildPathLength.cmake.
 FetchContent_Declare(TelemetrySDK
     GIT_REPOSITORY https://github.com/shpegun60/telemetry-sdk.git
-    GIT_TAG ${TELEMETRY_SDK_GIT_TAG})
+    GIT_TAG ${TELEMETRY_SDK_GIT_TAG}
+    BINARY_DIR ${CMAKE_BINARY_DIR}/sdk)
 FetchContent_Declare(TelemetryUX
     GIT_REPOSITORY https://github.com/shpegun60/telemetry-ux.git
-    GIT_TAG ${TELEMETRY_UX_GIT_TAG})
+    GIT_TAG ${TELEMETRY_UX_GIT_TAG}
+    BINARY_DIR ${CMAKE_BINARY_DIR}/ux)
 FetchContent_MakeAvailable(TelemetrySDK TelemetryUX)
