@@ -101,7 +101,7 @@ One reviewable change each, normally one pull request.
 | W-2 | Write a watched Field from its row (Live Expressions with writing; only Fields are ever watched) | UX [#57](https://github.com/shpegun60/telemetry-ux/pull/57) | W-1, S4-H | open (draft until W-1 and S4-H merge) |
 | V-1 | Any patch of the same minor version accepted | SDK [#47](https://github.com/shpegun60/telemetry-sdk/pull/47), UX [#58](https://github.com/shpegun60/telemetry-ux/pull/58) | — | open |
 | C1 | This repository: the program, the emulated device built in, every check in `tests/run_all.py` | telemetry-qt-client | — | done |
-| C2 | Connection methods: `ConnectionMethod` and its list; TCP and the emulated device as subclasses; the selector, its panel, the start card and Recent built from them | telemetry-qt-client | C1 | in review; the SDK steps (links, framings, `ConnectionSession::connect(transport)`, serial) follow in [CONNECTION_METHODS.md](CONNECTION_METHODS.md) |
+| C2 | Connection methods: `ConnectionMethod` and its list; TCP and the emulated device as subclasses; the selector, its panel, the start card and Recent built from them | telemetry-qt-client | C1 | merged ([#1](https://github.com/shpegun60/telemetry-qt-client/pull/1)); the SDK steps (links, framings, `ConnectionSession::connect(transport)`, serial) follow in [CONNECTION_METHODS.md](CONNECTION_METHODS.md) |
 | B1–B5 | Static provider out of QML and the web; its required checks retired with it | UX | — | planned ([CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md)) |
 | A1–A8 | Static and Dynamic symmetric in the SDK: grouped reads, statuses, outcomes, convenience | SDK | — | planned ([CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md)) |
 | S1-A | Host TCP device server in the SDK; the emulated device and the examples use it instead of their own glue | SDK, then UX and this repository | — | branch started, no pull request |
@@ -127,6 +127,13 @@ One reviewable change each, normally one pull request.
 | S7-A | Command-line tool `list/read/write/call/watch --csv` with JSON output; a Python package later | SDK | S1-A | planned |
 | S7-B | Device-side access levels | SDK | a device that serves writes | later |
 | W6 | The old web page's handling of connection attempts and retirement folded into `examples/web_device_starter`, Dynamic only | UX | B1–B5 | planned |
+| C2-2 | Links and framings in the SDK: `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour, proved by an equivalence trace | SDK | C2 | planned in detail in [CONNECTION_METHODS.md](CONNECTION_METHODS.md#step-2-in-detail-links-and-framings-in-the-sdk) |
+| A-1 | Accessibility of the connection UI: every link reachable from the keyboard, names for screen readers, contrast to WCAG, the interrupted-request state led by the main button | this repository | C2 | merged ([#3](https://github.com/shpegun60/telemetry-qt-client/pull/3)) |
+| DS-1 | Design system in the library: a `Theme` singleton of colour roles (about 24 instead of 43 raw colours) and a `Type` scale on a 16 px base (major second), host-overridable; no panel changes yet | UX | — | in review ([UX #59](https://github.com/shpegun60/telemetry-ux/pull/59)) |
+| DS-2 | The program adopts it: colour roles, the type scale with the application font set once, controls and rows 32 px, `qsTr` on every visible string with a check that fails on an unwrapped one | this repository | DS-1 | planned |
+| DS-3 | The panels adopt it: no panel-own palettes or raw colours, status colours as roles (a value is data, not status), the system fixed font for values, one row height, `framed: false` for docked panels, `qsTr` | UX | DS-1 | planned |
+| DS-4 | The `TelemetryDark` style moves into the library, since the panels only look right with it | UX | DS-3 | planned |
+| E-1 | The emulated device's model moves into the SDK as the shared example device, behind a store interface, with its windowless executable; the program keeps the built-in one. It is the base of a WebAssembly device for a browser later | SDK, this repository | S1-A | planned |
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
 "not a Telemetry device") joins the header with the error kinds of C2.

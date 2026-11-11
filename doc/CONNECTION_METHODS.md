@@ -177,6 +177,111 @@ computed by the method. An entry whose method this build does not have is shown
 disabled, not deleted. A recent entry never connects by itself. Nothing secret is
 stored.
 
+## Step 2 in detail: links and framings in the SDK
+
+The architecture review's plan of 11 November 2026. It was checked against the SDK's
+`TcpTransport.cpp`, `SerialTransport.cpp` and `cmake/Modules.cmake`, and the Qt APIs
+it relies on were checked in the Qt 6.8 documentation. Nothing has been built yet. The
+move is mechanical: the logic of `TcpTransport::Impl` moves unchanged into
+`LinkTransport`, the socket is reached through the `QIODevice` a link hands out, and the
+TCP profile's `FrameReader` sits behind the `Framer` interface.
+
+**Files**
+
+| File | Component | Note |
+| --- | --- | --- |
+| `lib/integration/link/Framer.hpp` | new `link` (INTERFACE; client, resource_wire) | header-only and Qt-free; the package configuration is unchanged |
+| `lib/integration/tcp/ProfileFramer.hpp` | `tcp_wire` (+ `link`) | compiled alone by the TCP stream qualification |
+| `lib/integration/qt/Link.hpp`, `LinkTransport.hpp/.cpp` | `qt_transport` | AUTOMOC already on |
+| `lib/integration/qt/TcpLink.hpp/.cpp` | `qt_tcp_transport` | |
+| `TcpTransport.hpp/.cpp` | `qt_tcp_transport` | rewritten as a thin subclass, public API unchanged |
+
+The `.pri` files and `tests/modules/run.py` follow: `link` joins the module list, and
+the three new Qt headers join the list that portable modules must not contain.
+
+**Shapes**
+
+- **`link::Framer`**, shaped like `FrameReader`:
+  - `maxFrameBytes()`;
+  - `encode(packet, out)`, which by default copies, because the TCP profile adds no
+    bytes;
+  - `feed(in)`, which returns *need more*, *ready* or *invalid* with the bytes consumed;
+  - `frame()`, `release()`, `close()`;
+  - `reset(expect, operation)` at a connection boundary;
+  - `expect(expect, operation)`, which returns true by default.
+- **`tcp::ProfileFramer`** owns today's 65568-byte buffer and forwards to `FrameReader`.
+- **`qt::Link`**:
+  - `QIODevice& device()`;
+  - `open()`, `close()`, `quiescent()`, `peer()`;
+  - signals `opened()` and `lost(reason)`.
+  Reading stays *pull*: a push signal would lose the read-buffer bound and the
+  32 × 4096-byte read budget with its rescheduling.
+- **`TcpLink`**:
+  - a `QTcpSocket` with `setTarget(host, port)` and a read buffer of 2 × 65568 bytes;
+  - `open()` connects to the host, and `close()` aborts;
+  - `quiescent()` means the socket is unconnected;
+  - `lost()` comes from a disconnect or a socket error.
+- **`LinkTransport : DeviceTransport`**:
+  - built from a link, a framer and options (discovery timeout 60 s, medium name
+    "TCP");
+  - `open(discovery, session)` replaces the TCP-specific connect and passes straight to
+    the Descriptor bootstrap;
+  - the ReadMany and Batch capabilities.
+
+  Kept unchanged inside it:
+  - the generation guard;
+  - the deferred failure;
+  - draining what was received before failing;
+  - the write budget;
+  - the Encoded peek, which is protocol work and stays out of the framer.
+
+  Error texts use the medium name, so they stay byte-identical ("TCP exchange timed
+  out"). `close()` sets the phase to closed before closing the link, so a synchronous
+  disconnect during the abort is ignored.
+- **`TcpTransport final : LinkTransport`**: same public API. The UX TCP Inspector
+  uses it directly.
+- `DeviceTransport` is not touched in this step; step 3 adds `open()` and the
+  capabilities with defaults.
+- **Qt 6.4 floor:** `QChronoTimer` (6.8) is not available, so the code keeps
+  `QTimer::singleShot` with a context object.
+
+**Serial later.** The code shows five differences, and the serial step adds
+`Link::transferTimeMs()`, a "ReadMany required" discovery and a COBS framer:
+- the COBS endpoint fuses port and framing;
+- a 5 ms service timer;
+- a timeout from the baud rate;
+- a 180 s discovery;
+- a resynchronising zero byte at open, and a short write counted as a failed frame.
+
+Not established: whether the COBS short-write and resynchronisation behaviour may
+change, and what the serial error texts become.
+
+**Proof of no change in behaviour**
+
+- **Unchanged and passing with the same counts:**
+  - in the SDK: qt_transport, qt_batch, qt_read_many, tcp_stream, source_style, and
+    the serial Inspector and ReadMany builds;
+  - in UX: the TCP Inspector against the demo server's fragment, delay, close-after and
+    drop controls, under AddressSanitizer too, and qt_connection;
+  - here: `tests/run_all.py`, including the interrupted-request check.
+- **New, `tests/link_transport/`:**
+  - **Framer, without Qt:** the same frames and consumed counts as `FrameReader` —
+    whole, split at every byte, and two in one chunk. Also: `expect()` refused mid-frame,
+    a bad first byte, an oversized frame, *invalid* after `close()`, a clean `reset()`,
+    and `encode()` as the identity.
+  - **LinkTransport over a fake link** (a `QIODevice` with controllable write acceptance
+    and read timing):
+    - discovery with replies split at every byte, plus unsolicited bytes and a
+      trailing byte;
+    - writes accepted 0 then 1 byte at a time: accepted once, after the last byte;
+    - a stale request id that does not stop the timer;
+    - end of stream with a complete reply buffered: the reply comes first;
+    - nothing signalled after `close()`, and quiescence after it;
+    - the discovery timeout.
+  - **Equivalence:** one in-process `QTcpServer` scenario that records every signal
+    with its arguments, built against the base revision and against the change. The
+    two traces must be identical.
+
 ## Steps, one pull request each
 
 | # | Where | Step |
