@@ -12,5 +12,6 @@ set(KDDockWidgets_TESTS OFF CACHE BOOL "KDDockWidgets tests")
 set(KDDockWidgets_DOCS OFF CACHE BOOL "KDDockWidgets documentation")
 FetchContent_Declare(KDDockWidgets
     GIT_REPOSITORY https://github.com/KDAB/KDDockWidgets.git
-    GIT_TAG 674f28453219dddedafd4b8f33cf094e8e546be3) # v2.5.1
+    GIT_TAG 674f28453219dddedafd4b8f33cf094e8e546be3 # v2.5.1
+    BINARY_DIR ${CMAKE_BINARY_DIR}/kdd) # short: see BuildPathLength.cmake
 FetchContent_MakeAvailable(KDDockWidgets)
