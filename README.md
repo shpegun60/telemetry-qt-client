@@ -92,6 +92,7 @@ to a directory outside this folder.
 | Check | Run |
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
+| Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |

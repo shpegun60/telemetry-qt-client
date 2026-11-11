@@ -20,20 +20,20 @@ MenuBar {
     signal exitRequested()
 
     Menu {
-        title: "&File"
+        title: qsTr("&File")
         MenuItem {
-            text: bar.controller.recoveryPending ? "&Reconnect" : "&Connect"
+            text: bar.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")
             enabled: !bar.controller.linkBusy
                      && (bar.controller.recoveryPending || bar.controller.selectionProblem.length === 0)
             onTriggered: bar.controller.recoveryPending ? bar.controller.retry()
                                                               : bar.controller.connectSelected()
         }
-        MenuItem { text: "&Disconnect"; enabled: bar.controller.linkBusy; onTriggered: bar.session.disconnect() }
+        MenuItem { text: qsTr("&Disconnect"); enabled: bar.controller.linkBusy; onTriggered: bar.session.disconnect() }
         MenuSeparator {}
-        MenuItem { text: "E&xit"; onTriggered: bar.exitRequested() }
+        MenuItem { text: qsTr("E&xit"); onTriggered: bar.exitRequested() }
     }
     Menu {
-        title: "&View"
+        title: qsTr("&View")
         Repeater {
             model: bar.panels
             delegate: MenuItem {
@@ -45,7 +45,7 @@ MenuBar {
             }
         }
         Menu {
-            title: "&Advanced"
+            title: qsTr("&Advanced")
             Repeater {
                 model: bar.advancedPanels
                 delegate: MenuItem {
@@ -58,35 +58,35 @@ MenuBar {
             }
         }
         MenuSeparator {}
-        MenuItem { text: "&Find endpoint\tCtrl+K"; onTriggered: bar.findRequested() }
-        MenuItem { text: "&Reset layout"; onTriggered: bar.resetLayoutRequested() }
+        MenuItem { text: qsTr("&Find endpoint\tCtrl+K"); onTriggered: bar.findRequested() }
+        MenuItem { text: qsTr("&Reset layout"); onTriggered: bar.resetLayoutRequested() }
     }
     Menu {
-        title: "&Device"
+        title: qsTr("&Device")
         // The connection method's own window (the emulated device's settings),
         // only while connected with that method.
         MenuItem {
             objectName: "methodWindowItem"
             text: bar.controller.methodWindowOffered
-                  ? "&" + bar.controller.activeMethod.deviceWindowTitle + "…" : ""
+                  ? qsTr("&%1…qsTr(").arg(bar.controller.activeMethod.deviceWindowTitle) : ")"
             visible: bar.controller.methodWindowOffered
             height: visible ? implicitHeight : 0
             onTriggered: bar.methodWindowRequested()
         }
         MenuSeparator { visible: bar.controller.methodWindowOffered; height: visible ? implicitHeight : 0 }
         MenuItem {
-            text: "&Read all now\tF5"
+            text: qsTr("&Read all now\tF5")
             enabled: bar.session.ready && bar.provider.watchCount > 0 && !bar.provider.watchActive
             onTriggered: bar.provider.refreshWatch()
         }
         MenuItem {
-            text: (bar.provider.watchActive ? "&Stop polling" : "&Start polling") + "\tCtrl+F5"
+            text: bar.provider.watchActive ? qsTr("&Stop polling\tCtrl+F5qsTr(") : qsTr(")&Start polling\tCtrl+F5")
             enabled: bar.session.ready && bar.provider.watchCount > 0
             onTriggered: bar.pollingToggled()
         }
         MenuSeparator {}
         MenuItem {
-            text: "&Allow changes and calls"
+            text: qsTr("&Allow changes and calls")
             checkable: true
             checked: bar.provider.allowMutations
             enabled: bar.session.ready && !bar.provider.busy
@@ -97,7 +97,7 @@ MenuBar {
         }
     }
     Menu {
-        title: "&Help"
-        MenuItem { text: "&About Telemetry Client"; onTriggered: bar.aboutRequested() }
+        title: qsTr("&Help")
+        MenuItem { text: qsTr("&About Telemetry Client"); onTriggered: bar.aboutRequested() }
     }
 }

@@ -15,10 +15,13 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
+#include <QtGui/QFont>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QtQml/QQmlContext>
 #include <QtQuickControls2/QQuickStyle>
+
+#include <algorithm>
 
 namespace telemetry_client {
 namespace {
@@ -176,6 +179,13 @@ void prepareApplication()
     palette.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
     palette.setColor(QPalette::PlaceholderText, QColor(QStringLiteral("#718297")));
     QGuiApplication::setPalette(palette);
+    // The type scale's base (Telemetry.UX Type): a 16 px body - Windows' 9 pt
+    // system font becomes 12 pt - and a larger system font stays larger. Set
+    // before the first window, since Qt.application.font does not notify.
+    QFont font = QGuiApplication::font();
+    const qreal system = font.pointSizeF() > 0 ? font.pointSizeF() : 9.0;
+    font.setPointSizeF(std::max<qreal>(12.0, system * 4.0 / 3.0));
+    QGuiApplication::setFont(font);
     // Docking is built into the program: no QML import path or library path.
     KDDockWidgets::initFrontend(KDDockWidgets::FrontendType::QtQuick);
 }

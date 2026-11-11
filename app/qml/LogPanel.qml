@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Telemetry.UX
 import TelemetryControls
 
 Rectangle {
@@ -9,13 +10,17 @@ Rectangle {
     required property ListModel model
     signal cleared()
 
-    color: "#11151c"
+    color: Theme.surfaceWindow
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 8
         RowLayout {
-            Label { text: panel.model.count + " events, newest first"; color: "#9fb0c3"; Layout.fillWidth: true }
-            HeaderButton { text: "Clear"; enabled: panel.model.count > 0; onClicked: panel.cleared() }
+            Label {
+                text: qsTr("%n event(s), newest first", "", panel.model.count)
+                color: Theme.textSecondary
+                Layout.fillWidth: true
+            }
+            HeaderButton { text: qsTr("Clear"); enabled: panel.model.count > 0; onClicked: panel.cleared() }
         }
         ListView {
             objectName: "logView"
@@ -31,12 +36,12 @@ Rectangle {
                 required property bool problem
                 width: ListView.view.width
                 spacing: 10
-                Label { text: entry.time; color: "#8597ab"; font.family: "Consolas" }
+                Label { text: entry.time; color: Theme.textMuted; font.family: Type.fixedFamily }
                 Label {
                     text: entry.text
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    color: entry.problem ? "#ffb4a8" : "#e8edf5"
+                    color: entry.problem ? Theme.error : Theme.textPrimary
                     Layout.fillWidth: true
                 }
             }

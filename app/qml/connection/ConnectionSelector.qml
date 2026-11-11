@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import Telemetry.UX
 import TelemetryControls
 import "Format.js" as Format
 
@@ -16,7 +17,7 @@ Basic.Button {
     property string panelFocus: ""
 
     objectName: "connectionSelector"
-    implicitHeight: 30
+    implicitHeight: Type.controlHeight
     leftPadding: 10
     rightPadding: 10
     focusPolicy: Qt.StrongFocus
@@ -33,23 +34,23 @@ Basic.Button {
         Label {
             objectName: "selectionText"
             text: selector.text
-            color: selector.controller.linkBusy ? "#9fb0c3" : "#e8edf5"
+            color: selector.controller.linkBusy ? Theme.textSecondary : Theme.textPrimary
             elide: Text.ElideRight
             textFormat: Text.PlainText
             Layout.fillWidth: true
         }
-        Label { text: "▾"; color: selector.controller.linkBusy ? "#4a5a6c" : "#9fb0c3" }
+        Label { text: "▾"; color: selector.controller.linkBusy ? Theme.textDisabled : Theme.textSecondary }
     }
     background: Rectangle {
         radius: 6
-        color: selector.controller.linkBusy ? "#151d28" : selector.down ? "#2a3c52" : "#17202b"
-        border.color: selector.visualFocus ? "#6fd4bf" : selector.controller.linkBusy ? "#2a3646" : "#647f9e"
+        color: selector.controller.linkBusy ? Theme.surfaceDisabled : selector.down ? Theme.buttonFill : Theme.surface
+        border.color: selector.visualFocus ? Theme.focusRing : selector.controller.linkBusy ? Theme.outlineVariant : Theme.outline
         border.width: 1
     }
     ToolTip.visible: hovered
-    ToolTip.text: controller.linkBusy ? controller.activeText + "\nDisconnect to choose another device."
+    ToolTip.text: controller.linkBusy ? qsTr("%1\nDisconnect to choose another device.").arg(controller.activeText)
                 : controller.selectionProblem.length > 0 ? controller.selectionProblem
-                : "Choose where to connect"
+                : qsTr("Choose where to connect")
 
     function open(focusTarget) {
         if (controller.linkBusy)
@@ -63,8 +64,8 @@ Basic.Button {
     }
     function methodHint(method) {
         return method.deviceWindow.toString().length > 0
-            ? method.description + ". While connected, Device › " + method.deviceWindowTitle + "… opens its settings."
-            : method.description + "."
+            ? qsTr("%1. While connected, Device › %2… opens its settings.").arg(method.description).arg(method.deviceWindowTitle)
+            : qsTr("%1.").arg(method.description)
     }
     function loadMethodForm() {
         const form = controller.selectedMethod ? controller.selectedMethod.settingsForm.toString() : ""
@@ -115,15 +116,15 @@ Basic.Button {
             selector.loadMethodForm()
             selector.focusPanel()
         }
-        background: Rectangle { color: "#17202b"; border.color: "#647f9e"; radius: 8 }
+        background: Rectangle { color: Theme.surface; border.color: Theme.outline; radius: 8 }
         contentItem: ColumnLayout {
             spacing: 4
             Label {
                 visible: selector.controller.recentShown.length > 0
-                text: "RECENT"
-                color: "#8597ab"
-                font.pixelSize: 11
-                font.bold: true
+                text: qsTr("Recent")
+                color: Theme.textMuted
+                font.pointSize: Type.caption
+                font.weight: Type.headingWeight
             }
             Repeater {
                 id: panelRecent
@@ -133,7 +134,7 @@ Basic.Button {
                     required property var modelData
                     required property int index
                     objectName: "panelRecent_" + index
-                    text: selector.controller.methodById(modelData.method).title + " " + modelData.label
+                    text: qsTr("%1 %2").arg(selector.controller.methodById(modelData.method).title).arg(modelData.label)
                     enabled: !selector.controller.recoveryPending
                              || selector.controller.isLastAttempt(modelData.method, modelData.settings)
                     Layout.fillWidth: true
@@ -141,18 +142,18 @@ Basic.Button {
                         spacing: 8
                         Label {
                             text: selector.controller.methodById(recentRow.modelData.method).title
-                            color: "#8597ab"
+                            color: Theme.textMuted
                             elide: Text.ElideRight
                             Layout.preferredWidth: 96
                         }
                         Label {
                             text: recentRow.modelData.label
-                            color: "#e8edf5"
+                            color: Theme.textPrimary
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
-                        Label { text: Format.whenText(recentRow.modelData.time); color: "#8597ab" }
+                        Label { text: Format.whenText(recentRow.modelData.time); color: Theme.textMuted; font.pointSize: Type.caption }
                     }
                     onClicked: {
                         selector.controller.select(modelData.method, modelData.settings)
@@ -167,10 +168,10 @@ Basic.Button {
                 }
             }
             Label {
-                text: "NEW CONNECTION"
-                color: "#8597ab"
-                font.pixelSize: 11
-                font.bold: true
+                text: qsTr("New connection")
+                color: Theme.textMuted
+                font.pointSize: Type.caption
+                font.weight: Type.headingWeight
                 Layout.topMargin: selector.controller.recentShown.length > 0 ? 8 : 0
             }
             RowLayout {
@@ -204,8 +205,8 @@ Basic.Button {
                             }
                             contentItem: Label {
                                 text: methodRow.modelData.title
-                                color: methodRow.highlighted ? "#ffffff" : "#c3cddd"
-                                font.bold: methodRow.highlighted
+                                color: methodRow.highlighted ? Theme.selectedForeground : Theme.textSecondary
+                                font.weight: methodRow.highlighted ? Type.headingWeight : Type.bodyWeight
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
                             }
@@ -220,7 +221,7 @@ Basic.Button {
                         visible: methodForm.status !== Loader.Ready
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
-                        color: "#9fb0c3"
+                        color: Theme.textSecondary
                         text: selector.controller.selectedMethod
                               ? selector.methodHint(selector.controller.selectedMethod) : ""
                     }
@@ -233,7 +234,7 @@ Basic.Button {
                         objectName: "selectionProblem"
                         visible: selector.controller.selectionProblem.length > 0 && methodForm.status === Loader.Ready
                         text: selector.controller.selectionProblem
-                        color: "#e0a84a"
+                        color: Theme.warning
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }

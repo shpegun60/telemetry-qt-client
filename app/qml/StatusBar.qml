@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Telemetry.UX
 import TelemetryControls
 
 Rectangle {
@@ -13,44 +14,45 @@ Rectangle {
     property int errorCount: 0
     signal logRequested()
 
-    implicitHeight: 26
-    color: "#151d28"
+    // A 24 px target for the error count, 2 px above and below.
+    implicitHeight: 28
+    color: Theme.surfaceBar
+
+    component StatusLabel: Label {
+        color: Theme.textSecondary
+        font.pointSize: Type.caption
+        textFormat: Text.PlainText
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         spacing: 16
-        Label {
+        StatusLabel {
             objectName: "statusLink"
-            text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : "Connected")
-                : bar.session.connecting ? "Connecting…" : "Not connected"
-            color: "#9fb0c3"
-            font.pixelSize: 12
+            text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
+                : bar.session.connecting ? qsTr("Connecting…") : qsTr("Not connected")
         }
-        Label {
+        StatusLabel {
             objectName: "statusWatch"
-            text: bar.provider.watchCount > 0 ? bar.provider.watchCount + " watched · " + bar.provider.watchStatus : ""
-            color: "#9fb0c3"
-            font.pixelSize: 12
-            textFormat: Text.PlainText
+            text: bar.provider.watchCount > 0
+                  ? qsTr("%n watched · %1", "", bar.provider.watchCount).arg(bar.provider.watchStatus) : ""
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
         LinkButton {
             objectName: "statusErrors"
-            text: "errors " + bar.errorCount
-            tint: bar.errorCount > 0 ? "#ffb4a8" : "#9fb0c3"
-            font.pixelSize: 12
+            text: qsTr("errors %1").arg(bar.errorCount)
+            tint: bar.errorCount > 0 ? Theme.error : Theme.textSecondary
+            font.pointSize: Type.caption
             onClicked: bar.logRequested()
             ToolTip.visible: hovered || visualFocus
-            ToolTip.text: "Open the Log"
+            ToolTip.text: qsTr("Open the Log")
         }
-        Label {
+        StatusLabel {
             visible: bar.session.ready
             text: bar.provider.statusText
-            color: "#9fb0c3"
-            font.pixelSize: 12
-            textFormat: Text.PlainText
             elide: Text.ElideRight
             Layout.maximumWidth: 420
         }

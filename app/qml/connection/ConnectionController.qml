@@ -23,7 +23,7 @@ QtObject {
     readonly property var selectedMethod: methodById(selectedId)
     readonly property var selectedSettings: drafts[selectedId] !== undefined ? drafts[selectedId]
                                           : selectedMethod ? selectedMethod.defaults() : ({})
-    readonly property string selectionProblem: !selectedMethod ? "Choose where to connect"
+    readonly property string selectionProblem: !selectedMethod ? qsTr("Choose where to connect")
         : recoveryPending && !isLastAttempt(selectedId, selectedSettings)
             ? qsTr("Reconnect to %1 first: a request to it did not finish.").arg(recoveryText)
         : selectedMethod.problem(selectedSettings)
@@ -31,10 +31,8 @@ QtObject {
     // A request was interrupted: the session recovers only with the same device.
     readonly property bool recoveryPending: session.recoveryRequired && !linkBusy
     readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
-        ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : "the previous device"
-    readonly property string recoveryExplanation: qsTr("A request to %1 did not finish before the connection " +
-        "dropped. Reconnect to %1 to find out whether it ran; other devices are unavailable until then. If it " +
-        "will not come back, restarting the program gives the request up.").arg(recoveryText)
+        ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : qsTr("the previous device")
+    readonly property string recoveryExplanation: qsTr("A request to %1 did not finish before the connection dropped. Reconnect to %1 to find out whether it ran; other devices are unavailable until then. If it will not come back, restarting the program gives the request up.").arg(recoveryText)
     // The connection in progress or established, and the method that made it.
     property var activeMethod: null
     property var activeSettings: ({})
@@ -76,9 +74,9 @@ QtObject {
     }
     function textFor(method, settings) {
         if (!method)
-            return "Choose a device"
+            return qsTr("Choose a device")
         const target = method.label(settings)
-        return target.length > 0 ? method.title + " · " + target : method.title
+        return target.length > 0 ? qsTr("%1 · %2").arg(method.title).arg(target) : method.title
     }
     // Choose a method, with settings (from Recent) or with what it had last.
     function select(id, settings) {
@@ -124,7 +122,7 @@ QtObject {
         if (reason.length > 0) {
             activeMethod = null
             openFailure = reason
-            logged("Could not connect to " + activeText + ": " + reason, true)
+            logged(qsTr("Could not connect to %1: %2").arg(activeText).arg(reason), true)
             return false
         }
         return true
@@ -173,15 +171,15 @@ QtObject {
             controller.lastLinkState = state
             if (wasBusy && (state === "idle" || state === "failed"))
                 controller.release()
-            const target = controller.activeText.length > 0 ? controller.activeText : "the device"
+            const target = controller.activeText.length > 0 ? controller.activeText : qsTr("the device")
             if (state === "ready") {
                 controller.openFailure = ""
                 controller.rememberActive()
-                controller.logged("Connected to " + target, false)
+                controller.logged(qsTr("Connected to %1").arg(target), false)
             }
-            else if (state === "connecting") controller.logged("Connecting to " + target, false)
-            else if (state === "failed") controller.logged("Connection failed: " + controller.session.lastError, true)
-            else controller.logged("Disconnected", false)
+            else if (state === "connecting") controller.logged(qsTr("Connecting to %1").arg(target), false)
+            else if (state === "failed") controller.logged(qsTr("Connection failed: %1").arg(controller.session.lastError), true)
+            else controller.logged(qsTr("Disconnected"), false)
         }
     }
 

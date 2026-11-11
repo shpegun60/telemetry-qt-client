@@ -16,24 +16,25 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: connection.ready && activeText.length > 0 ? activeText + " — Telemetry Client" : "Telemetry Client"
-    color: "#11151c"
+    title: connection.ready && activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText)
+                                                    : qsTr("Telemetry Client")
+    color: Theme.surfaceWindow
     property bool restartLayoutRestored: false
     property bool layoutReady: false
-    palette.window: "#11151c"
-    palette.windowText: "#e8edf5"
-    palette.base: "#17202b"
-    palette.text: "#e8edf5"
-    palette.button: "#233349"
-    palette.buttonText: "#e8edf5"
-    palette.highlight: "#215a68"
-    palette.highlightedText: "#ffffff"
-    palette.placeholderText: "#8597ab"
-    palette.mid: "#647f9e"
-    palette.midlight: "#2a3c52"
-    palette.light: "#33475f"
-    palette.dark: "#172331"
-    palette.shadow: "#0b0f14"
+    palette.window: Theme.surfaceWindow
+    palette.windowText: Theme.textPrimary
+    palette.base: Theme.surface
+    palette.text: Theme.textPrimary
+    palette.button: Theme.buttonFill
+    palette.buttonText: Theme.textPrimary
+    palette.highlight: Theme.stateSelected
+    palette.highlightedText: Theme.selectedForeground
+    palette.placeholderText: Theme.textMuted
+    palette.mid: Theme.outline
+    palette.midlight: Theme.buttonFill
+    palette.light: Theme.buttonFillPressed
+    palette.dark: Theme.surfaceBar
+    palette.shadow: Theme.shadow
 
     ConnectionController {
         id: connectionController
@@ -47,7 +48,7 @@ ApplicationWindow {
     }
 
     header: ToolBar {
-        background: Rectangle { color: "#1a2533" }
+        background: Rectangle { color: Theme.surfaceBar }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -62,8 +63,8 @@ ApplicationWindow {
                 id: connectButton
                 objectName: "connectButton"
                 primary: !connectionController.linkBusy
-                text: connection.connecting ? "Cancel" : connection.ready ? "Disconnect"
-                    : connectionController.recoveryPending ? "Reconnect" : "Connect"
+                text: connection.connecting ? qsTr("Cancel") : connection.ready ? qsTr("Disconnect")
+                    : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
                 enabled: connectionController.linkBusy || connectionController.recoveryPending
                          || connectionController.selectionProblem.length === 0
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
@@ -84,13 +85,13 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             HeaderButton {
                 objectName: "allowChanges"
-                text: device.allowMutations ? "Changes allowed · Lock" : "Read-only"
+                text: device.allowMutations ? qsTr("Changes allowed · Lock") : qsTr("Read-only")
                 tone: device.allowMutations ? "warning" : "neutral"
                 enabled: connection.ready && !device.busy
                 onClicked: device.allowMutations = !device.allowMutations
                 ToolTip.visible: hovered
-                ToolTip.text: device.allowMutations ? "Writes, Commands and Services are allowed. Click to lock."
-                                                    : "Click to allow writes, Commands and Services on this device."
+                ToolTip.text: device.allowMutations ? qsTr("Writes, Commands and Services are allowed. Click to lock.")
+                                                    : qsTr("Click to allow writes, Commands and Services on this device.")
             }
         }
     }
@@ -100,16 +101,16 @@ ApplicationWindow {
         session: connection
         provider: device
         panels: [
-            { name: "Device tree", dock: treeDock },
-            { name: "Watchlist", dock: watchDock },
-            { name: "Trend", dock: trendDock },
-            { name: "Details", dock: endpointDock }
+            { name: qsTr("Device tree"), dock: treeDock },
+            { name: qsTr("Watchlist"), dock: watchDock },
+            { name: qsTr("Trend"), dock: trendDock },
+            { name: qsTr("Details"), dock: endpointDock }
         ]
         advancedPanels: [
-            { name: "Batch", dock: batchDock },
-            { name: "Compare endpoint", dock: compareDock },
-            { name: "Your own panel", dock: exampleDock },
-            { name: "Log", dock: logDock }
+            { name: qsTr("Batch"), dock: batchDock },
+            { name: qsTr("Compare endpoint"), dock: compareDock },
+            { name: qsTr("Your own panel"), dock: exampleDock },
+            { name: qsTr("Log"), dock: logDock }
         ]
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
         onFindRequested: window.findEndpoint()
@@ -143,11 +144,11 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: watchDock
             uniqueName: "telemetry.watch"
-            title: "Watchlist"
+            title: qsTr("Watchlist")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(400, 240)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 WatchlistPanel { anchors.fill: parent; provider: device; expanded: true; collapsible: false }
                 StartCard {
                     anchors.fill: parent
@@ -160,54 +161,54 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: treeDock
             uniqueName: "telemetry.tree"
-            title: "Device tree"
+            title: qsTr("Device tree")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: trendDock
             uniqueName: "telemetry.trend"
-            title: "Trend"
+            title: qsTr("Trend")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(320, 220)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 Loader { anchors.fill: parent; source: "qrc:/TrendContent.qml" }
             }
         }
         KDDW.DockWidget {
             id: endpointDock
             uniqueName: "telemetry.endpoint"
-            title: "Details"
+            title: qsTr("Details")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 EndpointPanel { anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: batchDock
             uniqueName: "telemetry.batch"
-            title: "Batch"
+            title: qsTr("Batch")
             Rectangle {
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 BatchPanel { anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: compareDock
             uniqueName: "telemetry.compare"
-            title: "Compare endpoint"
+            title: qsTr("Compare endpoint")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(560, 300)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 SplitView {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
@@ -231,24 +232,24 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: exampleDock
             uniqueName: "example.own"
-            title: "Your own panel"
+            title: qsTr("Your own panel")
             Rectangle {
                 anchors.fill: parent
-                color: "#17202b"
+                color: Theme.surface
                 Label {
                     anchors.centerIn: parent
                     width: parent.width - 32
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: "Put your own QML here: it gets the same `device` provider and connection."
-                    color: "#b0bfd0"
+                    text: qsTr("Put your own QML here: it gets the same `device` provider and connection.")
+                    color: Theme.textSecondary
                 }
             }
         }
         KDDW.DockWidget {
             id: logDock
             uniqueName: "telemetry.log"
-            title: "Log"
+            title: qsTr("Log")
             LogPanel {
                 anchors.fill: parent
                 model: eventLog
@@ -330,11 +331,12 @@ ApplicationWindow {
         function onStateChanged() {
             const outcomes = { Write: device.writeOutcome, Command: device.commandOutcome,
                                Service: device.serviceOutcome }
+            const kinds = { Write: qsTr("WriteqsTr("), Command: qsTr(")CommandqsTr("), Service: qsTr(")Service") }
             for (const kind in outcomes) {
                 const text = outcomes[kind]
                 if (text && text.length > 0 && text !== window.lastOutcomes[kind]) {
                     const problem = /fail|refus|unknown|error|reject|invalid|timeout/i.test(text)
-                    window.logEvent(kind + ": " + text, problem)
+                    window.logEvent(qsTr("%1: %2").arg(kinds[kind]).arg(text), problem)
                 }
             }
             window.lastOutcomes = outcomes
