@@ -3,7 +3,6 @@
 #include "App.hpp"
 
 #include <QtCore/QCommandLineParser>
-#include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <cstdio>
 
@@ -17,11 +16,12 @@ int main(int argc, char** argv)
     arguments.setApplicationDescription(QStringLiteral("Connect to a Telemetry device and watch, read and change its values"));
     arguments.addHelpOption();
     arguments.addVersionOption();
-    const QCommandLineOption hostOption(QStringLiteral("host"), QStringLiteral("Device host"),
-                                        QStringLiteral("host"), QStringLiteral("127.0.0.1"));
-    const QCommandLineOption portOption(QStringLiteral("port"), QStringLiteral("Device TCP port"),
+    const QCommandLineOption hostOption(QStringLiteral("host"), QStringLiteral("Select a TCP device at this host"),
+                                        QStringLiteral("host"));
+    const QCommandLineOption portOption(QStringLiteral("port"), QStringLiteral("Its TCP port (default 5577)"),
                                         QStringLiteral("port"), QStringLiteral("5577"));
-    const QCommandLineOption connectOption(QStringLiteral("connect"), QStringLiteral("Connect at start"));
+    const QCommandLineOption connectOption(QStringLiteral("connect"),
+                                           QStringLiteral("Connect at start to the selected device"));
     const QCommandLineOption layoutOption(QStringLiteral("layout-file"),
         QStringLiteral("Keep the window layout in this file instead of the user's settings"), QStringLiteral("path"));
     arguments.addOptions({hostOption, portOption, connectOption, layoutOption});
@@ -35,8 +35,13 @@ int main(int argc, char** argv)
 
     telemetry_client::prepareApplication();
     telemetry_client::Options options;
-    options.host = arguments.value(hostOption);
-    options.port = static_cast<quint16>(port);
+    // Without --host the window selects the last successful connection.
+    if (arguments.isSet(hostOption)) {
+        options.startMethod = QStringLiteral("tcp");
+        options.startSettings = {{QStringLiteral("host"), arguments.value(hostOption)},
+                                 {QStringLiteral("port"), int(port)}};
+    }
+    options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
     telemetry_client::App app(options);
     if (!app.load()) {
@@ -44,7 +49,5 @@ int main(int argc, char** argv)
             std::fprintf(stderr, "%s\n", qPrintable(error));
         return 1;
     }
-    if (arguments.isSet(connectOption))
-        QTimer::singleShot(0, &app.connection(), [&] { app.connection().connectTcpReference(options.host, options.port); });
     return application.exec();
 }

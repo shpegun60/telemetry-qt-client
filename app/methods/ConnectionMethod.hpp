@@ -1,0 +1,78 @@
+// One way of reaching a device. The window knows only this base class: a new way
+// of connecting is a subclass with its own settings form and one line in
+// Methods.cpp. Design: doc/CONNECTION_METHODS.md. MIT.
+#ifndef TELEMETRY_CLIENT_CONNECTION_METHOD_HPP
+#define TELEMETRY_CLIENT_CONNECTION_METHOD_HPP
+#pragma once
+
+#include <QtCore/QObject>
+#include <QtCore/QString>
+#include <QtCore/QUrl>
+#include <QtCore/QVariantMap>
+
+namespace telemetry::integration::qt { class ConnectionSession; }
+
+namespace telemetry_client {
+// A method's settings are a plain map (JSON-compatible values only), so the
+// window can keep, remember and restore them without knowing what they mean.
+//
+// The settings form (`settingsForm`) is a QML item that the window creates with
+// `settings` set, and that provides:
+//   property var settings          the settings it starts from
+//   signal edited(var settings)    the complete settings after each change
+//   signal submitted()             Enter: connect with the current settings
+//   function focusFirst()          put the focus in its first field
+//
+// The method window (`deviceWindow`) is a QML Window created with `method` set
+// to this object, offered in the Device menu while connected with this method.
+class ConnectionMethod : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString id READ id CONSTANT)
+    Q_PROPERTY(QString title READ title CONSTANT)
+    Q_PROPERTY(QString description READ description CONSTANT)
+    Q_PROPERTY(QUrl settingsForm READ settingsForm CONSTANT)
+    Q_PROPERTY(QUrl deviceWindow READ deviceWindow CONSTANT)
+    Q_PROPERTY(QString deviceWindowTitle READ deviceWindowTitle CONSTANT)
+    Q_PROPERTY(bool remembered READ remembered CONSTANT)
+public:
+    using Session = telemetry::integration::qt::ConnectionSession;
+    explicit ConnectionMethod(Session& session, QObject* parent = nullptr);
+    ~ConnectionMethod() override;
+
+    // Stored with a recent connection: never renamed once released.
+    virtual QString id() const = 0;
+    // The method's row in the device list ("TCP") and what it needs, in a few
+    // words, on the start card ("Network address and port").
+    virtual QString title() const = 0;
+    virtual QString description() const = 0;
+    // Empty when the method has no settings.
+    virtual QUrl settingsForm() const { return {}; }
+    // Empty when the method has no window of its own.
+    virtual QUrl deviceWindow() const { return {}; }
+    virtual QString deviceWindowTitle() const { return {}; }
+    // Whether a successful connection goes into Recent.
+    virtual bool remembered() const { return true; }
+
+    // The settings a new connection starts from.
+    Q_INVOKABLE virtual QVariantMap defaults() const { return {}; }
+    // Empty when the settings can connect; else what is missing, in words
+    // ("Enter a host"), shown on the disabled Connect button.
+    Q_INVOKABLE virtual QString problem(const QVariantMap& settings) const = 0;
+    // The target in the header and in Recent ("192.168.1.10:5577"); empty when
+    // the title alone names it.
+    Q_INVOKABLE virtual QString label(const QVariantMap& settings) const = 0;
+    // Starts connecting the session. Empty when accepted; else the reason, in
+    // words. Called only while the session is idle.
+    Q_INVOKABLE virtual QString open(const QVariantMap& settings) = 0;
+    // The connection open() started has ended (Disconnect, Cancel or a
+    // failure): release whatever open() took. Nothing to do by default.
+    Q_INVOKABLE virtual void close() {}
+
+protected:
+    Session& session() const { return session_; }
+
+private:
+    Session& session_;
+};
+} // namespace telemetry_client
+#endif

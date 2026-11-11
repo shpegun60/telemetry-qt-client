@@ -1,6 +1,6 @@
-// The emulated device's settings: its simulated inputs, what it holds now, and
-// the requests it served. Opened from Device > Emulated device settings while
-// the program is connected to the emulated device. MIT.
+// The emulated device's settings: its simulated inputs, its state, and the
+// requests it served. The window of the emulated-device connection method,
+// offered in the Device menu while connected with it. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -8,8 +8,10 @@ import QtQuick.Window
 
 Window {
     id: settings
-    required property var device
-    title: "Emulated device settings"
+    // The connection method that owns the device (EmulatedDeviceMethod).
+    required property QtObject method
+    readonly property QtObject device: method.device
+    title: method.deviceWindowTitle
     width: 460
     height: 600
     minimumWidth: 360
@@ -80,14 +82,14 @@ Window {
         }
         Switch {
             objectName: "emulatedAdvancing"
-            text: "Advance the Counter"
+            text: "Counter running"
             checked: settings.device.advancing
             onToggled: settings.device.advancing = checked
         }
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: "#2a3646" }
         Label {
-            text: "What the device holds"
+            text: "Device state"
             color: "#e8edf5"
             font.bold: true
         }
@@ -106,14 +108,18 @@ Window {
             Value { text: settings.device.enabled ? "yes" : "no" }
             Caption { text: "Sample period" }
             Value { text: settings.device.samplePeriodMs + " ms" }
-            Caption { text: "Writes · Commands · Services" }
-            Value { text: settings.device.writes + " · " + settings.device.commands + " · " + settings.device.services }
+            Caption { text: "Writes" }
+            Value { text: String(settings.device.writes) }
+            Caption { text: "Commands" }
+            Value { text: String(settings.device.commands) }
+            Caption { text: "Services" }
+            Value { text: String(settings.device.services) }
             Caption { text: "Requests served" }
             Value { text: String(settings.device.requests) }
         }
         Button {
             objectName: "emulatedReset"
-            text: "Reset the device's values"
+            text: "Reset to defaults"
             onClicked: settings.device.resetValues()
         }
 

@@ -9,6 +9,8 @@
 #include <QtCore/QCoreApplication>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QDateTime>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QSettings>
@@ -44,22 +46,86 @@ QString defaultLayoutFile()
 }
 } // namespace
 
-ConnectionHistory::ConnectionHistory(QObject* parent) : QObject(parent)
+namespace {
+const QString recentKey = QStringLiteral("connections/recent");
+const QString lastKey = QStringLiteral("connections/last");
+
+// Method and settings as one comparable text: JSON objects keep their keys sorted.
+QString identity(const QString& method, const QVariantMap& settings)
 {
-    recent_ = QSettings().value(QStringLiteral("recentConnections")).toStringList();
+    return method + QLatin1Char(' ') +
+           QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(settings)).toJson(QJsonDocument::Compact));
 }
 
-void ConnectionHistory::remember(const QString& address)
+QByteArray compact(const QJsonDocument& document)
 {
-    const auto value = address.trimmed();
-    if (value.isEmpty())
-        return;
-    recent_.removeAll(value);
-    recent_.prepend(value);
-    while (recent_.size() > 8)
+    return document.toJson(QJsonDocument::Compact);
+}
+} // namespace
+
+ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* parent)
+    : QObject(parent),
+      store_(settingsFile.isEmpty() ? std::make_unique<QSettings>()
+                                    : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
+{
+    const auto recent = QJsonDocument::fromJson(store_->value(recentKey).toByteArray());
+    if (recent.isArray()) {
+        for (const auto& entry : recent.array())
+            if (entry.isObject() && entry[QStringLiteral("method")].isString() &&
+                entry[QStringLiteral("settings")].isObject())
+                recent_.append(entry.toObject().toVariantMap());
+    } else {
+        // Before connection methods the list held "host:port" texts: TCP entries.
+        for (const auto& address : store_->value(QStringLiteral("recentConnections")).toStringList()) {
+            const auto colon = address.lastIndexOf(QLatin1Char(':'));
+            const auto port = colon < 0 ? 0u : address.mid(colon + 1).toUInt();
+            if (colon > 0 && port > 0 && port <= 65535)
+                recent_.append(QVariantMap{
+                    {QStringLiteral("method"), QStringLiteral("tcp")},
+                    {QStringLiteral("settings"), QVariantMap{{QStringLiteral("host"), address.left(colon)},
+                                                             {QStringLiteral("port"), int(port)}}},
+                    {QStringLiteral("label"), address},
+                    {QStringLiteral("time"), QString()}});
+        }
+    }
+    while (recent_.size() > limit)
         recent_.removeLast();
-    QSettings().setValue(QStringLiteral("recentConnections"), recent_);
-    Q_EMIT recentChanged();
+    const auto last = QJsonDocument::fromJson(store_->value(lastKey).toByteArray());
+    if (last.isObject() && last[QStringLiteral("method")].isString())
+        last_ = last.object().toVariantMap();
+}
+
+ConnectionHistory::~ConnectionHistory() = default;
+
+void ConnectionHistory::remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed)
+{
+    if (method.isEmpty())
+        return;
+    last_ = {{QStringLiteral("method"), method}, {QStringLiteral("settings"), settings}};
+    store_->setValue(lastKey, compact(QJsonDocument(QJsonObject::fromVariantMap(last_))));
+    if (listed) {
+        const auto key = identity(method, settings);
+        for (auto it = recent_.begin(); it != recent_.end();) {
+            const auto entry = it->toMap();
+            if (identity(entry.value(QStringLiteral("method")).toString(),
+                         entry.value(QStringLiteral("settings")).toMap()) == key)
+                it = recent_.erase(it);
+            else
+                ++it;
+        }
+        recent_.prepend(QVariantMap{{QStringLiteral("method"), method},
+                                    {QStringLiteral("settings"), settings},
+                                    {QStringLiteral("label"), label},
+                                    {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
+        while (recent_.size() > limit)
+            recent_.removeLast();
+        QJsonArray stored;
+        for (const auto& entry : recent_)
+            stored.append(QJsonObject::fromVariantMap(entry.toMap()));
+        store_->setValue(recentKey, compact(QJsonDocument(stored)));
+    }
+    store_->sync();
+    Q_EMIT changed();
 }
 
 void prepareApplication()
@@ -84,7 +150,9 @@ void prepareApplication()
     KDDockWidgets::initFrontend(KDDockWidgets::FrontendType::QtQuick);
 }
 
-App::App(const Options& options) : options_(options), binding_(&connection_)
+App::App(const Options& options)
+    : options_(options), binding_(&connection_), history_(options.settingsFile),
+      methods_(makeConnectionMethods(connection_))
 {
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
@@ -105,13 +173,15 @@ App::App(const Options& options) : options_(options), binding_(&connection_)
     context->setContextProperty(QStringLiteral("compareDevice"), compare_);
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
-#ifdef TELEMETRY_CLIENT_EMULATED_DEVICE
-    context->setContextProperty(QStringLiteral("demoDevice"), &demo_);
-#else
-    context->setContextProperty(QStringLiteral("demoDevice"), QVariant::fromValue<QObject*>(nullptr));
-#endif
-    context->setContextProperty(QStringLiteral("startupHost"), options_.host);
-    context->setContextProperty(QStringLiteral("startupPort"), options_.port);
+    QList<QObject*> methods;
+    for (const auto& method : methods_)
+        methods.append(method.get());
+    context->setContextProperty(QStringLiteral("connectionMethods"), QVariant::fromValue(methods));
+    context->setContextProperty(QStringLiteral("startSelection"),
+        options_.startMethod.isEmpty() ? QVariantMap()
+                                       : QVariantMap{{QStringLiteral("method"), options_.startMethod},
+                                                     {QStringLiteral("settings"), options_.startSettings}});
+    context->setContextProperty(QStringLiteral("connectAtStart"), options_.connectAtStart);
     context->setContextProperty(QStringLiteral("defaultFile"),
                                 temporary_.isValid() ? temporary_.filePath(QStringLiteral("default.json")) : QString());
     context->setContextProperty(QStringLiteral("savedFile"), options_.layoutFile);
@@ -133,6 +203,14 @@ bool App::load()
         root()->installEventFilter(closeFilter_.get());
     }
     return true;
+}
+
+ConnectionMethod* App::method(const QString& id) const
+{
+    for (const auto& method : methods_)
+        if (method->id() == id)
+            return method.get();
+    return nullptr;
 }
 
 QObject* App::root() const
