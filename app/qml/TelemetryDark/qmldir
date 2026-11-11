@@ -1,3 +1,6 @@
 module TelemetryDark
 TabButton 2.15 TabButton.qml
 TextField 2.15 TextField.qml
+HeaderButton 1.0 HeaderButton.qml
+LinkButton 1.0 LinkButton.qml
+ListRow 1.0 ListRow.qml
