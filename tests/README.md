@@ -1,0 +1,99 @@
+# Checks
+
+`python tests/run_all.py --build <build dir> --output-dir <dir>` runs every check
+below against a build and prints one line per check. The build must include the
+checks (`TELEMETRY_CLIENT_BUILD_CHECKS`, on by default).
+
+- **Output:** goes to a directory outside the repository.
+- **Devices:** each check starts its own disposable emulated device, and nothing
+  contacts real hardware.
+- **No display:** on a machine without one, set `QT_QPA_PLATFORM=offscreen`.
+
+The README's table lists what each check covers. This page gives the detail of the
+device's own checks.
+
+## Window checks
+
+`telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)
+with mouse and key events.
+- It never touches the user's layout or settings: a temporary file stands in for
+  each.
+- It exits non-zero on any failed check or QML warning.
+- The Python drivers `check_watchlist.py`, `check_batch.py` and
+  `check_process_lifecycle.py` start the windowless device, then this executable
+  against it.
+
+## The device's TCP boundaries: `check_tcp.py`
+
+Tests the device's actual Qt socket server with Python's standard library alone:
+no packages, generator or SDK imports.
+
+```powershell
+python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-01
+python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-02 --profile legacy
+```
+
+**Running it:**
+- The output directory must be new and outside the repository. An existing path is
+  refused before the device starts.
+- The runner starts its own device offscreen on a free localhost port.
+- Socket calls have two-second timeouts, readiness eight seconds, and the device
+  exits after 30 seconds.
+- Cleanup closes only the runner's own socket and process.
+
+**Reconnects:** a fixed delay is never assumed to process the old socket's FIN. The
+read-only Config request retries only empty or reset refusals, for at most eight
+seconds, until the old owner retires. Partial or invalid responses and timeouts fail
+at once. No Write is retried, and the final counter check permits no extra
+successful request.
+
+**Profiles:**
+- `--profile default` runs the ReadMany/Batch profile, where each new connection
+  first selects its session with one Resource WRITE.
+- `--profile legacy` runs `--legacy-profile`, which binds the session on the first
+  request.
+
+The same scenarios run on both, 213 checks on the default profile and 209 on the
+legacy one:
+
+- A partial Resource LIST followed by a real Descriptor STAT/READ.
+- Every split point inside the 32-byte FieldRead header.
+- Six FieldWrite header and body split points, with exact success replies.
+- Concatenated requests, and unconsumed input retained while the socket transmits.
+- A disconnect one byte before a complete Write: no setter is invoked.
+- An oversized advertised body: the connection closes before any native mutation.
+- A fresh connection after each refusal reads the prior configuration.
+- Final native counters: exactly six writes, zero Commands and Services, 44
+  requests.
+
+**Results:** `summary.json` records the outcomes, the executable and runner SHA-256,
+and the scope. The device's stdout and stderr are kept beside it.
+
+**Scope:** these checks complement the SDK's portable `tests/tcp_stream` framing
+tests and the program's window checks. They establish no hardware timing, network
+throughput or keyboard coverage.
+
+## Saving the configuration: `check_persistence.py`
+
+```powershell
+python tests/check_persistence.py --emulator <build>/telemetry-demo-device.exe --output-dir <new external directory>
+```
+
+Runs real localhost TCP requests against several device processes. 159 checks,
+which establish that:
+
+- uncommitted changes do not survive a restart, and an explicit commit does;
+- a failed save reports *Failed* without replacing the previous file;
+- an invalid document is refused without being overwritten;
+- Reset returns to the stored configuration, so Reset followed by Commit keeps it;
+- a store whose directory does not exist is refused at start, without creating it.
+
+Mutation counters show that the restarts executed no extra mutation.
+
+**Options and scenarios:**
+- `--baseline <older telemetry-demo-device>` also compares the exact default and
+  legacy Descriptor bytes with a previous build.
+- One scenario sends a Commit without reading its reply, then checks the next
+  process's state and counters.
+
+**Scope:** this is a host-file example, not a power-loss or hardware test.
