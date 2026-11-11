@@ -3,6 +3,8 @@
 #define TELEMETRY_CLIENT_APP_HPP
 #pragma once
 
+#include <Telemetry/UX/DeviceFileTransfers.hpp>
+#include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/TrendHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -96,6 +98,10 @@ private:
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
     telemetry::ux::DynamicConfiguratorProvider* compare_ = nullptr;
     telemetry::ux::TrendHistory trend_;
+    // The device's files and their downloads, on the same connection; after it,
+    // so they go first and a read still in flight is handed to the session.
+    telemetry::ux::DeviceFilesModel files_{&connection_};
+    telemetry::ux::DeviceFileTransfers transfers_{&connection_};
     ConnectionHistory history_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;

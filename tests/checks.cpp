@@ -495,7 +495,8 @@ int main(int argc, char** argv)
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"), QStringLiteral("E&xit"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("&Advanced"), QStringLiteral("Batch"),
+                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("&Advanced"),
+                QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
                 QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),

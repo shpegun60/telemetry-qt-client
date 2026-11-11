@@ -57,6 +57,14 @@ device.
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
+- **Device files** (a tab beside Details; **View → Device files**): the device's
+  files as a tree of their paths, with size and access. **Download…** saves the
+  marked files, or the current one, byte for byte: one file through a save
+  dialog, several into a chosen folder under their device paths. **Open** saves
+  a copy in the temporary folder and opens it with the program the system has
+  for its type, until the client has viewers of its own. The emulated device
+  serves demo files beside its Descriptor: a log, a settings table, a 1 MiB
+  capture and a note.
 - **Status bar:** the connection, the Watchlist's last result and an error count;
   clicking the count opens the **Log**.
 

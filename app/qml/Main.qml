@@ -1,8 +1,10 @@
 // Telemetry Client window: the header, the menus, and the reusable Telemetry UX
 // panels in movable docks. The connection's state and actions live in
 // connection/ConnectionController.qml. Design: doc/WINDOW_DESIGN.md. MIT.
+import QtCore
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
@@ -104,7 +106,8 @@ ApplicationWindow {
             { name: qsTr("Device tree"), dock: treeDock },
             { name: qsTr("Watchlist"), dock: watchDock },
             { name: qsTr("Trend"), dock: trendDock },
-            { name: qsTr("Details"), dock: endpointDock }
+            { name: qsTr("Details"), dock: endpointDock },
+            { name: qsTr("Device files"), dock: filesDock }
         ]
         advancedPanels: [
             { name: qsTr("Batch"), dock: batchDock },
@@ -259,6 +262,23 @@ ApplicationWindow {
                 }
             }
         }
+        KDDW.DockWidget {
+            id: filesDock
+            uniqueName: "telemetry.files"
+            title: qsTr("Device files")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(300, 220)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                DeviceFilesPanel {
+                    anchors.fill: parent
+                    files: deviceFiles
+                    transfers: fileTransfers
+                    onDownloadRequested: function(selection) { window.downloadFiles(selection) }
+                    onOpenRequested: function(file) { window.openDeviceFile(file) }
+                }
+            }
+        }
         // Measurement first: the Watchlist takes the centre and the full height,
         // the tree is on the left, Trend and the Details of the selection share
         // the right column; developer tools open from View > Advanced.
@@ -267,6 +287,7 @@ ApplicationWindow {
             docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, watchDock, Qt.size(260, 700))
             docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(520, 420))
             docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(520, 300))
+            endpointDock.addDockWidgetAsTab(filesDock)
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
@@ -369,6 +390,77 @@ ApplicationWindow {
         treePanel.find()
     }
 
+    // Device files: one file is saved where a save dialog says, several into a
+    // chosen folder under their device paths. The last place is offered again.
+    property url downloadFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
+    // Local files being copied only to be opened, by local path: rows move
+    // when finished ones are cleared, the local path does not.
+    property var pendingOpens: ({})
+    function downloadFiles(selection) {
+        const readable = selection.filter(function(file) { return !file.sizeKnown || file.readable })
+        if (readable.length === 1) {
+            saveFileDialog.pending = readable[0]
+            saveFileDialog.currentFolder = downloadFolder
+            saveFileDialog.selectedFile = fileTransfers.urlOfLocalFile(
+                fileTransfers.localPathFor(fileTransfers.localFileOf(downloadFolder), readable[0].name))
+            saveFileDialog.open()
+        } else if (readable.length > 1) {
+            saveFolderDialog.pending = readable
+            saveFolderDialog.currentFolder = downloadFolder
+            saveFolderDialog.open()
+        }
+    }
+    // Open: a copy in the temporary folder, opened with the program the
+    // system has for it, until the program has viewers of its own.
+    function openDeviceFile(file) {
+        const temporary = fileTransfers.localFileOf(StandardPaths.writableLocation(StandardPaths.TempLocation))
+        const local = fileTransfers.localPathFor(temporary + "/telemetry-device-files", file.path)
+        if (local.length > 0 && fileTransfers.download(file.path, file.fileIndex, file.size, local) >= 0)
+            pendingOpens[local] = true
+    }
+    Connections {
+        target: fileTransfers
+        function onFinished(row, state, result) {
+            const local = fileTransfers.localFileAt(row)
+            if (!window.pendingOpens[local])
+                return
+            delete window.pendingOpens[local]
+            if (state === 2) // DeviceFileTransfers.Saved
+                Qt.openUrlExternally(fileTransfers.urlOfLocalFile(local))
+        }
+    }
+    FileDialog {
+        id: saveFileDialog
+        property var pending: null
+        title: qsTr("Download a device file")
+        fileMode: FileDialog.SaveFile
+        onAccepted: {
+            const local = fileTransfers.localFileOf(selectedFile)
+            if (pending && local.length > 0) {
+                fileTransfers.download(pending.path, pending.fileIndex, pending.size, local)
+                window.downloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
+            }
+            pending = null
+        }
+        onRejected: pending = null
+    }
+    FolderDialog {
+        id: saveFolderDialog
+        property var pending: []
+        title: qsTr("Download %n device files into a folder", "", pending.length)
+        onAccepted: {
+            const folder = fileTransfers.localFileOf(selectedFolder)
+            for (let i = 0; i < pending.length; ++i) {
+                const local = fileTransfers.localPathFor(folder, pending[i].path)
+                if (local.length > 0)
+                    fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local)
+            }
+            window.downloadFolder = selectedFolder
+            pending = []
+        }
+        onRejected: pending = []
+    }
+
     // For telemetry-qt-client-checks: the connection's state as the window shows it.
     property alias selectedId: connectionController.selectedId
     property alias selectionProblem: connectionController.selectionProblem
@@ -383,7 +475,8 @@ ApplicationWindow {
     // Open a panel by its role.
     function showPanelByName(name) {
         const docksByName = { batch: batchDock, compare: compareDock, own: exampleDock, log: logDock,
-                              tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock }
+                              tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock,
+                              files: filesDock }
         if (!docksByName[name])
             return false
         showDock(docksByName[name])
