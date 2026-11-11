@@ -1,0 +1,66 @@
+// telemetry-demo-device: the demo device without a window, for the client's
+// checks that need the device in another process (a peer that exits after a
+// Command, a second TCP client). Not part of the program the user runs. MIT.
+#include "DemoDevice.hpp"
+#include "Device.hpp"
+#include "DeviceServer.hpp"
+
+#include <QtCore/QCommandLineParser>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QTextStream>
+#include <QtCore/QTimer>
+
+int main(int argc, char** argv)
+{
+    QCoreApplication app(argc, argv);
+    QCoreApplication::setApplicationName(QStringLiteral("telemetry-demo-device"));
+    QCommandLineParser options;
+    options.setApplicationDescription(QStringLiteral("The client's demo device served on 127.0.0.1, without a window"));
+    options.addHelpOption();
+    options.addOption({QStringLiteral("port"), QStringLiteral("Localhost TCP port; 0 chooses a free port"), QStringLiteral("number"), QStringLiteral("0")});
+    options.addOption({QStringLiteral("quit-after"), QStringLiteral("Exit after this many milliseconds (0: disabled)"), QStringLiteral("milliseconds"), QStringLiteral("0")});
+    options.addOption({QStringLiteral("self-test"), QStringLiteral("Check device validation without opening a network listener")});
+    options.addOption({QStringLiteral("legacy-profile"), QStringLiteral("Use the original Descriptor-only device without ReadMany or synthetic signals")});
+    options.addOption({QStringLiteral("read-many-only"), QStringLiteral("Advertise ReadMany without Mixed Batch")});
+    options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
+    options.addOption({QStringLiteral("trace-encoded"), QStringLiteral("Print bounded-test Encoded reply summaries to stdout")});
+    options.addOption({QStringLiteral("config-file"), QStringLiteral("Opt in to explicit configuration persistence at this path"), QStringLiteral("path")});
+    options.process(app);
+    if (options.isSet(QStringLiteral("self-test"))) {
+        const bool passed = emulator::modelSelfTest();
+        QTextStream(stdout) << "emulator-model " << (passed ? "PASS" : "FAIL") << Qt::endl;
+        return passed ? 0 : 1;
+    }
+    bool portOk = false, timeoutOk = false;
+    const auto port = options.value(QStringLiteral("port")).toUInt(&portOk);
+    const auto quitAfter = options.value(QStringLiteral("quit-after")).toInt(&timeoutOk);
+    if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
+        (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("read-many-only"))) ||
+        (options.isSet(QStringLiteral("config-file")) && options.value(QStringLiteral("config-file")).isEmpty())) {
+        QTextStream(stderr) << "Invalid port/timeout/configuration path or conflicting profiles" << Qt::endl;
+        return 2;
+    }
+    demo::DemoDevice device;
+    demo::DemoDevice::Options settings;
+    settings.port = static_cast<quint16>(port);
+    settings.legacyProfile = options.isSet(QStringLiteral("legacy-profile"));
+    settings.batch = !options.isSet(QStringLiteral("read-many-only"));
+    settings.trace = options.isSet(QStringLiteral("trace-encoded"));
+    settings.paused = options.isSet(QStringLiteral("pause"));
+    settings.configFile = options.value(QStringLiteral("config-file"));
+    if (!device.start(settings)) {
+        QTextStream(stderr) << device.error() << Qt::endl;
+        return 1;
+    }
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &device, [&device] {
+        const auto& model = emulator::device();
+        QTextStream(stdout) << "{\"summary\":true,\"writes\":" << model.writes
+            << ",\"commands\":" << model.commands << ",\"services\":" << model.services
+            << ",\"signalReads\":" << model.signalReads
+            << ",\"requests\":" << (device.server() ? device.server()->requests() : 0) << "}" << Qt::endl;
+    });
+    if (quitAfter > 0)
+        QTimer::singleShot(quitAfter, &app, &QCoreApplication::quit);
+    QTextStream(stdout) << "{\"ready\":true,\"host\":\"127.0.0.1\",\"port\":" << device.server()->port() << "}" << Qt::endl;
+    return app.exec();
+}

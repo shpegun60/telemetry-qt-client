@@ -1,0 +1,101 @@
+// The demo device: a simulated Telemetry device served on 127.0.0.1 inside the
+// process that owns it. The client starts it when the user connects to the
+// emulated device and stops it on Disconnect; its settings window changes the
+// simulated inputs. The windowless telemetry-demo-device serves it for checks
+// that need the device in another process. MIT.
+#ifndef TELEMETRY_CLIENT_DEMO_DEVICE_HPP
+#define TELEMETRY_CLIENT_DEMO_DEVICE_HPP
+#pragma once
+#include <QtCore/QObject>
+#include <QtCore/QString>
+#include <QtCore/QStringList>
+#include <QtCore/QTimer>
+#include <memory>
+
+class DeviceServer;
+namespace emulator { class ConfigStore; }
+
+namespace demo {
+class DemoDevice final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool running READ running NOTIFY stateChanged)
+    Q_PROPERTY(QString address READ address NOTIFY stateChanged)
+    Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+    // The simulated inputs, as the old emulator window offered them.
+    Q_PROPERTY(double voltage READ voltage WRITE setVoltage NOTIFY valuesChanged)
+    Q_PROPERTY(double current READ current WRITE setCurrent NOTIFY valuesChanged)
+    Q_PROPERTY(bool advancing READ advancing WRITE setAdvancing NOTIFY valuesChanged)
+    // What the device holds now, refreshed while it runs.
+    Q_PROPERTY(double power READ power NOTIFY valuesChanged)
+    Q_PROPERTY(quint64 counter READ counter NOTIFY valuesChanged)
+    Q_PROPERTY(double gain READ gain NOTIFY valuesChanged)
+    Q_PROPERTY(bool enabled READ enabled NOTIFY valuesChanged)
+    Q_PROPERTY(int samplePeriodMs READ samplePeriodMs NOTIFY valuesChanged)
+    Q_PROPERTY(quint64 writes READ writes NOTIFY valuesChanged)
+    Q_PROPERTY(quint64 commands READ commands NOTIFY valuesChanged)
+    Q_PROPERTY(quint64 services READ services NOTIFY valuesChanged)
+    Q_PROPERTY(quint64 requests READ requests NOTIFY valuesChanged)
+    Q_PROPERTY(bool clientConnected READ clientConnected NOTIFY valuesChanged)
+    // Newest first, bounded: requests the device served and what it did.
+    Q_PROPERTY(QStringList activity READ activity NOTIFY activityChanged)
+public:
+    struct Options {
+        quint16 port = 0;           // 0: a free port
+        bool legacyProfile = false; // the original Descriptor, no ReadMany or signals
+        bool batch = true;          // advertise Mixed Batch beside ReadMany
+        bool trace = false;         // print Encoded reply summaries to stdout
+        bool paused = false;        // the simulated Counter does not advance
+        QString configFile;         // opt-in persistence of device.Config
+    };
+
+    explicit DemoDevice(QObject* parent = nullptr);
+    ~DemoDevice() override;
+
+    // Listens on 127.0.0.1 and starts the simulation. Emits ready(address).
+    bool start(const Options& options);
+    Q_INVOKABLE bool start();
+    // Closes the listener and any client, and stops the simulation.
+    Q_INVOKABLE void stop();
+    // Returns the configuration and values to their defaults (control.Reset).
+    Q_INVOKABLE void resetValues();
+
+    bool running() const;
+    QString address() const; // "127.0.0.1:<port>" while running
+    QString error() const;
+    DeviceServer* server() const; // while running
+
+    double voltage() const;
+    void setVoltage(double value);
+    double current() const;
+    void setCurrent(double value);
+    bool advancing() const;
+    void setAdvancing(bool value);
+    double power() const;
+    quint64 counter() const;
+    double gain() const;
+    bool enabled() const;
+    int samplePeriodMs() const;
+    quint64 writes() const;
+    quint64 commands() const;
+    quint64 services() const;
+    quint64 requests() const;
+    bool clientConnected() const;
+    QStringList activity() const;
+
+Q_SIGNALS:
+    void stateChanged();
+    void valuesChanged();
+    void activityChanged();
+    void ready(QString address);
+
+private:
+    std::unique_ptr<emulator::ConfigStore> store_;
+    std::unique_ptr<DeviceServer> server_;
+    QTimer simulation_;
+    QTimer refresh_;
+    QString error_;
+    QStringList activity_;
+    bool advancing_ = true;
+};
+} // namespace demo
+#endif

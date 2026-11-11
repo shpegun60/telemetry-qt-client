@@ -1,0 +1,159 @@
+// Real TCP/QML workflow, using only the reusable public Session/provider API. MIT.
+#include "Batch.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QTextStream>
+#include <QtCore/QThread>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <functional>
+
+namespace ux = telemetry::ux;
+namespace {
+bool await(const std::function<bool()>& condition)
+{
+    QElapsedTimer timer; timer.start();
+    while (!condition() && timer.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(1);
+    }
+    return condition();
+}
+QModelIndex endpoint(QAbstractItemModel& model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row < model.rowCount(parent); ++row) {
+        const auto index = model.index(row, 0, parent);
+        if (index.data(ux::EndpointModel::IsEndpointRole).toBool() &&
+            index.data(ux::EndpointModel::NameRole).toString() == name) return index;
+        const auto child = endpoint(model, name, index);
+        if (child.isValid()) return child;
+    }
+    return {};
+}
+QModelIndex member(QAbstractItemModel& model, const QString& name)
+{
+    const auto root = model.index(0, 0);
+    if (model.canFetchMore(root)) model.fetchMore(root);
+    for (int row = 0; row < model.rowCount(root); ++row) {
+        const auto index = model.index(row, 0, root);
+        if (index.data(ux::ValueModel::NameRole).toString() == name) return index;
+    }
+    return {};
+}
+QQuickItem* item(QQuickItem* root, const QString& name)
+{
+    if (root->objectName() == name) return root;
+    for (auto* child : root->childItems()) if (auto* found = item(child, name)) return found;
+    return nullptr;
+}
+}
+
+bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
+                   ux::DynamicConfiguratorProvider& provider, QQuickWindow& window,
+                   const QString& host, unsigned short port, bool expectUnsupported)
+{
+    unsigned checks = 0, completions = 0, reads = 0;
+    QObject callbacks;
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::batchFinished, &callbacks,
+                     [&] { ++completions; });
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::readFinished, &callbacks,
+                     [&](bool ok) { if (ok) ++reads; });
+    const auto check = [&](bool ok, const char* text) {
+        ++checks;
+        if (!ok) QTextStream(stderr) << "Batch check failed: " << text << "; "
+            << provider.batchStatus() << "; " << connection.lastError() << Qt::endl;
+        return ok;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    REQUIRE(connection.connectTcpReference(host, port), "Connect accepted");
+    REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Peer admits");
+    REQUIRE(provider.batchSupported() == !expectUnsupported &&
+            connection.batchSupported() == !expectUnsupported, "Independent Batch capability discovered");
+    if (expectUnsupported) {
+        REQUIRE(!provider.executeBatch() && !provider.batchPending() && completions == 0,
+                "Unsupported Batch is rejected locally without completion");
+        QTextStream(stdout) << "Batch passed: " << checks << " checks; mode=unsupported" << Qt::endl;
+        return true;
+    }
+    const auto session = connection.workbench()->session();
+    REQUIRE(connection.batchCapability()->session == session, "TBM1 belongs to this session");
+    auto* rows = provider.batchItems();
+    const auto roles = rows->roleNames();
+    REQUIRE(roles.values().contains("result") && roles.values().contains("historical") &&
+            roles.values().contains("hasValue"), "Public result roles present");
+    const auto facts = [&](int row) { return rows->index(row, 0).data(roles.key("result", -1)).toMap(); };
+    const auto hasValue = [&](int row) { return rows->index(row, 0).data(roles.key("hasValue", -1)).toBool(); };
+    const auto choose = [&](const char* name) {
+        return provider.selectEndpoint(endpoint(*provider.endpoints(), QString::fromLatin1(name)));
+    };
+    const auto set = [&](const char* name, const char* value) {
+        return provider.setScalarText(member(*provider.values(), QString::fromLatin1(name)), QString::fromLatin1(value));
+    };
+    const auto readConfig = [&] {
+        const auto wanted = reads + 1;
+        return choose("Config") && provider.refresh() &&
+            await([&] { return reads == wanted && !provider.busy(); });
+    };
+    provider.setAllowMutations(true);
+    REQUIRE(readConfig() && provider.beginEdit(), "Config read and editor opened");
+    REQUIRE(set("Gain", "2.5") && set("Enabled", "true") && set("SamplePeriodMs", "100"), "Config draft edited");
+    REQUIRE(provider.addBatch(QStringLiteral("write")) && provider.editing(), "Add captures FieldWrite without closing editor or sending");
+    REQUIRE(set("Gain", "3.5"), "Later edit does not change captured request bytes");
+    provider.cancelEdit(); // Explicitly discard the later unsubmitted edit, keeping the captured step.
+    REQUIRE(choose("SetEnabled") && set("enabled", "false") && provider.addBatch(QStringLiteral("command")), "Command captured");
+    REQUIRE(choose("Power") && provider.addBatch(QStringLiteral("read")), "FieldRead captured");
+    REQUIRE(choose("Scale") && set("value", "2") && set("factor", "3") &&
+            provider.addBatch(QStringLiteral("service")), "Service captured");
+    REQUIRE(provider.batchCount() == 4 && completions == 0 && !provider.batchPending(), "Building list performs no I/O");
+    REQUIRE(provider.moveBatch(2, -1) && provider.moveBatch(1, 1), "Steps can be reordered before submission");
+    provider.setAllowMutations(false);
+    REQUIRE(!provider.executeBatch() && provider.batchCount() == 4 && completions == 0, "Explicit mutation permission is required");
+    provider.setAllowMutations(true);
+    REQUIRE(provider.executeBatch() && provider.batchPending(), "Four-step Batch accepted");
+    REQUIRE(!provider.executeBatch() && !provider.removeBatch(0) && !provider.moveBatch(0, 1), "Pending list is immutable and not resubmitted");
+    REQUIRE(await([&] { return completions == 1 && !provider.batchPending(); }), "One Batch completion published");
+    REQUIRE(facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
+            !facts(1).value("accepted").toBool() && facts(2).value("succeeded").toBool() &&
+            facts(3).value("succeeded").toBool(), "Each operation has its own checked result");
+    REQUIRE(hasValue(2) && hasValue(3) && !hasValue(0) && !hasValue(1), "Only read and Service publish a value");
+    REQUIRE(provider.selectBatch(2) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0", "Read sees Command-disabled power");
+    REQUIRE(provider.selectBatch(3) &&
+            member(*provider.batchResponses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "6", "Structured Service result is copied and navigable");
+    REQUIRE(provider.clearBatch() && readConfig(), "Next list starts from an explicit actual read");
+    REQUIRE(member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Captured Gain2.5 reached device instead of later draft3.5");
+    REQUIRE(provider.beginEdit() && set("Gain", "11") && provider.addBatch(QStringLiteral("write")), "Endpoint-refused Write captured canonically");
+    provider.cancelEdit();
+    REQUIRE(choose("SetEnabled") && set("enabled", "true") && provider.addBatch(QStringLiteral("command")), "Following Command captured");
+    REQUIRE(choose("Scale") && set("value", "3.4028234663852886e38") && set("factor", "2") &&
+            provider.addBatch(QStringLiteral("service")), "Endpoint-refused Service captured canonically");
+    REQUIRE(choose("Power") && provider.addBatch(QStringLiteral("read")) &&
+            choose("Config") && provider.addBatch(QStringLiteral("read")), "Following scalar and Struct reads captured");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 2 && !provider.batchPending(); }), "Second Batch completes once");
+    REQUIRE(!facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
+            !facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool() &&
+            facts(4).value("succeeded").toBool(), "Endpoint refusal does not skip following steps");
+    REQUIRE(provider.selectBatch(3) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "1150", "Read observes retained Config and following successful Command");
+    REQUIRE(provider.selectBatch(4) &&
+            member(*provider.batchResponses(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Refused Write made no partial Config change");
+    // Preserve final results through a genuine transport retirement and new admission.
+    connection.disconnect();
+    REQUIRE(!provider.connected() && provider.batchResponses()->rowCount() == 0 &&
+            facts(1).value("executed").toBool(), "Disconnect clears values but preserves confirmed execution facts");
+    REQUIRE(rows->index(1, 0).data(roles.key("historical", -1)).toBool(), "Old result is explicitly historical");
+    REQUIRE(connection.connectTcpReference(host, port) &&
+            await([&] { return connection.ready() && provider.connected(); }), "Explicit reconnect completes");
+    REQUIRE(connection.workbench()->session() > session && completions == 2 &&
+            provider.batchResponses()->rowCount() == 0, "New session does not replay Batch or restore stale values");
+    provider.setAllowMutations(false);
+    REQUIRE(readConfig() && member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Explicit readback after reconnect observes actual device");
+    if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
+    QCoreApplication::processEvents();
+    QTextStream(stdout) << "Batch passed: " << checks << " checks; mode=mixed" << Qt::endl;
+    return true;
+#undef REQUIRE
+}

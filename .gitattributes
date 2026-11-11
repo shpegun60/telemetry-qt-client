@@ -1,0 +1,7 @@
+# Keep authored text portable; scripts and CI files keep LF on every host.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.png binary

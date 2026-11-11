@@ -1,0 +1,364 @@
+// Single-client localhost socket adapter around the SDK TCP server. MIT.
+#include "DeviceServer.hpp"
+#include "Device.hpp"
+#include <integration/tcp/Server.hpp>
+#include <integration/tcp/ReadManyProfile.hpp>
+#include <integration/tcp/EncodedProfile.hpp>
+#include <QtNetwork/QTcpServer>
+#include <QtNetwork/QTcpSocket>
+#include <QtNetwork/QHostAddress>
+#include <QtCore/QPointer>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QTextStream>
+#include <array>
+#include <limits>
+
+struct DeviceServer::Impl {
+	DeviceServer& owner;
+	QTcpServer listener;
+	QPointer<QTcpSocket> socket;
+	std::array<std::byte, 8192> rx{}, tx{};
+	std::unique_ptr<telemetry::integration::tcp::ReadManyProfile> profile;
+	std::unique_ptr<telemetry::integration::tcp::EncodedProfile> encodedProfile;
+	std::unique_ptr<telemetry::integration::tcp::Server> server;
+	QByteArray pending, reply;
+	qsizetype replyAt = 0;
+	quint64 count = 0;
+	bool pumping = false;
+	bool traceEnabled = false;
+	bool batchEnabled = true;
+
+	void traceReply(std::span<const std::byte> bytes)
+	{
+		if (!traceEnabled || bytes.empty() || bytes[0] != std::byte{0x54})
+			return;
+		const auto encoded = telemetry::protocol::encoded::parse(bytes);
+		if (!encoded)
+			return;
+		QJsonObject trace{{QStringLiteral("encoded"), true},
+		                  {QStringLiteral("operation"), int(encoded.header.operation)},
+		                  {QStringLiteral("session"), qint64(encoded.header.session)},
+		                  {QStringLiteral("requestId"), qint64(encoded.header.requestId)},
+		                  {QStringLiteral("endpoint"), qint64(encoded.header.endpoint)},
+		                  {QStringLiteral("dispatch"), int(encoded.header.dispatch)}};
+		trace.insert(QStringLiteral("replyHex"),
+		             QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(bytes.data()),
+		                                            static_cast<qsizetype>(bytes.size()))
+		                                     .toHex()));
+		QTextStream(stdout) << QJsonDocument(trace).toJson(QJsonDocument::Compact) << Qt::endl;
+	}
+
+	quint32 webSession = 0, lastWebSession = 0;
+	bool releaseWebPending = false;
+
+	void createNative()
+	{
+		if (emulator::legacyProfile()) {
+			server = std::make_unique<telemetry::integration::tcp::Server>(
+			    emulator::model(), emulator::workspace(), emulator::files(), rx, tx);
+		} else if (batchEnabled) {
+			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
+			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
+			server = std::make_unique<telemetry::integration::tcp::Server>(
+			    emulator::model(), emulator::workspace(), *encodedProfile, rx, tx);
+		} else {
+			profile = std::make_unique<telemetry::integration::tcp::ReadManyProfile>(
+			    emulator::descriptor(), emulator::fingerprint());
+			server = std::make_unique<telemetry::integration::tcp::Server>(
+			    emulator::model(), emulator::workspace(), *profile, rx, tx);
+		}
+	}
+
+	explicit Impl(DeviceServer& target) : owner(target)
+	{
+		QObject::connect(&listener, &QTcpServer::newConnection, &owner, [this] {
+			while (listener.hasPendingConnections()) {
+				auto* candidate = listener.nextPendingConnection();
+				if (socket || webSession || pumping) {
+					candidate->abort();
+					candidate->deleteLater();
+					Q_EMIT owner.activity(
+					    QStringLiteral("Additional client rejected; one owner at a time"));
+					continue;
+				}
+				socket = candidate;
+				candidate->setReadBufferSize(16384);
+				candidate->setSocketOption(QAbstractSocket::LowDelayOption, 1);
+				createNative();
+				QObject::connect(candidate, &QTcpSocket::readyRead, &owner, [this] {
+					read();
+				});
+				QObject::connect(candidate, &QTcpSocket::bytesWritten, &owner, [this](qint64) {
+					pump();
+				});
+				QObject::connect(candidate, &QTcpSocket::disconnected, &owner, [this] {
+					retire();
+				});
+				Q_EMIT owner.activity(
+				    QStringLiteral("Client connected; Resource discovery available"));
+				Q_EMIT owner.stateChanged();
+				if (candidate->bytesAvailable())
+					read();
+			}
+		});
+	}
+
+	void retire()
+	{
+		const bool wasWeb = webSession != 0;
+		webSession = 0;
+		releaseWebPending = false;
+		if (socket) {
+			auto* old = socket.data();
+			socket.clear();
+			QObject::disconnect(old, nullptr, &owner, nullptr);
+			old->abort(); // Qt owns copied socket TX bytes; no borrowed DMA storage remains.
+			old->deleteLater();
+		}
+		if (server)
+			server->close();
+		server.reset();
+		encodedProfile.reset();
+		profile.reset();
+		pending.clear();
+		reply.clear();
+		replyAt = 0;
+		Q_EMIT owner.activity(QStringLiteral("Client disconnected; device state retained"));
+		Q_EMIT owner.stateChanged();
+		if (wasWeb)
+			Q_EMIT owner.webLeaseClosed();
+	}
+
+	void read()
+	{
+		if (!socket)
+			return;
+		if (pending.size() + socket->bytesAvailable() > 16384) {
+			Q_EMIT owner.activity(QStringLiteral("Input budget exceeded; connection closed"));
+			retire();
+			return;
+		}
+		pending += socket->readAll();
+		pump();
+	}
+
+	void pump()
+	{
+		if (pumping || !socket || !server)
+			return;
+		pumping = true;
+		while (socket && server) {
+			if (!reply.isEmpty()) {
+				if (replyAt < reply.size()) {
+					const auto accepted =
+					    socket->write(reply.constData() + replyAt, reply.size() - replyAt);
+					if (accepted < 0) {
+						retire();
+						break;
+					}
+					replyAt += accepted;
+					// bytesWritten drives a retry when the socket accepts a prefix.
+					if (replyAt != reply.size())
+						break;
+				}
+				if (socket->bytesToWrite() != 0)
+					break;
+				reply.clear();
+				replyAt = 0;
+			}
+			if (pending.isEmpty())
+				break;
+			const auto result =
+			    server->receive({reinterpret_cast<const std::byte*>(pending.constData()),
+			                     static_cast<std::size_t>(pending.size())});
+			if (result.consumed > static_cast<std::size_t>(pending.size())) {
+				retire();
+				break;
+			}
+			pending.remove(0, static_cast<qsizetype>(result.consumed));
+			if (result.status == telemetry::integration::tcp::Status::Ready) {
+				const auto bytes = server->reply();
+				traceReply(bytes);
+				reply = QByteArray(reinterpret_cast<const char*>(bytes.data()),
+				                   static_cast<qsizetype>(bytes.size()));
+				// QByteArray owns a copy before the SDK buffer is released.
+				server->releaseReply();
+				++count;
+				Q_EMIT owner.stateChanged();
+			} else if (result.status != telemetry::integration::tcp::Status::NeedMore ||
+			           result.consumed == 0) {
+				Q_EMIT owner.activity(
+				    QStringLiteral("Malformed request or session mismatch; connection closed"));
+				retire();
+				break;
+			}
+		}
+		pumping = false;
+	}
+};
+
+DeviceServer::DeviceServer(QObject* parent) : QObject(parent), d(std::make_unique<Impl>(*this))
+{}
+
+DeviceServer::~DeviceServer()
+{
+	close();
+}
+
+bool DeviceServer::listen(quint16 port)
+{
+	if (!d->listener.listen(QHostAddress::LocalHost, port))
+		return false;
+	Q_EMIT stateChanged();
+	return true;
+}
+
+void DeviceServer::setTraceEnabled(bool enabled)
+{
+	d->traceEnabled = enabled;
+}
+
+void DeviceServer::setBatchEnabled(bool enabled)
+{
+	if (!d->listener.isListening() && !d->socket && !d->server)
+		d->batchEnabled = enabled;
+}
+
+void DeviceServer::close()
+{
+	d->listener.close();
+	if (d->socket || d->server)
+		d->retire();
+}
+
+void DeviceServer::disconnectClient()
+{
+	if (d->webSession && d->pumping)
+		d->releaseWebPending = true;
+	else if (d->socket || d->webSession)
+		d->retire();
+}
+
+quint16 DeviceServer::port() const
+{
+	return d->listener.serverPort();
+}
+
+bool DeviceServer::connected() const
+{
+	return !d->socket.isNull() || d->webSession != 0;
+}
+
+QString DeviceServer::errorString() const
+{
+	return d->listener.errorString();
+}
+
+quint64 DeviceServer::requests() const
+{
+	return d->count;
+}
+
+quint32 DeviceServer::claimWebLease()
+{
+	if (emulator::legacyProfile() || d->socket || d->webSession || d->server || d->pumping ||
+	    d->lastWebSession == std::numeric_limits<quint32>::max())
+		return 0;
+	const auto session = ++d->lastWebSession;
+	d->createNative();
+	if (!emulator::legacyProfile()) {
+		const auto files = d->encodedProfile ? d->encodedProfile->files() : d->profile->files();
+		resource::FileIndex control = 0;
+		bool found = false;
+		for (std::size_t i = 0; i < files.size(); ++i)
+			if (files.path(static_cast<resource::FileIndex>(i)) == "/telemetry/session.bin") {
+				control = static_cast<resource::FileIndex>(i);
+				found = true;
+				break;
+			}
+		const std::array<std::byte, 4> value{
+		    std::byte(session & 255), std::byte((session >> 8) & 255),
+		    std::byte((session >> 16) & 255), std::byte(session >> 24)};
+		const auto bound = found ? files.write(control, 0, value, true) : resource::WriteResult{};
+		if (!found || bound.status != resource::Status::Ok || bound.consumed != 4 ||
+		    !bound.complete) {
+			d->retire();
+			return 0;
+		}
+	}
+	if (d->server->closed()) {
+		d->retire();
+		return 0;
+	}
+	d->webSession = session;
+	Q_EMIT stateChanged();
+	return session;
+}
+
+QByteArray DeviceServer::exchangeWebLease(quint32 session, const QByteArray& bytes)
+{
+	if (!session || session != d->webSession || !d->server || d->socket || d->pumping ||
+	    bytes.isEmpty() || bytes.size() > 8192)
+		return {};
+	const std::span<const std::byte> input{reinterpret_cast<const std::byte*>(bytes.constData()),
+	                                       static_cast<std::size_t>(bytes.size())};
+	const auto request = telemetry::protocol::encoded::parse(input);
+	if (!request || request.header.reply || request.header.session != session) {
+		d->retire();
+		return {};
+	}
+	d->pumping = true;
+	const auto result = d->server->receive(input);
+	QByteArray owned;
+	if (result.status == telemetry::integration::tcp::Status::Ready &&
+	    result.consumed == input.size()) {
+		const auto reply = d->server->reply();
+		d->traceReply(reply);
+		owned = QByteArray(reinterpret_cast<const char*>(reply.data()),
+		                   static_cast<qsizetype>(reply.size()));
+		d->server->releaseReply(); // Complete native result is copied before returning to Qt WS.
+		++d->count;
+	}
+	d->pumping = false;
+	if (owned.isEmpty() || d->releaseWebPending) {
+		d->retire();
+		return {};
+	}
+	Q_EMIT stateChanged();
+	return owned;
+}
+
+void DeviceServer::releaseWebLease(quint32 session)
+{
+	if (!session || session != d->webSession)
+		return;
+	if (d->pumping)
+		d->releaseWebPending = true;
+	else
+		d->retire();
+}
+
+QByteArray DeviceServer::webReadManyCapability() const
+{
+	if (!d->webSession || (!d->profile && !d->encodedProfile))
+		return {};
+	std::array<std::byte, telemetry::protocol::encoded::read_many::capabilityBytes> bytes{};
+	const auto capability =
+	    d->encodedProfile ? d->encodedProfile->readManyCapability() : d->profile->capability();
+	if (!telemetry::protocol::encoded::read_many::writeCapability(bytes, capability))
+		return {};
+	return QByteArray(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}
+
+QByteArray DeviceServer::webBatchCapability() const
+{
+	if (!d->webSession || !d->encodedProfile)
+		return {};
+	std::array<std::byte, telemetry::protocol::encoded::batch::capabilityBytes> bytes{};
+	if (!telemetry::protocol::encoded::batch::writeCapability(bytes,
+	                                                          d->encodedProfile->batchCapability()))
+		return {};
+	return QByteArray(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+}

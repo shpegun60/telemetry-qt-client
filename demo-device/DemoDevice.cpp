@@ -1,0 +1,219 @@
+// The demo device served inside the process that owns it. MIT.
+#include "DemoDevice.hpp"
+
+#include "ConfigStore.hpp"
+#include "Device.hpp"
+#include "DeviceServer.hpp"
+
+#include <QtCore/QDateTime>
+
+namespace demo {
+DemoDevice::DemoDevice(QObject* parent) : QObject(parent)
+{
+    simulation_.setTimerType(Qt::PreciseTimer);
+    connect(&simulation_, &QTimer::timeout, this, [this] {
+        auto& device = emulator::device();
+        ++device.counter;
+        // The period is a configuration Field: follow a write to it.
+        const auto period = static_cast<int>(device.config.SamplePeriodMs);
+        if (period > 0 && simulation_.interval() != period)
+            simulation_.setInterval(period);
+    });
+    // The settings window shows what the device holds; clients change it too.
+    refresh_.setInterval(100);
+    connect(&refresh_, &QTimer::timeout, this, &DemoDevice::valuesChanged);
+}
+
+DemoDevice::~DemoDevice()
+{
+    stop();
+}
+
+bool DemoDevice::start()
+{
+    return start(Options{});
+}
+
+bool DemoDevice::start(const Options& options)
+{
+    if (running()) {
+        Q_EMIT ready(address());
+        return true;
+    }
+    error_.clear();
+    // The device model is process-lived; the profile is chosen before listening.
+    emulator::setLegacyProfile(options.legacyProfile);
+    auto& device = emulator::device();
+    if (!options.configFile.isEmpty()) {
+        store_ = std::make_unique<emulator::ConfigStore>(options.configFile);
+        QString failure;
+        if (!store_->load(device.config, failure)) {
+            error_ = QStringLiteral("Configuration load failed: ") + failure;
+            store_.reset();
+            Q_EMIT stateChanged();
+            return false;
+        }
+        device.storedConfig = device.config;
+        device.configStore = store_.get();
+    }
+    auto server = std::make_unique<DeviceServer>();
+    server->setTraceEnabled(options.trace);
+    server->setBatchEnabled(options.batch);
+    if (!server->listen(options.port)) {
+        error_ = server->errorString();
+        device.configStore = nullptr;
+        store_.reset();
+        Q_EMIT stateChanged();
+        return false;
+    }
+    connect(server.get(), &DeviceServer::stateChanged, this, &DemoDevice::stateChanged);
+    connect(server.get(), &DeviceServer::activity, this, [this](const QString& text) {
+        activity_.prepend(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + text);
+        while (activity_.size() > 200)
+            activity_.removeLast();
+        Q_EMIT activityChanged();
+    });
+    server_ = std::move(server);
+    advancing_ = !options.paused;
+    simulation_.setInterval(static_cast<int>(device.config.SamplePeriodMs));
+    if (advancing_)
+        simulation_.start();
+    refresh_.start();
+    Q_EMIT stateChanged();
+    Q_EMIT valuesChanged();
+    Q_EMIT ready(address());
+    return true;
+}
+
+void DemoDevice::stop()
+{
+    simulation_.stop();
+    refresh_.stop();
+    if (server_) {
+        server_->disconnectClient();
+        server_->close();
+        server_.reset();
+    }
+    emulator::device().configStore = nullptr;
+    store_.reset();
+    Q_EMIT stateChanged();
+}
+
+void DemoDevice::resetValues()
+{
+    (void)emulator::device().reset();
+    Q_EMIT valuesChanged();
+}
+
+bool DemoDevice::running() const
+{
+    return bool(server_);
+}
+
+QString DemoDevice::address() const
+{
+    return server_ ? QStringLiteral("127.0.0.1:%1").arg(server_->port()) : QString();
+}
+
+QString DemoDevice::error() const
+{
+    return error_;
+}
+
+DeviceServer* DemoDevice::server() const
+{
+    return server_.get();
+}
+
+double DemoDevice::voltage() const
+{
+    return emulator::device().voltage;
+}
+
+void DemoDevice::setVoltage(double value)
+{
+    emulator::device().voltage = static_cast<float>(value);
+    Q_EMIT valuesChanged();
+}
+
+double DemoDevice::current() const
+{
+    return emulator::device().current;
+}
+
+void DemoDevice::setCurrent(double value)
+{
+    emulator::device().current = static_cast<float>(value);
+    Q_EMIT valuesChanged();
+}
+
+bool DemoDevice::advancing() const
+{
+    return advancing_;
+}
+
+void DemoDevice::setAdvancing(bool value)
+{
+    advancing_ = value;
+    if (running() && advancing_)
+        simulation_.start();
+    else
+        simulation_.stop();
+    Q_EMIT valuesChanged();
+}
+
+double DemoDevice::power() const
+{
+    return emulator::device().readPower();
+}
+
+quint64 DemoDevice::counter() const
+{
+    return emulator::device().counter;
+}
+
+double DemoDevice::gain() const
+{
+    return emulator::device().config.Gain;
+}
+
+bool DemoDevice::enabled() const
+{
+    return emulator::device().config.Enabled;
+}
+
+int DemoDevice::samplePeriodMs() const
+{
+    return static_cast<int>(emulator::device().config.SamplePeriodMs);
+}
+
+quint64 DemoDevice::writes() const
+{
+    return emulator::device().writes;
+}
+
+quint64 DemoDevice::commands() const
+{
+    return emulator::device().commands;
+}
+
+quint64 DemoDevice::services() const
+{
+    return emulator::device().services;
+}
+
+quint64 DemoDevice::requests() const
+{
+    return server_ ? server_->requests() : 0;
+}
+
+bool DemoDevice::clientConnected() const
+{
+    return server_ && server_->connected();
+}
+
+QStringList DemoDevice::activity() const
+{
+    return activity_;
+}
+} // namespace demo

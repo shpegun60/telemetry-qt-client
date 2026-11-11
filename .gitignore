@@ -1,0 +1,8 @@
+# Build trees and local tool output
+build/
+/build-*/
+*.user
+*.user.*
+CMakeLists.txt.user*
+__pycache__/
+.qtcreator/

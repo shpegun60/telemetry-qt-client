@@ -1,0 +1,176 @@
+// ReadMany and explicit Individual reads through one real Session/FIFO. MIT.
+#include "Watchlist.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/WatchlistModel.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QPersistentModelIndex>
+#include <QtCore/QTextStream>
+#include <QtCore/QThread>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <functional>
+
+namespace ux = telemetry::ux;
+namespace {
+bool await(const std::function<bool()>& condition)
+{
+    QElapsedTimer timer; timer.start();
+    while (!condition() && timer.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(1);
+    }
+    return condition();
+}
+QModelIndex endpoint(QAbstractItemModel& model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row < model.rowCount(parent); ++row) {
+        const auto index = model.index(row, 0, parent);
+        if (model.data(index, ux::EndpointModel::IsEndpointRole).toBool() &&
+            model.data(index, ux::EndpointModel::NameRole).toString() == name) return index;
+        const auto child = endpoint(model, name, index);
+        if (child.isValid()) return child;
+    }
+    return {};
+}
+QModelIndex gain(QAbstractItemModel& model)
+{
+    const auto root = model.index(0, 0);
+    if (model.canFetchMore(root)) model.fetchMore(root);
+    for (int row = 0; row < model.rowCount(root); ++row) {
+        const auto child = model.index(row, 0, root);
+        if (model.data(child, ux::ValueModel::NameRole).toString() == QStringLiteral("Gain")) return child;
+    }
+    return {};
+}
+QQuickItem* item(QQuickItem* root, const QString& name)
+{
+    if (root->objectName() == name) return root;
+    for (auto* child : root->childItems()) if (auto* found = item(child, name)) return found;
+    return nullptr;
+}
+void phase(const QString& name)
+{
+    QTextStream(stdout) << QJsonDocument(QJsonObject{{QStringLiteral("watchPhase"), name}})
+        .toJson(QJsonDocument::Compact) << Qt::endl;
+}
+}
+
+bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection,
+    ux::DynamicConfiguratorProvider& provider, QQuickWindow& window,
+    const QString& host, unsigned short port)
+{
+    unsigned checks = 0, reads = 0;
+    QObject callbacks;
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::readFinished, &callbacks,
+                     [&](bool ok) { if (ok) ++reads; });
+    const auto check = [&](bool ok, const char* text) {
+        ++checks;
+        if (!ok) QTextStream(stderr) << "Watchlist check failed: " << text << "; "
+            << provider.watchStatus() << "; " << connection.lastError() << Qt::endl;
+        return ok;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    REQUIRE(connection.connectTcpReference(host, port), "Connect accepted");
+    REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "ReadMany profile admits");
+    REQUIRE(connection.readManySupported() && provider.watchReadManySupported(), "Negotiated ReadMany support exposed");
+    REQUIRE(connection.readManyCapability()->session == connection.workbench()->session(), "Capability bound to this session");
+    const auto firstSession = connection.workbench()->session();
+    const auto populate = [&] {
+        provider.clearWatch();
+        for (const auto* name : {"Voltage", "Current", "Power", "Counter"}) {
+            if (!provider.selectEndpoint(endpoint(*provider.endpoints(), QString::fromLatin1(name))) ||
+                !provider.addWatch()) return false;
+        }
+        for (int i = 1; i <= 61; ++i) {
+            const auto name = QStringLiteral("Signal%1").arg(i, 2, 10, QLatin1Char('0'));
+            if (!provider.selectEndpoint(endpoint(*provider.endpoints(), name)) || !provider.addWatch()) return false;
+        }
+        return provider.watchCount() == 65;
+    };
+    REQUIRE(populate(), "65 Fields from separate catalogs added");
+    REQUIRE(!provider.addWatch() && provider.watchCount() == 65, "Duplicate Field rejected");
+    REQUIRE(provider.selectEndpoint(endpoint(*provider.endpoints(), QStringLiteral("Config"))) &&
+            !provider.canAddWatch() && !provider.addWatch(), "Struct excluded from scalar Watchlist");
+    provider.setWatchIntervalMs(1); REQUIRE(provider.watchIntervalMs() == 1, "One millisecond interval accepted");
+    provider.setWatchIntervalMs(60000); REQUIRE(provider.watchIntervalMs() == 60000, "60000 millisecond interval accepted");
+    provider.setWatchIntervalMs(60001); REQUIRE(provider.watchIntervalMs() == 60000, "Interval above 60000 rejected");
+    provider.setWatchIntervalMs(-1); REQUIRE(provider.watchIntervalMs() == 60000, "Negative interval rejected");
+    provider.setWatchIntervalMs(0); REQUIRE(provider.watchIntervalMs() == 0, "Zero accepted: continuous at low priority");
+    provider.setWatchIntervalMs(500);
+    REQUIRE(provider.refresh(), "Selected Config read submitted");
+    REQUIRE(await([&] { return reads == 1 && !provider.busy(); }), "Config snapshot published");
+    const QPersistentModelIndex selectedGain(gain(*provider.values()));
+    REQUIRE(selectedGain.data(ux::ValueModel::ValueRole).toString() == QStringLiteral("1"), "Selected snapshot distinct from watch values");
+    const auto valuesOk = [&] {
+        auto* model = provider.watchlist();
+        if (!model || model->rowCount() != 65) return false;
+        for (int row = 0; row < 65; ++row) {
+            const auto index = model->index(row, 0);
+            const auto expected = row == 0 ? QStringLiteral("230") : row == 1 ? QStringLiteral("2") :
+                row == 2 ? QStringLiteral("460") : row == 3 ? QStringLiteral("0") : QString::number(230 + row - 4);
+            if (index.data(ux::WatchlistModel::TextRole).toString() != expected ||
+                index.data(ux::WatchlistModel::StatusRole).toString() != QStringLiteral("Ok")) return false;
+        }
+        return true;
+    };
+    phase(QStringLiteral("read-many"));
+    provider.refreshWatch();
+    REQUIRE(provider.watchActive(), "65-row read begins");
+    REQUIRE(await([&] { return !provider.watchActive(); }) && valuesOk(), "All 65 results copied and published");
+    REQUIRE(selectedGain.isValid() && selectedGain.data(ux::ValueModel::ValueRole).toString() == QStringLiteral("1"), "ReadMany preserves selected snapshot");
+    auto* panel = item(window.contentItem(), QStringLiteral("watchlistExpanded"));
+    REQUIRE(panel && panel->setProperty("checked", true), "Actual QML Watchlist expanded");
+    REQUIRE(item(window.contentItem(), QStringLiteral("watchlistView")), "Actual QML Watchlist view instantiated");
+
+    phase(QStringLiteral("stop-drain"));
+    provider.setWatchIntervalMs(1);
+    provider.startWatch();
+    REQUIRE(provider.watchPending(), "First polling read accepted");
+    connection.process(); // Explicit owner progress authorizes its first physical handoff.
+    REQUIRE(connection.busy(), "Accepted request remains in the shared FIFO");
+    provider.stopWatch();
+    REQUIRE(provider.watchActive() && provider.watchPending(), "Stop retains accepted backing until drain");
+    provider.clearWatch(); provider.removeWatch(0); provider.setWatchIndividual(true); provider.setWatchIntervalMs(12);
+    REQUIRE(provider.watchCount() == 65 && !provider.watchIndividual() && provider.watchIntervalMs() == 1,
+            "List and mode remain frozen during drain");
+    REQUIRE(await([&] { return !provider.watchActive(); }) && !provider.watchPending(), "Stop drains one read");
+    REQUIRE(selectedGain.isValid(), "Stop preserves selected snapshot handle");
+
+    phase(QStringLiteral("individual"));
+    provider.setWatchIndividual(true);
+    provider.setWatchIntervalMs(500);
+    provider.refreshWatch();
+    REQUIRE(await([&] { return !provider.watchActive(); }) && valuesOk(), "Explicit Individual cycle completes 65 Fields");
+    REQUIRE(selectedGain.data(ux::ValueModel::ValueRole).toString() == QStringLiteral("1"), "Individual reads preserve selection snapshot");
+
+    phase(QStringLiteral("disconnect"));
+    provider.setWatchIndividual(false);
+    provider.refreshWatch();
+    REQUIRE(provider.watchPending(), "Read accepted before explicit disconnect");
+    connection.process();
+    connection.disconnect();
+    REQUIRE(!connection.ready() && !provider.connected(), "Admission retired");
+    REQUIRE(!provider.watchPending() && !provider.watchActive(), "Disconnect drains old Watchlist");
+    REQUIRE(!selectedGain.isValid() || !selectedGain.data(ux::ValueModel::ValueRole).isValid(), "Old selected value inaccessible");
+    if (auto* model = provider.watchlist()) {
+        for (int row = 0; row < model->rowCount(); ++row)
+            REQUIRE(model->index(row, 0).data(ux::WatchlistModel::TextRole).toString().isEmpty(), "Old watch text invalidated");
+    }
+    REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted");
+    REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Reconnect handshake completes");
+    REQUIRE(connection.workbench()->session() > firstSession && connection.readManySupported(), "Fresh capability uses a newer session");
+    REQUIRE(provider.values()->rowCount() == 0, "Reconnect does not restore old snapshot");
+    REQUIRE(populate(), "Fresh watch bindings created");
+    phase(QStringLiteral("read-many-new-session"));
+    provider.refreshWatch();
+    REQUIRE(await([&] { return !provider.watchActive(); }) && valuesOk(), "Fresh session publishes only explicit new reads");
+    phase(QStringLiteral("passed"));
+    QTextStream(stdout) << "Watchlist passed: " << checks << " checks; fields=65" << Qt::endl;
+    return true;
+#undef REQUIRE
+}

@@ -1,0 +1,27 @@
+# telemetry-sdk and telemetry-ux, fetched from GitHub at the revisions below.
+# To build against local checkouts instead (while changing a library too):
+#   -DFETCHCONTENT_SOURCE_DIR_TELEMETRYSDK=<path to telemetry-sdk>
+#   -DFETCHCONTENT_SOURCE_DIR_TELEMETRYUX=<path to telemetry-ux>
+# Nothing is taken from a sibling folder implicitly: a build uses either the
+# pinned revisions or the checkouts it was told to use.
+include(FetchContent)
+
+# Release tags once the libraries publish them; until then, their main branches.
+set(TELEMETRY_SDK_GIT_TAG "main" CACHE STRING "telemetry-sdk tag or commit")
+set(TELEMETRY_UX_GIT_TAG "main" CACHE STRING "telemetry-ux tag or commit")
+
+# What the client needs from each library. Defaults only: a value already in the
+# cache (set by the user) is kept.
+set(TELEMETRY_COMPONENTS "qt_connection;tcp_encoded_profile" CACHE STRING
+    "telemetry-sdk components: the Qt session, and the TCP profile the emulated device serves")
+set(TELEMETRY_UX_BUILD_INSPECTOR OFF CACHE BOOL "telemetry-ux: the Inspector example")
+set(TELEMETRY_UX_BUILD_CONFIGURATOR ON CACHE BOOL "telemetry-ux: the panels")
+set(TELEMETRY_UX_BUILD_QT_CONNECTION ON CACHE BOOL "telemetry-ux: the session binding")
+
+FetchContent_Declare(TelemetrySDK
+    GIT_REPOSITORY https://github.com/shpegun60/telemetry-sdk.git
+    GIT_TAG ${TELEMETRY_SDK_GIT_TAG})
+FetchContent_Declare(TelemetryUX
+    GIT_REPOSITORY https://github.com/shpegun60/telemetry-ux.git
+    GIT_TAG ${TELEMETRY_UX_GIT_TAG})
+FetchContent_MakeAvailable(TelemetrySDK TelemetryUX)

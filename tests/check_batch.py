@@ -1,0 +1,167 @@
+"""Check real Qt Batch UI and independently decode the emulator's actual replies.
+
+Starts only disposable localhost processes. No physical device, remote CI or
+repository mutation is performed. SPDX-License-Identifier: MIT.
+"""
+import argparse
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+import time
+from check_process_lifecycle import Capture, demand, digest, parsed, qt_test_environment
+
+
+def decode_batch(frame):
+    header = parsed(frame)
+    demand(header['operation'] == 6 and header['reply'] and header['dispatch'] == 0,
+           'Expected a successful outer Batch reply')
+    data = frame[32:]
+    demand(len(data) >= 2, 'Missing Batch count')
+    count = struct.unpack_from('<H', data)[0]
+    demand(1 <= count <= 32, 'Unbounded Batch count')
+    rows, at = [], 2
+    for _ in range(count):
+        demand(at + 12 <= len(data), 'Truncated Batch result')
+        endpoint, operation, dispatch, status, reserved, size, reserved2 = struct.unpack_from('<IBBBBHH', data, at)
+        at += 12
+        demand(1 <= operation <= 4 and reserved == reserved2 == 0 and at + size <= len(data),
+               'Invalid Batch result metadata')
+        rows.append(dict(endpoint=endpoint, operation=operation, dispatch=dispatch,
+                         endpointStatus=status, payload=data[at:at + size]))
+        at += size
+    demand(at == len(data), 'Trailing Batch result data')
+    return rows
+
+
+def journey(emulator, client, output, mode):
+    output.mkdir()
+    env = qt_test_environment()
+    captures, started = [], time.monotonic()
+    result = dict(mode=mode, passed=False)
+    try:
+        options = [] if mode == 'mixed' else ['--read-many-only' if mode == 'read-many-only' else '--legacy-profile']
+        peer = Capture('emulator', [str(emulator), *options, '--pause', '--trace-encoded',
+                       '--port', '0', '--quit-after', '25000' if mode == 'mixed' else '15000'], output, env)
+        captures.append(peer)
+        port = None
+        while time.monotonic() - started < 10:
+            peer.refresh()
+            ready = [record for record in peer.records if record.get('ready')]
+            if ready:
+                demand(len(ready) == 1 and ready[0]['host'] == '127.0.0.1', 'Unexpected peer readiness')
+                port = ready[0]['port']
+                break
+            demand(peer.process.poll() is None, 'Peer ended before readiness')
+            time.sleep(0.01)
+        demand(port is not None, 'Peer did not become ready')
+        options = [] if mode == 'mixed' else ['--expect-no-batch']
+        actual = Capture('client', [str(client), '--batch-test', *options, '--host', '127.0.0.1',
+                         '--port', str(port), '--screenshot', str(output/'client.png')], output, env)
+        captures.append(actual)
+        while actual.process.poll() is None and time.monotonic() - started < 24:
+            actual.refresh(); peer.refresh()
+            time.sleep(0.01)
+        demand(actual.process.poll() == 0, 'Real client Batch test failed or exceeded deadline')
+        actual.refresh()
+        reports = [re.fullmatch(r'Batch passed: ([0-9]+) checks; mode=(mixed|unsupported)', line) for line in actual.lines]
+        reports = [match for match in reports if match]
+        demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
+               'Missing real client check result')
+        expected_checks = 37 if mode == 'mixed' else 4
+        demand(int(reports[0][1]) == expected_checks,
+               f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
+        demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
+               'QML warnings must remain zero')
+        demand((output/'client.png').read_bytes().startswith(b'\x89PNG\r\n\x1a\n'), 'Missing real QML capture')
+        demand(peer.process.wait(timeout=35) == 0, 'Peer did not end normally')
+        peer.refresh()
+        summaries = [record for record in peer.records if record.get('summary')]
+        demand(len(summaries) == 1, 'Missing native counter summary')
+        native = summaries[0]
+        trace = [record for record in peer.records if record.get('encoded')]
+        if mode == 'mixed':
+            demand(all(native[key] == 2 for key in ('writes', 'commands', 'services')),
+                   'Unexpected mutation count or automatic replay')
+            batches = [record for record in trace if record['operation'] == 6]
+            demand(len(batches) == 2, 'Only the two explicit Batch requests may execute')
+            first, second = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            demand([(row['operation'], row['endpoint']) for row in first] == [(1, 65536), (2, 1), (4, 2), (3, 0)],
+                   'First Batch order or endpoint changed')
+            demand(all(row['dispatch'] == row['endpointStatus'] == 0 for row in first),
+                   'First Batch contains an endpoint error')
+            demand(first[0]['payload'] == first[1]['payload'] == b'' and
+                   struct.unpack('<f', first[2]['payload'])[0] == 0 and
+                   struct.unpack('<f', first[3]['payload'])[0] == 6, 'Read/Service result bytes differ from actual ordered execution')
+            demand([(row['operation'], row['endpoint']) for row in second] ==
+                   [(1, 65536), (2, 1), (3, 0), (4, 2), (4, 65536)], 'Second Batch order changed')
+            demand(all(row['dispatch'] == 0 for row in second) and
+                   [bool(row['endpointStatus']) for row in second] == [True, False, True, False, False],
+                   'Endpoint refusals must be independent from following successful steps')
+            demand(second[0]['payload'] == second[1]['payload'] == second[2]['payload'] == b'' and
+                   struct.unpack('<f', second[3]['payload'])[0] == 1150 and
+                   struct.unpack('<f?I', second[4]['payload']) == (2.5, True, 100),
+                   'Refused Write modified Config or following operations were skipped')
+            singles = [record for record in trace if record['operation'] == 4]
+            demand(len(singles) == 3 and all(record['endpoint'] == 65536 for record in singles),
+                   'Only explicit Config reads may supplement Batch')
+            sessions = sorted({record['session'] for record in trace})
+            demand(len(sessions) == 2 and sessions[1] > sessions[0] and
+                   all(record['session'] == sessions[0] for record in batches), 'Reconnect replayed Batch or reused admission')
+            result.update(portions=[len(first), len(second)], sessions=sessions,
+                          endpointStatuses=[[row['endpointStatus'] for row in values] for values in (first, second)])
+        else:
+            demand(not trace and all(native[key] == 0 for key in ('writes', 'commands', 'services')),
+                   'Unsupported Batch must not fall back to ordinary operations')
+        result.update(passed=True, clientChecks=int(reports[0][1]), qmlWarnings=0, native=native, trace=trace)
+    except Exception as error:
+        result['error'] = f'{type(error).__name__}: {error}'
+    finally:
+        cleanup_errors = []
+        for capture in captures:
+            try:
+                capture.stop_owned()
+                capture.refresh()
+            except Exception as error:
+                cleanup_errors.append(f'{capture.name}: {type(error).__name__}: {error}')
+        if cleanup_errors:
+            result.update(passed=False, cleanupErrors=cleanup_errors)
+        result['seconds'] = time.monotonic() - started
+        (output/'summary.json').write_text(json.dumps(result, indent=2)+'\n', encoding='utf-8')
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--emulator', type=Path, required=True)
+    parser.add_argument('--client', type=Path, required=True)
+    parser.add_argument('--output-dir', type=Path, required=True)
+    args = parser.parse_args()
+    output = args.output_dir.expanduser().resolve()
+    workspace = Path(__file__).resolve().parents[2]
+    demand(not output.exists() and not args.output_dir.is_symlink() and workspace not in output.parents,
+           'Output must be fresh and outside source workspace')
+    binaries = [path.expanduser().resolve() for path in (args.emulator, args.client)]
+    demand(all(path.is_file() for path in binaries), 'Both built programs are required')
+    output.mkdir(parents=True)
+    results = []
+    for mode in ('mixed', 'read-many-only', 'legacy'):
+        results.append(journey(*binaries, output/mode, mode))
+        if not results[-1]['passed']:
+            break
+    summary = dict(schema='telemetry-batch-pair-v1', passed=len(results) == 3 and all(row['passed'] for row in results),
+                   hardware=False, tests=results,
+                   binaries=[dict(path=str(path), sha256=digest(path)) for path in binaries],
+                   runnerSha256=digest(Path(__file__)),
+                   supportHelperSha256=digest(Path(__file__).with_name('check_process_lifecycle.py')),
+                   files=[dict(path=path.relative_to(output).as_posix(),sha256=digest(path))
+                          for path in sorted(output.rglob('*')) if path.is_file()])
+    (output/'summary.json').write_text(json.dumps(summary, indent=2)+'\n', encoding='utf-8')
+    print(json.dumps(dict(passed=summary['passed'],modes=[dict(mode=row['mode'],passed=row['passed'],
+                     checks=row.get('clientChecks'),error=row.get('error')) for row in results])))
+    return 0 if summary['passed'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())
