@@ -61,6 +61,10 @@ the [connection methods](CONNECTION_METHODS.md).
     create, what goes in them, what they are called. Tables are proposed as CSV
     with a header row. A file with no codec opens as text or hex.
   - How the Descriptor is shown as a file is still to be designed with the designer.
+  - The program always connects. A device without a descriptor, or with a rejected
+    one, connects as "files only": telemetry is unavailable and says why, the files
+    stay navigable, and a likely typo in the descriptor's name is pointed out. A
+    device that does not speak the protocol is an error with no files.
   Slices F-1 to F-4; the design is in [DEVICE_FILES.md](DEVICE_FILES.md).
 
 ## Stages
