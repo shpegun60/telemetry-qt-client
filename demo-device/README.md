@@ -1,0 +1,143 @@
+# The emulated device
+
+A Telemetry device that runs inside the program, for trying the program, and for
+writing your own client, without a board. In the program it is the
+**Emulated device** entry of the device list:
+- Connect starts it on a free localhost port and connects.
+- Disconnect closes it.
+- While connected, **Device → Emulated device settings…** changes its simulated
+  Voltage and Current, pauses its Counter, and shows its state and the requests it
+  served.
+
+The values are simulated, not readings from an instrument.
+
+The same code builds twice:
+
+- `telemetry_demo_device`, a library the program links (`DemoDevice` is its Qt
+  front; `Device`, `ConfigStore` and `DeviceServer` are the device).
+- `telemetry-demo-device`, a windowless executable, built only with the checks
+  (`TELEMETRY_CLIENT_BUILD_CHECKS`), for the checks that need the device in another
+  process.
+
+It listens on localhost only and accepts one client. It keeps its configuration
+across reconnects. Socket dispatch, device callbacks and the window run on one Qt
+thread.
+
+## What it serves
+
+| Endpoint | Kind | ID | Value/request |
+| --- | --- | --- | --- |
+| measure.Voltage | Read-only Field | 0 | F32 |
+| measure.Current | Read-only Field | 1 | F32 |
+| measure.Power | Read-only Field | 2 | F32 |
+| measure.Counter | Read-only Field | 3 | U64 |
+| signals.Signal01–Signal65 | Read-only Fields | 131072–131136 | F64, Voltage + 0…64 |
+| device.Config | Read/write Field | 65536 | Gain F32, Enabled Bool, SamplePeriodMs U32 |
+| control.Reset | Command | 0 | Void |
+| control.SetEnabled | Command | 1 | enabled Bool |
+| control.Scale | Service | 0 | value F32, factor F32 -> result F32 |
+
+**Config writes:**
+- All members are validated before any value changes.
+- Gain must be finite and in 0..10.
+- SamplePeriodMs must be in 1..60000.
+- The device, not the client, decides whether a value is accepted.
+
+**Reset** zeroes the Counter and restores Config: to the stored configuration when a
+configuration file is in use (below), otherwise to the factory defaults.
+
+**Scale** refuses non-finite input or result.
+
+**Power** is Voltage × Current × Gain while enabled.
+
+**The Counter** advances on a Qt timer at SamplePeriodMs. The window refreshes
+separately every 100 ms. Timer intervals are not real-time guarantees: the operating
+system can delay or coalesce timer events.
+
+## Protocol profile
+
+Ordinary start advertises the combined ReadMany/Batch TCP profile:
+1. The client first chooses its session through the connection-owned
+   `/telemetry/session.bin` Resource.
+2. It then validates `/telemetry/read-many.bin` (`TRM1`) against that session and the
+   Descriptor.
+3. `/telemetry/batch.bin` (`TBM1`) uses the same session.
+
+**Wire format and bootstrap:** this changes no Encoded or Resource wire format, and
+bootstrap calls no device getter and no mutation.
+
+**Capabilities:** both allow up to 32 items and 4096-byte payload budgets. The
+transport buffers are 8192 bytes each, and incoming pending bytes are limited to
+16384.
+
+**What the program does with them:** its Watchlist reads any number of scalar
+Fields, in sequential portions of at most 32. No mutation is ever replayed.
+
+**SDK use:** the device uses the SDK's `integration::tcp::Server`, its native
+Model/Codec/Encoded dispatch and Resource Descriptor discovery. It copies no
+protocol parsing and has no second client queue. Replies are copied before borrowed
+SDK storage is released. The socket retires its queued output before the next
+request is dispatched.
+
+## Saving its configuration: optional
+
+Without a configuration file the device never reads or writes one. The windowless
+executable takes `--config-file <path>`:
+
+- **The path:** its directory must exist; otherwise start fails and nothing is
+  created.
+- **A missing file** starts with the defaults.
+- **An existing file** must be a valid version 1 or 2 JSON document with valid
+  values; otherwise start fails without overwriting it.
+- **Version 2** (what commits write) stores the exact F32 bits of Gain, negative
+  zero included.
+- **The extra Command:** with a file, the Descriptor advertises an additional
+  `control.CommitConfiguration` Void Command.
+  1. Write `device.Config`.
+  2. Then invoke the Command explicitly.
+
+**What each result means:**
+- *Applied* and a successful readback describe live RAM, not storage.
+- *Executed* for the Command means the file was replaced.
+- *Failed* means it was not.
+
+Reset and SetEnabled change the live state only.
+
+**How the file is written:** with `QSaveFile`, without a direct-write fallback,
+synchronously on the Qt thread. It promises nothing about flash endurance, a durable
+flush after sudden power loss, or several processes writing one file. A real device
+chooses its own storage and scheduling.
+
+**After a lost reply:** a Command is never repeated after a disconnect. If the reply
+to a commit is lost, its outcome is unknown: inspect the device; do not infer
+success or commit again by itself.
+
+**The fingerprint:** opting in changes the Descriptor fingerprint on purpose, so
+clients rediscover it. Keep the file outside source and build trees.
+
+## The windowless executable
+
+```text
+telemetry-demo-device --port 5577
+telemetry-demo-device --port 0 --quit-after 10000
+telemetry-demo-device --self-test
+telemetry-demo-device --pause
+telemetry-demo-device --legacy-profile
+telemetry-demo-device --read-many-only
+telemetry-demo-device --config-file C:/example/device-config.json
+```
+
+- `--port 0` chooses a free port and prints one JSON ready line to stdout
+  (`{"ready":true,"host":"127.0.0.1","port":…}`).
+- `--quit-after` is in milliseconds.
+- A graceful exit prints a JSON summary with the write, Command and Service counts
+  and the requests served, so checks can see an unexpected replay.
+- `--pause` starts with the Counter paused.
+- `--legacy-profile` keeps the original Descriptor and operations 1–4, for
+  compatibility checks.
+- `--read-many-only` advertises ReadMany without Batch.
+- `--trace-encoded` prints Encoded reply bytes, for bounded local tests.
+- `--self-test` runs the native model check; it is registered with CTest.
+
+No option touches hardware. Its checks are described in
+[tests/README.md](../tests/README.md).

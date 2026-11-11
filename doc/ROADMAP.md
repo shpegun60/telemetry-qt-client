@@ -1,0 +1,179 @@
+# Roadmap
+
+Where Telemetry goes next, across its three repositories, and in which order.
+Planned on 11 November 2026 from a review of the libraries, the program and other
+tools, and corrected by the owner's decisions of the same day. A status here is as of
+the document's last edit; once a slice has a pull request, the pull request is the
+record.
+
+The repositories:
+
+- [telemetry-sdk](https://github.com/shpegun60/telemetry-sdk): everything that is not
+  GUI. The protocol, the device model, the codec, the C++ and JS clients, the
+  transports, the device-side server and the generator.
+- [telemetry-ux](https://github.com/shpegun60/telemetry-ux): the GUI library. The Qt
+  Quick panels, the web Configurator, the providers and bindings, and starters.
+- **telemetry-qt-client** (this repository): the ready Qt program. It is built on the
+  two libraries, has the emulated device built in, and is the model for writing one's
+  own program.
+
+Related documents: the [client symmetry decision](CLIENT_SYMMETRY.md), the
+[architecture review of the split](ARCHITECTURE_REVIEW.md), the
+[market comparison](MARKET_COMPARISON.md), the [window design](WINDOW_DESIGN.md) and
+the [connection methods](CONNECTION_METHODS.md).
+
+## Decisions taken (owner, 11 November 2026)
+
+- **Libraries and a program.** The two libraries stay libraries. A third repository
+  holds the ready program, in Qt Quick and C++, so "start here" means opening one
+  project in Qt Creator and pressing Run.
+- **Docking: KDDockWidgets.** It is the existing, checked example, and the owner chose
+  convenience over writing a docking of our own. The README carries the GPL/commercial
+  note.
+- **The GUIs use only the Dynamic client.** The Static provider leaves QML and the
+  web.
+- **The SDK keeps both clients symmetric in essence:** the same operations, statuses and
+  outcomes, each in its own API style. Static is for a microcontroller and for any typed
+  C++ program, a PC included. Work is judged on completeness, Dynamic convenience and
+  Static convenience. Details: [CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md).
+- **The emulated device is one entry of the device list.** Connect starts it, and
+  Disconnect closes it. It has no buttons of its own. Its settings window is offered
+  while connected with it.
+- **A connection method is a subclass of one base class**, with its own settings form.
+  Methods may be specific to a device. Details:
+  [CONNECTION_METHODS.md](CONNECTION_METHODS.md).
+- **No web client repository for now.** No real device speaks the browser's WebSocket
+  profile yet. Web applications stay as examples in telemetry-ux.
+- **Versions:** each library accepts any patch of the same minor version.
+
+## Stages
+
+Order: close what is open, then make the libraries simpler to use (that removes code
+rather than adding it), then the measurement-first interface, then less maintenance.
+Each stage is a few small pull requests.
+
+1. **Finish what is open.** Merge the Watchlist table, the tree actions, writing while
+   polling and writing from a row. Remove the Static provider from the GUIs.
+2. **One simple entry point.**
+   - A QML `TelemetrySession` that owns the session and binding, so that panels take
+     `session:` and need no C++.
+   - One CMake target.
+   - A host TCP device server in the SDK.
+   - Access by name for one's own widgets.
+   - One page, "your device in a Qt panel in 15 minutes", whose snippets compile in
+     CI.
+
+   What it should look like for the user:
+
+   ```qml
+   TelemetrySession { id: dev; host: "127.0.0.1"; port: 5577 }
+   EndpointTreePanel { session: dev }
+   WatchlistPanel  { session: dev; fields: ["measure.*"] }
+   TrendPanel      { session: dev; field: "measure.Voltage" }
+   ```
+
+3. **A real device's data.**
+   - Struct members watched as rows from one read.
+   - Time and validity taken from a device-supplied snapshot, with host time only when
+     the device supplies none, and labelled as such. The emulated device gains such a
+     snapshot so this is tested without hardware.
+4. **A measurement-first interface.**
+   - The Watchlist survives a lost connection: values go stale with their age, Fields
+     are matched again by path, and polling resumes.
+   - Units and time come from presentation metadata.
+   - Plain wording from one string table for QML and the web.
+   - Protocol terms appear only in a developer view.
+5. **Less maintenance.** Stop committing evidence bundles, and move useful review probes
+   into regression tests.
+
+## Slices
+
+One reviewable change each, normally one pull request.
+
+| ID | Slice | Where | Depends on | Status |
+| --- | --- | --- | --- | --- |
+| S0-A | Trend repair: rows inserted rather than reset; numeric, "exact" and status-code roles; Trend uses them instead of parsing text | UX [#48](https://github.com/shpegun60/telemetry-ux/pull/48) | — | merged |
+| S0-B | Endpoint header fits a 280 px dock, tested at that width | UX [#49](https://github.com/shpegun60/telemetry-ux/pull/49) | — | merged |
+| S0-C | Docking example: KDDockWidgets pin, licence, build, restore checks that can fail | UX [#54](https://github.com/shpegun60/telemetry-ux/pull/54) | S0-A | merged |
+| S0-D | `EncodedProfile.hpp` compiles on its own | SDK [#46](https://github.com/shpegun60/telemetry-sdk/pull/46) | — | merged |
+| S0-F | A selected Command no longer holds the Watchlist; refusals say why; one row limit of 1024 | UX [#51](https://github.com/shpegun60/telemetry-ux/pull/51), [#55](https://github.com/shpegun60/telemetry-ux/pull/55) | S0-A | #51 merged; #55 open |
+| W-1 | Writing while the Watchlist polls: writes first, one portion at most in the queue, the written Field read again at once; interval 0 = continuous at low priority | UX [#55](https://github.com/shpegun60/telemetry-ux/pull/55) | S0-F | open |
+| W-2 | Write a watched Field from its row (Live Expressions with writing; only Fields are ever watched) | UX [#57](https://github.com/shpegun60/telemetry-ux/pull/57) | W-1, S4-H | open (draft until W-1 and S4-H merge) |
+| V-1 | Any patch of the same minor version accepted | SDK [#47](https://github.com/shpegun60/telemetry-sdk/pull/47), UX [#58](https://github.com/shpegun60/telemetry-ux/pull/58) | — | open |
+| C1 | This repository: the program, the emulated device built in, every check in `tests/run_all.py` | telemetry-qt-client | — | done |
+| C2 | Connection methods: `ConnectionMethod` and its list; TCP and the emulated device as subclasses; the selector, its panel, the start card and Recent built from them | telemetry-qt-client | C1 | in review; the SDK steps (links, framings, `ConnectionSession::connect(transport)`, serial) follow in [CONNECTION_METHODS.md](CONNECTION_METHODS.md) |
+| B1–B5 | Static provider out of QML and the web; its required checks retired with it | UX | — | planned ([CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md)) |
+| A1–A8 | Static and Dynamic symmetric in the SDK: grouped reads, statuses, outcomes, convenience | SDK | — | planned ([CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md)) |
+| S1-A | Host TCP device server in the SDK; the emulated device and the examples use it instead of their own glue | SDK, then UX and this repository | — | branch started, no pull request |
+| S1-B | QML `TelemetrySession`; panels take `session:`; Trend history creatable from QML; one `TelemetryUX::qml` target | UX | S0-F | planned |
+| S1-C | Access by name: `field(path)`, `watchPaths([...])` | UX | S1-B | planned |
+| S1-D | `qt-device` starter; the 15-minute page; documentation snippets compiled in CI | SDK, UX | S1-A, S1-B | planned |
+| S2-B | One behavioural test suite for both SDK clients; then freeze the panel and provider API | SDK, UX | B1–B5, A1–A8 | planned |
+| S3-A | Watch struct members: one read, several rows | UX | B1–B5 | planned |
+| S3-B | Device snapshot time and validity in Trend and statuses | UX | S3-A | planned |
+| S3-D | Record the Watchlist to CSV with device time, validity and status; export the Trend; copy a table | UX | S3-B | planned |
+| S3-E | Trend v2: several series, colours, legend with live values, pause, cursor, statistics, fixed axes and window | UX | S3-B | planned |
+| S4-B | The Watchlist survives a lost connection | UX | B1–B5 | planned |
+| S4-D | Units, time, decimals and a "confirm" flag for Commands from presentation metadata, Qt and web | SDK, UX | S3-B | planned |
+| S4-E | Disabled styling, Tab order, menu checkmarks | UX | — | planned |
+| S4-F | Plain wording, one string table, developer view for protocol terms | UX | S4-E | planned |
+| S4-G | Measure / Configure / Developer views (Ctrl+1..3) as layout presets | this repository | — | planned |
+| S4-H | Watch as a table: Name, Value, Unit, Age, Status; min/max/mean; limits; sorting, selection, Delete, Ctrl+C | UX [#52](https://github.com/shpegun60/telemetry-ux/pull/52) | S4-D | first part open |
+| S4-I | Workspace file: connections, watched paths, interval, Trend series, layout; never connects or polls by itself | this repository | S1-C, S4-B | planned |
+| S4-J | Direct manipulation: drag onto Watch or Trend, right-click menus, Ctrl+K, shortcuts | UX [#53](https://github.com/shpegun60/telemetry-ux/pull/53) | S4-H | tree part open |
+| S6-A | Parameter set: snapshot the writable Fields to a file; compare the device against it | UX | B1–B5, S1-C | planned |
+| S6-B | Apply chosen differences with readback; "live, not committed" marker; Commit as its own confirmed step | UX, SDK convention | S6-A | planned |
+| S6-C | Configure table (Device, New, State; Apply selected, Revert, Commit) | UX | S6-B, S4-G | planned |
+| S7-A | Command-line tool `list/read/write/call/watch --csv` with JSON output; a Python package later | SDK | S1-A | planned |
+| S7-B | Device-side access levels | SDK | a device that serves writes | later |
+| W6 | The old web page's handling of connection attempts and retirement folded into `examples/web_device_starter`, Dynamic only | UX | B1–B5 | planned |
+
+The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
+"not a Telemetry device") joins the header with the error kinds of C2.
+
+## How to measure "simpler"
+
+Repeat the same measurements after each stage. The targets are a proposal awaiting
+confirmation.
+
+| Measure | 11 Nov 2026 | Proposed target |
+| --- | --- | --- |
+| From nothing to your device's values in a Qt panel | ~45 min, reading source | under 15 min from the documentation alone |
+| Documents a newcomer had to read | ~15 | 1–2 |
+| Concepts (device / client) | ~10 / ~8 | clearly fewer, counted the same way |
+| User code: server | ~95 lines of glue | 0, a ready server |
+| User code: client | ~20 C++ + ~65 QML | ~15 QML, no C++ |
+| CMake | 2 packages, 4 components, 3 targets | 1 package, 1 target |
+| Actions from launch to the first value in the GUI | 4–6 | 3 or fewer |
+| Active controls after connecting | 48 | about half, in the operator's view |
+
+No measurement yet supports the claim that Telemetry is more convenient than other
+tools: there are no task times, error counts or user sessions. Other tools cannot speak
+Telemetry, so a fair test puts the same data source behind each. The smallest useful
+test:
+
+- **People:** 3–5, at least one who did not build Telemetry.
+- **Setup:** one fixed build at 1600×900. The emulated device is the source, or a real
+  device.
+- **Baseline:** the tools the team uses today for the same jobs.
+- **Tasks:**
+  - find a Field whose name appears in two groups;
+  - watch 8 values at 500 ms and stop;
+  - change Gain, apply it and confirm the readback;
+  - arrange the panels, restart and get the arrangement back;
+  - disconnect during a write.
+- **Record:** completion, time, errors, requests for help and a 1–5 rating, with "not
+  applicable" where a tool lacks the function.
+
+The same tasks also settle whether operators need the generic tree at all, and whether
+a web interface earns its cost.
+
+## Decisions still open
+
+1. **QML leads and the web keeps the same contract:** agreed?
+2. **The targets** in the measurement table: confirm or change them.
+3. **The user test:** who takes part, and when.
+4. **What "Modbus" means:** Telemetry carried inside Modbus (a connection method), or a
+   device's own register map (a different device model). See
+   [CONNECTION_METHODS.md](CONNECTION_METHODS.md#modbus-an-open-question).
+5. **A web user:** a separate web client becomes worth building once one is named.
