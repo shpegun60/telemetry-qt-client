@@ -320,6 +320,132 @@ panels:
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
 
+## A device without a descriptor: files only
+
+The owner's rule: the program always connects, and the device's files stay
+navigable even when telemetry is impossible - mainly for debugging, for example a
+typo in the descriptor's file name.
+
+### Three outcomes of discovery
+
+1. **Telemetry.** A valid descriptor; everything works, the files included.
+2. **Files only.** The device answers Resource List correctly, but:
+   - its list has no `/telemetry/descriptor.bin`;
+   - the descriptor is there but rejected (size, version, truncation, fingerprint);
+   - or a capability file does not match it.
+   Telemetry is not available, and the connection stays open for the files.
+3. **Failed.** The replies do not follow the protocol (malformed or garbage
+   frames), or the device does not answer the first request. Once the framing is
+   broken the stream cannot be trusted: the connection closes, with no files.
+
+The SDK reports the outcome and its reason as an enum with detail; this program
+writes the words, so they can be translated.
+
+### How the SDK does it (architect)
+
+- **One queue in both modes.** Files-only mode uses the same `DeviceClient` and
+  request queue as telemetry, with a backend that accepts only Resource requests
+  and an admission that needs a session but no descriptor. There is no second
+  queue repeating its deadlines, cancel and drain.
+- **The file API is written once**, against "a client that accepts Resource
+  requests": the telemetry client when there is a descriptor, the files-only one
+  when there is not.
+- **The transport** stays open after a files-only discovery, accepts only Resource
+  packets and refuses Encoded ones.
+- When Encoded traffic exists, file requests share its queue; in files-only mode
+  there is none. Two clients never share one transport.
+- A device moves from files only to telemetry only through a new connection and
+  discovery, never in place.
+
+### How it looks (designer)
+
+**Tone.** Files only is a **warning**, amber (`warningContainer`, `warning` text,
+a `!` glyph): the link works and the files can be used. Red stays for "nothing
+works". The words always say that telemetry is unavailable; colour never carries
+it alone.
+
+**Where it shows:**
+- **Header:** the button reads Disconnect. The chip reads
+  `! Files only: <short reason>` with a `Details` link, which brings the Watchlist
+  dock forward and focuses the message card's heading. Window title:
+  `<label> (files only) — Telemetry Client`.
+- **Status bar:** `TCP · 192.168.1.10:5577 · files only`.
+- **Watchlist dock:** a message card where the start card is, over any rows kept
+  from an earlier connection (they return with telemetry):
+  ```
+  Telemetry is not available                                (heading)
+  <the long reason; paths in the fixed font>
+  <the typo hint, when there is one>                    Show it
+  [Show device files]   Connect again
+  ```
+- **Device tree, Trend and Details** are not hidden, because that would rearrange
+  the user's layout. Each shows one centred line: `Telemetry is not available on
+  this device.` They have no buttons: the actions are in one place, the card.
+  The Device menu's Watch items are disabled.
+- **Device files** opens itself once per files-only connection, at its default
+  place, as the current tab beside the Device tree. It does not take focus. If the
+  user closes it, it stays closed until the next files-only connection.
+
+**Wording.** Short forms go on the chip, long forms on the card and in the chip's
+tooltip; all through `qsTr`.
+
+| Reason | Chip | Card |
+|---|---|---|
+| No descriptor | `! Files only: no descriptor` | `The device answered, but its file list has no /telemetry/descriptor.bin, so this program cannot know its Fields, Commands and Services. You can still browse and download its files.` |
+| Descriptor rejected | `! Files only: descriptor rejected` | `The device has /telemetry/descriptor.bin, but this program cannot use it: %1. You can still browse and download its files.` |
+| Capability mismatch | `! Files only: capabilities do not match` | `The device's descriptor was read, but %1 does not match it, so this program cannot use the device safely. You can still browse and download its files.` |
+
+`%1` of a rejected descriptor is one of: `it is empty`; `it is %1 bytes, more than
+the %2 bytes this program accepts`; `it is version %1; this program reads version
+%2`; `it ends early, at byte %1`; `its fingerprint does not match its content`. Of
+a capability mismatch, the file concerned, such as `/telemetry/read-many.bin`.
+
+**The typo hint**, with "no descriptor" only, at most three candidates, closest
+first. A candidate is the same path in different case, a path within two edits of
+`/telemetry/descriptor.bin`, or `descriptor.bin` in another folder.
+- One: `Found /telemetry/descripter.bin. This program looks for
+  /telemetry/descriptor.bin. Is the name mistyped in the firmware?`
+- Several: `Found similar names: /telemetry/descripter.bin, /cfg/descriptor.bin.
+  This program looks for /telemetry/descriptor.bin.`
+- Paths are in the fixed font so their letters line up; the letters that differ may
+  be underlined (underlined, not coloured only).
+
+**Failed** keeps the red chip with Retry; the connection closes and there are no
+files. A network failure never reads like a device that answered wrongly:
+
+| Case | Chip | Card |
+|---|---|---|
+| Protocol violation | `Not a Telemetry device` | `Something answered at %1, but its replies do not follow the Telemetry protocol. Check the port, or the baud rate on a serial line.` |
+| No reply to discovery | `Device did not reply` | `The connection to %1 opened, but the device did not answer the first request.` |
+| Refused (as today) | `Nothing at %1` | — |
+| Unreachable (as today) | `Can't reach %1` | — |
+
+**Actions.**
+- On the card: `Show device files` (primary), which raises the dock and focuses
+  its list.
+- On the card: `Connect again` (secondary), which disconnects and connects with
+  the same settings, for the loop after reflashing.
+- Inline links: `Show it` after a typo hint selects that file in Device files;
+  `Download descriptor.bin…` after a rejected descriptor saves the file to inspect.
+- The chip has only `Details`. There is no separate Retry in files-only mode;
+  `Connect again` is that action.
+
+**Recent.** A files-only connection is saved like any other - the address worked,
+and the user comes back to it after the next flash. The row shows no outcome,
+because the outcome belongs to that moment's firmware, not to the address.
+Failed connections are not saved, as today.
+
+**Accessibility.**
+- Entering files only is announced once: `Connected. Telemetry is not available:
+  no descriptor. Device files is open.` This uses `Accessible.announce` on Qt 6.8
+  and later, and the status bar below that.
+- When Connect was pressed from the keyboard, focus moves to `Show device files`,
+  whose description is the long reason. That also keeps the next Enter from landing
+  on Disconnect. After a mouse click, focus stays where it was.
+- The card's heading is a real heading for screen readers. The other docks' lines
+  are plain labels in reading order. `Details`, `Show it` and
+  `Download descriptor.bin…` are links with 24 px targets and the focus frame.
+
 ## The SDK plan (architect, 11 November 2026)
 
 What the code already allows:
