@@ -280,6 +280,7 @@ ApplicationWindow {
                     transfers: fileTransfers
                     onDownloadRequested: function(selection) { window.downloadFiles(selection) }
                     onOpenRequested: function(file) { window.openDeviceFile(file) }
+                    onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
                     onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                 }
             }
@@ -314,9 +315,36 @@ ApplicationWindow {
                                 // same name carry their folder (OpenFiles).
                                 text: name
                                 width: implicitWidth
-                                ToolTip.visible: hovered && devicePath.length > 0
+                                // Room for the tab's × at its end.
+                                rightPadding: closeTab.width + 8
+                                ToolTip.visible: hovered && devicePath.length > 0 && !closeTab.hovered
                                 ToolTip.text: devicePath
                                 Accessible.description: devicePath
+                                // Every tab closes with its ×, as tabs everywhere do;
+                                // it shows on the current tab and under the pointer.
+                                ToolButton {
+                                    id: closeTab
+                                    objectName: "viewerTabClose"
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 4
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    implicitWidth: 24
+                                    implicitHeight: 24
+                                    flat: true
+                                    focusPolicy: Qt.NoFocus
+                                    opacity: viewerTab.checked || viewerTab.hovered || hovered ? 1 : 0
+                                    text: qsTr("×")
+                                    Accessible.name: qsTr("Close %1").arg(viewerTab.name)
+                                    onClicked: window.closeViewerTab(viewerTab.index)
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    onTapped: function(point) {
+                                        viewerTabs.currentIndex = viewerTab.index
+                                        tabMenu.row = viewerTab.index
+                                        tabMenu.popup(viewerTab, point.position.x, point.position.y)
+                                    }
+                                }
                                 // While the file is read: a line along the tab's edge.
                                 Rectangle {
                                     visible: viewerTab.loading
@@ -350,7 +378,11 @@ ApplicationWindow {
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
                                 }
                                 onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
+                                onSaveAsRequested: function(localFile) { window.saveViewerFileAs(localFile) }
                                 onCloseRequested: window.closeViewerTab(index)
+                                // Open with ▸ Another program: once read, handed over.
+                                onReadyChanged: if (ready && window.takeExternal(content.localFile))
+                                    Qt.openUrlExternally(fileTransfers.urlOfLocalFile(content.localFile))
                             }
                         }
                     }
@@ -529,11 +561,31 @@ ApplicationWindow {
     }
     // Open: a tab in the Viewer at once, which follows the read of the device's
     // copy in its folder and then shows the file, or says why it could not.
+    // Open with gives the view ("table", "text", "hex"), or "external" to hand
+    // the copy to another program once it is read.
+    property var externalPending: ({})
     function openDeviceFile(file) {
+        openDeviceFileAs(file, "")
+    }
+    function openDeviceFileAs(file, view) {
         const local = fileTransfers.localPathFor(deviceFolder(), file.path)
+        if (view === "external")
+            externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local) < 0)
             return
-        showViewerTab(openFiles.rowOf(local))
+        const row = openFiles.rowOf(local)
+        showViewerTab(row)
+        if (view === "table" || view === "text" || view === "hex") {
+            const viewer = viewerPages.itemAt(row)
+            if (viewer)
+                viewer.mode = view
+        }
+    }
+    function takeExternal(localFile) {
+        if (!externalPending[localFile])
+            return false
+        delete externalPending[localFile]
+        return true
     }
     function showViewerTab(row) {
         viewerTabs.currentIndex = row
@@ -553,6 +605,31 @@ ApplicationWindow {
             fileTransfers.cancelFor(viewer.content.localFile)
         openFiles.close(row)
     }
+    // The tab menu's closes: every other tab, those to the right, all.
+    function closeOtherViewerTabs(row) {
+        for (let i = openFiles.count - 1; i >= 0; --i)
+            if (i !== row)
+                closeViewerTab(i)
+    }
+    function closeViewerTabsRightOf(row) {
+        for (let i = openFiles.count - 1; i > row; --i)
+            closeViewerTab(i)
+    }
+    function closeAllViewerTabs() {
+        for (let i = openFiles.count - 1; i >= 0; --i)
+            closeViewerTab(i)
+    }
+    function currentViewer() {
+        return openFiles.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
+    }
+    // Save as: the local copy, byte for byte, where a save dialog says.
+    function saveViewerFileAs(localFile) {
+        if (!localFile || localFile.length === 0)
+            return
+        saveAsDialog.pending = localFile
+        saveAsDialog.selectedFile = fileTransfers.urlOfLocalFile(localFile)
+        saveAsDialog.open()
+    }
     // Reload in the Viewer: the same device file read again, by its path.
     function reopenDeviceFile(devicePath) {
         const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
@@ -563,11 +640,118 @@ ApplicationWindow {
         const path = String(localPath).replace(/\\/g, "/")
         Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
     }
-    // The Viewer's tabs from the keyboard: close, next, previous.
+    // The Viewer's tabs from the keyboard: close, next, previous; the file's
+    // own keys only while the Viewer has the keyboard.
     Shortcut {
         sequence: "Ctrl+W"
         enabled: viewerDock.isOpen && openFiles.count > 0
         onActivated: window.closeViewerTab(viewerTabs.currentIndex)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+W"
+        enabled: viewerDock.isOpen && openFiles.count > 0
+        onActivated: window.closeAllViewerTabs()
+    }
+    Shortcut {
+        sequence: "Ctrl+R"
+        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().reloadable
+        onActivated: window.reopenDeviceFile(window.currentViewer().content.devicePath)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+S"
+        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
+        onActivated: window.saveViewerFileAs(window.currentViewer().content.localFile)
+    }
+    Shortcut {
+        sequence: "Alt+Shift+C"
+        enabled: !!window.currentViewer() && window.currentViewer().activeFocus
+        onActivated: Clipboard.setText(window.currentViewer().shownPath)
+    }
+    Shortcut {
+        sequence: "Alt+Shift+R"
+        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
+        onActivated: window.showInFolder(window.currentViewer().content.localFile)
+    }
+    // A Viewer tab's menu: the closes first, as in an editor, then the file.
+    Menu {
+        id: tabMenu
+        objectName: "viewerTabMenu"
+        property int row: -1
+        readonly property var viewer: row >= 0 && row < openFiles.count ? viewerPages.itemAt(row) : null
+        MenuItem {
+            objectName: "viewerTabMenuClose"
+            text: qsTr("&Close\tCtrl+W")
+            onTriggered: window.closeViewerTab(tabMenu.row)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuCloseOthers"
+            text: qsTr("Close &others") + (openFiles.count > 1 ? "" : qsTr(" (only one tab)"))
+            enabled: openFiles.count > 1
+            onTriggered: window.closeOtherViewerTabs(tabMenu.row)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuCloseRight"
+            text: qsTr("Close tabs to the righ&t") + (tabMenu.row < openFiles.count - 1 ? "" : qsTr(" (none to the right)"))
+            enabled: tabMenu.row < openFiles.count - 1
+            onTriggered: window.closeViewerTabsRightOf(tabMenu.row)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuCloseAll"
+            text: qsTr("Close &all\tCtrl+Shift+W")
+            onTriggered: window.closeAllViewerTabs()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "viewerTabMenuReload"
+            text: qsTr("&Reload%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
+            enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable
+            onTriggered: window.reopenDeviceFile(tabMenu.viewer.content.devicePath)
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "viewerTabMenuSaveAs"
+            text: qsTr("&Save as…\tCtrl+Shift+S")
+            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
+            onTriggered: window.saveViewerFileAs(tabMenu.viewer.content.localFile)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuCopyPath"
+            text: qsTr("Copy &path\tAlt+Shift+C")
+            enabled: !!tabMenu.viewer
+            onTriggered: Clipboard.setText(tabMenu.viewer.shownPath)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuCopyLocalPath"
+            text: qsTr("Copy &local path")
+            enabled: !!tabMenu.viewer
+            onTriggered: Clipboard.setText(tabMenu.viewer.content.localFile)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuShow"
+            text: qsTr("Show in &folder\tAlt+Shift+R")
+            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
+            onTriggered: window.showInFolder(tabMenu.viewer.content.localFile)
+        }
+        MenuItem {
+            objectName: "viewerTabMenuExternal"
+            text: qsTr("Open in another pro&gram")
+            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
+            onTriggered: Qt.openUrlExternally(fileTransfers.urlOfLocalFile(tabMenu.viewer.content.localFile))
+        }
+    }
+    FileDialog {
+        id: saveAsDialog
+        property string pending: ""
+        title: qsTr("Save a copy of the file")
+        fileMode: FileDialog.SaveFile
+        onAccepted: {
+            const target = fileTransfers.localFileOf(selectedFile)
+            const problem = fileTransfers.copyFile(pending, target)
+            if (problem.length > 0)
+                connectionController.logged(problem, true)
+            pending = ""
+        }
+        onRejected: pending = ""
     }
     Shortcut {
         sequence: "Ctrl+Tab"

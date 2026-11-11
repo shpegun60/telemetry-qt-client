@@ -382,6 +382,32 @@ int main(int argc, char** argv)
                     tabs->setProperty("currentIndex", 0);
                     shot("-table.png");
                 }
+                // The menus instead of buttons: a file's in the Device files
+                // tree, and a Viewer tab's.
+                call(root, "showPanelByName", QStringLiteral("files"));
+                wait(150);
+                auto* filesPane = findVisibleItem(QStringLiteral("deviceFilesPane"));
+                auto* filesTree = findVisibleItem(QStringLiteral("deviceFilesTree"));
+                if (filesPane && filesTree) {
+                    QMetaObject::invokeMethod(filesPane, "openMenu",
+                                              Q_ARG(QVariant, QVariant::fromValue(files.indexOfPath(QStringLiteral("/logs/events.csv")))),
+                                              Q_ARG(QVariant, QVariant::fromValue<QObject*>(filesTree)), Q_ARG(QVariant, 40),
+                                              Q_ARG(QVariant, 60));
+                    shot("-filemenu.png");
+                    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+                    QGuiApplication::sendEvent(&window, &escape);
+                    QMetaObject::invokeMethod(filesPane, "showProperties",
+                                              Q_ARG(QVariant, QVariant::fromValue(files.indexOfPath(QStringLiteral("/data/capture.bin")))));
+                    shot("-properties.png");
+                    QGuiApplication::sendEvent(&window, &escape);
+                }
+                if (auto* tabMenu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu"))) {
+                    tabMenu->setProperty("row", 0);
+                    QMetaObject::invokeMethod(tabMenu, "open");
+                    shot("-tabmenu.png");
+                    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+                    QGuiApplication::sendEvent(&window, &escape);
+                }
             }
             std::printf("viewer: table=%d hex=%d tabs=%d\n", table, hex, tabs ? tabs->property("count").toInt() : -1);
             // Download every file into a folder, under the device's paths.
@@ -414,10 +440,15 @@ int main(int argc, char** argv)
                                     QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
             std::printf("download: queued=%d saved capture=%d all=%d (%s)\n", queued, captured, downloaded,
                         qPrintable(taken.join(QLatin1Char(' '))));
+            // The tab menu's closes: to the right of the first leaves one tab,
+            // and every tab carries its own close button.
+            const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr;
+            call(root, "closeViewerTabsRightOf", 0);
+            const bool closedRight = tabs && tabs->property("count").toInt() == 1;
+            std::printf("tabs: close buttons=%d closed to the right=%d\n", closeButtons, closedRight);
             // Renamed on the device: the next connection keeps the same folder
             // under the new name, once no tab holds a file in it.
-            call(root, "closeViewerTab", 1);
-            call(root, "closeViewerTab", 0);
+            call(root, "closeAllViewerTabs");
             auto* method = app.method(QStringLiteral("emulated"));
             auto* emulated = method ? method->property("device").value<QObject*>() : nullptr;
             const bool renamedOnDevice =
@@ -439,7 +470,8 @@ int main(int argc, char** argv)
             // Back to its own name, so the next run starts where this one did.
             if (emulated)
                 emulated->setProperty("deviceName", QStringLiteral("Emulated device"));
-            return listed && identified && named && table && hex && twoTabs && downloaded && followed;
+            return listed && identified && named && table && hex && twoTabs && downloaded && closeButtons && closedRight &&
+                   followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
