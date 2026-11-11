@@ -350,11 +350,13 @@ int main(int argc, char** argv)
             if (interrupted) {
                 call(root, "select", QStringLiteral("tcp"),
                      QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
+                // The device that waits was selected again; picking another target
+                // names it, and the main button still reads Reconnect and leads back.
                 auto* button = findItem(QStringLiteral("connectButton"));
-                auto* reconnect = findItem(QStringLiteral("retryLink"));
                 namesRecovery = root->property("selectionProblem").toString().startsWith(
                                     QStringLiteral("Reconnect to Emulated device first")) &&
-                                button && !button->isEnabled() && reconnect && reconnect->isVisible();
+                                button && button->isEnabled() &&
+                                button->property("text").toString() == QStringLiteral("Reconnect");
                 // With --screenshot, the window while the request waits, beside the final picture.
                 device.clearWatch();
                 wait(200);
@@ -485,6 +487,12 @@ int main(int argc, char** argv)
                 const QFileInfo file(path);
                 window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-panel.png")));
             }
+            // Every action is reachable from the keyboard and named for a screen reader.
+            auto* errorsLink = findItem(QStringLiteral("statusErrors"));
+            auto* selectorItem = findItem(QStringLiteral("connectionSelector"));
+            expect(errorsLink && errorsLink->property("focusPolicy").toInt() == Qt::StrongFocus &&
+                   selectorItem && !selectorItem->property("text").toString().isEmpty(),
+                   "links take keyboard focus; the selector has a name");
             // Labels and problems from the method itself.
             auto* tcp = app.method(QStringLiteral("tcp"));
             expect(tcp && tcp->label({{QStringLiteral("host"), QStringLiteral("::1")}, {QStringLiteral("port"), 5577}}) ==
