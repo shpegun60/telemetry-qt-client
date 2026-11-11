@@ -5,7 +5,6 @@ import QtQuick
 import Telemetry.UX
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Window
 
 Window {
     id: settings
@@ -106,7 +105,7 @@ Window {
             Caption { text: qsTr("Gain") }
             Value { text: Number(settings.device.gain).toFixed(3) }
             Caption { text: qsTr("Enabled") }
-            Value { text: settings.device.enabled ? "yes" : "no" }
+            Value { text: settings.device.enabled ? qsTr("yes") : qsTr("no") }
             Caption { text: qsTr("Sample period") }
             Value { text: qsTr("%1 ms").arg(settings.device.samplePeriodMs) }
             Caption { text: qsTr("Writes") }

@@ -331,7 +331,7 @@ ApplicationWindow {
         function onStateChanged() {
             const outcomes = { Write: device.writeOutcome, Command: device.commandOutcome,
                                Service: device.serviceOutcome }
-            const kinds = { Write: qsTr("WriteqsTr("), Command: qsTr(")CommandqsTr("), Service: qsTr(")Service") }
+            const kinds = { Write: qsTr("Write"), Command: qsTr("Command"), Service: qsTr("Service") }
             for (const kind in outcomes) {
                 const text = outcomes[kind]
                 if (text && text.length > 0 && text !== window.lastOutcomes[kind]) {
@@ -376,6 +376,7 @@ ApplicationWindow {
     property alias activeText: connectionController.activeText
     property alias methodWindowOffered: connectionController.methodWindowOffered
     function select(id, settings) { return connectionController.select(id, settings) }
+    function menuTexts() { return window.menuBar.texts() }
     function newestLogEntry() {
         return eventLog.count > 0 ? eventLog.get(0).text : ""
     }

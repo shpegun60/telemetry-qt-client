@@ -122,7 +122,7 @@ QtObject {
         if (reason.length > 0) {
             activeMethod = null
             openFailure = reason
-            logged(qsTr("Could not connect to %1: %2").arg(activeText).arg(reason), true)
+            logged(qsTr("Could not connect to %2: %1").arg(reason).arg(activeText), true)
             return false
         }
         return true

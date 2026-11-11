@@ -122,7 +122,7 @@ Basic.Button {
             Label {
                 visible: selector.controller.recentShown.length > 0
                 text: qsTr("Recent")
-                color: Theme.textMuted
+                color: Theme.textSecondary
                 font.pointSize: Type.caption
                 font.weight: Type.headingWeight
             }
@@ -142,18 +142,22 @@ Basic.Button {
                         spacing: 8
                         Label {
                             text: selector.controller.methodById(recentRow.modelData.method).title
-                            color: Theme.textMuted
+                            color: recentRow.enabled ? Theme.textMuted : Theme.textDisabled
                             elide: Text.ElideRight
                             Layout.preferredWidth: 96
                         }
                         Label {
                             text: recentRow.modelData.label
-                            color: Theme.textPrimary
+                            color: recentRow.enabled ? Theme.textPrimary : Theme.textDisabled
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
-                        Label { text: Format.whenText(recentRow.modelData.time); color: Theme.textMuted; font.pointSize: Type.caption }
+                        Label {
+                            text: Format.whenText(recentRow.modelData.time)
+                            color: recentRow.enabled ? Theme.textMuted : Theme.textDisabled
+                            font.pointSize: Type.caption
+                        }
                     }
                     onClicked: {
                         selector.controller.select(modelData.method, modelData.settings)
@@ -169,7 +173,7 @@ Basic.Button {
             }
             Label {
                 text: qsTr("New connection")
-                color: Theme.textMuted
+                color: Theme.textSecondary
                 font.pointSize: Type.caption
                 font.weight: Type.headingWeight
                 Layout.topMargin: selector.controller.recentShown.length > 0 ? 8 : 0

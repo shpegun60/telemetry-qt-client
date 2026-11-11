@@ -490,6 +490,19 @@ int main(int argc, char** argv)
                 const QFileInfo file(path);
                 window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-panel.png")));
             }
+            // The menus read as written: every title and item, in order.
+            const QStringList menus = call(root, "menuTexts").toStringList();
+            const QStringList expectedMenus{
+                QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"), QStringLiteral("E&xit"),
+                QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
+                QStringLiteral("Details"), QStringLiteral("&Advanced"), QStringLiteral("Batch"),
+                QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
+                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
+                QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
+                QStringLiteral("&Allow changes and calls"), QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
+            if (menus != expectedMenus)
+                std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
+            expect(menus == expectedMenus, "every menu title and item reads as written");
             // Every action is reachable from the keyboard and named for a screen reader.
             auto* errorsLink = findItem(QStringLiteral("statusErrors"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));

@@ -19,6 +19,24 @@ MenuBar {
     signal aboutRequested()
     signal exitRequested()
 
+    // For telemetry-qt-client-checks: every menu title and item text, in order.
+    function texts() {
+        const out = []
+        function walk(menu) {
+            out.push(menu.title)
+            for (let i = 0; i < menu.count; ++i) {
+                const item = menu.itemAt(i)
+                if (item && item.subMenu)
+                    walk(item.subMenu)
+                else if (item && item.text !== undefined && item.text.length > 0)
+                    out.push(item.text)
+            }
+        }
+        for (let i = 0; i < count; ++i)
+            walk(menuAt(i))
+        return out
+    }
+
     Menu {
         title: qsTr("&File")
         MenuItem {
@@ -68,7 +86,7 @@ MenuBar {
         MenuItem {
             objectName: "methodWindowItem"
             text: bar.controller.methodWindowOffered
-                  ? qsTr("&%1…qsTr(").arg(bar.controller.activeMethod.deviceWindowTitle) : ")"
+                  ? qsTr("&%1…").arg(bar.controller.activeMethod.deviceWindowTitle) : ""
             visible: bar.controller.methodWindowOffered
             height: visible ? implicitHeight : 0
             onTriggered: bar.methodWindowRequested()
@@ -80,7 +98,7 @@ MenuBar {
             onTriggered: bar.provider.refreshWatch()
         }
         MenuItem {
-            text: bar.provider.watchActive ? qsTr("&Stop polling\tCtrl+F5qsTr(") : qsTr(")&Start polling\tCtrl+F5")
+            text: bar.provider.watchActive ? qsTr("&Stop polling\tCtrl+F5") : qsTr("&Start polling\tCtrl+F5")
             enabled: bar.session.ready && bar.provider.watchCount > 0
             onTriggered: bar.pollingToggled()
         }

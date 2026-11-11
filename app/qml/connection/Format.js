@@ -1,6 +1,6 @@
 // Formatting for the connection views. MIT.
 
-// The time today, "yesterday", else the date: short forms of the user's locale.
+// The time today, "yesterday", days within a week, else the user's short date.
 function whenText(iso) {
     const time = new Date(iso)
     if (!iso || isNaN(time.getTime()))
@@ -8,9 +8,14 @@ function whenText(iso) {
     const now = new Date()
     if (time.toDateString() === now.toDateString())
         return time.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-    return time.toDateString() === yesterday.toDateString() ? qsTr("yesterday")
-         : time.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    const day = new Date(time.getFullYear(), time.getMonth(), time.getDate())
+    const days = Math.round((today - day) / 86400000)
+    if (days === 1)
+        return qsTr("yesterday")
+    if (days > 1 && days < 7)
+        return qsTr("%n day(s) ago", "", days)
+    return time.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
 }
 
 // A failure short enough for a chip.

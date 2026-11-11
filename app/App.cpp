@@ -165,19 +165,34 @@ void prepareApplication()
 {
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
+    // The application palette - for every window, dock title bars and floating
+    // docks included - from the Telemetry.UX Theme roles. Qt 6.4 cannot read a
+    // QML singleton from C++, so the values are repeated here and
+    // tests/check_palette.py holds them equal to Theme.qml.
+    struct Entry { QPalette::ColorRole role; const char* theme; const char* value; };
+    static constexpr Entry entries[] = {
+        {QPalette::Window, "surfaceTitleBar", "#263b4c"},
+        {QPalette::WindowText, "textPrimary", "#e8edf5"},
+        {QPalette::Base, "surface", "#17202b"},
+        {QPalette::AlternateBase, "surfaceAlternate", "#151d27"},
+        {QPalette::Text, "textPrimary", "#e8edf5"},
+        {QPalette::Button, "buttonFill", "#2a3c52"},
+        {QPalette::ButtonText, "textPrimary", "#e8edf5"},
+        {QPalette::Light, "buttonFillPressed", "#33475f"},
+        {QPalette::Midlight, "buttonFill", "#2a3c52"},
+        {QPalette::Dark, "surfaceBar", "#1a2533"},
+        {QPalette::Mid, "outlineVariant", "#2a3646"},
+        {QPalette::Shadow, "shadow", "#0b0f14"},
+        {QPalette::BrightText, "textSecondary", "#9fb0c3"},
+        {QPalette::Highlight, "stateSelected", "#215a68"},
+        {QPalette::HighlightedText, "selectedForeground", "#ffffff"},
+        {QPalette::PlaceholderText, "textMuted", "#8c9fb3"},
+        {QPalette::ToolTipBase, "surface", "#17202b"},
+        {QPalette::ToolTipText, "textPrimary", "#e8edf5"},
+    };
     QPalette palette;
-    palette.setColor(QPalette::Window, QColor(QStringLiteral("#263b4c")));
-    palette.setColor(QPalette::WindowText, QColor(QStringLiteral("#f0f5f9")));
-    palette.setColor(QPalette::Base, QColor(QStringLiteral("#17202b")));
-    palette.setColor(QPalette::Text, QColor(QStringLiteral("#e8edf5")));
-    palette.setColor(QPalette::Button, QColor(QStringLiteral("#233349")));
-    palette.setColor(QPalette::ButtonText, QColor(QStringLiteral("#e8edf5")));
-    palette.setColor(QPalette::Dark, QColor(QStringLiteral("#172331")));
-    palette.setColor(QPalette::Mid, QColor(QStringLiteral("#3b5267")));
-    palette.setColor(QPalette::BrightText, QColor(QStringLiteral("#bdcddd")));
-    palette.setColor(QPalette::Highlight, QColor(QStringLiteral("#215a68")));
-    palette.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
-    palette.setColor(QPalette::PlaceholderText, QColor(QStringLiteral("#718297")));
+    for (const auto& entry : entries)
+        palette.setColor(entry.role, QColor(QString::fromLatin1(entry.value)));
     QGuiApplication::setPalette(palette);
     // The type scale's base (Telemetry.UX Type): a 16 px body - Windows' 9 pt
     // system font becomes 12 pt - and a larger system font stays larger. Set

@@ -18,7 +18,7 @@ Rectangle {
 
     // A section label: sentence case, the caption step, medium weight.
     component SectionLabel: Label {
-        color: Theme.textMuted
+        color: Theme.textSecondary
         font.pointSize: Type.caption
         font.weight: Type.headingWeight
     }
@@ -33,7 +33,7 @@ Rectangle {
         property string detail
         readonly property bool started: card.controller.startingKey === key
         readonly property bool connectingHere: started && card.session.connecting
-        text: qsTr("%1, %2").arg(caption).arg(detail)
+        text: qsTr("%2, %1").arg(detail).arg(caption)
         Layout.fillWidth: true
         enabled: !card.controller.linkBusy && !card.controller.recoveryPending
         highlighted: started && !card.controller.linkBusy && card.controller.failure.length > 0
@@ -50,7 +50,8 @@ Rectangle {
             Label {
                 text: startRow.connectingHere ? qsTr("Connecting…") : startRow.detail
                 color: startRow.highlighted ? Theme.selectedForeground
-                     : startRow.connectingHere ? Theme.info : Theme.textMuted
+                     : startRow.connectingHere ? Theme.info
+                     : !startRow.enabled ? Theme.textDisabled : Theme.textMuted
                 font.pointSize: Type.caption
                 textFormat: Text.PlainText
             }
