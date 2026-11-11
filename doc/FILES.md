@@ -10,14 +10,47 @@ the design. The SDK plan for F-1 is added below once the architect has settled i
 The device serves a flat Resource filesystem:
 - **List** returns the file names. The names carry paths, for example
   `/telemetry/descriptor.bin`.
-- **Stat** returns a size and the Readable and Writable flags. It gives no kind and
+- **Stat** returns a size and the Readable and Writable flags. It gives no format and
   no time.
 - **Read** returns a file in pieces. Its cursor can expire (`CursorExpired`).
 - **Write** stores a file.
 
 Today a device lists only the files it registers: `descriptor.bin`, `session.bin`
 and `read-many.bin`. Logs and configurations appear once the firmware registers
-them. A file's kind and its time need F-1 or later SDK work.
+them. A file's format and its time need F-1 or later SDK work.
+
+## Formats and codecs
+
+Every file has a **format**: the name of its data format with a version, such as
+`telemetry.descriptor/3`, `telemetry.read-many-profile/1`, `log.events/1` or
+`settings.table/1`. The name ending, `.bin` everywhere today, says nothing about
+the format.
+
+A **codec** reads one or more formats. It decodes the bytes into something a viewer
+shows - a table, the descriptor's catalogue, text - and later it can encode them
+back for writing. A codec is tied to a format, not to a file: every log of format
+`log.events/1` opens with the same codec, however many logs there are.
+
+A file's format is found in this order:
+
+1. **The device registers it.** A device registers each special file, and it gives
+   the file's format there. The device publishes the list of paths and formats in
+   one index file, for example `/telemetry/files`. List and Stat are not changed,
+   and a device without the index simply has none.
+2. **The SDK's system paths.** The SDK owns the system files and their formats:
+   `/telemetry/descriptor.bin` is the descriptor, and `session.bin` and
+   `read-many.bin` are the profile records. So these open on devices that have no
+   index too.
+3. **A signature.** A codec may recognise its format from the file's first bytes,
+   as several SDK formats already start with a four-letter tag (`TEQ1`, `TRM1`,
+   `TBM1`). New formats should carry such a tag in their header. A codec also
+   checks the signature of a format the device declared before trusting it.
+4. **Nothing matched.** Valid UTF-8 opens as text, anything else as hex.
+
+The codecs for the system formats live in the SDK without Qt, so the Qt program,
+the web pages and the command-line tool share them. The registry that maps a format
+to its codec and its viewer lives in telemetry-ux. The program can register codecs
+of its own.
 
 ## Layout
 
@@ -66,10 +99,20 @@ There are two docks.
 - **Access** is written as words (`read`, `read, write`, `write only`). Below 360 px
   the column is hidden, and a file that cannot be read gets ` (write only)` after its
   name. Colour never carries access on its own.
-- **Kind** is an optional column from 480 px: `Descriptor`, `Table`, `Text` or
+- **Format** is an optional column from 480 px: `Descriptor`, `Table`, `Text` or
   `Binary`. It names what Open will show.
 
 ### Downloading
+
+Files are downloaded for two uses, and both decide how:
+- **Feeding the static generators and static clients.** The downloaded
+  `descriptor.bin` is the input of the SDK's static interface generator and of a
+  static client. So a download is the device's bytes exactly: nothing is decoded
+  or re-encoded, the file keeps its device name, its size is checked against Stat,
+  and a descriptor's fingerprint is checked against the one read at connect.
+- **Analysing later, elsewhere.** The files are ordinary files, so any tool can
+  read them, and File › Open file… opens them again in these viewers without a
+  device.
 
 - **What is downloaded:** Download acts on the marked files. With none marked, it
   acts on the current file and says so: `Download events.log…`.
@@ -89,15 +132,15 @@ There are two docks.
 ```
  ┌ descriptor.bin × ┬ events.log × ┬ gains.cfg × ┐
  │ [Summary][Endpoints][Bytes]      Compare with… ▾   Reload   Save as… │
- │ ……… content for this kind ………                                        │
+ │ ……… content for this format ………                                      │
  │ /telemetry/descriptor.bin · 4.2 KiB · read 12:04:41                   │
  └──────────────────────────────────────────────────────────────────────┘
 ```
 
-The viewer is chosen by the file's kind:
+The viewer is chosen by the file's format and its codec:
 
 - **Table** is for values, settings and logs.
-  - Columns can be sorted and filtered, and they come from the kind's schema.
+  - Columns can be sorted and filtered, and they come from the codec.
   - Numbers are right-aligned in tabular digits.
   - A log level is shown as a word plus a glyph, never by colour alone.
 - **Text** is read-only at first. Editing and writing back come later, behind
@@ -105,8 +148,8 @@ The viewer is chosen by the file's kind:
 - **Hex** shows offset, 16 bytes and ASCII in the fixed font.
   - `Ctrl+G` goes to an offset.
   - A selected range is read as u8, u16, u32 and f32, little-endian.
-- **Unknown files** are sniffed. Valid UTF-8 with few control characters opens as
-  Text, anything else as Hex. A `Text | Hex` switch is always there.
+- **Files without a codec** are sniffed. Valid UTF-8 with few control characters
+  opens as Text, anything else as Hex. A `Text | Hex` switch is always there.
 - **Files on disk:** File › Open file… (Ctrl+O) opens a downloaded file in the same
   viewers, with no connection needed.
 
@@ -234,16 +277,14 @@ Each change is a glyph plus a word, and colour only repeats it.
 It holds no dock code and is driven by the host and its provider, like the other
 panels:
 - **`FileListModel`** (C++): the virtual folders and their totals, with the roles
-  `name`, `path`, `isFolder`, `size`, `sizeText`, `readable`, `writable`, `kind`,
-  `statStatus` and `marked`, plus a proxy for sorting and filtering.
+  `name`, `path`, `isFolder`, `size`, `sizeText`, `readable`, `writable`,
+  `format`, `statStatus` and `marked`, plus a proxy for sorting and filtering.
 - **`FilesPanel.qml`:** the toolbar, the tree, the action row and the transfers.
 - **`TransferQueue`** (C++): one read in flight, read in pieces, `.part` then
   rename, cancel, and the rate.
-- **`ViewerRegistry`** (C++ and QML): maps a kind to a viewer component and its
-  decoder. A host can register its own viewers. The kind is resolved in this order:
-  1. what the device registered;
-  2. the known system paths;
-  3. a sniff of the content.
+- **`ViewerRegistry`** (C++ and QML): maps a format to its codec and a viewer
+  component. A host can register its own. The format is found as in
+  [Formats and codecs](#formats-and-codecs).
 - **The viewers:** `TableViewer`, `TextViewer`, `HexViewer` (with a lazy model for
   large files) and `DescriptorViewer`, plus `ViewerTabs.qml`.
 
@@ -255,12 +296,55 @@ panels:
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
 
-### What the SDK must add (F-1)
+## The SDK plan (architect, 11 November 2026)
 
-- List, Stat and Read after discovery, in the same queue as Encoded requests.
-- Decoding a Descriptor from bytes without a session, for files from disk and for
-  comparison.
-- A way for a device to say what a registered file is. Until that exists, only the
-  system paths and the content sniff choose a viewer.
+What the code already allows:
+- The device side accepts Resource and Encoded requests interleaved on one TCP
+  stream. In Request mode its frame reader recognises an Encoded request by the
+  first byte, `T`.
+- A Resource reply has no identity, and the TCP framer needs the operation to size
+  it. Any exchange timeout closes the connection, so a late reply can never be
+  taken for the next one.
+- `resource/protocol/Packets.hpp` already parses the List, Stat, Read and Write
+  replies.
 
-The architect's plan for these follows here.
+**File access goes through the client's one queue.** It is not a side channel on
+`LinkTransport`, and it is not only in `ConnectionSession`, which would leave out the
+static client, MCU clients and the command-line tool.
+- `client::Packet` gains the reply it expects: Encoded (the default, so every
+  existing backend is unchanged) or Resource with its operation.
+- `LinkTransport::stage()` calls `framer.expect()` with it. The framer is always at
+  a boundary there, because only one exchange is ever outstanding.
+- A Resource reply is delivered with the staged session and request number; its
+  position is its identity.
+- The Encoded backend learns one more request family, Resource List, Stat, Read and
+  Write, so the session, recovery and the one-outstanding rule stay shared. Write
+  behaves like a Field write, an unknown outcome included.
+- A file read is a driver without Qt that puts one Read at the cursor into the
+  queue at a time. Polling waits only for one piece. Progress is the cursor against
+  the size from Stat. Cancel stops at the next piece; a piece already sent completes
+  or times out.
+- `ConnectionSession` gets a thin Qt API over it.
+
+**Formats** are first an SDK table of the system paths with their codecs, and later
+the optional index file that the device's file system generates from the format
+given at registration. The index stays outside the Descriptor, so the structural
+type model gains no metadata. A format field in Stat or List is rejected: it would
+change the wire for every deployed device and put presentation into the protocol.
+
+**Slices:**
+
+| Slice | What | Where |
+|---|---|---|
+| F-1 | Read-only file access: List, Stat and Read through the queue, with progress and cancel | SDK |
+| F-2 | The Files panel and dock, downloads, the text and hex viewers | UX, this repository |
+| F-3 | The system formats with their codecs and viewers (the descriptor, tables); the index file and the format at registration | SDK, UX |
+| F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository |
+
+F-1 is tested over real TCP against the demo device:
+- Encoded, Resource and Encoded again, switching at frame boundaries.
+- The Watchlist's ReadMany values still arriving during a read of many pieces.
+- Cancel between pieces, and a timeout during a piece counting as a lost
+  connection.
+- File sizes 0, 1, one piece and one byte either side of it, and several MB.
+- The link transport's trace golden still identical for traffic without files.
