@@ -27,6 +27,11 @@ ApplicationWindow {
     palette.highlight: "#215a68"
     palette.highlightedText: "#ffffff"
     palette.placeholderText: "#718297"
+    palette.mid: "#4a6380"
+    palette.midlight: "#2a3c52"
+    palette.light: "#33475f"
+    palette.dark: "#172331"
+    palette.shadow: "#0b0f14"
 
     // A framed button that reads as a button on the dark header, with a clearly
     // dimmed disabled state; `primary` marks the one main action.
@@ -53,6 +58,22 @@ ApplicationWindow {
         }
     }
 
+    // A row in the connection lists: a quiet background, the selection in the
+    // accent colour, a focus frame for the keyboard, and Enter as activation.
+    component ListRow: ItemDelegate {
+        id: row
+        signal activated()
+        implicitHeight: 30
+        Keys.onReturnPressed: row.activated()
+        Keys.onEnterPressed: row.activated()
+        background: Rectangle {
+            radius: 4
+            color: row.highlighted ? "#215a68" : row.down ? "#233349" : row.hovered ? "#1f2b3a" : "transparent"
+            border.width: row.visualFocus ? 2 : 0
+            border.color: "#6fd4bf"
+        }
+    }
+
     header: ToolBar {
         background: Rectangle { color: "#1a2533" }
         RowLayout {
@@ -70,7 +91,12 @@ ApplicationWindow {
                 leftPadding: 10
                 rightPadding: 10
                 focusPolicy: Qt.StrongFocus
-                onClicked: if (!window.linkBusy) window.openConnectionPanel(false)
+                onClicked: {
+                    if (connectionPanel.opened)
+                        connectionPanel.close()
+                    else if (!window.linkBusy)
+                        window.openConnectionPanel(selector.visualFocus ? "first" : "")
+                }
                 contentItem: RowLayout {
                     spacing: 6
                     Label {
@@ -102,39 +128,40 @@ ApplicationWindow {
                     padding: 12
                     focus: true
                     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-                    onOpened: window.loadMethodForm()
+                    onOpened: {
+                        window.loadMethodForm()
+                        window.focusPanel()
+                    }
                     background: Rectangle { color: "#17202b"; border.color: "#4a6380"; radius: 8 }
                     contentItem: ColumnLayout {
                         spacing: 4
                         Label {
-                            visible: connectionHistory.recent.length > 0
+                            visible: window.recentShown.length > 0
                             text: "RECENT"
                             color: "#718297"
                             font.pixelSize: 11
                             font.bold: true
                         }
                         Repeater {
-                            model: connectionHistory.recent
-                            delegate: ItemDelegate {
+                            id: panelRecent
+                            model: window.recentShown
+                            delegate: ListRow {
                                 id: recentRow
                                 required property var modelData
                                 required property int index
-                                readonly property var method: window.methodById(modelData.method)
                                 objectName: "panelRecent_" + index
-                                enabled: method !== null
                                 Layout.fillWidth: true
-                                implicitHeight: 30
                                 contentItem: RowLayout {
                                     spacing: 8
                                     Label {
-                                        text: recentRow.method ? recentRow.method.title : recentRow.modelData.method
+                                        text: window.methodById(recentRow.modelData.method).title
                                         color: "#718297"
                                         elide: Text.ElideRight
                                         Layout.preferredWidth: 96
                                     }
                                     Label {
                                         text: recentRow.modelData.label
-                                        color: recentRow.enabled ? "#e8edf5" : "#6b7a8c"
+                                        color: "#e8edf5"
                                         textFormat: Text.PlainText
                                         elide: Text.ElideMiddle
                                         Layout.fillWidth: true
@@ -145,13 +172,12 @@ ApplicationWindow {
                                     window.select(modelData.method, modelData.settings)
                                     connectionPanel.close()
                                 }
-                                onDoubleClicked: {
+                                onDoubleClicked: activated()
+                                onActivated: {
                                     window.select(modelData.method, modelData.settings)
                                     connectionPanel.close()
                                     window.connectSelected()
                                 }
-                                ToolTip.visible: hovered && !enabled
-                                ToolTip.text: "This build cannot connect by \u201c" + modelData.method + "\u201d."
                             }
                         }
                         Label {
@@ -159,7 +185,7 @@ ApplicationWindow {
                             color: "#718297"
                             font.pixelSize: 11
                             font.bold: true
-                            Layout.topMargin: connectionHistory.recent.length > 0 ? 8 : 0
+                            Layout.topMargin: window.recentShown.length > 0 ? 8 : 0
                         }
                         RowLayout {
                             spacing: 12
@@ -170,25 +196,29 @@ ApplicationWindow {
                                 Layout.alignment: Qt.AlignTop
                                 Repeater {
                                     model: window.methods
-                                    delegate: ItemDelegate {
+                                    delegate: ListRow {
                                         id: methodRow
                                         required property var modelData
                                         objectName: "panelMethod_" + modelData.id
                                         highlighted: window.selectedId === modelData.id
                                         Layout.fillWidth: true
-                                        implicitHeight: 30
                                         onClicked: window.select(modelData.id, null)
+                                        // Enter on a method: into its form, or connect when it has none.
+                                        onActivated: {
+                                            window.select(modelData.id, null)
+                                            if (methodForm.item && methodForm.item.focusFirst)
+                                                methodForm.item.focusFirst()
+                                            else if (window.selectionProblem.length === 0) {
+                                                connectionPanel.close()
+                                                window.connectSelected()
+                                            }
+                                        }
                                         contentItem: Label {
                                             text: methodRow.modelData.title
                                             color: methodRow.highlighted ? "#ffffff" : "#c3cddd"
                                             font.bold: methodRow.highlighted
                                             verticalAlignment: Text.AlignVCenter
                                             elide: Text.ElideRight
-                                        }
-                                        background: Rectangle {
-                                            radius: 4
-                                            color: methodRow.highlighted ? "#215a68"
-                                                 : methodRow.hovered ? "#1f2b3a" : "transparent"
                                         }
                                     }
                                 }
@@ -244,21 +274,26 @@ ApplicationWindow {
                         objectName: "connectionState"
                         text: connection.ready ? "Connected"
                             : connection.connecting ? "Connecting…"
+                            : window.recoveryPending ? "Interrupted: reconnect to finish"
                             : window.failure.length > 0 ? "Not connected: " + window.shortError()
                             : "Not connected"
                         color: connection.ready ? "#83e1ce" : window.failure.length > 0 ? "#ff9b9b" : "#c3cddd"
                         textFormat: Text.PlainText
                     }
                     Label {
-                        visible: !window.linkBusy && window.failure.length > 0 && window.selectionProblem.length === 0
-                        text: "<u>Retry</u>"
+                        objectName: "retryLink"
+                        visible: !window.linkBusy && (window.failure.length > 0 || window.recoveryPending) &&
+                                 window.lastAttempt.method !== undefined
+                        text: window.recoveryPending ? "<u>Reconnect</u>" : "<u>Retry</u>"
                         textFormat: Text.StyledText
                         color: "#ffd2d2"
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: window.connectSelected() }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: window.retry() }
                     }
                 }
-                ToolTip.visible: chipArea.containsMouse && window.failure.length > 0
-                ToolTip.text: window.failure
+                ToolTip.visible: chipArea.containsMouse && (window.failure.length > 0 || window.recoveryPending)
+                ToolTip.text: window.recoveryPending
+                    ? "A request to " + window.recoveryText + " was interrupted. Reconnect to it to settle the outcome; other devices wait until then."
+                    : window.failure
                 MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
             }
             Rectangle {
@@ -468,20 +503,29 @@ ApplicationWindow {
                 Rectangle {
                     objectName: "startCard"
                     anchors.fill: parent
-                    visible: !window.linkBusy && device.watchCount === 0
+                    visible: !connection.ready && device.watchCount === 0
                     color: "#11151c"
-                    component StartRow: ItemDelegate {
+                    // A row of the card; the one clicked says "Connecting…" while the
+                    // others wait, and stays marked when that attempt failed.
+                    component StartRow: ListRow {
                         id: startRow
+                        property string key
                         property string caption
                         property string detail
+                        readonly property bool started: window.startingKey === key
                         Layout.fillWidth: true
                         implicitHeight: 34
+                        enabled: !window.linkBusy && !window.recoveryPending
+                        highlighted: started && !window.linkBusy && window.failure.length > 0
                         contentItem: RowLayout {
                             spacing: 12
-                            Label { text: startRow.caption; color: startRow.enabled ? "#e8edf5" : "#6b7a8c"; textFormat: Text.PlainText; elide: Text.ElideRight; Layout.fillWidth: true }
-                            Label { text: startRow.detail; color: "#718297"; textFormat: Text.PlainText }
+                            Label { text: startRow.caption; color: startRow.enabled || (startRow.started && connection.connecting) ? "#e8edf5" : "#6b7a8c"; textFormat: Text.PlainText; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Label {
+                                text: startRow.started && connection.connecting ? "Connecting…" : startRow.detail
+                                color: startRow.started && connection.connecting ? "#a8d4f5" : "#718297"
+                                textFormat: Text.PlainText
+                            }
                         }
-                        background: Rectangle { radius: 6; color: startRow.down ? "#233349" : startRow.hovered ? "#1a2533" : "transparent" }
                     }
                     ColumnLayout {
                         anchors.centerIn: parent
@@ -498,18 +542,44 @@ ApplicationWindow {
                             color: "#ffb4a8"
                             text: "The last attempt failed: " + window.failure
                         }
-                        Label { visible: connectionHistory.recent.length > 0; text: "RECENT"; color: "#718297"; font.pixelSize: 11; font.bold: true }
+                        Label {
+                            visible: window.recoveryPending
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            color: "#e0a84a"
+                            text: "A request to " + window.recoveryText + " was interrupted. Reconnect to it to settle " +
+                                  "the outcome; other devices wait until then. If it will not come back, restarting " +
+                                  "the program gives the request up."
+                        }
+                        ListRow {
+                            objectName: "startReconnect"
+                            visible: window.recoveryPending
+                            // The one way forward: in the accent colour.
+                            highlighted: true
+                            enabled: !window.linkBusy
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            Layout.bottomMargin: 10
+                            text: "Reconnect to " + window.recoveryText
+                            onClicked: activated()
+                            onActivated: window.retry()
+                        }
+                        Label { visible: window.recentShown.length > 0; text: "RECENT"; color: "#718297"; font.pixelSize: 11; font.bold: true }
                         Repeater {
-                            model: connectionHistory.recent
+                            model: window.recentShown
                             delegate: StartRow {
                                 required property var modelData
                                 required property int index
-                                readonly property var method: window.methodById(modelData.method)
                                 objectName: "startRecent_" + index
-                                enabled: method !== null
-                                caption: (method ? method.title : modelData.method) + " · " + modelData.label
+                                key: "recent:" + index
+                                caption: window.methodById(modelData.method).title + " · " + modelData.label
                                 detail: window.whenText(modelData.time)
-                                onClicked: if (window.select(modelData.method, modelData.settings)) window.connectSelected()
+                                onClicked: activated()
+                                onActivated: {
+                                    window.startingKey = key
+                                    if (window.select(modelData.method, modelData.settings))
+                                        window.connectSelected()
+                                }
                             }
                         }
                         Label {
@@ -517,16 +587,21 @@ ApplicationWindow {
                             color: "#718297"
                             font.pixelSize: 11
                             font.bold: true
-                            Layout.topMargin: connectionHistory.recent.length > 0 ? 10 : 0
+                            Layout.topMargin: window.recentShown.length > 0 ? 10 : 0
                         }
                         Repeater {
                             model: window.methods
                             delegate: StartRow {
                                 required property var modelData
                                 objectName: "startMethod_" + modelData.id
+                                key: "method:" + modelData.id
                                 caption: modelData.title
                                 detail: modelData.description
-                                onClicked: window.startWith(modelData)
+                                onClicked: activated()
+                                onActivated: {
+                                    window.startingKey = key
+                                    window.startWith(modelData)
+                                }
                             }
                         }
                     }
@@ -701,8 +776,14 @@ ApplicationWindow {
     readonly property var selectedMethod: methodById(selectedId)
     readonly property var selectedSettings: drafts[selectedId] !== undefined ? drafts[selectedId]
                                           : selectedMethod ? selectedMethod.defaults() : ({})
-    readonly property string selectionProblem: selectedMethod ? selectedMethod.problem(selectedSettings)
-                                             : "Choose where to connect"
+    readonly property string selectionProblem: !selectedMethod ? "Choose where to connect"
+        : recoveryPending && !isLastAttempt(selectedId, selectedSettings)
+            ? "Reconnect to " + recoveryText + " first: a request to it was interrupted, and only it can settle the outcome."
+        : selectedMethod.problem(selectedSettings)
+    // A request was interrupted: the session recovers only with the same device.
+    readonly property bool recoveryPending: connection.recoveryRequired && !linkBusy
+    readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
+        ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : "the previous device"
     readonly property string selectionText: textFor(selectedMethod, selectedSettings)
     // The connection in progress or established, and the method that made it.
     property var activeMethod: null
@@ -714,6 +795,17 @@ ApplicationWindow {
     readonly property string failure: openFailure.length > 0 ? openFailure : connection.lastError
     readonly property bool methodWindowOffered: connection.ready && activeMethod !== null &&
                                                 activeMethod.deviceWindow.toString().length > 0
+    // Recent entries this build can use; the others stay stored, unseen.
+    readonly property var recentShown: connectionHistory.recent.filter(function(entry) {
+        return methodById(entry.method) !== null
+    })
+    // The last attempt {method, settings}: what Retry repeats.
+    property var lastAttempt: ({})
+    // The start-card row that started the attempt, to mark it.
+    property string startingKey: ""
+    // Where the focus goes when the panel opens: "", "first" (the first Recent
+    // entry, else the form) or "form".
+    property string panelFocus: ""
 
     function methodById(id) {
         for (let i = 0; i < methods.length; ++i)
@@ -729,16 +821,17 @@ ApplicationWindow {
     }
     function methodHint(method) {
         return method.deviceWindow.toString().length > 0
-            ? method.description + ". While connected, Device \u203a " + method.deviceWindowTitle + "\u2026 is offered."
+            ? method.description + ". While connected, Device \u203a " + method.deviceWindowTitle + "\u2026 opens its settings."
             : method.description + "."
     }
     // Choose a method, with settings (from Recent) or with what it had last.
     function select(id, settings) {
-        if (!methodById(id))
+        const method = methodById(id)
+        if (!method)
             return false
         if (settings) {
             const next = Object.assign({}, drafts)
-            next[id] = settings
+            next[id] = Object.assign({}, method.defaults(), settings)
             drafts = next
         }
         selectedId = id
@@ -758,13 +851,24 @@ ApplicationWindow {
         else
             methodForm.setSource(form, { settings: selectedSettings })
     }
-    function openConnectionPanel(focusForm) {
+    function openConnectionPanel(focusTarget) {
         if (linkBusy)
             return false
-        connectionPanel.open()
-        if (focusForm && methodForm.item && methodForm.item.focusFirst)
-            methodForm.item.focusFirst()
+        panelFocus = focusTarget || ""
+        if (connectionPanel.opened)
+            focusPanel()
+        else
+            connectionPanel.open()
         return true
+    }
+    // Called once the panel is open and its form built.
+    function focusPanel() {
+        const target = panelFocus
+        panelFocus = ""
+        if (target === "first" && panelRecent.count > 0)
+            panelRecent.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+        else if (target.length > 0 && methodForm.item && methodForm.item.focusFirst)
+            methodForm.item.focusFirst()
     }
     // A start-card method row: connect at once when there is nothing to fill
     // in, else open the panel on that method.
@@ -772,13 +876,14 @@ ApplicationWindow {
         select(method.id, null)
         if (method.settingsForm.toString().length === 0 && selectionProblem.length === 0)
             return connectSelected()
-        return openConnectionPanel(true)
+        return openConnectionPanel("form")
     }
     function connectSelected() {
         if (linkBusy || !selectedMethod || selectionProblem.length > 0)
             return false
         const method = selectedMethod
         const settings = selectedSettings
+        lastAttempt = { method: method.id, settings: settings }
         activeMethod = method
         activeSettings = settings
         activeText = textFor(method, settings)
@@ -791,6 +896,15 @@ ApplicationWindow {
             return false
         }
         return true
+    }
+    function isLastAttempt(id, settings) {
+        const method = methodById(id)
+        return method !== null && lastAttempt.method === id &&
+               method.label(settings) === method.label(lastAttempt.settings)
+    }
+    // Retry the attempt that failed, even if the selection changed since.
+    function retry() {
+        return lastAttempt.method !== undefined && select(lastAttempt.method, lastAttempt.settings) && connectSelected()
     }
     function connectOrDisconnect() {
         if (linkBusy)
@@ -808,9 +922,10 @@ ApplicationWindow {
         activeMethod = null
     }
     function rememberActive() {
-        if (activeMethod)
-            connectionHistory.remember(activeMethod.id, activeSettings, activeMethod.label(activeSettings),
-                                       activeMethod.remembered)
+        if (activeMethod) {
+            const label = activeMethod.label(activeSettings)
+            connectionHistory.remember(activeMethod.id, activeSettings, label, label.length > 0)
+        }
     }
     // "12:04" today, "yesterday", else "3 Nov".
     function whenText(iso) {

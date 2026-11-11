@@ -25,12 +25,12 @@ through properties:
 | `id` | Stable identifier, stored with a recent connection; never renamed |
 | `title`, `description` | The method's row in the device list and on the start card ("TCP", "Network address and port") |
 | `settingsForm` | The URL of the method's own QML form; empty for a method with no settings |
-| `defaults()` | The settings a new connection starts from |
-| `problem(settings)` | Empty when the settings can connect, else what is missing, in words |
-| `label(settings)` | The text in the header and in Recent ("192.168.1.10:5577") |
-| `open(settings)` | Starts connecting; empty when accepted, else the reason in words |
-| `remembered` | Whether a successful connection goes into Recent |
-| `deviceWindow` | Optional: a window of the method's own, offered in the Device menu while connected with it |
+| `defaults()` | The settings a new connection starts from; stored settings are laid over them |
+| `problem(settings)` | Empty when the settings can connect, else what is missing, in words; depends on the settings alone |
+| `label(settings)` | The target in the header and in Recent ("192.168.1.10:5577"), compared without regard to case; empty when the title names it, and then not repeated in Recent |
+| `open(settings)` | Starts connecting; empty when accepted, else the reason in words. Called only while the session is idle and not waiting to recover a request with another device |
+| `close()` | The connection open() started has ended: release what it took. Called once, on Disconnect, Cancel, a failure, or when the program closes |
+| `deviceWindow`, `deviceWindowTitle` | Optional: a window of the method's own, offered in the Device menu while connected with it |
 
 The list is `app/methods/Methods.cpp`: a plain function that builds the methods in
 order at start. A method that needs an extra Qt module (Serial Port, Serial Bus)
@@ -43,8 +43,18 @@ statically linked program needs a `Q_IMPORT_PLUGIN` per plugin in one place
 anyway.
 
 The emulated device is one of these methods. Its `open()` starts the device inside
-the program and connects to it; when the connection ends it closes the device. Its
-`deviceWindow` is the settings window that changes its inputs.
+the program and connects to it; when the connection ends it closes the device. It
+comes back on the port of its first start: a request interrupted by Disconnect can
+only be recovered with the same device, and the session recognises the device by
+its address. Its `deviceWindow` is the settings window that changes its inputs.
+
+**An interrupted request.** When a connection ends with a request in flight, the
+session may connect again only to the same device, to settle that request's
+outcome. The window then names that device, offers *Reconnect* in the chip and on
+the start card, and gives every other target that reason instead of connecting.
+The session offers no way to give the request up short of closing for good, so
+when that device will not come back the way out is restarting the program; the
+window says so. Two questions for the SDK follow from it (steps below).
 
 ### In the SDK: `Link` and `Framer`
 
@@ -177,4 +187,5 @@ stored.
 | 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing |
 | 5 | program | Error kinds and their wording, per method |
 | 6 | SDK + program | COBS over TCP; then UDP, with a test relay that drops, reorders, duplicates and delays datagrams |
+| 7 | SDK | Giving up a recovery on purpose (`abandonRecovery()`), logged, for a device that will not come back; and whether a *read* interrupted in flight needs recovery at all, since it changed nothing (today any request handed off does) |
 | — | — | Modbus after the question above is answered |

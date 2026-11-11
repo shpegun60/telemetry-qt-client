@@ -33,7 +33,6 @@ class ConnectionMethod : public QObject {
     Q_PROPERTY(QUrl settingsForm READ settingsForm CONSTANT)
     Q_PROPERTY(QUrl deviceWindow READ deviceWindow CONSTANT)
     Q_PROPERTY(QString deviceWindowTitle READ deviceWindowTitle CONSTANT)
-    Q_PROPERTY(bool remembered READ remembered CONSTANT)
 public:
     using Session = telemetry::integration::qt::ConnectionSession;
     explicit ConnectionMethod(Session& session, QObject* parent = nullptr);
@@ -50,19 +49,26 @@ public:
     // Empty when the method has no window of its own.
     virtual QUrl deviceWindow() const { return {}; }
     virtual QString deviceWindowTitle() const { return {}; }
-    // Whether a successful connection goes into Recent.
-    virtual bool remembered() const { return true; }
 
-    // The settings a new connection starts from.
+    // The settings a new connection starts from. Stored settings are laid over
+    // them, so a setting added in a later version gets its default.
     Q_INVOKABLE virtual QVariantMap defaults() const { return {}; }
+    // problem() and label() depend on the settings alone: the window calls them
+    // again only when the settings change. Anything outside them (a port that
+    // vanished, a device that is off) is reported by open().
+    //
     // Empty when the settings can connect; else what is missing, in words
     // ("Enter a host"), shown on the disabled Connect button.
     Q_INVOKABLE virtual QString problem(const QVariantMap& settings) const = 0;
-    // The target in the header and in Recent ("192.168.1.10:5577"); empty when
-    // the title alone names it.
+    // The target in the header and in Recent ("192.168.1.10:5577"). Two
+    // connections with the same method and label are the same target, so a
+    // method whose names ignore case returns them in one case (TCP lowercases
+    // the host; a serial path keeps its case). Empty when the title alone names
+    // it: such a method is not repeated in Recent.
     Q_INVOKABLE virtual QString label(const QVariantMap& settings) const = 0;
     // Starts connecting the session. Empty when accepted; else the reason, in
-    // words. Called only while the session is idle.
+    // words. Called only while the session is idle and not waiting to recover
+    // a request with another device.
     Q_INVOKABLE virtual QString open(const QVariantMap& settings) = 0;
     // The connection open() started has ended (Disconnect, Cancel or a
     // failure): release whatever open() took. Nothing to do by default.

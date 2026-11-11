@@ -21,8 +21,8 @@
 
 namespace telemetry_client {
 // Successful connections, kept in the program's settings. `recent`: up to 8
-// entries {method, settings, label, time}, newest first, one per method and
-// settings; an entry whose method this build lacks is kept, not dropped.
+// entries {method, settings, label, time} this build can use, newest first, one
+// per method and label; entries of methods this build lacks are kept besides.
 // `last`: the last successful connection {method, settings}, whatever its
 // method, which the window selects at start. Nothing here ever connects.
 class ConnectionHistory final : public QObject {
@@ -36,12 +36,17 @@ public:
     ~ConnectionHistory() override;
     QVariantList recent() const { return recent_; }
     QVariantMap last() const { return last_; }
+    // The methods this build has: only their entries count towards `limit`.
+    void setKnownMethods(const QStringList& methods);
     // A connection succeeded; `listed`: whether it goes into `recent` as well.
+    // An entry with the same method and label (any case) is replaced.
     Q_INVOKABLE void remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed);
 Q_SIGNALS:
     void changed();
 private:
+    void trim();
     std::unique_ptr<QSettings> store_;
+    QStringList known_;
     QVariantList recent_;
     QVariantMap last_;
 };

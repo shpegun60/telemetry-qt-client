@@ -16,7 +16,7 @@ endif()
 add_library(telemetry_qt_client_app STATIC App.cpp App.hpp ${client_methods_sources})
 qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
     qml/Main.qml qml/TrendContent.qml
-    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml)
+    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml qml/TelemetryDark/TextField.qml)
 qt_add_resources(telemetry_qt_client_app "client-methods" PREFIX "/methods" BASE methods FILES
     ${client_methods_qml})
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")

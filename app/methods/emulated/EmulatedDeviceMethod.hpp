@@ -26,10 +26,9 @@ public:
         return QUrl(QStringLiteral("qrc:/methods/emulated/EmulatedDeviceWindow.qml"));
     }
     QString deviceWindowTitle() const override { return tr("Emulated device settings"); }
-    // Always first in the list: not repeated in Recent.
-    bool remembered() const override { return false; }
 
     QString problem(const QVariantMap&) const override { return {}; }
+    // Empty: the title names it, and it is always in the method list.
     QString label(const QVariantMap&) const override { return {}; }
     QString open(const QVariantMap& settings) override;
     void close() override;
@@ -38,6 +37,9 @@ public:
 
 private:
     demo::DemoDevice device_;
+    // The port of its first start. It comes back on the same port, so a
+    // session that must recover an interrupted request finds it again.
+    quint16 port_ = 0;
 };
 } // namespace telemetry_client
 #endif

@@ -38,7 +38,7 @@ int main(int argc, char** argv)
     // Without --host the window selects the last successful connection.
     if (arguments.isSet(hostOption)) {
         options.startMethod = QStringLiteral("tcp");
-        options.startSettings = {{QStringLiteral("host"), arguments.value(hostOption)},
+        options.startSettings = {{QStringLiteral("host"), arguments.value(hostOption).trimmed()},
                                  {QStringLiteral("port"), int(port)}};
     }
     options.connectAtStart = arguments.isSet(connectOption);

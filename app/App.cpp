@@ -50,11 +50,16 @@ namespace {
 const QString recentKey = QStringLiteral("connections/recent");
 const QString lastKey = QStringLiteral("connections/last");
 
-// Method and settings as one comparable text: JSON objects keep their keys sorted.
-QString identity(const QString& method, const QVariantMap& settings)
+// The same target again: the method and its label (each method folds the case
+// its targets ignore).
+QString identity(const QString& method, const QString& label)
 {
-    return method + QLatin1Char(' ') +
-           QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(settings)).toJson(QJsonDocument::Compact));
+    return method + QLatin1Char(' ') + label.trimmed();
+}
+
+QString methodOf(const QVariant& entry)
+{
+    return entry.toMap().value(QStringLiteral("method")).toString();
 }
 
 QByteArray compact(const QJsonDocument& document)
@@ -75,7 +80,8 @@ ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* paren
                 entry[QStringLiteral("settings")].isObject())
                 recent_.append(entry.toObject().toVariantMap());
     } else {
-        // Before connection methods the list held "host:port" texts: TCP entries.
+        // Before connection methods the list held "host:port" texts: TCP
+        // entries, the newest also the last connection.
         for (const auto& address : store_->value(QStringLiteral("recentConnections")).toStringList()) {
             const auto colon = address.lastIndexOf(QLatin1Char(':'));
             const auto port = colon < 0 ? 0u : address.mid(colon + 1).toUInt();
@@ -84,18 +90,43 @@ ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* paren
                     {QStringLiteral("method"), QStringLiteral("tcp")},
                     {QStringLiteral("settings"), QVariantMap{{QStringLiteral("host"), address.left(colon)},
                                                              {QStringLiteral("port"), int(port)}}},
-                    {QStringLiteral("label"), address},
+                    {QStringLiteral("label"), address.left(colon).toLower() + address.mid(colon)},
                     {QStringLiteral("time"), QString()}});
         }
     }
-    while (recent_.size() > limit)
-        recent_.removeLast();
+    trim();
     const auto last = QJsonDocument::fromJson(store_->value(lastKey).toByteArray());
     if (last.isObject() && last[QStringLiteral("method")].isString())
         last_ = last.object().toVariantMap();
+    else if (!recent.isArray() && !recent_.isEmpty()) {
+        const auto newest = recent_.first().toMap();
+        last_ = {{QStringLiteral("method"), newest.value(QStringLiteral("method"))},
+                 {QStringLiteral("settings"), newest.value(QStringLiteral("settings"))}};
+    }
 }
 
 ConnectionHistory::~ConnectionHistory() = default;
+
+void ConnectionHistory::setKnownMethods(const QStringList& methods)
+{
+    known_ = methods;
+    trim();
+    Q_EMIT changed();
+}
+
+// At most `limit` entries this build can use; entries of other methods are kept
+// and do not take their places.
+void ConnectionHistory::trim()
+{
+    int usable = 0;
+    for (auto it = recent_.begin(); it != recent_.end();) {
+        const bool counts = known_.isEmpty() || known_.contains(methodOf(*it));
+        if (counts && ++usable > limit)
+            it = recent_.erase(it);
+        else
+            ++it;
+    }
+}
 
 void ConnectionHistory::remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed)
 {
@@ -104,11 +135,11 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
     last_ = {{QStringLiteral("method"), method}, {QStringLiteral("settings"), settings}};
     store_->setValue(lastKey, compact(QJsonDocument(QJsonObject::fromVariantMap(last_))));
     if (listed) {
-        const auto key = identity(method, settings);
+        const auto key = identity(method, label);
         for (auto it = recent_.begin(); it != recent_.end();) {
             const auto entry = it->toMap();
             if (identity(entry.value(QStringLiteral("method")).toString(),
-                         entry.value(QStringLiteral("settings")).toMap()) == key)
+                         entry.value(QStringLiteral("label")).toString()) == key)
                 it = recent_.erase(it);
             else
                 ++it;
@@ -117,8 +148,7 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
                                     {QStringLiteral("settings"), settings},
                                     {QStringLiteral("label"), label},
                                     {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
-        while (recent_.size() > limit)
-            recent_.removeLast();
+        trim();
         QJsonArray stored;
         for (const auto& entry : recent_)
             stored.append(QJsonObject::fromVariantMap(entry.toMap()));
@@ -154,6 +184,10 @@ App::App(const Options& options)
     : options_(options), binding_(&connection_), history_(options.settingsFile),
       methods_(makeConnectionMethods(connection_))
 {
+    QStringList known;
+    for (const auto& method : methods_)
+        known.append(method->id());
+    history_.setKnownMethods(known);
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
@@ -189,7 +223,12 @@ App::App(const Options& options)
                                 !options_.layoutFile.isEmpty() && QFile::exists(options_.layoutFile));
 }
 
-App::~App() = default;
+App::~App()
+{
+    // While the window still exists: ending the connection lets it release the
+    // method that made it (the emulated device closes), as on Disconnect.
+    connection_.disconnect();
+}
 
 bool App::load()
 {

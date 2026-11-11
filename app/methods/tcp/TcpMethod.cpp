@@ -36,7 +36,8 @@ QString TcpMethod::problem(const QVariantMap& settings) const
 
 QString TcpMethod::label(const QVariantMap& settings) const
 {
-    const auto host = hostOf(settings);
+    // Host names ignore case, and the session lowercases them too.
+    const auto host = hostOf(settings).toLower();
     const auto port = QString::number(portOf(settings));
     // An IPv6 address carries colons of its own.
     return host.contains(QLatin1Char(':')) ? QLatin1Char('[') + host + QStringLiteral("]:") + port

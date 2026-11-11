@@ -6,6 +6,9 @@
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
 
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
@@ -314,6 +317,66 @@ int main(int argc, char** argv)
                      emulated->property("gain").toDouble()) < 1e-3;
             std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
                         settingsOpen, inputReaches);
+            // Disconnect with a read in flight, then Connect again. The session may
+            // only recover with the same device: it has to come back where it was.
+            const auto watchEndpoint = [&](const QString& name) {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> find =
+                    [&](const QModelIndex& parent) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::IsEndpointRole).toBool() &&
+                            model->data(index, telemetry::ux::EndpointModel::NameRole).toString() == name)
+                            return index;
+                        if (const auto child = find(index); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                return device.selectEndpoint(find({})) && device.addWatch();
+            };
+            const bool watching = watchEndpoint(QStringLiteral("Voltage")) && watchEndpoint(QStringLiteral("Counter"));
+            // A read handed to the link and not yet answered, then Disconnect.
+            device.refreshWatch();
+            const bool polling = device.watchPending();
+            connection.process();
+            click(findItem(QStringLiteral("connectButton")));
+            timer.restart();
+            while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
+                   timer.elapsed() < 5000)
+                wait(50);
+            const bool interrupted = connection.recoveryRequired();
+            bool namesRecovery = true;
+            if (interrupted) {
+                call(root, "select", QStringLiteral("tcp"),
+                     QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
+                auto* button = findItem(QStringLiteral("connectButton"));
+                auto* reconnect = findItem(QStringLiteral("retryLink"));
+                namesRecovery = root->property("selectionProblem").toString().startsWith(
+                                    QStringLiteral("Reconnect to Emulated device first")) &&
+                                button && !button->isEnabled() && reconnect && reconnect->isVisible();
+                // With --screenshot, the window while the request waits, beside the final picture.
+                device.clearWatch();
+                wait(200);
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                    const QFileInfo file(path);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-recovery.png")));
+                }
+                call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+            }
+            click(findItem(QStringLiteral("connectButton")));
+            timer.restart();
+            while (!connection.ready() && timer.elapsed() < 15000)
+                wait(50);
+            const bool reconnected = connection.ready() && !connection.recoveryRequired();
+            std::printf("disconnect with a read in flight: watching=%d read handed off=%d recovery required=%d, another target "
+                        "named the device to reconnect=%d; connect again: reconnected=%d %s\n", watching, polling,
+                        interrupted, namesRecovery, reconnected, qPrintable(connection.lastError()));
+            device.stopWatch();
+            timer.restart();
+            while (device.watchActive() && timer.elapsed() < 5000)
+                wait(50);
+            device.clearWatch();
             const bool disconnectClicked = click(findItem(QStringLiteral("connectButton")));
             timer.restart();
             while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
@@ -328,7 +391,8 @@ int main(int argc, char** argv)
                                     history.recent().isEmpty();
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
-            return connected && settingsOpen && inputReaches && closed && remembered;
+            return connected && settingsOpen && inputReaches && watching && polling && namesRecovery &&
+                   reconnected && closed && remembered;
         }
         if (connectionCheck) {
             unsigned passed = 0, failed = 0;
@@ -347,10 +411,11 @@ int main(int argc, char** argv)
             expect(selection && selection->property("text").toString() == QStringLiteral("TCP · 192.0.2.10:5577"),
                    "the selector shows the method and its target");
             // Recent keeps an entry this build cannot use, shown disabled.
+            // Recent shows only what this build can use; the rest stays stored.
             auto* known = findItem(QStringLiteral("startRecent_0"));
-            auto* unknown = findItem(QStringLiteral("startRecent_1"));
-            expect(known && known->isEnabled() && unknown && !unknown->isEnabled(),
-                   "an unknown method's entry kept and disabled on the start card");
+            expect(known && known->isEnabled() && !findItem(QStringLiteral("startRecent_1")) &&
+                   app.history().recent().size() == 2,
+                   "an unknown method's entry kept in storage, not shown on the start card");
             // The panel: every method's form opens.
             expect(click(findItem(QStringLiteral("connectionSelector"))), "the selector opens");
             auto* panel = findItem(QStringLiteral("connectionPanel"));
@@ -362,8 +427,8 @@ int main(int argc, char** argv)
             };
             expect(formLoader() != nullptr, "the panel is open with its form area");
             Q_UNUSED(form);
-            auto* recentRow = findItem(QStringLiteral("panelRecent_1"));
-            expect(recentRow && !recentRow->isEnabled(), "an unknown method's entry disabled in the panel");
+            expect(findItem(QStringLiteral("panelRecent_0")) && !findItem(QStringLiteral("panelRecent_1")),
+                   "an unknown method's entry not shown in the panel");
             unsigned forms = 0;
             for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("tcp")}) {
                 auto* method = app.method(id);
@@ -449,6 +514,26 @@ int main(int argc, char** argv)
                 timer.restart();
                 while (connection.ready() && timer.elapsed() < 5000)
                     wait(50);
+            }
+            {
+                const auto legacyFile = temporary.filePath(QStringLiteral("legacy.ini"));
+                {
+                    QSettings legacy(legacyFile, QSettings::IniFormat);
+                    legacy.setValue(QStringLiteral("recentConnections"),
+                                    QStringList{QStringLiteral("Bench-7:6000"), QStringLiteral("192.0.2.40:5577")});
+                }
+                telemetry_client::ConnectionHistory migrated(legacyFile);
+                const auto newest = migrated.recent().value(0).toMap();
+                expect(migrated.recent().size() == 2 &&
+                       newest.value(QStringLiteral("settings")).toMap().value(QStringLiteral("host")).toString() ==
+                           QStringLiteral("Bench-7") &&
+                       migrated.last().value(QStringLiteral("method")).toString() == QStringLiteral("tcp") &&
+                       migrated.last().value(QStringLiteral("settings")).toMap().value(QStringLiteral("port")).toInt() == 6000,
+                       "an old host:port list migrates, its newest the last connection");
+                migrated.remember(QStringLiteral("tcp"),
+                                  {{QStringLiteral("host"), QStringLiteral("bench-7")}, {QStringLiteral("port"), 6000}},
+                                  QStringLiteral("bench-7:6000"), true);
+                expect(migrated.recent().size() == 2, "the same target in another case is one Recent entry");
             }
             telemetry_client::ConnectionHistory reloaded(options.settingsFile);
             expect(reloaded.recent() == app.history().recent() && reloaded.last() == app.history().last() &&
