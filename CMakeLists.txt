@@ -9,7 +9,10 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControl
 # "GuiPrivate ... mentioned as a dependency ... but not declared". Qt 6.4 has
 # no such packages and defines the targets itself, hence optional.
 # Their "tied to this specific Qt module build version" warning is expected:
-# KDDockWidgets is built statically, in this build, against this same Qt.
+# KDDockWidgets is built statically, in this build, against this same Qt. It
+# stays a normal variable here, so KDDockWidgets' own find in its subdirectory
+# sees it. The cost: a private module that telemetry-sdk or telemetry-ux starts
+# using later is not announced either.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate QuickPrivate)
 

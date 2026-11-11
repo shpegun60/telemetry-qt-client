@@ -70,6 +70,8 @@ def main() -> int:
     python = sys.executable
     layout = output / 'layout.json'
     results = [
+        run('Build paths: no object deeper than the Windows guard records',
+            [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
         with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),
