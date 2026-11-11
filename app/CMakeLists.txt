@@ -1,9 +1,24 @@
 # The program: its window and setup (a library shared with the checks) and the
 # executable the user runs.
-add_library(telemetry_qt_client_app STATIC App.cpp App.hpp)
+# Connection methods: each in its own directory under methods/, listed once in
+# methods/Methods.cpp (doc/CONNECTION_METHODS.md).
+set(client_methods_sources
+    methods/ConnectionMethod.cpp methods/ConnectionMethod.hpp
+    methods/Methods.cpp methods/Methods.hpp
+    methods/tcp/TcpMethod.cpp methods/tcp/TcpMethod.hpp)
+set(client_methods_qml methods/tcp/TcpSettings.qml)
+if(TELEMETRY_CLIENT_EMULATED_DEVICE)
+    list(APPEND client_methods_sources
+        methods/emulated/EmulatedDeviceMethod.cpp methods/emulated/EmulatedDeviceMethod.hpp)
+    list(APPEND client_methods_qml methods/emulated/EmulatedDeviceWindow.qml)
+endif()
+
+add_library(telemetry_qt_client_app STATIC App.cpp App.hpp ${client_methods_sources})
 qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
-    qml/Main.qml qml/TrendContent.qml qml/EmulatedDeviceWindow.qml
-    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml)
+    qml/Main.qml qml/TrendContent.qml
+    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml qml/TelemetryDark/TextField.qml)
+qt_add_resources(telemetry_qt_client_app "client-methods" PREFIX "/methods" BASE methods FILES
+    ${client_methods_qml})
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC TelemetryUX::qt_connection KDAB::kddockwidgets

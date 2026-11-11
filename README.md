@@ -16,9 +16,10 @@ this is:
 1. In Qt Creator, **Open Project** → this folder's `CMakeLists.txt`, choose a Qt
    6.4+ desktop kit, **Run**. The first configuration downloads the two libraries
    and [KDDockWidgets](https://github.com/KDAB/KDDockWidgets) (network access once).
-2. In the header, pick **Emulated device** and press **Connect**. The emulated
-   device is built into the program: nothing else to start. To use a real device,
-   type its `host:port` instead.
+2. Press **Connect**: on first launch the header has **Emulated device**
+   selected, a device built into the program, so there is nothing else to start.
+   For a real device, click the selector beside Connect, choose **TCP** and enter
+   its host and port (pasting `host:port` fills both).
 3. In the **Device tree**, right-click a Field and choose **Watch** (or a group and
    **Watch this group**); **Ctrl+K** finds an endpoint by name. **Start polling**,
    or **F5** to read once. Pick a watched Field in **Trend** to plot it.
@@ -31,11 +32,15 @@ device.
 
 ## The window
 
-- **Header:** the device (the emulated device, recent addresses, or a typed
-  `host:port`), one **Connect**/**Disconnect** button, the connection state (an
-  error says why, with **Retry**), a polling indicator with **Stop**, and the
-  **Read-only** / **Changes allowed** switch: writes, Commands and Services stay off
-  until you allow them.
+- **Header:** the selector, which shows where the program connects
+  ("Emulated device", "TCP · 192.168.1.10:5577") and opens a panel with
+  **Recent** connections and **New connection**: the connection methods with each
+  one's own settings; one **Connect** button, **Cancel** while connecting,
+  **Disconnect** while connected; the connection state (an error says why, with
+  **Retry**), a polling indicator with **Stop**, and the **Read-only** /
+  **Changes allowed** switch: writes, Commands and Services stay off until you
+  allow them. Nothing connects by itself: at start the last successful connection
+  is only selected.
 - **Docks:** Device tree on the left; the Watchlist in the centre; Trend and the
   Details of the selected endpoint on the right. Drag, tab, float or close them;
   **View** reopens them; **View → Reset layout** returns to the default. The layout
@@ -56,10 +61,11 @@ One CMake project, in subdirectories:
 | Directory | What it holds |
 | --- | --- |
 | `app/` | The program: its window and setup (`App`), `main.cpp`, the QML |
+| `app/methods/` | The connection methods: the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device |
 | `cmake/` | The libraries (`TelemetryDeps.cmake`) and the docking (`KDDockWidgets.cmake`) |
-| `doc/` | The window design |
+| `doc/` | The window design; the connection methods and how to add one |
 
 Options:
 
@@ -85,7 +91,9 @@ to a directory outside this folder.
 
 | Check | Run |
 | --- | --- |
-| First run: pick the emulated device, Connect, its settings window, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
+| Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
+| First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
+| The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Ordered Mixed Batch, and refusal on devices without it | `python tests/check_batch.py …` (same arguments) |
@@ -93,6 +101,15 @@ to a directory outside this folder.
 | The device's TCP boundaries, both profiles | `python tests/check_tcp.py --emulator <telemetry-demo-device> --output-dir <dir> [--profile legacy]` |
 | Configuration persistence of the device | `python tests/check_persistence.py --emulator <telemetry-demo-device> --output-dir <dir>` |
 | The layout comes back after a restart; damaged or missing files fall back to the default; the title-bar float button | `--prepare-layout`, `--expect-layout restored\|default`, `--title-bar-check` with `--layout-file` |
+
+## Adding a connection method
+
+A method is one subclass of `ConnectionMethod` with its own settings form: a new
+directory under `app/methods/`, one line in `app/methods/Methods.cpp`, its files
+in `app/CMakeLists.txt`. The window, Recent and the other methods do not change.
+What the base class assumes, the unusual links it was checked against, and the
+SDK side (links and framings) are in
+[doc/CONNECTION_METHODS.md](doc/CONNECTION_METHODS.md).
 
 ## Licence
 

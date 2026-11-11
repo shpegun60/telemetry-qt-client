@@ -13,12 +13,10 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: "Telemetry Client"
+    title: connection.ready && activeText.length > 0 ? activeText + " — Telemetry Client" : "Telemetry Client"
     color: "#11151c"
     property bool restartLayoutRestored: false
     property bool layoutReady: false
-    // The address of the connection in progress or established ("host:port").
-    property string activeAddress: ""
     readonly property bool linkBusy: connection.ready || connection.connecting
     palette.window: "#11151c"
     palette.windowText: "#e8edf5"
@@ -29,6 +27,11 @@ ApplicationWindow {
     palette.highlight: "#215a68"
     palette.highlightedText: "#ffffff"
     palette.placeholderText: "#718297"
+    palette.mid: "#4a6380"
+    palette.midlight: "#2a3c52"
+    palette.light: "#33475f"
+    palette.dark: "#172331"
+    palette.shadow: "#0b0f14"
 
     // A framed button that reads as a button on the dark header, with a clearly
     // dimmed disabled state; `primary` marks the one main action.
@@ -55,6 +58,22 @@ ApplicationWindow {
         }
     }
 
+    // A row in the connection lists: a quiet background, the selection in the
+    // accent colour, a focus frame for the keyboard, and Enter as activation.
+    component ListRow: ItemDelegate {
+        id: row
+        signal activated()
+        implicitHeight: 30
+        Keys.onReturnPressed: row.activated()
+        Keys.onEnterPressed: row.activated()
+        background: Rectangle {
+            radius: 4
+            color: row.highlighted ? "#215a68" : row.down ? "#233349" : row.hovered ? "#1f2b3a" : "transparent"
+            border.width: row.visualFocus ? 2 : 0
+            border.color: "#6fd4bf"
+        }
+    }
+
     header: ToolBar {
         background: Rectangle { color: "#1a2533" }
         RowLayout {
@@ -62,24 +81,183 @@ ApplicationWindow {
             anchors.leftMargin: 12
             anchors.rightMargin: 12
             spacing: 8
-            ComboBox {
-                id: address
-                objectName: "addressInput"
-                editable: true
-                model: window.deviceChoices
-                Layout.preferredWidth: 230
-                enabled: !window.linkBusy
-                Component.onCompleted: editText = startupHost + ":" + startupPort
-                onAccepted: if (connectButton.enabled) window.connectOrDisconnect()
-                ToolTip.visible: hovered && !window.linkBusy
-                ToolTip.text: "A device address as host:port, or the emulated device"
+            // Where to connect: the chosen method and its target. Opens the
+            // connection panel; readable but closed while connected.
+            Button {
+                id: selector
+                objectName: "connectionSelector"
+                Layout.preferredWidth: 300
+                implicitHeight: 30
+                leftPadding: 10
+                rightPadding: 10
+                focusPolicy: Qt.StrongFocus
+                onClicked: {
+                    if (connectionPanel.opened)
+                        connectionPanel.close()
+                    else if (!window.linkBusy)
+                        window.openConnectionPanel(selector.visualFocus ? "first" : "")
+                }
+                contentItem: RowLayout {
+                    spacing: 6
+                    Label {
+                        objectName: "selectionText"
+                        text: window.linkBusy ? window.activeText : window.selectionText
+                        color: window.linkBusy ? "#9fb0c3" : "#e8edf5"
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                    }
+                    Label { text: "▾"; color: window.linkBusy ? "#4a5a6c" : "#9fb0c3" }
+                }
+                background: Rectangle {
+                    radius: 6
+                    color: window.linkBusy ? "#151d28" : selector.down ? "#2a3c52" : "#17202b"
+                    border.color: selector.visualFocus ? "#6fd4bf" : window.linkBusy ? "#2a3646" : "#4a6380"
+                    border.width: 1
+                }
+                ToolTip.visible: hovered
+                ToolTip.text: window.linkBusy ? window.activeText + "\nDisconnect to choose another device."
+                            : window.selectionProblem.length > 0 ? window.selectionProblem
+                            : "Choose where to connect"
+
+                Popup {
+                    id: connectionPanel
+                    objectName: "connectionPanel"
+                    y: selector.height + 4
+                    width: 480
+                    padding: 12
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+                    onOpened: {
+                        window.loadMethodForm()
+                        window.focusPanel()
+                    }
+                    background: Rectangle { color: "#17202b"; border.color: "#4a6380"; radius: 8 }
+                    contentItem: ColumnLayout {
+                        spacing: 4
+                        Label {
+                            visible: window.recentShown.length > 0
+                            text: "RECENT"
+                            color: "#718297"
+                            font.pixelSize: 11
+                            font.bold: true
+                        }
+                        Repeater {
+                            id: panelRecent
+                            model: window.recentShown
+                            delegate: ListRow {
+                                id: recentRow
+                                required property var modelData
+                                required property int index
+                                objectName: "panelRecent_" + index
+                                Layout.fillWidth: true
+                                contentItem: RowLayout {
+                                    spacing: 8
+                                    Label {
+                                        text: window.methodById(recentRow.modelData.method).title
+                                        color: "#718297"
+                                        elide: Text.ElideRight
+                                        Layout.preferredWidth: 96
+                                    }
+                                    Label {
+                                        text: recentRow.modelData.label
+                                        color: "#e8edf5"
+                                        textFormat: Text.PlainText
+                                        elide: Text.ElideMiddle
+                                        Layout.fillWidth: true
+                                    }
+                                    Label { text: window.whenText(recentRow.modelData.time); color: "#718297" }
+                                }
+                                onClicked: {
+                                    window.select(modelData.method, modelData.settings)
+                                    connectionPanel.close()
+                                }
+                                onDoubleClicked: activated()
+                                onActivated: {
+                                    window.select(modelData.method, modelData.settings)
+                                    connectionPanel.close()
+                                    window.connectSelected()
+                                }
+                            }
+                        }
+                        Label {
+                            text: "NEW CONNECTION"
+                            color: "#718297"
+                            font.pixelSize: 11
+                            font.bold: true
+                            Layout.topMargin: window.recentShown.length > 0 ? 8 : 0
+                        }
+                        RowLayout {
+                            spacing: 12
+                            Layout.fillWidth: true
+                            ColumnLayout {
+                                spacing: 2
+                                Layout.preferredWidth: 150
+                                Layout.alignment: Qt.AlignTop
+                                Repeater {
+                                    model: window.methods
+                                    delegate: ListRow {
+                                        id: methodRow
+                                        required property var modelData
+                                        objectName: "panelMethod_" + modelData.id
+                                        highlighted: window.selectedId === modelData.id
+                                        Layout.fillWidth: true
+                                        onClicked: window.select(modelData.id, null)
+                                        // Enter on a method: into its form, or connect when it has none.
+                                        onActivated: {
+                                            window.select(modelData.id, null)
+                                            if (methodForm.item && methodForm.item.focusFirst)
+                                                methodForm.item.focusFirst()
+                                            else if (window.selectionProblem.length === 0) {
+                                                connectionPanel.close()
+                                                window.connectSelected()
+                                            }
+                                        }
+                                        contentItem: Label {
+                                            text: methodRow.modelData.title
+                                            color: methodRow.highlighted ? "#ffffff" : "#c3cddd"
+                                            font.bold: methodRow.highlighted
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+                                }
+                            }
+                            ColumnLayout {
+                                spacing: 8
+                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignTop
+                                Label {
+                                    visible: methodForm.status !== Loader.Ready
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    color: "#9fb0c3"
+                                    text: window.selectedMethod ? window.methodHint(window.selectedMethod) : ""
+                                }
+                                Loader {
+                                    id: methodForm
+                                    objectName: "methodForm"
+                                    Layout.fillWidth: true
+                                }
+                                Label {
+                                    objectName: "selectionProblem"
+                                    visible: window.selectionProblem.length > 0 && methodForm.status === Loader.Ready
+                                    text: window.selectionProblem
+                                    color: "#e0a84a"
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                        }
+                    }
+                }
             }
             HeaderButton {
                 id: connectButton
                 objectName: "connectButton"
                 primary: !window.linkBusy
-                text: window.linkBusy ? "Disconnect" : "Connect"
-                enabled: window.linkBusy || window.parseAddress(address.editText).valid
+                text: connection.connecting ? "Cancel" : connection.ready ? "Disconnect" : "Connect"
+                enabled: window.linkBusy || window.selectionProblem.length === 0
                 onClicked: window.connectOrDisconnect()
             }
             Rectangle {
@@ -87,30 +265,35 @@ ApplicationWindow {
                 implicitWidth: chipRow.implicitWidth + 20
                 implicitHeight: 28
                 radius: 14
-                color: connection.ready ? "#164b40" : connection.lastError.length > 0 ? "#4d2228" : "#263244"
+                color: connection.ready ? "#164b40" : window.failure.length > 0 ? "#4d2228" : "#263244"
                 RowLayout {
                     id: chipRow
                     anchors.centerIn: parent
                     spacing: 8
                     Label {
                         objectName: "connectionState"
-                        text: connection.ready ? "Connected · " + window.activeAddress
-                            : connection.connecting ? "Connecting to " + window.activeAddress + "…"
-                            : connection.lastError.length > 0 ? "Not connected: " + window.shortError()
+                        text: connection.ready ? "Connected"
+                            : connection.connecting ? "Connecting…"
+                            : window.recoveryPending ? "Interrupted: reconnect to finish"
+                            : window.failure.length > 0 ? "Not connected: " + window.shortError()
                             : "Not connected"
-                        color: connection.ready ? "#83e1ce" : connection.lastError.length > 0 ? "#ff9b9b" : "#c3cddd"
+                        color: connection.ready ? "#83e1ce" : window.failure.length > 0 ? "#ff9b9b" : "#c3cddd"
                         textFormat: Text.PlainText
                     }
                     Label {
-                        visible: !window.linkBusy && connection.lastError.length > 0 && window.activeAddress.length > 0
-                        text: "<u>Retry</u>"
+                        objectName: "retryLink"
+                        visible: !window.linkBusy && (window.failure.length > 0 || window.recoveryPending) &&
+                                 window.lastAttempt.method !== undefined
+                        text: window.recoveryPending ? "<u>Reconnect</u>" : "<u>Retry</u>"
                         textFormat: Text.StyledText
                         color: "#ffd2d2"
-                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: window.connectTo(window.activeAddress) }
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: window.retry() }
                     }
                 }
-                ToolTip.visible: chipArea.containsMouse && connection.lastError.length > 0
-                ToolTip.text: connection.lastError
+                ToolTip.visible: chipArea.containsMouse && (window.failure.length > 0 || window.recoveryPending)
+                ToolTip.text: window.recoveryPending
+                    ? "A request to " + window.recoveryText + " was interrupted. Reconnect to it to settle the outcome; other devices wait until then."
+                    : window.failure
                 MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
             }
             Rectangle {
@@ -154,7 +337,7 @@ ApplicationWindow {
     menuBar: MenuBar {
         Menu {
             title: "&File"
-            MenuItem { text: "&Connect"; enabled: !window.linkBusy && window.parseAddress(address.editText).valid; onTriggered: window.connectOrDisconnect() }
+            MenuItem { text: "&Connect"; enabled: !window.linkBusy && window.selectionProblem.length === 0; onTriggered: window.connectSelected() }
             MenuItem { text: "&Disconnect"; enabled: window.linkBusy; onTriggered: connection.disconnect() }
             MenuSeparator {}
             MenuItem { text: "E&xit"; onTriggered: window.close() }
@@ -200,15 +383,16 @@ ApplicationWindow {
         }
         Menu {
             title: "&Device"
+            // The connection method's own window (the emulated device's settings),
+            // only while connected with that method.
             MenuItem {
-                objectName: "emulatedSettingsItem"
-                text: "&Emulated device settings…"
-                visible: window.emulatedAvailable
+                objectName: "methodWindowItem"
+                text: window.methodWindowOffered ? "&" + window.activeMethod.deviceWindowTitle + "…" : ""
+                visible: window.methodWindowOffered
                 height: visible ? implicitHeight : 0
-                enabled: window.usingEmulated && connection.ready
-                onTriggered: window.showEmulatedSettings()
+                onTriggered: window.showMethodWindow()
             }
-            MenuSeparator { visible: window.emulatedAvailable; height: visible ? implicitHeight : 0 }
+            MenuSeparator { visible: window.methodWindowOffered; height: visible ? implicitHeight : 0 }
             MenuItem {
                 text: "&Read all now\tF5"
                 enabled: connection.ready && device.watchCount > 0 && !device.watchActive
@@ -250,7 +434,7 @@ ApplicationWindow {
             spacing: 16
             Label {
                 objectName: "statusLink"
-                text: connection.ready ? "TCP " + window.activeAddress + " · " + (connection.readManySupported ? "ReadMany" : "single reads")
+                text: connection.ready ? (window.activeText.length > 0 ? window.activeText : "Connected")
                     : connection.connecting ? "Connecting…" : "Not connected"
                 color: "#9fb0c3"
                 font.pixelSize: 12
@@ -313,49 +497,112 @@ ApplicationWindow {
                 anchors.fill: parent
                 color: "#11151c"
                 WatchlistPanel { anchors.fill: parent; provider: device; expanded: true; collapsible: false }
-                // First run and every disconnected moment: where to connect, in place
-                // of an empty list. Nothing here connects or reads by itself.
+                // Disconnected with nothing watched: where to connect, built from
+                // Recent and the connection methods. A click on a recent entry or
+                // on a method without settings connects; nothing connects by itself.
                 Rectangle {
                     objectName: "startCard"
                     anchors.fill: parent
-                    visible: !window.linkBusy
+                    visible: !connection.ready && device.watchCount === 0
                     color: "#11151c"
+                    // A row of the card; the one clicked says "Connecting…" while the
+                    // others wait, and stays marked when that attempt failed.
+                    component StartRow: ListRow {
+                        id: startRow
+                        property string key
+                        property string caption
+                        property string detail
+                        readonly property bool started: window.startingKey === key
+                        Layout.fillWidth: true
+                        implicitHeight: 34
+                        enabled: !window.linkBusy && !window.recoveryPending
+                        highlighted: started && !window.linkBusy && window.failure.length > 0
+                        contentItem: RowLayout {
+                            spacing: 12
+                            Label { text: startRow.caption; color: startRow.enabled || (startRow.started && connection.connecting) ? "#e8edf5" : "#6b7a8c"; textFormat: Text.PlainText; elide: Text.ElideRight; Layout.fillWidth: true }
+                            Label {
+                                text: startRow.started && connection.connecting ? "Connecting…" : startRow.detail
+                                color: startRow.started && connection.connecting ? "#a8d4f5" : "#718297"
+                                textFormat: Text.PlainText
+                            }
+                        }
+                    }
                     ColumnLayout {
                         anchors.centerIn: parent
                         width: Math.min(parent.width - 48, 480)
-                        spacing: 12
-                        Label { text: "Connect to a device"; font.pixelSize: 20; font.bold: true; color: "#e8edf5" }
+                        spacing: 4
+                        Label { text: "Connect to a device"; font.pixelSize: 20; font.bold: true; color: "#e8edf5"; Layout.bottomMargin: 8 }
                         Label {
+                            objectName: "startFailure"
+                            Layout.fillWidth: true
+                            Layout.bottomMargin: 8
+                            visible: window.failure.length > 0
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            color: "#ffb4a8"
+                            text: "The last attempt failed: " + window.failure
+                        }
+                        Label {
+                            visible: window.recoveryPending
                             Layout.fillWidth: true
                             wrapMode: Text.Wrap
-                            color: "#9fb0c3"
-                            text: "Pick a device, or type an address (host:port) in the header and press Connect."
+                            color: "#e0a84a"
+                            text: "A request to " + window.recoveryText + " was interrupted. Reconnect to it to settle " +
+                                  "the outcome; other devices wait until then. If it will not come back, restarting " +
+                                  "the program gives the request up."
                         }
+                        ListRow {
+                            objectName: "startReconnect"
+                            visible: window.recoveryPending
+                            // The one way forward: in the accent colour.
+                            highlighted: true
+                            enabled: !window.linkBusy
+                            Layout.fillWidth: true
+                            implicitHeight: 34
+                            Layout.bottomMargin: 10
+                            text: "Reconnect to " + window.recoveryText
+                            onClicked: activated()
+                            onActivated: window.retry()
+                        }
+                        Label { visible: window.recentShown.length > 0; text: "RECENT"; color: "#718297"; font.pixelSize: 11; font.bold: true }
                         Repeater {
-                            model: window.deviceChoices
-                            delegate: HeaderButton {
-                                required property string modelData
-                                text: modelData
-                                Layout.fillWidth: true
-                                onClicked: { address.editText = modelData; window.connectTo(modelData) }
+                            model: window.recentShown
+                            delegate: StartRow {
+                                required property var modelData
+                                required property int index
+                                objectName: "startRecent_" + index
+                                key: "recent:" + index
+                                caption: window.methodById(modelData.method).title + " · " + modelData.label
+                                detail: window.whenText(modelData.time)
+                                onClicked: activated()
+                                onActivated: {
+                                    window.startingKey = key
+                                    if (window.select(modelData.method, modelData.settings))
+                                        window.connectSelected()
+                                }
                             }
                         }
                         Label {
-                            Layout.fillWidth: true
-                            visible: connection.lastError.length > 0
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            color: "#ffb4a8"
-                            text: "The last attempt failed: " + connection.lastError +
-                                  "\nCheck the address, and that the device is switched on and reachable."
+                            text: "NEW CONNECTION"
+                            color: "#718297"
+                            font.pixelSize: 11
+                            font.bold: true
+                            Layout.topMargin: window.recentShown.length > 0 ? 10 : 0
                         }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: window.emulatedAvailable && demoDevice.error.length > 0
-                            wrapMode: Text.Wrap
-                            textFormat: Text.PlainText
-                            color: "#ffb4a8"
-                            text: window.emulatedAvailable ? "The emulated device could not start: " + demoDevice.error : ""
+                        Repeater {
+                            model: window.methods
+                            delegate: StartRow {
+                                required property var modelData
+                                objectName: "startMethod_" + modelData.id
+                                key: "method:" + modelData.id
+                                caption: modelData.title
+                                detail: modelData.description
+                                onClicked: activated()
+                                onActivated: {
+                                    window.startingKey = key
+                                    window.startWith(modelData)
+                                }
+                            }
                         }
                     }
                 }
@@ -519,67 +766,214 @@ ApplicationWindow {
     }
     KDDW.LayoutSaver { id: layout }
 
-    // The emulated device's settings window, made only when the device is built in.
-    Loader {
-        id: emulatedSettings
-        active: window.emulatedAvailable
-        sourceComponent: EmulatedDeviceWindow { device: demoDevice }
+    // Connection methods (doc/CONNECTION_METHODS.md). The window knows only the
+    // base class: a method's title, description, settings form, label, problem,
+    // open() and close(). Nothing below names a particular method.
+    readonly property var methods: connectionMethods
+    property string selectedId: ""
+    // Settings per method id, as last edited or chosen from Recent.
+    property var drafts: ({})
+    readonly property var selectedMethod: methodById(selectedId)
+    readonly property var selectedSettings: drafts[selectedId] !== undefined ? drafts[selectedId]
+                                          : selectedMethod ? selectedMethod.defaults() : ({})
+    readonly property string selectionProblem: !selectedMethod ? "Choose where to connect"
+        : recoveryPending && !isLastAttempt(selectedId, selectedSettings)
+            ? "Reconnect to " + recoveryText + " first: a request to it was interrupted, and only it can settle the outcome."
+        : selectedMethod.problem(selectedSettings)
+    // A request was interrupted: the session recovers only with the same device.
+    readonly property bool recoveryPending: connection.recoveryRequired && !linkBusy
+    readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
+        ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : "the previous device"
+    readonly property string selectionText: textFor(selectedMethod, selectedSettings)
+    // The connection in progress or established, and the method that made it.
+    property var activeMethod: null
+    property var activeSettings: ({})
+    property string activeText: ""
+    // Why the last open() was refused before the session started; the
+    // session's own error otherwise.
+    property string openFailure: ""
+    readonly property string failure: openFailure.length > 0 ? openFailure : connection.lastError
+    readonly property bool methodWindowOffered: connection.ready && activeMethod !== null &&
+                                                activeMethod.deviceWindow.toString().length > 0
+    // Recent entries this build can use; the others stay stored, unseen.
+    readonly property var recentShown: connectionHistory.recent.filter(function(entry) {
+        return methodById(entry.method) !== null
+    })
+    // The last attempt {method, settings}: what Retry repeats.
+    property var lastAttempt: ({})
+    // The start-card row that started the attempt, to mark it.
+    property string startingKey: ""
+    // Where the focus goes when the panel opens: "", "first" (the first Recent
+    // entry, else the form) or "form".
+    property string panelFocus: ""
+
+    function methodById(id) {
+        for (let i = 0; i < methods.length; ++i)
+            if (methods[i].id === id)
+                return methods[i]
+        return null
     }
-    function showEmulatedSettings() {
-        if (!emulatedSettings.item)
+    function textFor(method, settings) {
+        if (!method)
+            return "Choose a device"
+        const target = method.label(settings)
+        return target.length > 0 ? method.title + " · " + target : method.title
+    }
+    function methodHint(method) {
+        return method.deviceWindow.toString().length > 0
+            ? method.description + ". While connected, Device \u203a " + method.deviceWindowTitle + "\u2026 opens its settings."
+            : method.description + "."
+    }
+    // Choose a method, with settings (from Recent) or with what it had last.
+    function select(id, settings) {
+        const method = methodById(id)
+        if (!method)
             return false
-        emulatedSettings.item.show()
-        emulatedSettings.item.raise()
-        emulatedSettings.item.requestActivate()
+        if (settings) {
+            const next = Object.assign({}, drafts)
+            next[id] = Object.assign({}, method.defaults(), settings)
+            drafts = next
+        }
+        selectedId = id
+        if (connectionPanel.opened)
+            loadMethodForm()
         return true
     }
-
-    // The emulated device is one of the devices in the list: Connect starts it
-    // inside the program and connects; Disconnect closes it. The user never
-    // manages it, and nothing else in the window mentions it.
-    readonly property string emulatedLabel: "Emulated device"
-    readonly property bool emulatedAvailable: demoDevice !== null
-    // For telemetry-qt-client-checks: the emulated device behind the list entry.
-    readonly property var demoDeviceObject: demoDevice
-    readonly property var deviceChoices: (emulatedAvailable ? [emulatedLabel] : []).concat(connectionHistory.recent)
-    property bool usingEmulated: false
-
-    // "host:port" (a bare host takes port 5577), or the emulated device.
-    function parseAddress(text) {
-        const value = (text || "").trim()
-        if (value.length === 0)
-            return { valid: false }
-        if (value === emulatedLabel)
-            return { valid: emulatedAvailable, emulated: true, text: emulatedLabel }
-        const colon = value.lastIndexOf(":")
-        const host = colon < 0 ? value : value.substring(0, colon).trim()
-        const port = colon < 0 ? 5577 : Number(value.substring(colon + 1))
-        const valid = host.length > 0 && Number.isInteger(port) && port >= 1 && port <= 65535
-        return { valid: valid, host: host, port: port, text: host + ":" + port }
+    function setSettings(settings) {
+        const next = Object.assign({}, drafts)
+        next[selectedId] = settings
+        drafts = next
     }
-    function connectTo(text) {
-        const target = parseAddress(text)
-        if (!target.valid || linkBusy)
+    function loadMethodForm() {
+        const form = selectedMethod ? selectedMethod.settingsForm.toString() : ""
+        if (form.length === 0)
+            methodForm.source = ""
+        else
+            methodForm.setSource(form, { settings: selectedSettings })
+    }
+    function openConnectionPanel(focusTarget) {
+        if (linkBusy)
             return false
-        activeAddress = target.text
-        usingEmulated = target.emulated === true
-        if (!usingEmulated)
-            return connection.connectTcpReference(target.host, target.port)
-        // Started here; onReady below connects once it listens.
-        return demoDevice.running ? connectEmulated(demoDevice.address) : demoDevice.start()
+        panelFocus = focusTarget || ""
+        if (connectionPanel.opened)
+            focusPanel()
+        else
+            connectionPanel.open()
+        return true
     }
-    function connectEmulated(deviceAddress) {
-        const target = parseAddress(deviceAddress)
-        return target.valid && !linkBusy && connection.connectTcpReference(target.host, target.port)
+    // Called once the panel is open and its form built.
+    function focusPanel() {
+        const target = panelFocus
+        panelFocus = ""
+        if (target === "first" && panelRecent.count > 0)
+            panelRecent.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
+        else if (target.length > 0 && methodForm.item && methodForm.item.focusFirst)
+            methodForm.item.focusFirst()
+    }
+    // A start-card method row: connect at once when there is nothing to fill
+    // in, else open the panel on that method.
+    function startWith(method) {
+        select(method.id, null)
+        if (method.settingsForm.toString().length === 0 && selectionProblem.length === 0)
+            return connectSelected()
+        return openConnectionPanel("form")
+    }
+    function connectSelected() {
+        if (linkBusy || !selectedMethod || selectionProblem.length > 0)
+            return false
+        const method = selectedMethod
+        const settings = selectedSettings
+        lastAttempt = { method: method.id, settings: settings }
+        activeMethod = method
+        activeSettings = settings
+        activeText = textFor(method, settings)
+        openFailure = ""
+        const reason = method.open(settings)
+        if (reason.length > 0) {
+            activeMethod = null
+            openFailure = reason
+            logEvent("Could not connect to " + activeText + ": " + reason, true)
+            return false
+        }
+        return true
+    }
+    function isLastAttempt(id, settings) {
+        const method = methodById(id)
+        return method !== null && lastAttempt.method === id &&
+               method.label(settings) === method.label(lastAttempt.settings)
+    }
+    // Retry the attempt that failed, even if the selection changed since.
+    function retry() {
+        return lastAttempt.method !== undefined && select(lastAttempt.method, lastAttempt.settings) && connectSelected()
     }
     function connectOrDisconnect() {
         if (linkBusy)
             connection.disconnect()
         else
-            connectTo(address.editText)
+            connectSelected()
+    }
+    // The connection ended: the method releases what it took (the emulated
+    // device closes), and its window closes with it.
+    function releaseMethod() {
+        if (methodWindow.item)
+            methodWindow.item.close()
+        if (activeMethod)
+            activeMethod.close()
+        activeMethod = null
+    }
+    function rememberActive() {
+        if (activeMethod) {
+            const label = activeMethod.label(activeSettings)
+            connectionHistory.remember(activeMethod.id, activeSettings, label, label.length > 0)
+        }
+    }
+    // "12:04" today, "yesterday", else "3 Nov".
+    function whenText(iso) {
+        const time = new Date(iso)
+        if (!iso || isNaN(time.getTime()))
+            return ""
+        const now = new Date()
+        if (time.toDateString() === now.toDateString())
+            return Qt.formatTime(time, "hh:mm")
+        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+        return time.toDateString() === yesterday.toDateString() ? "yesterday" : Qt.formatDate(time, "d MMM")
+    }
+    Connections {
+        target: methodForm.item
+        ignoreUnknownSignals: true
+        function onEdited(settings) { window.setSettings(settings) }
+        function onSubmitted() {
+            if (window.selectionProblem.length > 0)
+                return
+            connectionPanel.close()
+            window.connectSelected()
+        }
+    }
+    // The method's own window, made when first opened.
+    Loader { id: methodWindow }
+    function showMethodWindow() {
+        if (!methodWindowOffered)
+            return false
+        if (!methodWindow.item || methodWindow.item.method !== activeMethod)
+            methodWindow.setSource(activeMethod.deviceWindow, { method: activeMethod })
+        if (!methodWindow.item)
+            return false
+        methodWindow.item.show()
+        methodWindow.item.raise()
+        methodWindow.item.requestActivate()
+        return true
+    }
+    // At start: a connection given on the command line, else the last
+    // successful one, else the first method. Selecting never connects.
+    Component.onCompleted: {
+        const start = startSelection.method ? startSelection : connectionHistory.last
+        if (!(start && start.method && select(start.method, start.settings)) && methods.length > 0)
+            select(methods[0].id, null)
+        if (connectAtStart)
+            Qt.callLater(connectSelected)
     }
     function shortError() {
-        const text = connection.lastError
+        const text = failure
         return text.length > 60 ? text.substring(0, 57) + "…" : text
     }
     function togglePolling() {
@@ -590,15 +984,6 @@ ApplicationWindow {
         if (dock.isOpen) dock.close()
         else showDock(dock)
         item.checked = Qt.binding(function() { return dock.isOpen })
-    }
-    // The emulated device reports its address once it listens: connect to it.
-    Connections {
-        target: demoDevice
-        ignoreUnknownSignals: true
-        function onReady(deviceAddress) {
-            if (window.usingEmulated)
-                window.connectEmulated(deviceAddress)
-        }
     }
     // The Log: connection events and operation results, newest first, bounded.
     property int errorCount: 0
@@ -625,14 +1010,15 @@ ApplicationWindow {
                 return
             const wasBusy = window.lastLinkState === "ready" || window.lastLinkState === "connecting"
             window.lastLinkState = state
-            if (wasBusy && (state === "idle" || state === "failed") && window.usingEmulated && demoDevice) {
-                demoDevice.stop()
-                window.usingEmulated = false
-                if (emulatedSettings.item)
-                    emulatedSettings.item.close()
+            if (wasBusy && (state === "idle" || state === "failed"))
+                window.releaseMethod()
+            const target = window.activeText.length > 0 ? window.activeText : "the device"
+            if (state === "ready") {
+                window.openFailure = ""
+                window.rememberActive()
+                window.logEvent("Connected to " + target, false)
             }
-            if (state === "ready") window.logEvent("Connected to " + window.activeAddress, false)
-            else if (state === "connecting") window.logEvent("Connecting to " + window.activeAddress, false)
+            else if (state === "connecting") window.logEvent("Connecting to " + target, false)
             else if (state === "failed") window.logEvent("Connection failed: " + connection.lastError, true)
             else window.logEvent("Disconnected", false)
         }
@@ -650,15 +1036,6 @@ ApplicationWindow {
                 }
             }
             window.lastOutcomes = outcomes
-        }
-    }
-    // Remember an address only once a connection to it succeeded.
-    Connections {
-        target: connection
-        function onStateChanged() {
-            // The emulated device is always first in the list: not remembered.
-            if (connection.ready && window.activeAddress.length > 0 && !window.usingEmulated)
-                connectionHistory.remember(window.activeAddress)
         }
     }
 

@@ -1,0 +1,191 @@
+# Connection methods
+
+How the program reaches a device, and how a new way of reaching one is added.
+Decided on 11 November 2026 from the architecture and UX design reviews. Owner's
+rules, in his words: each method has "its own interface, its own classes, and
+that's it", the interfaces "just need a base class", and they may be specific to
+a device — "if there is a base class, that does not matter".
+
+## The rule
+
+A connection method is one subclass of one base class, with its own settings form.
+Adding a method adds its own files and one line in the method list. Nothing else in
+the window, the session or the other methods changes. There is no registry, factory
+or plugin manager.
+
+## The classes
+
+### In this program: `ConnectionMethod`
+
+One base class, `app/methods/ConnectionMethod.hpp`, a `QObject` the window sees
+through properties:
+
+| Member | Meaning |
+| --- | --- |
+| `id` | Stable identifier, stored with a recent connection; never renamed |
+| `title`, `description` | The method's row in the device list and on the start card ("TCP", "Network address and port") |
+| `settingsForm` | The URL of the method's own QML form; empty for a method with no settings |
+| `defaults()` | The settings a new connection starts from; stored settings are laid over them |
+| `problem(settings)` | Empty when the settings can connect, else what is missing, in words; depends on the settings alone |
+| `label(settings)` | The target in the header and in Recent ("192.168.1.10:5577"), compared without regard to case; empty when the title names it, and then not repeated in Recent |
+| `open(settings)` | Starts connecting; empty when accepted, else the reason in words. Called only while the session is idle and not waiting to recover a request with another device |
+| `close()` | The connection open() started has ended: release what it took. Called once, on Disconnect, Cancel, a failure, or when the program closes |
+| `deviceWindow`, `deviceWindowTitle` | Optional: a window of the method's own, offered in the Device menu while connected with it |
+
+The list is `app/methods/Methods.cpp`: a plain function that builds the methods in
+order at start. A method that needs an extra Qt module (Serial Port, Serial Bus)
+sits under its own CMake option, so a kit without the module still builds.
+
+Why a list and not self-registering objects: a linker drops object files of a
+static library that nothing references, so a method could silently vanish
+(general toolchain behaviour; not reproduced here). Why not Qt plugins: a
+statically linked program needs a `Q_IMPORT_PLUGIN` per plugin in one place
+anyway.
+
+The emulated device is one of these methods. Its `open()` starts the device inside
+the program and connects to it; when the connection ends it closes the device. It
+comes back on the port of its first start: a request interrupted by Disconnect can
+only be recovered with the same device, and the session recognises the device by
+its address. Its `deviceWindow` is the settings window that changes its inputs.
+
+**An interrupted request.** When a connection ends with a request in flight, the
+session may connect again only to the same device, to settle that request's
+outcome. The window then names that device, offers *Reconnect* in the chip and on
+the start card, and gives every other target that reason instead of connecting.
+The session offers no way to give the request up short of closing for good, so
+when that device will not come back the way out is restarting the program; the
+window says so. Two questions for the SDK follow from it (steps below).
+
+### In the SDK: `Link` and `Framer`
+
+Today the SDK has `TcpTransport` and `SerialTransport`, each with its own copy of
+the same exchange logic (staging, one outstanding exchange, the request-identity
+check, the timeouts, Descriptor discovery), and `ConnectionSession` holds a
+`TcpTransport` by its concrete type and connects only with
+`connectTcpReference(host, port)`. The architecture review proposes:
+
+- **`Link`** (Qt): one subclass per medium — TCP, UART, UDP, and later anything
+  else. `open()` (asynchronous; the subclass holds its own settings), `close()`,
+  `write(unit)`, `maxUnit()` (0 for a byte stream, N for messages of at most N
+  bytes), `transferTimeMs(bytes)` (baud or bus airtime, a poll period; 0 by
+  default), `peer()` ("tcp:10.0.0.5:502", "serial:COM3"); signals `opened`,
+  `received`, `failed`.
+- **`Framer`** (Qt-free, so a microcontroller can reuse it): `encode`, `feed`
+  returning *need more* / *ready* / *skip* / *invalid*, `frame`, `release`,
+  `reset(maxUnit)`. Implementations: the TCP profile's own framing, COBS, one
+  datagram per frame, and segmentation for message links.
+- **`LinkTransport`**: the one class that composes a Link and a Framer and holds
+  the exchange logic once. `TcpTransport` becomes TCP link + TCP-profile framer;
+  `SerialTransport` becomes UART link + COBS.
+- **`ConnectionSession::connect(std::unique_ptr<DeviceTransport>)`**, with
+  `connectTcpReference` kept as a one-line wrapper. Recovery compares
+  `peer()` instead of host and port.
+
+A method in this program then builds its transport and hands it to the session:
+"COBS over TCP" is a TCP link with the COBS framer, without a class of its own in
+the SDK. New links and framers start in this program and move to the SDK when a
+second program needs them: the SDK's module list and package configuration are
+written out by hand, so adding a component there is not add-only.
+
+## What the base does and does not assume
+
+Checked against unusual links: CAN or CAN FD, USB HID or bulk, a link that needs a
+handshake or a device selected first, a link with no notion of "connected".
+
+- **Stream or message:** only `maxUnit()` tells them apart. COBS runs over either;
+  one datagram per frame is enough when a unit holds the largest packet (UDP, USB
+  bulk). On a shared bus foreign traffic is *skip*, dropped, not an error, and the
+  framer decides that, so `LinkTransport` never asks what kind of link it has.
+- **Segmentation:** a medium with its own (ISO-TP on CAN, a USB bulk transfer)
+  uses it and reports a larger `maxUnit`. Otherwise a segmenting framer splits the
+  packet (CAN 8 or 64 bytes, HID 64). A packet that cannot be encoded fails that
+  request with a clear status.
+- **Listing what is available** (serial ports, CAN interfaces): not in the base.
+  The method offers it to its own form, e.g. `ports()` from `QSerialPortInfo`.
+  Choosing a node, a unit id, a CAN identifier filter or a HID serial number is a
+  setting of that method.
+- **Handshake and readiness:** the link performs its handshake, device selection,
+  bit rate or interface claim inside `open()` and reports `opened` only when
+  usable. A link with no connection (UDP, CAN, raw HID) reports `opened` once its
+  local setup is done. "Connected" in the program already means "the device's
+  Descriptor was discovered", so no link has to prove a connection.
+- **Loss:** on a link with no connection, loss shows only as a timeout. The
+  request ends as *outcome unknown* and a new session generation starts, so a late
+  reply carries the old session and is dropped by the existing check. Commands and
+  writes are never retried by themselves.
+- **Timeouts:** the exchange timeout is the user's setting plus
+  `transferTimeMs(bytes)`; open and handshake timeouts belong to the link.
+- **Half-duplex buses** fit already: there is only ever one outstanding exchange.
+- **Not established:** several devices behind one link (a CAN bus), and traffic
+  the device sends unasked.
+
+## Modbus: an open question
+
+"Modbus TCP" can mean two different things, and only one is a connection method:
+
+1. **Telemetry carried inside Modbus** (a tunnel): a link that writes each unit
+   into a request mailbox of registers and polls a reply mailbox, `maxUnit` 246
+   bytes (123 registers, function 16), with a segmenting framer. This is a
+   connection method like the others. Nothing on a device hosts it today; the
+   mailbox layout, the function codes and the polling are a protocol still to be
+   defined, on the device side first.
+2. **A device's own Modbus register map** read and written as values: that is a
+   different device model with its own schema, not the Telemetry Descriptor, so it
+   is not a connection method and does not fit "subclasses only".
+
+To decide before any Modbus work starts: which of the two is meant.
+
+## How it looks
+
+From the UX design review. The window is built only from the method list, so a new
+method appears everywhere by itself.
+
+- **Header:** a selector that shows the chosen connection's label ("TCP ·
+  192.168.1.10:5577", "Emulated device") and **Connect**; nothing else.
+  Connect is disabled until the settings are complete, and its tooltip names
+  what is missing.
+- **The selector opens a panel under the header**, not a dialog, so reconnecting
+  stays one click. **Recent**: up to 8 successful connections of any method,
+  newest first, with the method, the target and when; a click selects, a
+  double-click connects. **New connection**: the methods on the left, the chosen
+  method's own form on the right; edits apply at once; Enter connects; Esc closes.
+- **One row per method, not two pickers for link and framing.** The user knows
+  the cable or address; the framing belongs to the firmware and rarely changes. A
+  method row is a link with its usual framing; another framing, where a link
+  offers one, is a field under the method's *More settings*. A combination people
+  think of as one thing gets its own row ("Modbus TCP").
+- **Fields:** TCP has Host (pasting `host:port` fills both) and Port (5577).
+  Serial has Port (the detected ports with their description, editable) and Baud
+  rate (115200), with "8 data bits, no parity, 1 stop bit, no flow control" shown
+  read-only because the other end must match. The emulated device has none.
+- **First launch:** the emulated device is selected; after that, the last
+  successful connection.
+- **While connected:** Connect becomes Disconnect, the selector is disabled but
+  readable, and its tooltip lists every setting. The method's own window (the
+  emulated device's settings) is offered in the Device menu only while connected
+  with that method.
+- **Start card** (disconnected with nothing watched): Recent, then one row per
+  method with its description. A method without settings connects on click; any
+  other opens the header panel on that method.
+- **Errors** worded by kind, not by the library's text: "Nothing at
+  10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
+  goes into the tooltip and the Log. This needs error kinds from the session; until
+  then the library's text is shown.
+
+**Recent entries** store the method id, its settings and when; the label is
+computed by the method. An entry whose method this build does not have is shown
+disabled, not deleted. A recent entry never connects by itself. Nothing secret is
+stored.
+
+## Steps, one pull request each
+
+| # | Where | Step |
+| --- | --- | --- |
+| 1 | program | `ConnectionMethod`, the TCP and emulated-device methods, the method list; the selector, its panel, the start card and Recent built from it; the Device menu's method window |
+| 2 | SDK | `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour |
+| 3 | SDK | Discovery and the ReadMany/Batch capabilities on the transport base; `ConnectionSession::connect(transport)`; recovery by `peer()` |
+| 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing |
+| 5 | program | Error kinds and their wording, per method |
+| 6 | SDK + program | COBS over TCP; then UDP, with a test relay that drops, reorders, duplicates and delays datagrams |
+| 7 | SDK | Giving up a recovery on purpose (`abandonRecovery()`), logged, for a device that will not come back; and whether a *read* interrupted in flight needs recovery at all, since it changed nothing (today any request handed off does) |
+| — | — | Modbus after the question above is answered |

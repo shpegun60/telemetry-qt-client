@@ -6,12 +6,22 @@
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
 
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+
 #include <QtCore/QCommandLineParser>
+#include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QImage>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
 #include <QtQuick/QQuickItem>
 #include <cstdio>
@@ -64,6 +74,51 @@ QQuickItem* titleBar(const QString& title)
     return nullptr;
 }
 
+// An item by its objectName in any of the program's windows, popups included.
+QQuickItem* findItem(const QString& name)
+{
+    const std::function<QQuickItem*(QQuickItem*)> search = [&](QQuickItem* item) -> QQuickItem* {
+        if (!item)
+            return nullptr;
+        if (item->objectName() == name)
+            return item;
+        for (auto* child : item->childItems())
+            if (auto* found = search(child))
+                return found;
+        return nullptr;
+    };
+    for (auto* window : QGuiApplication::allWindows())
+        if (auto* quick = qobject_cast<QQuickWindow*>(window))
+            if (auto* found = search(quick->contentItem()))
+                return found;
+    return nullptr;
+}
+
+// Typing into the focused item, one key at a time, as a keyboard would.
+void type(QQuickWindow& window, const QString& text)
+{
+    for (const auto character : text) {
+        QKeyEvent press(QEvent::KeyPress, 0, Qt::NoModifier, QString(character));
+        QGuiApplication::sendEvent(&window, &press);
+        QKeyEvent release(QEvent::KeyRelease, 0, Qt::NoModifier, QString(character));
+        QGuiApplication::sendEvent(&window, &release);
+    }
+    wait(50);
+}
+
+QVariant call(QObject* root, const char* function, const QVariant& argument = {}, const QVariant& second = {})
+{
+    QVariant result;
+    if (second.isValid())
+        QMetaObject::invokeMethod(root, function, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, argument),
+                                  Q_ARG(QVariant, second));
+    else if (argument.isValid())
+        QMetaObject::invokeMethod(root, function, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, argument));
+    else
+        QMetaObject::invokeMethod(root, function, Q_RETURN_ARG(QVariant, result));
+    return result;
+}
+
 QObject* dock(QObject* root, const QString& uniqueName)
 {
     for (auto* object : root->findChildren<QObject*>())
@@ -112,7 +167,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("prepare-layout"), QStringLiteral("Layout check: move docks away from the default, save, exit")});
     arguments.addOption({QStringLiteral("expect-layout"), QStringLiteral("Layout check: the restored layout must be 'restored' or 'default'"), QStringLiteral("which")});
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
-    arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device in the window, connect, open its settings window, disconnect")});
+    arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
+    arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
     arguments.process(application);
     const bool smoke = arguments.isSet(QStringLiteral("smoke-test"));
@@ -124,8 +180,9 @@ int main(int argc, char** argv)
     const QString expected = arguments.value(QStringLiteral("expect-layout"));
     const bool titleBarCheck = arguments.isSet(QStringLiteral("title-bar-check"));
     const bool demoCheck = arguments.isSet(QStringLiteral("demo-device-check"));
+    const bool connectionCheck = arguments.isSet(QStringLiteral("connection-check"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
-                      int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck);
+                      int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck);
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -142,15 +199,36 @@ int main(int argc, char** argv)
     }
 
     telemetry_client::prepareApplication();
-    // Checks never touch the user's own layout: a given file or a temporary one.
+    // Checks never touch the user's own layout or settings: a given file or a
+    // temporary one.
     QTemporaryDir temporary;
+    const auto host = arguments.value(QStringLiteral("host"));
+    const auto devicePort = static_cast<quint16>(port);
     telemetry_client::Options options;
-    options.host = arguments.value(QStringLiteral("host"));
-    options.port = static_cast<quint16>(port);
     options.layoutFile = arguments.isSet(QStringLiteral("layout-file"))
         ? arguments.value(QStringLiteral("layout-file"))
         : temporary.filePath(QStringLiteral("layout.json"));
     options.saveLayoutOnClose = false;
+    options.settingsFile = temporary.filePath(QStringLiteral("settings.ini"));
+    if (connectionCheck) {
+        // A history from an earlier run: a TCP device at a documentation address
+        // (never contacted) and a method this build does not have.
+        const auto entry = [](const QString& method, const QJsonObject& settings, const QString& label) {
+            return QJsonObject{{QStringLiteral("method"), method}, {QStringLiteral("settings"), settings},
+                               {QStringLiteral("label"), label}, {QStringLiteral("time"), QStringLiteral("2026-11-03T12:04:00")}};
+        };
+        const QJsonObject earlier{{QStringLiteral("host"), QStringLiteral("192.0.2.10")}, {QStringLiteral("port"), 5577}};
+        QSettings stored(options.settingsFile, QSettings::IniFormat);
+        stored.setValue(QStringLiteral("connections/recent"), QJsonDocument(QJsonArray{
+            entry(QStringLiteral("tcp"), earlier, QStringLiteral("192.0.2.10:5577")),
+            entry(QStringLiteral("modbus-tcp"), QJsonObject{{QStringLiteral("host"), QStringLiteral("192.0.2.20")},
+                                                            {QStringLiteral("unit"), 2}},
+                  QStringLiteral("192.0.2.20:502 · unit 2"))}).toJson(QJsonDocument::Compact));
+        stored.setValue(QStringLiteral("connections/last"), QJsonDocument(QJsonObject{
+            {QStringLiteral("method"), QStringLiteral("tcp")}, {QStringLiteral("settings"), earlier}})
+            .toJson(QJsonDocument::Compact));
+        stored.sync();
+    }
     telemetry_client::App app(options);
     if (!temporary.isValid() || !app.load()) {
         for (const auto& error : app.errors())
@@ -161,7 +239,6 @@ int main(int argc, char** argv)
     auto& device = app.device();
     auto& window = *app.window();
     auto* root = app.root();
-    const auto host = options.host;
     const auto capture = [&] {
         const auto path = arguments.value(QStringLiteral("screenshot"));
         if (path.isEmpty())
@@ -183,15 +260,15 @@ int main(int argc, char** argv)
                 return false;
         }
         if (batch)
-            return runBatchCheck(connection, device, window, host, options.port,
+            return runBatchCheck(connection, device, window, host, devicePort,
                                  arguments.isSet(QStringLiteral("expect-no-batch")));
         if (watch)
-            return runWatchlistCheck(connection, device, window, host, options.port);
+            return runWatchlistCheck(connection, device, window, host, devicePort);
         if (lifecycle)
-            return runPeerLifecycle(connection, app.binding(), device, window, host, options.port,
+            return runPeerLifecycle(connection, app.binding(), device, window, host, devicePort,
                                     arguments.value(QStringLiteral("lifecycle-control")), batchLifecycle);
         if (smoke)
-            return runEmulatorSmoke(connection, device, host, options.port);
+            return runEmulatorSmoke(connection, device, host, devicePort);
         if (prepare) {
             QVariant prepared, saved;
             QMetaObject::invokeMethod(root, "prepareNonDefaultLayout", Q_RETURN_ARG(QVariant, prepared));
@@ -203,51 +280,267 @@ int main(int argc, char** argv)
         if (!expected.isEmpty())
             return layoutMatches(root, expected);
         if (demoCheck) {
-            // The first-run path, as the user takes it: pick "Emulated device"
-            // in the device list and press Connect. The program starts the
-            // device itself; Disconnect closes it again.
-            auto* address = root->findChild<QObject*>(QStringLiteral("addressInput"));
-            if (!address || !address->setProperty("editText", QStringLiteral("Emulated device")))
-                return false;
-            QMetaObject::invokeMethod(root, "connectOrDisconnect");
+            // The first-run path, as the user takes it: the start card lists the
+            // emulated device; one click starts it and connects. Disconnect
+            // closes it again.
+            auto* method = app.method(QStringLiteral("emulated"));
+            auto* emulated = method ? method->property("device").value<QObject*>() : nullptr;
+            const bool offered = click(findItem(QStringLiteral("startMethod_emulated")));
             QElapsedTimer timer;
             timer.start();
             while (!connection.ready() && timer.elapsed() < 15000)
                 wait(50);
-            const auto active = root->property("activeAddress").toString();
             QVariant newest;
             QMetaObject::invokeMethod(root, "newestLogEntry", Q_RETURN_ARG(QVariant, newest));
-            auto* emulated = qvariant_cast<QObject*>(root->property("demoDeviceObject"));
-            const bool connected = connection.ready() && active == QStringLiteral("Emulated device") &&
-                                   newest.toString() == QStringLiteral("Connected to Emulated device") &&
-                                   root->property("errorCount").toInt() == 0 && emulated &&
-                                   emulated->property("running").toBool();
-            std::printf("log: %s; errors %d\n", qPrintable(newest.toString()), root->property("errorCount").toInt());
-            // Its settings window opens from the Device menu while connected,
-            // and a changed input reaches the device.
+            auto* selection = findItem(QStringLiteral("selectionText"));
+            const bool connected = offered && connection.ready() && emulated &&
+                root->property("activeText").toString() == QStringLiteral("Emulated device") &&
+                selection && selection->property("text").toString() == QStringLiteral("Emulated device") &&
+                newest.toString() == QStringLiteral("Connected to Emulated device") &&
+                root->property("errorCount").toInt() == 0 && emulated->property("running").toBool();
+            std::printf("start card offered=%d; log: %s; errors %d\n", offered, qPrintable(newest.toString()),
+                        root->property("errorCount").toInt());
+            // Its window is offered in the Device menu while connected, and a
+            // changed input reaches the device.
             const auto settingsWindow = [] {
                 for (auto* candidate : QGuiApplication::allWindows())
                     if (candidate->title() == QStringLiteral("Emulated device settings"))
                         return candidate;
                 return static_cast<QWindow*>(nullptr);
             };
-            QVariant shown;
-            QMetaObject::invokeMethod(root, "showEmulatedSettings", Q_RETURN_ARG(QVariant, shown));
+            const bool menuOffered = root->property("methodWindowOffered").toBool();
+            const bool shown = call(root, "showMethodWindow").toBool();
             wait(100);
-            const bool settingsOpen = shown.toBool() && settingsWindow() && settingsWindow()->isVisible();
+            const bool settingsOpen = menuOffered && shown && settingsWindow() && settingsWindow()->isVisible();
             const bool inputReaches = emulated && emulated->setProperty("voltage", 100.0) &&
                 qAbs(emulated->property("power").toDouble() - 100.0 * emulated->property("current").toDouble() *
                      emulated->property("gain").toDouble()) < 1e-3;
-            std::printf("settings window: open=%d input reaches the device=%d\n", settingsOpen, inputReaches);
-            QMetaObject::invokeMethod(root, "connectOrDisconnect");
+            std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
+                        settingsOpen, inputReaches);
+            // Disconnect with a read in flight, then Connect again. The session may
+            // only recover with the same device: it has to come back where it was.
+            const auto watchEndpoint = [&](const QString& name) {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> find =
+                    [&](const QModelIndex& parent) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::IsEndpointRole).toBool() &&
+                            model->data(index, telemetry::ux::EndpointModel::NameRole).toString() == name)
+                            return index;
+                        if (const auto child = find(index); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                return device.selectEndpoint(find({})) && device.addWatch();
+            };
+            const bool watching = watchEndpoint(QStringLiteral("Voltage")) && watchEndpoint(QStringLiteral("Counter"));
+            // A read handed to the link and not yet answered, then Disconnect.
+            device.refreshWatch();
+            const bool polling = device.watchPending();
+            connection.process();
+            click(findItem(QStringLiteral("connectButton")));
             timer.restart();
             while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
                    timer.elapsed() < 5000)
                 wait(50);
-            const bool closed = !connection.ready() && emulated && !emulated->property("running").toBool() &&
-                                !(settingsWindow() && settingsWindow()->isVisible());
-            std::printf("emulated device: connected=%d closed on disconnect=%d\n", connected, closed);
-            return connected && settingsOpen && inputReaches && closed;
+            const bool interrupted = connection.recoveryRequired();
+            bool namesRecovery = true;
+            if (interrupted) {
+                call(root, "select", QStringLiteral("tcp"),
+                     QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
+                auto* button = findItem(QStringLiteral("connectButton"));
+                auto* reconnect = findItem(QStringLiteral("retryLink"));
+                namesRecovery = root->property("selectionProblem").toString().startsWith(
+                                    QStringLiteral("Reconnect to Emulated device first")) &&
+                                button && !button->isEnabled() && reconnect && reconnect->isVisible();
+                // With --screenshot, the window while the request waits, beside the final picture.
+                device.clearWatch();
+                wait(200);
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                    const QFileInfo file(path);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-recovery.png")));
+                }
+                call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+            }
+            click(findItem(QStringLiteral("connectButton")));
+            timer.restart();
+            while (!connection.ready() && timer.elapsed() < 15000)
+                wait(50);
+            const bool reconnected = connection.ready() && !connection.recoveryRequired();
+            std::printf("disconnect with a read in flight: watching=%d read handed off=%d recovery required=%d, another target "
+                        "named the device to reconnect=%d; connect again: reconnected=%d %s\n", watching, polling,
+                        interrupted, namesRecovery, reconnected, qPrintable(connection.lastError()));
+            device.stopWatch();
+            timer.restart();
+            while (device.watchActive() && timer.elapsed() < 5000)
+                wait(50);
+            device.clearWatch();
+            const bool disconnectClicked = click(findItem(QStringLiteral("connectButton")));
+            timer.restart();
+            while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
+                   timer.elapsed() < 5000)
+                wait(50);
+            const bool closed = disconnectClicked && !connection.ready() && emulated &&
+                !emulated->property("running").toBool() && !(settingsWindow() && settingsWindow()->isVisible()) &&
+                !root->property("methodWindowOffered").toBool();
+            // Remembered as the last connection, not repeated in Recent.
+            const auto& history = app.history();
+            const bool remembered = history.last().value(QStringLiteral("method")).toString() == QStringLiteral("emulated") &&
+                                    history.recent().isEmpty();
+            std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
+                        closed, remembered);
+            return connected && settingsOpen && inputReaches && watching && polling && namesRecovery &&
+                   reconnected && closed && remembered;
+        }
+        if (connectionCheck) {
+            unsigned passed = 0, failed = 0;
+            const auto expect = [&](bool ok, const char* what) {
+                ok ? ++passed : ++failed;
+                if (!ok)
+                    std::printf("connection check failed: %s\n", what);
+                return ok;
+            };
+            // Nothing connects by itself: the last connection is only selected.
+            wait(500);
+            expect(!connection.ready() && !connection.connecting() && connection.lastError().isEmpty(),
+                   "no automatic connection at start");
+            expect(root->property("selectedId").toString() == QStringLiteral("tcp"), "the last connection selected");
+            auto* selection = findItem(QStringLiteral("selectionText"));
+            expect(selection && selection->property("text").toString() == QStringLiteral("TCP · 192.0.2.10:5577"),
+                   "the selector shows the method and its target");
+            // Recent keeps an entry this build cannot use, shown disabled.
+            // Recent shows only what this build can use; the rest stays stored.
+            auto* known = findItem(QStringLiteral("startRecent_0"));
+            expect(known && known->isEnabled() && !findItem(QStringLiteral("startRecent_1")) &&
+                   app.history().recent().size() == 2,
+                   "an unknown method's entry kept in storage, not shown on the start card");
+            // The panel: every method's form opens.
+            expect(click(findItem(QStringLiteral("connectionSelector"))), "the selector opens");
+            auto* panel = findItem(QStringLiteral("connectionPanel"));
+            Q_UNUSED(panel);
+            auto* form = root->findChild<QObject*>(QStringLiteral("methodForm"));
+            const auto formLoader = [&] {
+                auto* loader = findItem(QStringLiteral("methodForm"));
+                return loader;
+            };
+            expect(formLoader() != nullptr, "the panel is open with its form area");
+            Q_UNUSED(form);
+            expect(findItem(QStringLiteral("panelRecent_0")) && !findItem(QStringLiteral("panelRecent_1")),
+                   "an unknown method's entry not shown in the panel");
+            unsigned forms = 0;
+            for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("tcp")}) {
+                auto* method = app.method(id);
+                if (!method)
+                    continue;
+                expect(click(findItem(QStringLiteral("panelMethod_") + id)), "a method row selects");
+                const bool hasForm = !method->settingsForm().isEmpty();
+                auto* loader = formLoader();
+                auto* item = loader ? loader->property("item").value<QObject*>() : nullptr;
+                expect(root->property("selectedId").toString() == id && (hasForm ? item != nullptr : item == nullptr),
+                       "every method's form opens");
+                forms += hasForm ? 1 : 0;
+            }
+            // TCP: the stored settings come back in the form; pasting host:port
+            // fills both fields; a missing host is named and Connect is off.
+            auto* hostField = findItem(QStringLiteral("tcpHost"));
+            auto* portField = findItem(QStringLiteral("tcpPort"));
+            expect(hostField && hostField->property("text").toString() == QStringLiteral("192.0.2.10") &&
+                   portField && portField->property("text").toString() == QStringLiteral("5577"),
+                   "the stored settings fill the TCP form");
+            auto* connectButton = findItem(QStringLiteral("connectButton"));
+            if (hostField) {
+                hostField->forceActiveFocus();
+                hostField->setProperty("text", QString());
+                type(window, QStringLiteral(" "));
+                type(window, QStringLiteral("\b"));
+            }
+            expect(root->property("selectionProblem").toString() == QStringLiteral("Enter a host") &&
+                   connectButton && !connectButton->isEnabled(), "a missing host named, Connect off");
+            // A paste arrives as one edit.
+            QKeyEvent paste(QEvent::KeyPress, 0, Qt::NoModifier, QStringLiteral("198.51.100.7:6000"));
+            QGuiApplication::sendEvent(&window, &paste);
+            wait(50);
+            expect(hostField && hostField->property("text").toString() == QStringLiteral("198.51.100.7") &&
+                   portField && portField->property("text").toString() == QStringLiteral("6000") &&
+                   root->property("selectionText").toString() == QStringLiteral("TCP · 198.51.100.7:6000"),
+                   "pasting host:port fills both fields");
+            // Typed key by key, it stays whole until the field is left.
+            if (hostField) {
+                hostField->forceActiveFocus();
+                hostField->setProperty("text", QString());
+                type(window, QStringLiteral("198.51.100.8:7000"));
+            }
+            const bool wholeWhileTyping = hostField &&
+                hostField->property("text").toString() == QStringLiteral("198.51.100.8:7000");
+            if (portField)
+                portField->forceActiveFocus();
+            wait(50);
+            expect(wholeWhileTyping && hostField->property("text").toString() == QStringLiteral("198.51.100.8") &&
+                   portField && portField->property("text").toString() == QStringLiteral("7000"),
+                   "typed host:port split only when the field is left");
+            // With --screenshot, the panel as it is now, beside the final picture.
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                const QFileInfo file(path);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-panel.png")));
+            }
+            // Labels and problems from the method itself.
+            auto* tcp = app.method(QStringLiteral("tcp"));
+            expect(tcp && tcp->label({{QStringLiteral("host"), QStringLiteral("::1")}, {QStringLiteral("port"), 5577}}) ==
+                              QStringLiteral("[::1]:5577"), "an IPv6 host in brackets");
+            expect(tcp && tcp->problem({{QStringLiteral("host"), QStringLiteral("h")}, {QStringLiteral("port"), 0}}) ==
+                              QStringLiteral("Enter a port from 1 to 65535"), "a missing port named");
+            // A real connection to the device on --port: remembered first, the
+            // unknown entry still kept, and the same after a restart.
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QGuiApplication::sendEvent(&window, &escape);
+            wait(100);
+            const QVariantMap target{{QStringLiteral("host"), host}, {QStringLiteral("port"), int(devicePort)}};
+            expect(call(root, "select", QStringLiteral("tcp"), target).toBool(), "a target selected");
+            const auto label = host + QLatin1Char(':') + QString::number(devicePort);
+            for (int round = 0; round < 2; ++round) {
+                expect(click(connectButton), "Connect clicked");
+                QElapsedTimer timer;
+                timer.start();
+                while (!connection.ready() && timer.elapsed() < 15000)
+                    wait(50);
+                expect(connection.ready(), "connected to the device on --port");
+                const auto recent = app.history().recent();
+                expect(recent.size() == 3 && recent.at(0).toMap().value(QStringLiteral("label")).toString() == label &&
+                       recent.at(2).toMap().value(QStringLiteral("method")).toString() == QStringLiteral("modbus-tcp"),
+                       "the connection first in Recent, once, the unknown entry kept");
+                click(connectButton);
+                timer.restart();
+                while (connection.ready() && timer.elapsed() < 5000)
+                    wait(50);
+            }
+            {
+                const auto legacyFile = temporary.filePath(QStringLiteral("legacy.ini"));
+                {
+                    QSettings legacy(legacyFile, QSettings::IniFormat);
+                    legacy.setValue(QStringLiteral("recentConnections"),
+                                    QStringList{QStringLiteral("Bench-7:6000"), QStringLiteral("192.0.2.40:5577")});
+                }
+                telemetry_client::ConnectionHistory migrated(legacyFile);
+                const auto newest = migrated.recent().value(0).toMap();
+                expect(migrated.recent().size() == 2 &&
+                       newest.value(QStringLiteral("settings")).toMap().value(QStringLiteral("host")).toString() ==
+                           QStringLiteral("Bench-7") &&
+                       migrated.last().value(QStringLiteral("method")).toString() == QStringLiteral("tcp") &&
+                       migrated.last().value(QStringLiteral("settings")).toMap().value(QStringLiteral("port")).toInt() == 6000,
+                       "an old host:port list migrates, its newest the last connection");
+                migrated.remember(QStringLiteral("tcp"),
+                                  {{QStringLiteral("host"), QStringLiteral("bench-7")}, {QStringLiteral("port"), 6000}},
+                                  QStringLiteral("bench-7:6000"), true);
+                expect(migrated.recent().size() == 2, "the same target in another case is one Recent entry");
+            }
+            telemetry_client::ConnectionHistory reloaded(options.settingsFile);
+            expect(reloaded.recent() == app.history().recent() && reloaded.last() == app.history().last() &&
+                   reloaded.last().value(QStringLiteral("settings")).toMap().value(QStringLiteral("port")).toInt() == devicePort,
+                   "Recent and the last connection read back from the settings file");
+            std::printf("connection check: %u passed, %u failed, %u forms\n", passed, failed, forms);
+            return failed == 0 && forms >= 1;
         }
         auto* tree = dock(root, QStringLiteral("telemetry.tree"));
         auto* bar = titleBar(QStringLiteral("Device tree"));

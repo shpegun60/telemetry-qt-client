@@ -38,17 +38,16 @@ def run(title: str, command: list, timeout: int = 600) -> bool:
     return result.returncode == 0
 
 
-def smoke(checks: Path, device: Path) -> bool:
-    """The smoke test needs a device already listening: start one on a free port."""
+def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
+    """For checks that need a device already listening: one on a free port."""
     peer = subprocess.Popen([str(device), '--port', '0'], stdout=subprocess.PIPE, text=True)
     try:
         line = peer.stdout.readline()
         port = json.loads(line)['port'] if line.startswith('{') else None
         if not port:
-            print(f'FAIL       Smoke test: the device printed no ready line ({line.strip()!r})')
+            print(f'FAIL       {title}: the device printed no ready line ({line.strip()!r})')
             return False
-        return run('Smoke test: read, edit, write, Command, Service, reconnect',
-                   [checks, '--smoke-test', '--port', port])
+        return run(title, [checks, mode, '--port', port])
     finally:
         peer.terminate()
         try:
@@ -71,8 +70,9 @@ def main() -> int:
     python = sys.executable
     layout = output / 'layout.json'
     results = [
-        run('Emulated device: pick, connect, settings window, close on disconnect', [checks, '--demo-device-check']),
-        smoke(checks, device),
+        run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
+        with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
+        with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),
         run('Watchlist: 65 Fields, Stop, individual reads, reconnect',
             [python, HERE / 'check_watchlist.py', '--emulator', device, '--client', checks, '--output-dir', output / 'watchlist']),
         run('Batch: ordered Mixed Batch, refusal without Batch',
