@@ -360,6 +360,96 @@ panels:
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
 
+## Progress, everywhere, without blocking
+
+The owner's rule: everything that loads or downloads shows its progress, and the
+window never blocks while it happens. The device traffic is asynchronous already - one
+request queue, replies as Qt events, the Watchlist polling between file pieces; large
+files are parsed on a worker thread, and the hex view reads lazily.
+
+### One pattern: `ProgressLine` (telemetry-ux)
+
+- A determinate fill when the total is known and `received ≤ total`; otherwise an
+  indeterminate sweep (a 30 % segment crossing in 1.2 s, by transform only; with
+  reduced motion a still segment and the words `in progress`).
+- **Colour:** fill `info`, track `infoContainer` - one ramp, 7.5:1. Never the teal
+  `accent`, which means "you can press this". An error stops the line and puts the
+  error in its place (`error`, with `!`); cancelling removes it and leaves muted text.
+- **Size:** 4 px in rows, the strip, the chip and the status bar; 6 px in a viewer
+  page; rounded ends.
+- **Timing:** shown only after 400 ms; once shown, kept at least 500 ms; on success
+  it fills to 100 % and fades out in 200 ms, unless a result line replaces it
+  (`Saved · Show in folder`). Text and figures change at most twice a second.
+- **Text** (`Type.caption`): verb, object, figures -
+  `Reading events.log… 96 / 128 KiB · 42 KiB/s · about 1 s left`. Both sizes in the
+  total's unit (`QLocale::formattedDataSize`). A percentage only in compact places
+  (status bar, start card) and in the accessible value. The width is reserved with a
+  `TextMetrics` of the widest string, so the layout does not jump as digits change;
+  on Qt 6.6 and later, also `font.features: {"tnum": 1}`.
+- **Rate:** an exponential moving average over about 2 s, shown only after 2 s and
+  three pieces; never `0 B/s`.
+- **Time left:** only when the whole is expected to take over 10 s and the rate is
+  trusted; to 5 s under a minute, to whole minutes above; it changes only when the
+  estimate moves by 10 % or more, and never counts up in small steps. Nothing for
+  3 s: `waiting for the device…`.
+- **A growing file:** once `received > size`, indeterminate, with
+  `Reading events.log… 140 KiB (more than the listed 128 KiB: the file is growing)`;
+  at the end `Saved 140 KiB. The device listed 128 KiB; the file grew while it was
+  read.` The SDK's reader accepts a file that grows, so this is never an error.
+- **Cancel:** a `Cancel` link at the right of every line. Esc never cancels a transfer.
+
+### Where it shows
+
+- **Connecting.** The chip carries the phase and the figures, with a 4 px line along
+  its inside bottom edge: `Connecting…` (no figures) → `Reading descriptor…`
+  (indeterminate until the size is known) → `Reading descriptor… 12 / 40 KiB` →
+  with `· about 3 s left` past 10 s → `Checking descriptor…` if validation takes over
+  400 ms → `Connected`, files only, or failed. The start card's clicked row shows
+  `Reading descriptor… 30 %` with a 4 px line under it; the status bar keeps a plain
+  `Connecting…`. Cancel is the header button. The figures come from the session's
+  `descriptorReceived()` and `descriptorTotal()`.
+- **The Device files strip:** `events.log  ████░░  96 / 128 KiB · 42 KiB/s · about 1 s
+  left  Cancel`.
+- **A viewer tab opening a file:** a loading block in the upper third,
+  `Reading events.log… 40 / 128 KiB · about 3 s left`, a 6 px line 320 px wide and
+  Cancel; the tab title gets a 2 px line along its bottom.
+- **Parsing after the bytes arrived:** the same line restarts at 0 with its own verb,
+  `Preparing the table… 45 %`; no percentage combines two phases. A table shows its
+  first rows within about 100 ms with `3 400 rows so far`, sorting and filtering
+  disabled until all rows are read. The descriptor viewer's figures read `—` until it
+  is parsed; its Bytes tab works at once. Cancelling a parse keeps the bytes and offers
+  Show as text and Show as hex.
+- **Several at once:** one status-bar entry - the most important task, then a count:
+  `Downloading events.log · 45 % · 2 more`, with an 80 px meter. Order: downloads the
+  user started, then viewers opening, then the rest. No percentage averaged across
+  tasks. Clicking opens an **Activity** popover listing every task with its line,
+  Cancel and Show. Live refresh of `values.bin` is background work and never appears
+  there: its toolbar says `Live · updated 12:04:41`, with a 2 px line only when one
+  refresh takes over 400 ms.
+- **Nothing modal.** Only the conflicting action is disabled, such as Reload while
+  that file is being read.
+
+### Accessibility
+
+- Every bar is a real `ProgressBar`: `Accessible.name` is verb and object
+  (`Downloading events.log`), the value through `value` and `to`, the description
+  `96 of 128 kibibytes, about 1 second left`, updated at most twice a second;
+  indeterminate reads `in progress`.
+- Announced, politely and once (`Accessible.announce` on Qt 6.8 and later, the status
+  bar below): the start of a user's task expected to take over 10 s
+  (`Downloading 3 files, about 40 seconds.`), its end (`events.log saved.`,
+  `Download cancelled.`, or the error in words), and `Halfway` once for tasks over
+  30 s. No periodic percentages. Connecting announces only its outcome.
+- Focus never moves to a progress indicator; each Cancel follows its bar in the tab
+  order.
+
+### Who owns a reader (architect)
+
+A file reader must outlive its request in flight. So the UX model owns its readers in
+a container: when the user lets go - closing the dock or the tab - it calls
+`cancel()`, and deletes the reader only once it has `finished()`, never from a QML
+item's destruction.
+
 ## A device without a descriptor: files only
 
 The owner's rule: the program always connects, and the device's files stay
