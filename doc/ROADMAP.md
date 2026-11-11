@@ -59,7 +59,7 @@ the [connection methods](CONNECTION_METHODS.md).
     file is and the client knows how to open it. Where that kind lives without
     adding metadata to the structural type model is for the architect (F-1).
   - How the Descriptor is shown as a file is still to be designed with the designer.
-  Slices F-1 to F-3.
+  Slices F-1 to F-3; the design is in [FILES.md](FILES.md).
 
 ## Stages
 
