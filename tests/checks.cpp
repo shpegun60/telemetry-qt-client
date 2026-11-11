@@ -351,10 +351,38 @@ int main(int argc, char** argv)
             });
             open("/data/capture.bin");
             const bool hex = awaitItem("fileViewerHex", [](QQuickItem* item) {
-                return item->property("count").toInt() == (1048592 + 15) / 16;
+                return item->property("size").toLongLong() == 1048592 &&
+                       item->property("rowCount").toLongLong() ==
+                           (1048592 + item->property("bytesPerRow").toInt() - 1) / item->property("bytesPerRow").toInt();
             });
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
+            // With --screenshot, the Viewer for the designer's review: the hex
+            // grid with a selection and its status, then with Find open.
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                const QFileInfo file(path);
+                const auto shot = [&](const char* suffix) {
+                    wait(150);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1String(suffix)));
+                };
+                if (auto* grid = findVisibleItem(QStringLiteral("fileViewerHex"))) {
+                    QMetaObject::invokeMethod(grid, "selectRange", Q_ARG(qint64, 8), Q_ARG(qint64, 8));
+                    grid->forceActiveFocus();
+                    shot("-hex.png");
+                    QString found;
+                    QMetaObject::invokeMethod(grid, "find", Q_RETURN_ARG(QString, found), Q_ARG(QString, QStringLiteral("E8 03")),
+                                              Q_ARG(QString, QStringLiteral("hex")), Q_ARG(int, 4), Q_ARG(bool, true));
+                    // As a user would: Find the selection from the menu's path.
+                    if (auto* pane = findVisibleItem(QStringLiteral("hexPane")))
+                        QMetaObject::invokeMethod(pane, "findSelection");
+                    shot("-hex-find.png");
+                }
+                if (auto* hexMode = findVisibleItem(QStringLiteral("fileViewerMode_hex")); tabs) {
+                    Q_UNUSED(hexMode);
+                    tabs->setProperty("currentIndex", 0);
+                    shot("-table.png");
+                }
+            }
             std::printf("viewer: table=%d hex=%d tabs=%d\n", table, hex, tabs ? tabs->property("count").toInt() : -1);
             // Download every file into a folder, under the device's paths.
             QTemporaryDir downloads;

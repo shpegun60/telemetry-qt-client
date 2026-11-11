@@ -223,6 +223,11 @@ The owner: what the Watchlist reads could be written to a database, to look at i
 
 **Time.** The PC's time now, as Trend already uses. The device's own time joins it with S3-B.
 
+**One store per device** (the owner): it lives in the device's own folder, `Device files\<name> [<id>]\recordings\`, beside its files.
+- It follows the device across connections and renames, as the folder does.
+- Trend can pick several recorded series of that device to show, the same choice as for live series (S3-E).
+- Grafana reads the same store.
+
 **Open, for the architect when its turn comes:**
 - the store: SQLite beside the program, InfluxDB or Prometheus remote write, or a CSV per session first (S3-D);
 - where the writer lives: the SDK, so the web client and the command-line tool share it, or UX;

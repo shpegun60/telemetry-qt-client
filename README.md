@@ -77,6 +77,13 @@ device.
     and follows the read, with a Cancel button.
     - A CSV opens as a table, text as text, anything else as hex. A switch
       chooses between the views the file has.
+    - **Hex** shows 8, 16 or 32 bytes a row by width, with a text column and an
+      inspector (integers, floats, bits, UTF-8, time in either byte order).
+      - Selecting works with the mouse and with Shift and the arrows.
+      - **Ctrl+F** finds text, hex bytes, an integer or a float; **Ctrl+G** goes to
+        an offset (`0x1F4`, `500`, `+16`, `end-16`); **Ctrl+E** selects a block.
+      - **Ctrl+C** copies, **Ctrl+Shift+C** copies as hex, a C array, Base64 or an
+        offset; a right click has the same.
     - **Open in another program**, **Show in folder**, **Reload** and **Close**
       are on the tab.
     - **Ctrl+W** closes a tab, **Ctrl+Tab** moves between tabs, and a middle
