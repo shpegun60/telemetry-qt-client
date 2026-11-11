@@ -1,5 +1,6 @@
 // Real application lifecycle checks; normal startup never enters this path. MIT.
 #include "Lifecycle.hpp"
+#include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
@@ -71,6 +72,7 @@ QObject* control(QQuickItem* item, const QString& name)
 bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
                       ux::QtConnectionBinding& presentation,
                       ux::DynamicConfiguratorProvider& provider,
+                      ux::DeviceFilesModel& files,
                       QQuickWindow& window, const QString& host,
                       unsigned short port, const QString& controlDirectory, bool mixedBatch)
 {
@@ -92,6 +94,14 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
 #define REQUIRE(condition, description) do { if (!check(bool(condition), description)) return false; } while (false)
     const auto marker = [&](const char* name) {
         return await([&] { return QFile::exists(controls.filePath(QString::fromUtf8(name))); });
+    };
+    // Admitted and quiet: the relay starts parsing Encoded frames at the phase
+    // it is told, so no Resource exchange may be on the wire then - the
+    // identity read and the files list a new connection starts are done.
+    using Identity = telemetry::integration::qt::ConnectionSession::IdentityState;
+    const auto admittedAndQuiet = [&] {
+        return connection.ready() && provider.connected() &&
+               connection.identityState() != Identity::Reading && !files.loading();
     };
     const auto unknown = [&] {
         return mixedBatch ? provider.batchStatus().contains(QStringLiteral("OutcomeUnknown"))
@@ -116,7 +126,7 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
         });
     REQUIRE(controls.exists(), "Test control directory exists");
     REQUIRE(connection.connectTcpReference(host, port), "Initial connection accepted");
-    REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Initial admission completes");
+    REQUIRE(await(admittedAndQuiet), "Initial admission completes");
     REQUIRE(!mixedBatch || provider.batchSupported(), "Batch capability admitted for the controlled Batch test");
     const auto oldSession = connection.workbench()->session();
     phase(QStringLiteral("admitted"));
@@ -176,7 +186,7 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     const auto retainedReadId = info.object().value(QStringLiteral("retainedReadId")).toInt();
     REQUIRE(parse.error == QJsonParseError::NoError && retainedReadId >= 1 && retainedReadId <= 16, "Retained reply identity is usable");
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted for same peer");
-    REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Fresh session admission completes");
+    REQUIRE(await(admittedAndQuiet), "Fresh session admission completes");
     REQUIRE(connection.workbench()->session() > oldSession && !connection.recoveryRequired(), "Session advances and recovery completes");
     REQUIRE(provider.values()->rowCount() == 0 && provider.responses()->rowCount() == 0, "New admission does not publish cached values");
     REQUIRE(unknown() && commandCallbacks == 1 && (mixedBatch ? commandFacts == 0 : commandFacts == 1), "Reconnect retains unknown result without replay completion");

@@ -289,7 +289,7 @@ int main(int argc, char** argv)
         if (watch)
             return runWatchlistCheck(connection, device, window, host, devicePort);
         if (lifecycle)
-            return runPeerLifecycle(connection, app.binding(), device, window, host, devicePort,
+            return runPeerLifecycle(connection, app.binding(), device, app.deviceFiles(), window, host, devicePort,
                                     arguments.value(QStringLiteral("lifecycle-control")), batchLifecycle);
         if (smoke)
             return runEmulatorSmoke(connection, device, host, devicePort);
