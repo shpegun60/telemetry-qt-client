@@ -21,31 +21,44 @@ them. A file's format and its time need F-1 or later SDK work.
 
 ## Formats and codecs
 
-Every file has a **format**: the name of its data format with a version, such as
-`telemetry.descriptor/3`, `telemetry.read-many-profile/1`, `log.events/1` or
-`settings.table/1`. The name ending, `.bin` everywhere today, says nothing about
-the format.
+A file's **format** is how its bytes are laid out. The name ending, `.bin` for every
+system file today, says nothing about it. A **codec** reads one or more formats: it
+decodes the bytes into something a viewer shows - a table, the descriptor's
+catalogue, text - and later it can encode them back for writing. A codec is tied to
+a format, not to a file: every event log opens with the same codec, however many
+logs there are.
 
-A **codec** reads one or more formats. It decodes the bytes into something a viewer
-shows - a table, the descriptor's catalogue, text - and later it can encode them
-back for writing. A codec is tied to a format, not to a file: every log of format
-`log.events/1` opens with the same codec, however many logs there are.
+**While Telemetry is in development there are no standard formats yet**, so nothing
+is registered or versioned. A file's format follows from its path, by a convention
+written down for the firmware developer:
+
+- **A document, "Device files", in the SDK** says which files a device may create,
+  what goes in each and what it must be called. It is written with F-3, once the
+  first formats settle. Firmware developers read the SDK, so it lives there; this
+  page links to it.
+- **The system files** - `/telemetry/descriptor.bin`, `session.bin`,
+  `read-many.bin` - are written by the SDK itself, under fixed paths, and the SDK
+  has a codec for each.
+- **Tables** - values, settings, logs - are proposed as UTF-8 CSV with a header
+  row, for example `/logs/events.csv` or `/settings/gains.csv`. A CSV describes
+  itself, so the table viewer shows any of them without a codec of its own.
+- **Plain text** is UTF-8 in `*.txt` or `*.log`.
+- **Anything else** opens as text when it is valid UTF-8 and as hex otherwise.
 
 A file's format is found in this order:
+1. the SDK's system paths;
+2. the documented conventions (the folder and the name ending);
+3. a sniff of the content.
 
-1. **The device registers it.** A device registers each special file, and it gives
-   the file's format there. The device publishes the list of paths and formats in
-   one index file, for example `/telemetry/files`. List and Stat are not changed,
-   and a device without the index simply has none.
-2. **The SDK's system paths.** The SDK owns the system files and their formats:
-   `/telemetry/descriptor.bin` is the descriptor, and `session.bin` and
-   `read-many.bin` are the profile records. So these open on devices that have no
-   index too.
-3. **A signature.** A codec may recognise its format from the file's first bytes,
-   as several SDK formats already start with a four-letter tag (`TEQ1`, `TRM1`,
-   `TBM1`). New formats should carry such a tag in their header. A codec also
-   checks the signature of a format the device declared before trusting it.
-4. **Nothing matched.** Valid UTF-8 opens as text, anything else as hex.
+Kept for later, once formats are stable and versioned:
+- versioned format names such as `log.events/1`;
+- a device giving each file's format when it registers it, published in an index
+  file such as `/telemetry/files`;
+- a four-letter signature at the start of each new binary format, as `TEQ1`,
+  `TRM1` and `TBM1` already have.
+
+A format is shown by the readable name its codec gives, such as `Event log`. A
+technical name appears only in the tooltip and in Properties.
 
 The codecs for the system formats live in the SDK without Qt, so the Qt program,
 the web pages and the command-line tool share them. The registry that maps a format
@@ -110,6 +123,9 @@ Files are downloaded for two uses, and both decide how:
   static client. So a download is the device's bytes exactly: nothing is decoded
   or re-encoded, the file keeps its device name, its size is checked against Stat,
   and a descriptor's fingerprint is checked against the one read at connect.
+  A file that grows while it is read, such as a log, is complete at the length
+  where the device reports its end; it is not reported as damaged for differing
+  from the earlier Stat.
 - **Analysing later, elsewhere.** The files are ordinary files, so any tool can
   read them, and File › Open file… opens them again in these viewers without a
   device.
@@ -326,9 +342,10 @@ static client, MCU clients and the command-line tool.
   or times out.
 - `ConnectionSession` gets a thin Qt API over it.
 
-**Formats** are first an SDK table of the system paths with their codecs, and later
-the optional index file that the device's file system generates from the format
-given at registration. The index stays outside the Descriptor, so the structural
+**Formats** are first an SDK table of the system paths with their codecs, plus the
+documented conventions above. Later, once formats are versioned, an optional
+index file that the device's file system generates from the format given at
+registration. The index stays outside the Descriptor, so the structural
 type model gains no metadata. A format field in Stat or List is rejected: it would
 change the wire for every deployed device and put presentation into the protocol.
 
@@ -338,7 +355,7 @@ change the wire for every deployed device and put presentation into the protocol
 |---|---|---|
 | F-1 | Read-only file access: List, Stat and Read through the queue, with progress and cancel | SDK |
 | F-2 | The Files panel and dock, downloads, the text and hex viewers | UX, this repository |
-| F-3 | The system formats with their codecs and viewers (the descriptor, tables); the index file and the format at registration | SDK, UX |
+| F-3 | The system formats with their codecs and viewers (the descriptor, CSV tables); the "Device files" document in the SDK | SDK, UX |
 | F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository |
 
 F-1 is tested over real TCP against the demo device:

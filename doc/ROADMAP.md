@@ -55,9 +55,11 @@ the [connection methods](CONNECTION_METHODS.md).
   - Download one file, the selected ones or all, with progress and cancel.
   - System files are standardised and open in their own viewers: values, settings
     and logs as plain tables. Any other file opens in a text editor, binary in hex.
-  - Every file has a format, given by the device when it registers the file; a
-    codec reads one or more formats. The SDK knows the system files' formats by
-    their paths, and a file whose format has no codec opens as text or hex.
+  - A codec reads one or more file formats. While Telemetry is in development a
+    file's format follows from its path, by a convention that an SDK document,
+    "Device files", writes down for the firmware developer: which files to
+    create, what goes in them, what they are called. Tables are proposed as CSV
+    with a header row. A file with no codec opens as text or hex.
   - How the Descriptor is shown as a file is still to be designed with the designer.
   Slices F-1 to F-4; the design is in [FILES.md](FILES.md).
 
@@ -151,7 +153,7 @@ One reviewable change each, normally one pull request.
 | E-1 | The emulated device's model moves into the SDK as the shared example device, behind a store interface, with its windowless executable; the program keeps the built-in one. It is the base of a WebAssembly device for a browser later | SDK, this repository | S1-A | planned |
 | F-1 | Read-only file access after discovery: List, Stat and Read in pieces through the client's one queue, with progress and cancel; the framer switches the reply it expects at a frame boundary | SDK | C2-2 | planned ([FILES.md](FILES.md#the-sdk-plan-architect-11-november-2026)) |
 | F-2 | The Files panel and the optional dock: the files as a tree of their path segments, download one, the selected or all, the text and hex viewers | UX, this repository | F-1, DS-3, DS-2c | planned |
-| F-3 | Formats and codecs: the system formats (the descriptor, tables for values, settings and logs) with their viewers; the index file and the format given at registration | SDK, UX | F-2 | planned |
+| F-3 | Formats and codecs: the system formats (the descriptor; CSV tables for values, settings and logs) with their viewers; the SDK document "Device files" - which files to create, what goes in them, their names | SDK, UX | F-2 | planned |
 | F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository | F-3 | planned |
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
