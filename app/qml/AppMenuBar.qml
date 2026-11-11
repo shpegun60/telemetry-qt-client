@@ -15,6 +15,7 @@ MenuBar {
     signal findRequested()
     signal resetLayoutRequested()
     signal methodWindowRequested()
+    signal deviceFolderRequested()
     signal pollingToggled()
     signal aboutRequested()
     signal exitRequested()
@@ -113,6 +114,9 @@ MenuBar {
                 checked = Qt.binding(function() { return bar.provider.allowMutations })
             }
         }
+        MenuSeparator {}
+        // Where this device's files are kept on this computer.
+        MenuItem { text: qsTr("Open device files &folder"); onTriggered: bar.deviceFolderRequested() }
     }
     Menu {
         title: qsTr("&Help")

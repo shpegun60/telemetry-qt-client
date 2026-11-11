@@ -234,6 +234,15 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
     context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
+    // Device files are kept beside the program, so a copy of the program carries
+    // them; where its folder cannot be written (an installed copy), in the
+    // user's local data instead. Neither is made until a file is kept.
+    context->setContextProperty(QStringLiteral("deviceFilesRoot"),
+                                QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("Device files")));
+    context->setContextProperty(
+        QStringLiteral("deviceFilesFallbackRoot"),
+        QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+            .filePath(QStringLiteral("Device files")));
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     QList<QObject*> methods;
     for (const auto& method : methods_)

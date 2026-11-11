@@ -312,10 +312,14 @@ int main(int argc, char** argv)
             const bool offered = click(findItem(QStringLiteral("startMethod_emulated")));
             QElapsedTimer timer;
             timer.start();
-            while (!(connection.ready() && files.available() && !files.loading() && files.fileCount() == 5) &&
+            while (!(connection.ready() && files.available() && !files.loading() && files.fileCount() > 0) &&
                    timer.elapsed() < 30000)
                 wait(50);
-            const bool listed = offered && files.fileCount() == 5 && files.error().isEmpty();
+            // The profile's own files, then the device's demo files.
+            bool listed = offered && files.error().isEmpty();
+            for (const char* path : {"/telemetry/descriptor.bin", "/logs/events.csv", "/config/settings.csv",
+                                     "/data/capture.bin", "/readme.txt"})
+                listed = listed && files.indexOfPath(QString::fromLatin1(path)).isValid();
             std::printf("listed=%d files=%d\n", listed, files.fileCount());
             const auto open = [&](const char* path) {
                 call(root, "openDeviceFile", files.fileAt(files.indexOfPath(QString::fromLatin1(path))));
@@ -346,9 +350,11 @@ int main(int argc, char** argv)
             files.markAll(true);
             const auto selection = files.selection();
             int queued = 0;
+            QStringList taken;
             for (const auto& entry : selection) {
                 const auto file = entry.toMap();
                 const auto path = file.value(QStringLiteral("path")).toString();
+                taken.append(path);
                 if (transfers.download(path, file.value(QStringLiteral("fileIndex")).toInt(),
                                        file.value(QStringLiteral("size")).toULongLong(),
                                        transfers.localPathFor(downloads.path(), path)) >= 0)
@@ -360,10 +366,15 @@ int main(int argc, char** argv)
             QFile capture(downloads.filePath(QStringLiteral("data/capture.bin")));
             const bool captured = capture.open(QIODevice::ReadOnly) && capture.size() == 1048592 &&
                                   capture.read(8) == QByteArrayLiteral("TLMCAP01");
-            const bool downloaded = queued == 5 && transfers.activeCount() == 0 && captured &&
+            // Every readable file: /telemetry/session.bin is the session the
+            // client writes, so it is listed but not marked.
+            const bool downloaded = queued == files.fileCount() - 1 &&
+                                    !taken.contains(QStringLiteral("/telemetry/session.bin")) &&
+                                    transfers.activeCount() == 0 && captured &&
                                     QFile::exists(downloads.filePath(QStringLiteral("logs/events.csv"))) &&
                                     QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
-            std::printf("download: queued=%d saved capture=%d all=%d\n", queued, captured, downloaded);
+            std::printf("download: queued=%d saved capture=%d all=%d (%s)\n", queued, captured, downloaded,
+                        qPrintable(taken.join(QLatin1Char(' '))));
             return listed && table && hex && twoTabs && downloaded;
         }
         if (demoCheck) {
@@ -588,7 +599,8 @@ int main(int argc, char** argv)
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
                 QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
-                QStringLiteral("&Allow changes and calls"), QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
+                QStringLiteral("&Allow changes and calls"), QStringLiteral("Open device files &folder"),
+                QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
             if (menus != expectedMenus)
                 std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
             expect(menus == expectedMenus, "every menu title and item reads as written");
@@ -678,6 +690,8 @@ int main(int argc, char** argv)
         const bool captured = capture();
         connection.disconnect();
         std::printf("QML warnings: %u\n", app.warnings());
+        for (const auto& error : app.errors())
+            std::printf("  %s\n", qPrintable(error));
         std::fflush(stdout);
         application.exit(passed && captured && app.warnings() == 0 ? 0 : 1);
     });

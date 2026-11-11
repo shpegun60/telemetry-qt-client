@@ -131,12 +131,16 @@ constexpr resource::BytesFile descriptorFile{descriptorBytes};
 constexpr auto nativeFiles = resource::filesystem(
     resource::file("/telemetry/descriptor.bin", descriptorFile));
 constexpr resource::BytesFile extendedFile{extendedBytes};
+constexpr auto extendedFiles = resource::filesystem(
+    resource::file("/telemetry/descriptor.bin", extendedFile));
 constexpr resource::BytesFile persistentNativeFile{persistentNativeBytes};
 constexpr auto persistentNativeFiles = resource::filesystem(
     resource::file("/telemetry/descriptor.bin", persistentNativeFile));
 constexpr resource::BytesFile persistentExtendedFile{persistentExtendedBytes};
+constexpr auto persistentExtendedFiles = resource::filesystem(
+    resource::file("/telemetry/descriptor.bin", persistentExtendedFile));
 
-// Demo files beside the Descriptor in the default profile, so the Device files
+// Demo files the default profile serves after its own, so the Device files
 // dock has something to show: a log, a settings table, a capture large enough
 // for a progress bar, and a note saying what they are. Made once, on first use;
 // the legacy profile keeps the Descriptor alone.
@@ -200,35 +204,19 @@ struct DemoFiles {
     resource::BytesFile captureFile{std::span<const std::byte>(capture)};
 };
 
-const DemoFiles& demoFiles()
+const DemoFiles& demoContent()
 {
     static const DemoFiles files;
     return files;
 }
-
-// The Descriptor stays file 0, where the protocol's own checks look for it.
-auto withDemoFiles(const resource::BytesFile& descriptor)
-{
-    const auto& demo = demoFiles();
-    return resource::filesystem(
-        resource::file("/telemetry/descriptor.bin", descriptor),
-        resource::file("/logs/events.csv", demo.eventsFile),
-        resource::file("/config/settings.csv", demo.settingsFile),
-        resource::file("/data/capture.bin", demo.captureFile),
-        resource::file("/readme.txt", demo.readmeFile));
 }
-
-resource::FileSystemView extendedFiles()
+std::array<resource::FileEntry, 4> demoFiles()
 {
-    static const auto files = withDemoFiles(extendedFile);
-    return files.view();
-}
-
-resource::FileSystemView persistentExtendedFiles()
-{
-    static const auto files = withDemoFiles(persistentExtendedFile);
-    return files.view();
-}
+    const auto& demo = demoContent();
+    return {resource::file("/logs/events.csv", demo.eventsFile),
+            resource::file("/config/settings.csv", demo.settingsFile),
+            resource::file("/data/capture.bin", demo.captureFile),
+            resource::file("/readme.txt", demo.readmeFile)};
 }
 Device& device() noexcept { return state; }
 void setLegacyProfile(bool value) noexcept { legacy = value; }
@@ -239,8 +227,8 @@ telemetry::ModelView model() noexcept {
 }
 telemetry::Workspace& workspace() noexcept { return nativeWorkspace; }
 resource::FileSystemView files() noexcept {
-    return state.configStore ? (legacy ? persistentNativeFiles.view() : persistentExtendedFiles())
-                             : (legacy ? nativeFiles.view() : extendedFiles());
+    return state.configStore ? (legacy ? persistentNativeFiles.view() : persistentExtendedFiles.view())
+                             : (legacy ? nativeFiles.view() : extendedFiles.view());
 }
 std::span<const std::byte> descriptor() noexcept {
     if (state.configStore)

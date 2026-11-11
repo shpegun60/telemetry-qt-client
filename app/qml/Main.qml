@@ -1,7 +1,6 @@
 // Telemetry Client window: the header, the menus, and the reusable Telemetry UX
 // panels in movable docks. The connection's state and actions live in
 // connection/ConnectionController.qml. Design: doc/WINDOW_DESIGN.md. MIT.
-import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -120,6 +119,7 @@ ApplicationWindow {
         onFindRequested: window.findEndpoint()
         onResetLayoutRequested: window.resetLayout()
         onMethodWindowRequested: window.showMethodWindow()
+        onDeviceFolderRequested: window.showDeviceFolder()
         onPollingToggled: window.togglePolling()
         onAboutRequested: about.open()
         onExitRequested: window.close()
@@ -302,10 +302,31 @@ ApplicationWindow {
                         Repeater {
                             model: openFiles
                             TabButton {
+                                id: viewerTab
+                                required property int index
                                 required property string name
-                                // The device's own name, never replaced.
+                                required property string devicePath
+                                required property bool loading
+                                // The device's own name, never replaced; two of the
+                                // same name carry their folder (OpenFiles).
                                 text: name
                                 width: implicitWidth
+                                ToolTip.visible: hovered && devicePath.length > 0
+                                ToolTip.text: devicePath
+                                Accessible.description: devicePath
+                                // While the file is read: a line along the tab's edge.
+                                Rectangle {
+                                    visible: viewerTab.loading
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 2
+                                    color: Theme.info
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.MiddleButton
+                                    onTapped: window.closeViewerTab(viewerTab.index)
+                                }
                             }
                         }
                     }
@@ -314,17 +335,19 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         currentIndex: viewerTabs.currentIndex
                         Repeater {
+                            id: viewerPages
                             model: openFiles
                             // Its `content` comes from the OpenFiles row of the same name.
                             FileViewer {
                                 required property int index
-                                reloadable: connection.filesSupported && content.devicePath.length > 0
+                                reloadable: deviceFiles.available && content.devicePath.length > 0
                                 onReloadRequested: window.reopenDeviceFile(content.devicePath)
+                                onCancelRequested: window.closeViewerTab(index)
                                 onOpenExternallyRequested: function(localFile) {
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
                                 }
                                 onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
-                                onCloseRequested: openFiles.close(index)
+                                onCloseRequested: window.closeViewerTab(index)
                             }
                         }
                     }
@@ -454,32 +477,69 @@ ApplicationWindow {
         treePanel.find()
     }
 
-    // Device files: one file is saved where a save dialog says, several into a
-    // chosen folder under their device paths. The last place is offered again.
-    property url downloadFolder: StandardPaths.writableLocation(StandardPaths.DownloadLocation)
-    // Local files being copied only to be opened, by local path: rows move
-    // when finished ones are cleared, the local path does not.
-    property var pendingOpens: ({})
+    // Device files are kept locally, in "Device files" beside the program (App
+    // says where): a folder per device under its connection's label, the
+    // device's paths below it. Open keeps its copy there - the latest read of
+    // each file stays - and Download starts there until another place is chosen.
+    function deviceFolder() {
+        const label = "/" + (activeText.length > 0 ? activeText : qsTr("Unnamed device"))
+        const beside = fileTransfers.localPathFor(deviceFilesRoot, label)
+        return fileTransfers.makeFolder(beside) ? beside
+                                                : fileTransfers.localPathFor(deviceFilesFallbackRoot, label)
+    }
+    function showDeviceFolder() {
+        const folder = deviceFolder()
+        if (fileTransfers.makeFolder(folder))
+            Qt.openUrlExternally(fileTransfers.urlOfLocalFile(folder))
+    }
+    // One file is saved where a save dialog says, several into a chosen folder
+    // under their device paths; a place chosen once is offered again.
+    property url chosenDownloadFolder
+    function downloadFolder() {
+        return chosenDownloadFolder.toString().length > 0 ? chosenDownloadFolder
+                                                          : fileTransfers.urlOfLocalFile(deviceFolder())
+    }
     function downloadFiles(selection) {
         const readable = selection.filter(function(file) { return !file.sizeKnown || file.readable })
+        const start = downloadFolder()
+        fileTransfers.makeFolder(fileTransfers.localFileOf(start))
         if (readable.length === 1) {
             saveFileDialog.pending = readable[0]
-            saveFileDialog.currentFolder = downloadFolder
+            saveFileDialog.currentFolder = start
             saveFileDialog.selectedFile = fileTransfers.urlOfLocalFile(
-                fileTransfers.localPathFor(fileTransfers.localFileOf(downloadFolder), readable[0].name))
+                fileTransfers.localPathFor(fileTransfers.localFileOf(start), readable[0].name))
             saveFileDialog.open()
         } else if (readable.length > 1) {
             saveFolderDialog.pending = readable
-            saveFolderDialog.currentFolder = downloadFolder
+            saveFolderDialog.currentFolder = start
             saveFolderDialog.open()
         }
     }
-    // Open: a copy in the temporary folder, shown in the Viewer once it is read.
+    // Open: a tab in the Viewer at once, which follows the read of the device's
+    // copy in its folder and then shows the file, or says why it could not.
     function openDeviceFile(file) {
-        const temporary = fileTransfers.localFileOf(StandardPaths.writableLocation(StandardPaths.TempLocation))
-        const local = fileTransfers.localPathFor(temporary + "/telemetry-device-files", file.path)
-        if (local.length > 0 && fileTransfers.download(file.path, file.fileIndex, file.size, local) >= 0)
-            pendingOpens[local] = file.path
+        const local = fileTransfers.localPathFor(deviceFolder(), file.path)
+        if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local) < 0)
+            return
+        showViewerTab(openFiles.rowOf(local))
+    }
+    function showViewerTab(row) {
+        viewerTabs.currentIndex = row
+        showDock(viewerDock)
+        // The keyboard goes where the file is.
+        Qt.callLater(function() {
+            const viewer = viewerPages.itemAt(row)
+            if (viewer)
+                viewer.focusContent()
+        })
+    }
+    function closeViewerTab(row) {
+        if (row < 0 || row >= openFiles.count)
+            return
+        const viewer = viewerPages.itemAt(row)
+        if (viewer)
+            fileTransfers.cancelFor(viewer.content.localFile)
+        openFiles.close(row)
     }
     // Reload in the Viewer: the same device file read again, by its path.
     function reopenDeviceFile(devicePath) {
@@ -487,26 +547,25 @@ ApplicationWindow {
         if (file.path !== undefined)
             openDeviceFile(file)
     }
-    // A file in the Viewer: its tab again (read anew) if it is open, else a new tab.
-    function viewFile(localPath, devicePath) {
-        viewerTabs.currentIndex = openFiles.open(localPath, devicePath)
-        showDock(viewerDock)
-    }
     function showInFolder(localPath) {
         const path = String(localPath).replace(/\\/g, "/")
         Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
     }
-    Connections {
-        target: fileTransfers
-        function onFinished(row, state, result) {
-            const local = fileTransfers.localFileAt(row)
-            const devicePath = window.pendingOpens[local]
-            if (devicePath === undefined)
-                return
-            delete window.pendingOpens[local]
-            if (state === 2) // DeviceFileTransfers.Saved
-                window.viewFile(local, devicePath)
-        }
+    // The Viewer's tabs from the keyboard: close, next, previous.
+    Shortcut {
+        sequence: "Ctrl+W"
+        enabled: viewerDock.isOpen && openFiles.count > 0
+        onActivated: window.closeViewerTab(viewerTabs.currentIndex)
+    }
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        enabled: viewerDock.isOpen && openFiles.count > 1
+        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + 1) % openFiles.count
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Tab"
+        enabled: viewerDock.isOpen && openFiles.count > 1
+        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + openFiles.count - 1) % openFiles.count
     }
     FileDialog {
         id: saveFileDialog
@@ -517,7 +576,7 @@ ApplicationWindow {
             const local = fileTransfers.localFileOf(selectedFile)
             if (pending && local.length > 0) {
                 fileTransfers.download(pending.path, pending.fileIndex, pending.size, local)
-                window.downloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
+                window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
             }
             pending = null
         }
@@ -534,7 +593,7 @@ ApplicationWindow {
                 if (local.length > 0)
                     fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local)
             }
-            window.downloadFolder = selectedFolder
+            window.chosenDownloadFolder = selectedFolder
             pending = []
         }
         onRejected: pending = []
