@@ -4,39 +4,41 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
+import Telemetry.UX
 
 Basic.Button {
     id: control
     property bool primary: false
     property string tone: primary ? "primary" : "neutral"
-    implicitHeight: 30
+    implicitHeight: Type.controlHeight
     leftPadding: 14
     rightPadding: 14
     contentItem: Label {
         text: control.text
-        font.bold: control.tone === "primary"
-        color: !control.enabled ? "#6b7a8c" : control.tone === "primary" ? "#06231d" : "#e8edf5"
+        font.weight: control.tone === "primary" ? Type.headingWeight : Type.bodyWeight
+        color: !control.enabled ? Theme.textDisabled : control.tone === "primary" ? Theme.accentForeground
+             : Theme.textPrimary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
         radius: 6
-        color: !control.enabled ? "#1b2533"
-             : control.tone === "primary" ? (control.down ? "#4fb8a3" : "#6fd4bf")
-             : control.tone === "warning" ? (control.down ? "#6b4a17" : "#5a3d12")
-             : (control.down ? "#33475f" : "#2a3c52")
-        border.color: !control.enabled ? "#2a3646" : control.tone === "primary" ? "#6fd4bf"
-                    : control.tone === "warning" ? "#e0a84a" : "#647f9e"
+        color: !control.enabled ? Theme.surfaceDisabled
+             : control.tone === "primary" ? (control.down ? Theme.accentPressed : Theme.accent)
+             : control.tone === "warning" ? (control.down ? Qt.lighter(Theme.warningContainer, 1.4) : Theme.warningContainer)
+             : (control.down ? Theme.buttonFillPressed : Theme.buttonFill)
+        border.color: !control.enabled ? Theme.outlineVariant : control.tone === "primary" ? Theme.accent
+                    : control.tone === "warning" ? Theme.warning : Theme.outline
         border.width: 1
         // The focus ring sits outside the button, on the header, so it shows
-        // on the teal primary fill as well.
+        // on the accent-filled primary as well.
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
             radius: 9
             color: "transparent"
             border.width: 2
-            border.color: "#6fd4bf"
+            border.color: Theme.focusRing
             visible: control.visualFocus
         }
     }

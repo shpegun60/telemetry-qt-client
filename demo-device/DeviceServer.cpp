@@ -4,6 +4,8 @@
 #include <integration/tcp/Server.hpp>
 #include <integration/tcp/ReadManyProfile.hpp>
 #include <integration/tcp/EncodedProfile.hpp>
+#include <integration/telemetry/v3/IdentityFile.hpp>
+#include <resource/FileSystem.hpp>
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 #include <QtNetwork/QHostAddress>
@@ -15,6 +17,19 @@
 #include <array>
 #include <limits>
 
+namespace {
+// The profile's files first, where its sessions expect them, then the
+// device's identity and its demo files.
+template<std::size_t N>
+resource::FileSystem<N + 5> withDemoFiles(const std::array<resource::FileEntry, N>& system,
+                                          resource::telemetry::v3::IdentityFile& identity)
+{
+	const auto demo = emulator::demoFiles();
+	return resource::filesystem(system, resource::file(telemetry::protocol::identity::path, identity), demo[0],
+	                            demo[1], demo[2], demo[3]);
+}
+} // namespace
+
 struct DeviceServer::Impl {
 	DeviceServer& owner;
 	QTcpServer listener;
@@ -22,6 +37,11 @@ struct DeviceServer::Impl {
 	std::array<std::byte, 8192> rx{}, tx{};
 	std::unique_ptr<telemetry::integration::tcp::ReadManyProfile> profile;
 	std::unique_ptr<telemetry::integration::tcp::EncodedProfile> encodedProfile;
+	// The profile's own files, then the device's identity and demo files; the
+	// server reads them. The identity outlives connections.
+	resource::telemetry::v3::IdentityFile identity;
+	std::unique_ptr<resource::FileSystem<8>> profileFiles;
+	std::unique_ptr<resource::FileSystem<9>> encodedFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
 	QByteArray pending, reply;
 	qsizetype replyAt = 0;
@@ -61,13 +81,17 @@ struct DeviceServer::Impl {
 		} else if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
+			encodedFiles = std::make_unique<resource::FileSystem<9>>(
+			    withDemoFiles(encodedProfile->systemFiles(), identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), *encodedProfile, rx, tx);
+			    emulator::model(), emulator::workspace(), *encodedProfile, encodedFiles->view(), rx, tx);
 		} else {
 			profile = std::make_unique<telemetry::integration::tcp::ReadManyProfile>(
 			    emulator::descriptor(), emulator::fingerprint());
+			profileFiles =
+			    std::make_unique<resource::FileSystem<8>>(withDemoFiles(profile->systemFiles(), identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), *profile, rx, tx);
+			    emulator::model(), emulator::workspace(), *profile, profileFiles->view(), rx, tx);
 		}
 	}
 
@@ -120,6 +144,8 @@ struct DeviceServer::Impl {
 		if (server)
 			server->close();
 		server.reset();
+		encodedFiles.reset();
+		profileFiles.reset();
 		encodedProfile.reset();
 		profile.reset();
 		pending.clear();
@@ -224,6 +250,22 @@ void DeviceServer::setBatchEnabled(bool enabled)
 {
 	if (!d->listener.isListening() && !d->socket && !d->server)
 		d->batchEnabled = enabled;
+}
+
+bool DeviceServer::setIdentity(const QString& id, const QString& name, const QString& model,
+                               const QString& firmware)
+{
+	const auto view = [](const QByteArray& bytes) {
+		return std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size()));
+	};
+	const auto i = id.toUtf8(), n = name.toUtf8(), m = model.toUtf8(), f = firmware.toUtf8();
+	return d->identity.set(view(i), view(n), view(m), view(f));
+}
+
+bool DeviceServer::renameIdentity(const QString& name)
+{
+	const auto bytes = name.toUtf8();
+	return d->identity.rename(std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
 }
 
 void DeviceServer::close()

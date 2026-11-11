@@ -3,10 +3,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
+import Telemetry.UX
 
 Basic.ToolButton {
     id: link
-    property color tint: "#ffd2d2"
+    property color tint: Theme.errorLink
     implicitHeight: 24
     leftPadding: 4
     rightPadding: 4
@@ -15,14 +16,15 @@ Basic.ToolButton {
     focusPolicy: Qt.StrongFocus
     contentItem: Label {
         text: link.text
-        font.underline: true
+        font: link.font
         color: link.tint
         verticalAlignment: Text.AlignVCenter
     }
+    font.underline: true
     background: Rectangle {
         radius: 4
-        color: link.down ? "#233349" : link.hovered ? "#1f2b3a" : "transparent"
+        color: link.down ? Theme.statePressed : link.hovered ? Theme.stateHover : "transparent"
         border.width: link.visualFocus ? 2 : 0
-        border.color: "#6fd4bf"
+        border.color: Theme.focusRing
     }
 }

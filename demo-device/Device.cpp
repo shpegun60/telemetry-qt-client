@@ -8,7 +8,11 @@
 #include <resource/FileSystem.hpp>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <span>
+#include <string>
 #include <utility>
+#include <vector>
 namespace emulator {
 bool validConfig(const Config& value) noexcept
 {
@@ -135,6 +139,84 @@ constexpr auto persistentNativeFiles = resource::filesystem(
 constexpr resource::BytesFile persistentExtendedFile{persistentExtendedBytes};
 constexpr auto persistentExtendedFiles = resource::filesystem(
     resource::file("/telemetry/descriptor.bin", persistentExtendedFile));
+
+// Demo files the default profile serves after its own, so the Device files
+// dock has something to show: a log, a settings table, a capture large enough
+// for a progress bar, and a note saying what they are. Made once, on first use;
+// the legacy profile keeps the Descriptor alone.
+std::span<const std::byte> bytesOf(const std::string& text) noexcept
+{
+    return std::as_bytes(std::span<const char>(text.data(), text.size()));
+}
+
+std::string eventsText()
+{
+    static constexpr const char* events[] = {"started", "sample", "sample", "threshold", "sample"};
+    std::string text = "time_ms,level,event,value\n";
+    for (int i = 0; i < 240; ++i) {
+        const char* event = events[i % 5];
+        const char* level = event[0] == 't' ? "WARN" : "INFO";
+        text += std::to_string(i * 250) + ',' + level + ',' + event + ',' +
+            std::to_string(220 + (i * 37) % 23) + '\n';
+    }
+    return text;
+}
+
+std::vector<std::byte> captureBytes()
+{
+    // "TLMCAP01", the sample count, then little-endian int16 samples of a sine.
+    constexpr std::size_t samples = 512 * 1024;
+    std::vector<std::byte> bytes(16 + samples * 2);
+    const char magic[] = "TLMCAP01";
+    for (std::size_t i = 0; i < 8; ++i)
+        bytes[i] = std::byte(magic[i]);
+    for (std::size_t i = 0; i < 8; ++i)
+        bytes[8 + i] = std::byte((std::uint64_t(samples) >> (8 * i)) & 0xffu);
+    for (std::size_t i = 0; i < samples; ++i) {
+        const auto value = std::int16_t(std::lround(12000.0 * std::sin(double(i) * 0.0245)));
+        bytes[16 + 2 * i] = std::byte(std::uint16_t(value) & 0xffu);
+        bytes[17 + 2 * i] = std::byte(std::uint16_t(value) >> 8);
+    }
+    return bytes;
+}
+
+struct DemoFiles {
+    std::string events = eventsText();
+    std::string settings =
+        "name,value,unit,description\n"
+        "Gain,2.5,,Multiplier applied to Voltage\n"
+        "Enabled,1,,Whether Power is computed\n"
+        "SamplePeriodMs,5,ms,Time between samples\n";
+    std::string readme =
+        "Demo files of the Telemetry Client's emulated device.\n"
+        "\n"
+        "/telemetry/descriptor.bin  the device's Descriptor (the protocol's own file)\n"
+        "/logs/events.csv           a made-up event log, 240 rows\n"
+        "/config/settings.csv       the configuration's defaults, as a table\n"
+        "/data/capture.bin          1 MiB: \"TLMCAP01\", a 64-bit sample count,\n"
+        "                           then int16 samples of a sine, little-endian\n"
+        "\n"
+        "None of them is live: the bytes are made once when the device starts.\n";
+    std::vector<std::byte> capture = captureBytes();
+    resource::BytesFile eventsFile{bytesOf(events)};
+    resource::BytesFile settingsFile{bytesOf(settings)};
+    resource::BytesFile readmeFile{bytesOf(readme)};
+    resource::BytesFile captureFile{std::span<const std::byte>(capture)};
+};
+
+const DemoFiles& demoContent()
+{
+    static const DemoFiles files;
+    return files;
+}
+}
+std::array<resource::FileEntry, 4> demoFiles()
+{
+    const auto& demo = demoContent();
+    return {resource::file("/logs/events.csv", demo.eventsFile),
+            resource::file("/config/settings.csv", demo.settingsFile),
+            resource::file("/data/capture.bin", demo.captureFile),
+            resource::file("/readme.txt", demo.readmeFile)};
 }
 Device& device() noexcept { return state; }
 void setLegacyProfile(bool value) noexcept { legacy = value; }

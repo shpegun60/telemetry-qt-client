@@ -66,6 +66,13 @@ Ordinary start advertises the combined ReadMany/Batch TCP profile:
 **Wire format and bootstrap:** this changes no Encoded or Resource wire format, and
 bootstrap calls no device getter and no mutation.
 
+**Demo files:** in the default profile the device also lists files for the Device
+files dock, after the Descriptor, which stays file 0: `/logs/events.csv` (240 made-up
+rows), `/config/settings.csv` (the configuration's defaults as a table),
+`/data/capture.bin` (1 MiB: `TLMCAP01`, a 64-bit sample count, then little-endian
+int16 samples of a sine) and `/readme.txt`. They are made once at start and are
+not live. The legacy profile keeps the Descriptor alone.
+
 **Capabilities:** both allow up to 32 items and 4096-byte payload budgets. The
 transport buffers are 8192 bytes each, and incoming pending bytes are limited to
 16384.

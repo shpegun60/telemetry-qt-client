@@ -59,6 +59,32 @@ device.
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
+- **Device files** (a tab beside Details; **View → Device files**): the device's
+  files as a tree of their paths, with size and access.
+  - Files are kept beside the program, in `Device files\<device>\` under
+    their device paths. A device that serves an identity file gets a folder named
+    `<name> [<id>]`, which follows it across connections and is renamed with it;
+    any other device's folder is named after the connection in plain text
+    (`TCP 192.168.1.10 port 5577`). If the program's
+    folder cannot be written (an installed copy), they go to the user's local
+    data folder instead. **Device → Show downloaded files** opens it.
+  - **Download…** saves the marked files, or the current one, byte for byte:
+    one file through a save dialog, several into a chosen folder under their
+    device paths. It starts in the device's folder.
+  - **Open** reads the file into the device's folder and shows it in the
+    **Viewer**. The latest read of each file stays there. The Viewer is a tab
+    beside the Watchlist with one tab per file. The file's tab appears at once
+    and follows the read, with a Cancel button.
+    - A CSV opens as a table, text as text, anything else as hex. A switch
+      chooses between the views the file has.
+    - **Open in another program**, **Show in folder**, **Reload** and **Close**
+      are on the tab.
+    - **Ctrl+W** closes a tab, **Ctrl+Tab** moves between tabs, and a middle
+      click closes one.
+  - The emulated device serves its identity and demo files after its protocol
+    files: a log, a settings table, a 1 MiB capture and a note. Its id is derived
+    from this computer; its name can be changed in **Device → Emulated device
+    settings…** and reaches the client on the next connection.
 - **Status bar:** the connection, the Watchlist's last result and an error count;
   clicking the count opens the **Log**.
 
@@ -102,6 +128,7 @@ to a directory outside this folder.
 | Check | Run |
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
+| Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |

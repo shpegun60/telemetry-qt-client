@@ -1,6 +1,7 @@
 // The TCP method's settings: host and port. Pasting "host:port" into Host fills
 // both. The form contract is in ConnectionMethod.hpp. MIT.
 import QtQuick
+import Telemetry.UX
 import QtQuick.Controls
 import QtQuick.Layouts
 
@@ -19,12 +20,12 @@ GridLayout {
         form.edited({ host: host.text.trim(), port: port.text.length > 0 ? Number(port.text) : 0 })
     }
 
-    Label { text: "Host"; color: "#9fb0c3" }
+    Label { text: qsTr("Host"); color: Theme.textSecondary }
     TextField {
         id: host
         objectName: "tcpHost"
         Layout.fillWidth: true
-        placeholderText: "192.168.1.10 or a name"
+        placeholderText: qsTr("192.168.1.10 or a name")
         selectByMouse: true
         // "host:port" (one colon, digits after it) splits into both fields: at
         // once when pasted, when typing only once the field is left, so the
@@ -58,7 +59,7 @@ GridLayout {
             form.submitted()
         }
     }
-    Label { text: "Port"; color: "#9fb0c3" }
+    Label { text: qsTr("Port"); color: Theme.textSecondary }
     TextField {
         id: port
         objectName: "tcpPort"

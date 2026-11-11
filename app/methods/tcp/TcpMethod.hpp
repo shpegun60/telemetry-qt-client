@@ -20,6 +20,7 @@ public:
     QVariantMap defaults() const override;
     QString problem(const QVariantMap& settings) const override;
     QString label(const QVariantMap& settings) const override;
+    QString folderName(const QVariantMap& settings) const override;
     QString open(const QVariantMap& settings) override;
 };
 } // namespace telemetry_client

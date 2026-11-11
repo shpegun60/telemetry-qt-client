@@ -66,6 +66,14 @@ public:
     // the host; a serial path keeps its case). Empty when the title alone names
     // it: such a method is not repeated in Recent.
     Q_INVOKABLE virtual QString label(const QVariantMap& settings) const = 0;
+    // The folder a device without an identity file keeps its files in: plain
+    // text that is easy to type in a terminal ("TCP 192.168.1.10 port 5577").
+    // By default the title and the label.
+    Q_INVOKABLE virtual QString folderName(const QVariantMap& settings) const
+    {
+        const auto target = label(settings);
+        return target.isEmpty() ? title() : title() + QLatin1Char(' ') + target;
+    }
     // Starts connecting the session. Empty when accepted; else the reason, in
     // words. Called only while the session is idle and not waiting to recover
     // a request with another device.

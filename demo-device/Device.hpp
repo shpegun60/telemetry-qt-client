@@ -4,6 +4,8 @@
 #pragma once
 #include <telemetry/result/EndpointStatus.hpp>
 #include <telemetry/result/ServiceResult.hpp>
+#include <resource/File.hpp>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -53,6 +55,9 @@ bool legacyProfile() noexcept;
 telemetry::ModelView model() noexcept;
 telemetry::Workspace& workspace() noexcept;
 resource::FileSystemView files() noexcept;
+// The application's own files, which the default profile serves after its
+// system files: a log, a settings table, a 1 MiB capture and a note.
+std::array<resource::FileEntry, 4> demoFiles();
 std::span<const std::byte> descriptor() noexcept;
 std::uint64_t fingerprint() noexcept;
 bool modelSelfTest();

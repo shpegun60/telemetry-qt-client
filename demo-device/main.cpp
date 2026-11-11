@@ -25,6 +25,8 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
     options.addOption({QStringLiteral("trace-encoded"), QStringLiteral("Print bounded-test Encoded reply summaries to stdout")});
     options.addOption({QStringLiteral("config-file"), QStringLiteral("Opt in to explicit configuration persistence at this path"), QStringLiteral("path")});
+    options.addOption({QStringLiteral("device-id"), QStringLiteral("The id its identity file gives (default: derived from this computer)"), QStringLiteral("id")});
+    options.addOption({QStringLiteral("device-name"), QStringLiteral("The name its identity file gives"), QStringLiteral("name"), QStringLiteral("Emulated device")});
     options.process(app);
     if (options.isSet(QStringLiteral("self-test"))) {
         const bool passed = emulator::modelSelfTest();
@@ -48,6 +50,8 @@ int main(int argc, char** argv)
     settings.trace = options.isSet(QStringLiteral("trace-encoded"));
     settings.paused = options.isSet(QStringLiteral("pause"));
     settings.configFile = options.value(QStringLiteral("config-file"));
+    settings.deviceId = options.value(QStringLiteral("device-id"));
+    settings.deviceName = options.value(QStringLiteral("device-name"));
     if (!device.start(settings)) {
         QTextStream(stderr) << device.error() << Qt::endl;
         return 1;

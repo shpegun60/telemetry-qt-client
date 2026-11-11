@@ -3,6 +3,9 @@
 #define TELEMETRY_CLIENT_APP_HPP
 #pragma once
 
+#include <Telemetry/UX/DeviceFileTransfers.hpp>
+#include <Telemetry/UX/DeviceFilesModel.hpp>
+#include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/TrendHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -83,6 +86,8 @@ public:
     telemetry::ux::QtConnectionBinding& binding() { return binding_; }
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
     ConnectionHistory& history() { return history_; }
+    telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
+    telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     // The method with this id, or null when the build has none.
     ConnectionMethod* method(const QString& id) const;
     unsigned warnings() const { return warnings_; }
@@ -96,6 +101,12 @@ private:
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
     telemetry::ux::DynamicConfiguratorProvider* compare_ = nullptr;
     telemetry::ux::TrendHistory trend_;
+    // The device's files and their downloads, on the same connection; after it,
+    // so they go first and a read still in flight is handed to the session.
+    telemetry::ux::DeviceFilesModel files_{&connection_};
+    telemetry::ux::DeviceFileTransfers transfers_{&connection_};
+    // The files open in the Viewer, each with its content.
+    telemetry::ux::OpenFiles openFiles_;
     ConnectionHistory history_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;

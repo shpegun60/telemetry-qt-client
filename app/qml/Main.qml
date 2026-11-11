@@ -3,6 +3,7 @@
 // connection/ConnectionController.qml. Design: doc/WINDOW_DESIGN.md. MIT.
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
@@ -16,24 +17,27 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: connection.ready && activeText.length > 0 ? activeText + " — Telemetry Client" : "Telemetry Client"
-    color: "#11151c"
+    // The device's own name when it gives one, else where the program connected.
+    title: !connection.ready ? qsTr("Telemetry Client")
+         : connection.deviceName.length > 0 ? qsTr("%1 — Telemetry Client").arg(connection.deviceName)
+         : activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText) : qsTr("Telemetry Client")
+    color: Theme.surfaceWindow
     property bool restartLayoutRestored: false
     property bool layoutReady: false
-    palette.window: "#11151c"
-    palette.windowText: "#e8edf5"
-    palette.base: "#17202b"
-    palette.text: "#e8edf5"
-    palette.button: "#233349"
-    palette.buttonText: "#e8edf5"
-    palette.highlight: "#215a68"
-    palette.highlightedText: "#ffffff"
-    palette.placeholderText: "#8597ab"
-    palette.mid: "#647f9e"
-    palette.midlight: "#2a3c52"
-    palette.light: "#33475f"
-    palette.dark: "#172331"
-    palette.shadow: "#0b0f14"
+    palette.window: Theme.surfaceWindow
+    palette.windowText: Theme.textPrimary
+    palette.base: Theme.surface
+    palette.text: Theme.textPrimary
+    palette.button: Theme.buttonFill
+    palette.buttonText: Theme.textPrimary
+    palette.highlight: Theme.stateSelected
+    palette.highlightedText: Theme.selectedForeground
+    palette.placeholderText: Theme.textMuted
+    palette.mid: Theme.outline
+    palette.midlight: Theme.buttonFill
+    palette.light: Theme.buttonFillPressed
+    palette.dark: Theme.surfaceBar
+    palette.shadow: Theme.shadow
 
     ConnectionController {
         id: connectionController
@@ -47,7 +51,7 @@ ApplicationWindow {
     }
 
     header: ToolBar {
-        background: Rectangle { color: "#1a2533" }
+        background: Rectangle { color: Theme.surfaceBar }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: 12
@@ -62,8 +66,8 @@ ApplicationWindow {
                 id: connectButton
                 objectName: "connectButton"
                 primary: !connectionController.linkBusy
-                text: connection.connecting ? "Cancel" : connection.ready ? "Disconnect"
-                    : connectionController.recoveryPending ? "Reconnect" : "Connect"
+                text: connection.connecting ? qsTr("Cancel") : connection.ready ? qsTr("Disconnect")
+                    : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
                 enabled: connectionController.linkBusy || connectionController.recoveryPending
                          || connectionController.selectionProblem.length === 0
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
@@ -84,13 +88,13 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             HeaderButton {
                 objectName: "allowChanges"
-                text: device.allowMutations ? "Changes allowed · Lock" : "Read-only"
+                text: device.allowMutations ? qsTr("Changes allowed · Lock") : qsTr("Read-only")
                 tone: device.allowMutations ? "warning" : "neutral"
                 enabled: connection.ready && !device.busy
                 onClicked: device.allowMutations = !device.allowMutations
                 ToolTip.visible: hovered
-                ToolTip.text: device.allowMutations ? "Writes, Commands and Services are allowed. Click to lock."
-                                                    : "Click to allow writes, Commands and Services on this device."
+                ToolTip.text: device.allowMutations ? qsTr("Writes, Commands and Services are allowed. Click to lock.")
+                                                    : qsTr("Click to allow writes, Commands and Services on this device.")
             }
         }
     }
@@ -100,21 +104,25 @@ ApplicationWindow {
         session: connection
         provider: device
         panels: [
-            { name: "Device tree", dock: treeDock },
-            { name: "Watchlist", dock: watchDock },
-            { name: "Trend", dock: trendDock },
-            { name: "Details", dock: endpointDock }
+            { name: qsTr("Device tree"), dock: treeDock },
+            { name: qsTr("Watchlist"), dock: watchDock },
+            { name: qsTr("Trend"), dock: trendDock },
+            { name: qsTr("Details"), dock: endpointDock },
+            { name: qsTr("Device files"), dock: filesDock },
+            { name: qsTr("Viewer"), dock: viewerDock }
         ]
         advancedPanels: [
-            { name: "Batch", dock: batchDock },
-            { name: "Compare endpoint", dock: compareDock },
-            { name: "Your own panel", dock: exampleDock },
-            { name: "Log", dock: logDock }
+            { name: qsTr("Batch"), dock: batchDock },
+            { name: qsTr("Compare endpoint"), dock: compareDock },
+            { name: qsTr("Your own panel"), dock: exampleDock },
+            { name: qsTr("Log"), dock: logDock }
         ]
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
         onFindRequested: window.findEndpoint()
         onResetLayoutRequested: window.resetLayout()
         onMethodWindowRequested: window.showMethodWindow()
+        onDeviceMenuOpening: downloadsExist = window.downloadsExist()
+        onDeviceFolderRequested: window.showDeviceFolder()
         onPollingToggled: window.togglePolling()
         onAboutRequested: about.open()
         onExitRequested: window.close()
@@ -143,11 +151,11 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: watchDock
             uniqueName: "telemetry.watch"
-            title: "Watchlist"
+            title: qsTr("Watchlist")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(400, 240)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 WatchlistPanel { anchors.fill: parent; provider: device; expanded: true; collapsible: false }
                 StartCard {
                     anchors.fill: parent
@@ -160,54 +168,54 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: treeDock
             uniqueName: "telemetry.tree"
-            title: "Device tree"
+            title: qsTr("Device tree")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: trendDock
             uniqueName: "telemetry.trend"
-            title: "Trend"
+            title: qsTr("Trend")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(320, 220)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 Loader { anchors.fill: parent; source: "qrc:/TrendContent.qml" }
             }
         }
         KDDW.DockWidget {
             id: endpointDock
             uniqueName: "telemetry.endpoint"
-            title: "Details"
+            title: qsTr("Details")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 EndpointPanel { anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: batchDock
             uniqueName: "telemetry.batch"
-            title: "Batch"
+            title: qsTr("Batch")
             Rectangle {
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 BatchPanel { anchors.fill: parent; provider: device }
             }
         }
         KDDW.DockWidget {
             id: compareDock
             uniqueName: "telemetry.compare"
-            title: "Compare endpoint"
+            title: qsTr("Compare endpoint")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(560, 300)
                 anchors.fill: parent
-                color: "#11151c"
+                color: Theme.surfaceWindow
                 SplitView {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
@@ -231,30 +239,130 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: exampleDock
             uniqueName: "example.own"
-            title: "Your own panel"
+            title: qsTr("Your own panel")
             Rectangle {
                 anchors.fill: parent
-                color: "#17202b"
+                color: Theme.surface
                 Label {
                     anchors.centerIn: parent
                     width: parent.width - 32
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    text: "Put your own QML here: it gets the same `device` provider and connection."
-                    color: "#b0bfd0"
+                    text: qsTr("Put your own QML here: it gets the same `device` provider and connection.")
+                    color: Theme.textSecondary
                 }
             }
         }
         KDDW.DockWidget {
             id: logDock
             uniqueName: "telemetry.log"
-            title: "Log"
+            title: qsTr("Log")
             LogPanel {
                 anchors.fill: parent
                 model: eventLog
                 onCleared: {
                     eventLog.clear()
                     window.errorCount = 0
+                }
+            }
+        }
+        KDDW.DockWidget {
+            id: filesDock
+            uniqueName: "telemetry.files"
+            title: qsTr("Device files")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(300, 220)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                DeviceFilesPanel {
+                    anchors.fill: parent
+                    files: deviceFiles
+                    transfers: fileTransfers
+                    onDownloadRequested: function(selection) { window.downloadFiles(selection) }
+                    onOpenRequested: function(file) { window.openDeviceFile(file) }
+                    onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
+                }
+            }
+        }
+        // The opened files, one tab each: made on the first Open, beside the
+        // Watchlist, where a table has room.
+        KDDW.DockWidget {
+            id: viewerDock
+            uniqueName: "telemetry.viewer"
+            title: qsTr("Viewer")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(360, 240)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+                    visible: openFiles.count > 0
+                    TabBar {
+                        id: viewerTabs
+                        objectName: "viewerTabs"
+                        Layout.fillWidth: true
+                        Repeater {
+                            model: openFiles
+                            TabButton {
+                                id: viewerTab
+                                required property int index
+                                required property string name
+                                required property string devicePath
+                                required property bool loading
+                                // The device's own name, never replaced; two of the
+                                // same name carry their folder (OpenFiles).
+                                text: name
+                                width: implicitWidth
+                                ToolTip.visible: hovered && devicePath.length > 0
+                                ToolTip.text: devicePath
+                                Accessible.description: devicePath
+                                // While the file is read: a line along the tab's edge.
+                                Rectangle {
+                                    visible: viewerTab.loading
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    height: 2
+                                    color: Theme.info
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.MiddleButton
+                                    onTapped: window.closeViewerTab(viewerTab.index)
+                                }
+                            }
+                        }
+                    }
+                    StackLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: viewerTabs.currentIndex
+                        Repeater {
+                            id: viewerPages
+                            model: openFiles
+                            // Its `content` comes from the OpenFiles row of the same name.
+                            FileViewer {
+                                required property int index
+                                reloadable: deviceFiles.available && content.devicePath.length > 0
+                                onReloadRequested: window.reopenDeviceFile(content.devicePath)
+                                onCancelRequested: window.closeViewerTab(index)
+                                onOpenExternallyRequested: function(localFile) {
+                                    Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
+                                }
+                                onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
+                                onCloseRequested: window.closeViewerTab(index)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    visible: openFiles.count === 0
+                    anchors.centerIn: parent
+                    width: parent.width - 32
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    color: Theme.textSecondary
+                    text: qsTr("Open a device file to see it here.")
                 }
             }
         }
@@ -266,6 +374,10 @@ ApplicationWindow {
             docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, watchDock, Qt.size(260, 700))
             docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(520, 420))
             docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(520, 300))
+            watchDock.addDockWidgetAsTab(viewerDock)
+            watchDock.setAsCurrentTab()
+            viewerDock.close()
+            endpointDock.addDockWidgetAsTab(filesDock)
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
@@ -330,11 +442,12 @@ ApplicationWindow {
         function onStateChanged() {
             const outcomes = { Write: device.writeOutcome, Command: device.commandOutcome,
                                Service: device.serviceOutcome }
+            const kinds = { Write: qsTr("Write"), Command: qsTr("Command"), Service: qsTr("Service") }
             for (const kind in outcomes) {
                 const text = outcomes[kind]
                 if (text && text.length > 0 && text !== window.lastOutcomes[kind]) {
                     const problem = /fail|refus|unknown|error|reject|invalid|timeout/i.test(text)
-                    window.logEvent(kind + ": " + text, problem)
+                    window.logEvent(qsTr("%1: %2").arg(kinds[kind]).arg(text), problem)
                 }
             }
             window.lastOutcomes = outcomes
@@ -367,6 +480,137 @@ ApplicationWindow {
         treePanel.find()
     }
 
+    // Device files are kept locally, in "Device files" beside the program (App
+    // says where): a folder per device under its connection's label, the
+    // device's paths below it. Open keeps its copy there - the latest read of
+    // each file stays - and Download starts there until another place is chosen.
+    // The device's own folder: named from its identity file ("<name> [<id>]"),
+    // or from the connection when it has none; beside the program, else in the
+    // user's local data folder.
+    function deviceFolder() {
+        const name = connectionController.activeFolderName
+        const label = "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
+        const beside = fileTransfers.deviceFolder(deviceFilesRoot, label, openFiles)
+        return beside.length > 0 ? beside : fileTransfers.deviceFolder(deviceFilesFallbackRoot, label, openFiles)
+    }
+    // Whether anything was ever downloaded, beside the program or in the
+    // fallback folder; nothing is made to find out.
+    function downloadsExist() {
+        return fileTransfers.folderHasFiles(deviceFilesRoot) || fileTransfers.folderHasFiles(deviceFilesFallbackRoot)
+    }
+    function showDeviceFolder() {
+        const all = fileTransfers.folderHasFiles(deviceFilesRoot) ? deviceFilesRoot : deviceFilesFallbackRoot
+        const folder = connection.ready || connection.filesOnly ? deviceFolder() : all
+        if (fileTransfers.makeFolder(folder))
+            Qt.openUrlExternally(fileTransfers.urlOfLocalFile(folder))
+    }
+    // One file is saved where a save dialog says, several into a chosen folder
+    // under their device paths; a place chosen once is offered again.
+    property url chosenDownloadFolder
+    function downloadFolder() {
+        return chosenDownloadFolder.toString().length > 0 ? chosenDownloadFolder
+                                                          : fileTransfers.urlOfLocalFile(deviceFolder())
+    }
+    function downloadFiles(selection) {
+        const readable = selection.filter(function(file) { return !file.sizeKnown || file.readable })
+        const start = downloadFolder()
+        fileTransfers.makeFolder(fileTransfers.localFileOf(start))
+        if (readable.length === 1) {
+            saveFileDialog.pending = readable[0]
+            saveFileDialog.currentFolder = start
+            saveFileDialog.selectedFile = fileTransfers.urlOfLocalFile(
+                fileTransfers.localPathFor(fileTransfers.localFileOf(start), readable[0].name))
+            saveFileDialog.open()
+        } else if (readable.length > 1) {
+            saveFolderDialog.pending = readable
+            saveFolderDialog.currentFolder = start
+            saveFolderDialog.open()
+        }
+    }
+    // Open: a tab in the Viewer at once, which follows the read of the device's
+    // copy in its folder and then shows the file, or says why it could not.
+    function openDeviceFile(file) {
+        const local = fileTransfers.localPathFor(deviceFolder(), file.path)
+        if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local) < 0)
+            return
+        showViewerTab(openFiles.rowOf(local))
+    }
+    function showViewerTab(row) {
+        viewerTabs.currentIndex = row
+        showDock(viewerDock)
+        // The keyboard goes where the file is.
+        Qt.callLater(function() {
+            const viewer = viewerPages.itemAt(row)
+            if (viewer)
+                viewer.focusContent()
+        })
+    }
+    function closeViewerTab(row) {
+        if (row < 0 || row >= openFiles.count)
+            return
+        const viewer = viewerPages.itemAt(row)
+        if (viewer)
+            fileTransfers.cancelFor(viewer.content.localFile)
+        openFiles.close(row)
+    }
+    // Reload in the Viewer: the same device file read again, by its path.
+    function reopenDeviceFile(devicePath) {
+        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
+        if (file.path !== undefined)
+            openDeviceFile(file)
+    }
+    function showInFolder(localPath) {
+        const path = String(localPath).replace(/\\/g, "/")
+        Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
+    }
+    // The Viewer's tabs from the keyboard: close, next, previous.
+    Shortcut {
+        sequence: "Ctrl+W"
+        enabled: viewerDock.isOpen && openFiles.count > 0
+        onActivated: window.closeViewerTab(viewerTabs.currentIndex)
+    }
+    Shortcut {
+        sequence: "Ctrl+Tab"
+        enabled: viewerDock.isOpen && openFiles.count > 1
+        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + 1) % openFiles.count
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+Tab"
+        enabled: viewerDock.isOpen && openFiles.count > 1
+        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + openFiles.count - 1) % openFiles.count
+    }
+    FileDialog {
+        id: saveFileDialog
+        property var pending: null
+        title: qsTr("Download a device file")
+        fileMode: FileDialog.SaveFile
+        onAccepted: {
+            const local = fileTransfers.localFileOf(selectedFile)
+            if (pending && local.length > 0) {
+                fileTransfers.download(pending.path, pending.fileIndex, pending.size, local)
+                window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
+            }
+            pending = null
+        }
+        onRejected: pending = null
+    }
+    FolderDialog {
+        id: saveFolderDialog
+        property var pending: []
+        title: qsTr("Download %n device files into a folder", "", pending.length)
+        onAccepted: {
+            const folder = fileTransfers.localFileOf(selectedFolder)
+            for (let i = 0; i < pending.length; ++i) {
+                const local = fileTransfers.localPathFor(folder, pending[i].path)
+                if (local.length > 0)
+                    fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local)
+            }
+            window.chosenDownloadFolder = selectedFolder
+            pending = []
+        }
+        onRejected: pending = []
+    }
+
     // For telemetry-qt-client-checks: the connection's state as the window shows it.
     property alias selectedId: connectionController.selectedId
     property alias selectionProblem: connectionController.selectionProblem
@@ -374,13 +618,15 @@ ApplicationWindow {
     property alias activeText: connectionController.activeText
     property alias methodWindowOffered: connectionController.methodWindowOffered
     function select(id, settings) { return connectionController.select(id, settings) }
+    function menuTexts() { return window.menuBar.texts() }
     function newestLogEntry() {
         return eventLog.count > 0 ? eventLog.get(0).text : ""
     }
     // Open a panel by its role.
     function showPanelByName(name) {
         const docksByName = { batch: batchDock, compare: compareDock, own: exampleDock, log: logDock,
-                              tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock }
+                              tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock,
+                              files: filesDock }
         if (!docksByName[name])
             return false
         showDock(docksByName[name])

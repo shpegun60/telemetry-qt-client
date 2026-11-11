@@ -133,7 +133,7 @@ One reviewable change each, normally one pull request.
 | S3-A | Watch struct members: one read, several rows | UX | B1–B5 | planned |
 | S3-B | Device snapshot time and validity in Trend and statuses | UX | S3-A | planned |
 | S3-D | Record the Watchlist to CSV with device time, validity and status; export the Trend; copy a table | UX | S3-B | planned |
-| S3-E | Trend v2: several series, colours, legend with live values, pause, cursor, statistics, fixed axes and window | UX | S3-B | planned |
+| S3-E | Trend v2: several series, colours, legend with live values, pause, cursor, statistics, fixed axes and window. The owner asked again on 11 November 2026 for several Fields at once; the designer is designing the series choice, axes and legend | UX | S3-B | planned |
 | S4-B | The Watchlist survives a lost connection | UX | B1–B5 | planned |
 | S4-D | Units, time, decimals and a "confirm" flag for Commands from presentation metadata, Qt and web | SDK, UX | S3-B | planned |
 | S4-E | Disabled styling, Tab order, menu checkmarks | UX | — | planned |
@@ -142,6 +142,7 @@ One reviewable change each, normally one pull request.
 | S4-H | Watch as a table: Name, Value, Unit, Age, Status; min/max/mean; limits; sorting, selection, Delete, Ctrl+C | UX [#52](https://github.com/shpegun60/telemetry-ux/pull/52) | S4-D | first part open |
 | S4-I | Workspace file: connections, watched paths, interval, Trend series, layout; never connects or polls by itself | this repository | S1-C, S4-B | planned |
 | S4-J | Direct manipulation: drag onto Watch or Trend, right-click menus, Ctrl+K, shortcuts | UX [#53](https://github.com/shpegun60/telemetry-ux/pull/53) | S4-H | tree part open |
+| T-1 | The Device tree compact (the owner, 11 November 2026: "the tree is enormous"): row height, indent, the heading and footer note; perhaps a Compact density for the whole window. Watch checkboxes on groups too, tri-state, adding all their Fields at once. The button that appears when Fields are marked no longer moves the list | UX, this repository | the device-files slices | designer designing; after F-5 |
 | S6-A | Parameter set: snapshot the writable Fields to a file; compare the device against it | UX | B1–B5, S1-C | planned |
 | S6-B | Apply chosen differences with readback; "live, not committed" marker; Commit as its own confirmed step | UX, SDK convention | S6-A | planned |
 | S6-C | Configure table (Device, New, State; Apply selected, Revert, Commit) | UX | S6-B, S4-G | planned |
@@ -152,13 +153,15 @@ One reviewable change each, normally one pull request.
 | A-1 | Accessibility of the connection UI: every link reachable from the keyboard, names for screen readers, contrast to WCAG, the interrupted-request state led by the main button | this repository | C2 | merged ([#3](https://github.com/shpegun60/telemetry-qt-client/pull/3)) |
 | DS-1 | Design system in the library: a `Theme` singleton of colour roles (about 24 instead of 43 raw colours) and a `Type` scale on a 16 px base (major second), host-overridable; no panel changes yet | UX | — | in review ([UX #59](https://github.com/shpegun60/telemetry-ux/pull/59)) |
 | DS-2 | The program adopts it: colour roles, the type scale with the application font set once, controls and rows 32 px, `qsTr` on every visible string with a check that fails on an unwrapped one | this repository | DS-1 | planned |
+| DS-2c | The rest of the window's structure: the docks out of `Main.qml`; the program's QML built as a `qt_add_qml_module` (STATIC, no plugin) with every file in it - `connection/Format.js` and `TelemetryControls` included - so qmlcachegen compiles it, qmllint checks unqualified access and the components take typed properties | this repository | DS-2 | planned |
 | DS-3 | The panels adopt it: no panel-own palettes or raw colours, status colours as roles (a value is data, not status), the system fixed font for values, one row height, `framed: false` for docked panels, `qsTr` | UX | DS-1 | planned |
 | DS-4 | The `TelemetryDark` style moves into the library, since the panels only look right with it | UX | DS-3 | planned |
 | E-1 | The emulated device's model moves into the SDK as the shared example device, behind a store interface, with its windowless executable; the program keeps the built-in one. It is the base of a WebAssembly device for a browser later | SDK, this repository | S1-A | planned |
 | F-1 | Read-only file access after discovery: List, Stat and Read in pieces through the client's one queue, with progress and cancel; the framer switches the reply it expects at a frame boundary | SDK | C2-2 | planned ([DEVICE_FILES.md](DEVICE_FILES.md#the-sdk-plan-architect-11-november-2026)) |
-| F-2 | The Device files panel and the optional dock: the files as a tree of their path segments, download one, the selected or all, the text and hex viewers | UX, this repository | F-1, DS-3, DS-2c | planned |
+| F-2 | The Device files panel and the optional dock: the files as a tree of their path segments, download one, the selected or all, the text and hex viewers | UX, this repository | F-1, DS-3, DS-2c | in progress: the panel (telemetry-ux #61) and a first dock with download, Open through the system's program, and demo files on the emulated device; the viewers, the files-only state, the status-bar entry and the shortcuts are next |
 | F-3 | Formats and codecs: the system formats (the descriptor; CSV tables for values, settings and logs) with their viewers; the SDK document "Device file conventions" - which files to create, what goes in them, their names | SDK, UX | F-2 | planned |
 | F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository | F-3 | planned |
+| F-x | The device-files queue in detail: I-1 identity (done, SDK #53), H-1 hex view, V-1 codec views and menus, H-2 editing, F-4, F-5 the conventions document | SDK, UX, this repository | F-2 | in [DEVICE_FILES.md](DEVICE_FILES.md#slices-from-here) |
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
 "not a Telemetry device") joins the header with the error kinds of C2.

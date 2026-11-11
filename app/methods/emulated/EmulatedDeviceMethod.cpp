@@ -19,6 +19,9 @@ QString EmulatedDeviceMethod::open(const QVariantMap&)
     demo::DemoDevice::Options options;
     options.port = port_;
     options.paused = port_ != 0 && !device_.advancing();
+    // A name given in its window outlives the device's restart on each connect.
+    if (!device_.deviceId().isEmpty())
+        options.deviceName = device_.deviceName();
     bool started = device_.start(options);
     if (!started && port_ != 0 && !session().recoveryRequired()) {
         options.port = 0;

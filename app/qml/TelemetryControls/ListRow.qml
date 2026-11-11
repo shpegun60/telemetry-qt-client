@@ -3,17 +3,19 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
+import Telemetry.UX
 
 Basic.ItemDelegate {
     id: row
     signal activated()
-    implicitHeight: 30
+    implicitHeight: Type.rowHeight
     Keys.onReturnPressed: row.activated()
     Keys.onEnterPressed: row.activated()
     background: Rectangle {
         radius: 4
-        color: row.highlighted ? "#215a68" : row.down ? "#233349" : row.hovered ? "#1f2b3a" : "transparent"
+        color: row.highlighted ? Theme.stateSelected : row.down ? Theme.statePressed
+             : row.hovered ? Theme.stateHover : "transparent"
         border.width: row.visualFocus ? 2 : 0
-        border.color: "#6fd4bf"
+        border.color: Theme.focusRing
     }
 }

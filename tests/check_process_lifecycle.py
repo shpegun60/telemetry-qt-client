@@ -23,6 +23,21 @@ import time
 MAX_FRAME = 65568
 MAX_LOG = 4 * 1024 * 1024
 HEADER = struct.Struct('<4sBBBBIIIIIB3x')
+# Resource requests after admission (the Device files dock lists and examines
+# the device's files): operation byte, then a fixed body. Their replies are a
+# 12-byte header with the body's size at offset 10, except Stat's 6 bytes.
+RESOURCE_REQUEST = {1: 9, 2: 5, 3: 13}  # List, Stat, Read
+RESOURCE_REPLY_HEADER = 12
+RESOURCE_STAT_REPLY = 6
+
+
+def resource_reply_size(operation, buffered):
+    """The size of the Resource reply at the front of buffered, or None."""
+    if operation == 2:
+        return RESOURCE_STAT_REPLY if len(buffered) >= RESOURCE_STAT_REPLY else None
+    if len(buffered) < RESOURCE_REPLY_HEADER:
+        return None
+    return RESOURCE_REPLY_HEADER + struct.unpack_from('<H', buffered, 10)[0]
 PHASES = ('admitted', 'command-submitted', 'reply-withheld',
           'outcome-unknown', 'readmitted', 'passed')
 
@@ -131,6 +146,9 @@ class Proxy:
         self.command_request, self.old_session, self.new_session = None, None, None
         self.injected, self.new_mutations = 0, 0
         self.command_reply_forwarded_before_termination = 0
+        # Resource exchanges after admission, relayed unchanged and outside
+        # the Encoded trace: (connection, operation) of each request.
+        self.resource_requests = []
         self.bootstrap_bytes = {'1': {'request': 0, 'reply': 0},
                                 '2': {'request': 0, 'reply': 0}}
 
@@ -183,7 +201,8 @@ class Proxy:
                     peer.settimeout(2)
                     peer.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 self.current = dict(number=self.connections, down=candidate, up=upstream,
-                                    encoded=False, request=bytearray(), reply=bytearray(), pending={})
+                                    encoded=False, request=bytearray(), reply=bytearray(), pending={},
+                                    resource=None)
                 for endpoint in ('down', 'up'):
                     self.selector.register(self.current[endpoint], selectors.EVENT_READ,
                                            (endpoint, self.current))
@@ -208,7 +227,11 @@ class Proxy:
             buffered = connection[direction]
             buffered.extend(chunk)
             demand(len(buffered) <= MAX_FRAME, 'Encoded buffer budget exceeded')
-            while len(buffered) >= HEADER.size:
+            while buffered:
+                if self.resource(connection, direction, buffered):
+                    continue
+                if len(buffered) < HEADER.size:
+                    break
                 size = HEADER.size + struct.unpack_from('<I', buffered, 20)[0]
                 demand(size <= MAX_FRAME, 'Encoded frame exceeds budget')
                 if len(buffered) < size:
@@ -217,6 +240,39 @@ class Proxy:
                 del buffered[:size]
                 self.frame(connection, direction, frame)
 
+    def resource(self, connection, direction, buffered):
+        """Relays one whole Resource request or reply unchanged; True when it
+        did. The FIFO carries one request at a time, so a reply belongs to the
+        Resource request before it."""
+        if direction == 'request':
+            operation = buffered[0]
+            if operation == b'TEQ1'[0]:  # an Encoded frame
+                return False
+            demand(operation in RESOURCE_REQUEST, 'Unknown request after admission')
+            demand(connection['resource'] is None and not connection['pending'],
+                   'More than one operation outstanding on the existing FIFO')
+            demand(connection['number'] == 2 or self.held_command is None,
+                   'Client transmitted while Command reply was withheld')
+            size = RESOURCE_REQUEST[operation]
+            if len(buffered) < size:
+                return False
+            frame = bytes(buffered[:size])
+            del buffered[:size]
+            connection['resource'] = operation
+            self.resource_requests.append((connection['number'], operation))
+            connection['up'].sendall(frame)
+            return True
+        if connection['resource'] is None:
+            return False
+        size = resource_reply_size(connection['resource'], buffered)
+        if size is None or len(buffered) < size:
+            return False
+        frame = bytes(buffered[:size])
+        del buffered[:size]
+        connection['resource'] = None
+        connection['down'].sendall(frame)
+        return True
+
     def frame(self, connection, direction, frame):
         header = parsed(frame)
         number, pending = connection['number'], connection['pending']
@@ -224,7 +280,8 @@ class Proxy:
         if direction == 'request':
             demand(not header['reply'] and header['dispatch'] == 0 and
                    header['endpointStatus'] == 0, 'Invalid request direction/status')
-            demand(not pending, 'More than one operation outstanding on the existing FIFO')
+            demand(not pending and connection['resource'] is None,
+                   'More than one operation outstanding on the existing FIFO')
             if number == 1:
                 if self.old_session is None:
                     self.old_session = header['session']
@@ -443,6 +500,7 @@ def run(args):
                       staleReplyInjectionCount=proxy.injected, oldSession=proxy.old_session,
                       newSession=proxy.new_session, encodedPacketTrace=proxy.trace,
                       bootstrapBytes=proxy.bootstrap_bytes, files=files,
+                      resourceRequestsAfterAdmission=len(proxy.resource_requests),
                       binaries=[dict(path=str(path), size=path.stat().st_size, sha256=digest(path))
                                 for path in (emulator, client)],
                       runner=dict(path=str(Path(__file__).resolve()), sha256=digest(Path(__file__))),

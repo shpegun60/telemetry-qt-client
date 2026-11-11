@@ -629,3 +629,136 @@ F-1 is tested over real TCP against the demo device:
   connection.
 - File sizes 0, 1, one piece and one byte either side of it, and several MB.
 - The link transport's trace golden still identical for traffic without files.
+
+## Where the files go, and the device's identity (11 November 2026)
+
+The owner asked for files to stay beside the program, not in Documents, and for a
+device's folder to be named after the device rather than the connection.
+
+**The folder.** Files are kept in `Device files\` beside the program; when that
+folder cannot be written (an installed copy), in the user's local application data
+folder. **Device → Show downloaded files** opens it.
+
+**The identity file** (SDK, `wire/IdentityWire.hpp`). A connection label names the
+transport, not the unit: one device over TCP and over serial got two folders, and
+two identical boards on one address shared one. A device therefore serves
+`/telemetry/identity.bin`:
+- **id:** unique to the unit and never changing (the MCU's unique ID or a serial
+  number from production), `[A-Za-z0-9._-]`, at most 64 bytes, so it is safe in a
+  folder name. The user does not edit it: two units with the same id would write
+  into one folder.
+- **name:** what the user calls the device; may be empty, may change.
+- **model and firmware:** optional, for people.
+
+The file is binary like the other `/telemetry/` files: `TID1`, version, flags,
+size, a text count, then length-prefixed UTF-8 texts; at most 512 bytes, so one
+READ returns it. A later version may add texts; a reader skips them. The writer and
+the reader share one header, so the device, the Qt program and the web pages agree.
+The device's provider is `IdentityFile` (`integration/telemetry/v3/`); the
+application adds it after its profile's files. It is read-only: renaming from the
+program needs a write path (F-4) and is a later slice.
+
+The descriptor cannot carry the identity: it is the same for every unit of one
+firmware, and a files-only device has none.
+
+**The session reads it** once a connection is ready or files only, never as a
+condition of either: `identityState` is Absent (not listed), Reading (already when
+`ready` turns true), Known (`deviceId`, `deviceName`, `deviceModel`,
+`deviceFirmware`) or Unreadable (`identityProblem` says why). Disconnecting forgets
+it.
+
+**The folder from it** is `<name> [<id>]`, the name cleaned like any device path
+and cut to 32 characters, or `<id>` alone when the name is empty. The folder is
+found by its `[<id>]` suffix, so a renamed device keeps its folder; it is renamed
+when no open file or transfer uses it. Without an identity the connection label
+names the folder in plain text (`TCP 192.168.1.10 port 5577`).
+
+## The hex editor (designer, revised against established tools)
+
+Compared with HxD, ImHex, 010 Editor, Hex Fiend, the VS Code Hex Editor, Okteta and
+Wireshark; patterns and interaction are taken, never their look.
+
+- **Anatomy:** offset gutter (hex or decimal, toggled by its heading), byte columns
+  with a gap after every 8, a text column; 8, 16 or 32 bytes a row by width; `00`
+  dimmed; a status line `Offset 0x0001F4 (500) · Selected 16 bytes … · Read-only`.
+- **Cursor and selection** in both panes; Shift extends; Tab goes hex → text → out.
+- **Inspector** (side panel from 950 px, else a bottom line): int and uint 8-64,
+  float32/64, bits, UTF-8, time_t, with a little/big-endian switch. Exact 64-bit
+  values, so it is C++, not JavaScript.
+- **Go to** (Ctrl+G: `0x1F4`, `500`, `+16`, `end-16`), **select a block**
+  (Ctrl+E), **Find** (Ctrl+F: text, hex, integer, float; F3 next), **Copy as**
+  (Ctrl+Shift+C: hex, compact hex, text, C array, Base64, offset).
+- **Editing (H-2):** off until **Edit**; overwrite only, since a device file has a
+  fixed size; a modified byte is shown three ways (warning colour, underline, a dot
+  on its row); undo and redo; Replace (Ctrl+H); Save, Save as, Discard, Restore the
+  device's version; guards on close, Reload and quit. Three layers are shown: the
+  device's bytes as read, the local copy, the unsaved edits. **Write to device**
+  (F-4) re-stats the file first and asks with the byte count that differs.
+- **Built as** one painted C++ item (`QQuickPaintedItem`) over the bytes, drawing
+  only the visible rows: a 64 MiB file is 4 M rows, which delegates cannot carry.
+  The edit buffer is a working copy with the modified ranges and a `QUndoStack`.
+  Find-next is synchronous; find-all runs on the thread pool over a shared snapshot.
+- New Theme roles: `selectionFill` and `regionTint`.
+
+## Codec views (designer and architect)
+
+- **Every file:** Hex, Text when it is text, **Save as** and **Open in another
+  program**. A file whose format has a codec also has the codec's view, offered
+  first. CSV becomes a codec like the others.
+- **Regions:** a codec describes the parts of the file (offset, length, name,
+  kind). The hex view tints and names them; selecting a node in the codec's view
+  selects its bytes and the cursor in the bytes highlights the node, as Wireshark
+  links its details and bytes. Hex gains a Structure table; a codec's view gains a
+  Bytes pane.
+- **Findings, not one error:** a codec reports notes, warnings and errors with
+  their offsets, shows what it parsed up to a failure, and falls back to Text or
+  Hex only when nothing parsed.
+- **Registry:** a codec declares its formats and how sure a match is (path,
+  signature, format); the most certain match wins, then the order of registration.
+  The owner asked that a file be bound by its place and name as well as its
+  content: a codec names the paths it reads (`/telemetry/descriptor.bin`,
+  `/logs/*.csv`) and the signature it expects (`TDS3`, `TID1`). Both agreeing is
+  the surest match; a signature alone still opens a file that was renamed or
+  moved; a path alone is tried, and a failed parse says why and falls back.
+  Downloads keep the device's folders, so a file opened from disk has the same
+  place under its device's folder.
+- **A companion file** (the descriptor that `values.bin` needs) is looked for by
+  place and name first - `telemetry/descriptor.bin` in the same device's folder -
+  and accepted only when its fingerprint is the one `values.bin` names; otherwise
+  any descriptor with that fingerprint. A descriptor with another fingerprint is
+  never used.
+  Parsing that defines a format lives in the SDK without Qt; the views and their
+  models in telemetry-ux; a program may register codecs of its own. `values.bin`
+  needs a context that finds a descriptor by fingerprint.
+- **Views planned:** the descriptor tree with its fingerprint, find and Watch; Text
+  with line numbers and wrap; CSV with sort and filter; the capability files as
+  findings; later `values.bin` with live comparison, identity, JSON, images, and
+  the demo capture as a waveform.
+
+## Menus instead of buttons (designer)
+
+The owner asked for a context menu as in Windows Explorer instead of rows of
+buttons.
+- **Double-click or Enter opens** a file. Right-click, the Menu key and Shift+F10
+  open the menu: **Open** (bold, first), Open with ▸ (the codec, Table, Text, Hex,
+  Another program), Download…, Copy path, Copy name, Mark for download,
+  Properties. On a folder: Expand, Download folder…, Mark all, Copy path; on a
+  marked set: Download N marked files…, Clear marks, Copy paths.
+- **A Viewer tab** has a × and the menu Close, Close others, Close tabs to the
+  right, Close all, Reload, Save as…, Copy path, Show in folder, Open in another
+  program. The Viewer's `⋯` holds the same file actions and the view's options.
+- **Left as buttons:** Refresh and Download in the panel; the mode switch, Find
+  and `⋯` in the Viewer; Edit from H-2.
+- A disabled item keeps its text and says why in brackets, for example
+  `Open (not readable)`. Esc returns focus to the row or tab.
+
+## Slices from here
+
+| Slice | What |
+|---|---|
+| I-1 | The identity file in the SDK, read by the session; the emulated device serves one; the folder named from it; the device's name in the header chip and the window title. Follow-up: `decodeIdentity` in the SDK's `web/telemetry.js`, checked against the same bytes as the C++ test |
+| H-1 | The hex view: anatomy, cursor and selection, inspector, Go to, select block, Find, Copy as, regions drawn |
+| V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views |
+| H-2 | Editing, Save, the guards, the three layers |
+| F-4 | Write to the device; renaming the device |
+| F-5 | The SDK document "Device file conventions", written once the slices above are done (the owner's call): every file a device serves, its exact path and format, which the SDK writes and which the firmware, what is required and what optional, and the naming rules for a device's own files |
