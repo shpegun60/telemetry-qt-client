@@ -107,7 +107,8 @@ ApplicationWindow {
             { name: qsTr("Watchlist"), dock: watchDock },
             { name: qsTr("Trend"), dock: trendDock },
             { name: qsTr("Details"), dock: endpointDock },
-            { name: qsTr("Device files"), dock: filesDock }
+            { name: qsTr("Device files"), dock: filesDock },
+            { name: qsTr("Viewer"), dock: viewerDock }
         ]
         advancedPanels: [
             { name: qsTr("Batch"), dock: batchDock },
@@ -276,6 +277,66 @@ ApplicationWindow {
                     transfers: fileTransfers
                     onDownloadRequested: function(selection) { window.downloadFiles(selection) }
                     onOpenRequested: function(file) { window.openDeviceFile(file) }
+                    onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
+                }
+            }
+        }
+        // The opened files, one tab each: made on the first Open, beside the
+        // Watchlist, where a table has room.
+        KDDW.DockWidget {
+            id: viewerDock
+            uniqueName: "telemetry.viewer"
+            title: qsTr("Viewer")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(360, 240)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                ColumnLayout {
+                    anchors.fill: parent
+                    spacing: 0
+                    visible: openFiles.count > 0
+                    TabBar {
+                        id: viewerTabs
+                        objectName: "viewerTabs"
+                        Layout.fillWidth: true
+                        Repeater {
+                            model: openFiles
+                            TabButton {
+                                required property string name
+                                // The device's own name, never replaced.
+                                text: name
+                                width: implicitWidth
+                            }
+                        }
+                    }
+                    StackLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        currentIndex: viewerTabs.currentIndex
+                        Repeater {
+                            model: openFiles
+                            // Its `content` comes from the OpenFiles row of the same name.
+                            FileViewer {
+                                required property int index
+                                reloadable: connection.filesSupported && content.devicePath.length > 0
+                                onReloadRequested: window.reopenDeviceFile(content.devicePath)
+                                onOpenExternallyRequested: function(localFile) {
+                                    Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
+                                }
+                                onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
+                                onCloseRequested: openFiles.close(index)
+                            }
+                        }
+                    }
+                }
+                Label {
+                    visible: openFiles.count === 0
+                    anchors.centerIn: parent
+                    width: parent.width - 32
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    color: Theme.textSecondary
+                    text: qsTr("Open a device file to see it here.")
                 }
             }
         }
@@ -287,6 +348,9 @@ ApplicationWindow {
             docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, watchDock, Qt.size(260, 700))
             docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(520, 420))
             docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(520, 300))
+            watchDock.addDockWidgetAsTab(viewerDock)
+            watchDock.setAsCurrentTab()
+            viewerDock.close()
             endpointDock.addDockWidgetAsTab(filesDock)
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
@@ -410,23 +474,38 @@ ApplicationWindow {
             saveFolderDialog.open()
         }
     }
-    // Open: a copy in the temporary folder, opened with the program the
-    // system has for it, until the program has viewers of its own.
+    // Open: a copy in the temporary folder, shown in the Viewer once it is read.
     function openDeviceFile(file) {
         const temporary = fileTransfers.localFileOf(StandardPaths.writableLocation(StandardPaths.TempLocation))
         const local = fileTransfers.localPathFor(temporary + "/telemetry-device-files", file.path)
         if (local.length > 0 && fileTransfers.download(file.path, file.fileIndex, file.size, local) >= 0)
-            pendingOpens[local] = true
+            pendingOpens[local] = file.path
+    }
+    // Reload in the Viewer: the same device file read again, by its path.
+    function reopenDeviceFile(devicePath) {
+        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
+        if (file.path !== undefined)
+            openDeviceFile(file)
+    }
+    // A file in the Viewer: its tab again (read anew) if it is open, else a new tab.
+    function viewFile(localPath, devicePath) {
+        viewerTabs.currentIndex = openFiles.open(localPath, devicePath)
+        showDock(viewerDock)
+    }
+    function showInFolder(localPath) {
+        const path = String(localPath).replace(/\\/g, "/")
+        Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
     }
     Connections {
         target: fileTransfers
         function onFinished(row, state, result) {
             const local = fileTransfers.localFileAt(row)
-            if (!window.pendingOpens[local])
+            const devicePath = window.pendingOpens[local]
+            if (devicePath === undefined)
                 return
             delete window.pendingOpens[local]
             if (state === 2) // DeviceFileTransfers.Saved
-                Qt.openUrlExternally(fileTransfers.urlOfLocalFile(local))
+                window.viewFile(local, devicePath)
         }
     }
     FileDialog {

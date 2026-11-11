@@ -233,6 +233,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
+    context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     QList<QObject*> methods;
     for (const auto& method : methods_)

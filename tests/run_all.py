@@ -89,6 +89,8 @@ def main() -> int:
         run('The C++ palette equals the Theme roles it names',
             [python, HERE / 'check_palette.py'] + (['--theme', theme] if theme else [])),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
+        run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
+            [checks, '--files-check']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
         with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),
         run('Watchlist: 65 Fields, Stop, individual reads, reconnect',

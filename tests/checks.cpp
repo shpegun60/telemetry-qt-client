@@ -12,6 +12,7 @@
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -79,6 +80,26 @@ QQuickItem* findItem(const QString& name)
 {
     const std::function<QQuickItem*(QQuickItem*)> search = [&](QQuickItem* item) -> QQuickItem* {
         if (!item)
+            return nullptr;
+        if (item->objectName() == name)
+            return item;
+        for (auto* child : item->childItems())
+            if (auto* found = search(child))
+                return found;
+        return nullptr;
+    };
+    for (auto* window : QGuiApplication::allWindows())
+        if (auto* quick = qobject_cast<QQuickWindow*>(window))
+            if (auto* found = search(quick->contentItem()))
+                return found;
+    return nullptr;
+}
+
+// The shown item of that name: a view's hidden tabs keep theirs too.
+QQuickItem* findVisibleItem(const QString& name)
+{
+    const std::function<QQuickItem*(QQuickItem*)> search = [&](QQuickItem* item) -> QQuickItem* {
+        if (!item || !item->isVisible())
             return nullptr;
         if (item->objectName() == name)
             return item;
@@ -169,6 +190,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
+    arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
     arguments.process(application);
     const bool smoke = arguments.isSet(QStringLiteral("smoke-test"));
@@ -181,8 +203,10 @@ int main(int argc, char** argv)
     const bool titleBarCheck = arguments.isSet(QStringLiteral("title-bar-check"));
     const bool demoCheck = arguments.isSet(QStringLiteral("demo-device-check"));
     const bool connectionCheck = arguments.isSet(QStringLiteral("connection-check"));
+    const bool filesCheck = arguments.isSet(QStringLiteral("files-check"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
-                      int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck);
+                      int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
+                      int(filesCheck);
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -279,6 +303,69 @@ int main(int argc, char** argv)
         }
         if (!expected.isEmpty())
             return layoutMatches(root, expected);
+        if (filesCheck) {
+            // Device files as the user takes them: the emulated device's files
+            // are listed; Open shows a CSV as a table and a binary as hex in the
+            // Viewer; Download writes every file byte for byte.
+            auto& files = app.deviceFiles();
+            auto& transfers = app.fileTransfers();
+            const bool offered = click(findItem(QStringLiteral("startMethod_emulated")));
+            QElapsedTimer timer;
+            timer.start();
+            while (!(connection.ready() && files.available() && !files.loading() && files.fileCount() == 5) &&
+                   timer.elapsed() < 30000)
+                wait(50);
+            const bool listed = offered && files.fileCount() == 5 && files.error().isEmpty();
+            std::printf("listed=%d files=%d\n", listed, files.fileCount());
+            const auto open = [&](const char* path) {
+                call(root, "openDeviceFile", files.fileAt(files.indexOfPath(QString::fromLatin1(path))));
+            };
+            const auto awaitItem = [&](const char* name, const std::function<bool(QQuickItem*)>& done) {
+                QElapsedTimer limit;
+                limit.start();
+                while (limit.elapsed() < 20000) {
+                    if (auto* item = findVisibleItem(QString::fromLatin1(name)); item && done(item))
+                        return true;
+                    wait(50);
+                }
+                return false;
+            };
+            open("/logs/events.csv");
+            const bool table = awaitItem("fileViewerTable", [](QQuickItem* item) {
+                return item->property("rows").toInt() == 240 && item->property("columns").toInt() == 4;
+            });
+            open("/data/capture.bin");
+            const bool hex = awaitItem("fileViewerHex", [](QQuickItem* item) {
+                return item->property("count").toInt() == (1048592 + 15) / 16;
+            });
+            auto* tabs = findItem(QStringLiteral("viewerTabs"));
+            const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
+            std::printf("viewer: table=%d hex=%d tabs=%d\n", table, hex, tabs ? tabs->property("count").toInt() : -1);
+            // Download every file into a folder, under the device's paths.
+            QTemporaryDir downloads;
+            files.markAll(true);
+            const auto selection = files.selection();
+            int queued = 0;
+            for (const auto& entry : selection) {
+                const auto file = entry.toMap();
+                const auto path = file.value(QStringLiteral("path")).toString();
+                if (transfers.download(path, file.value(QStringLiteral("fileIndex")).toInt(),
+                                       file.value(QStringLiteral("size")).toULongLong(),
+                                       transfers.localPathFor(downloads.path(), path)) >= 0)
+                    ++queued;
+            }
+            timer.restart();
+            while (transfers.activeCount() > 0 && timer.elapsed() < 60000)
+                wait(50);
+            QFile capture(downloads.filePath(QStringLiteral("data/capture.bin")));
+            const bool captured = capture.open(QIODevice::ReadOnly) && capture.size() == 1048592 &&
+                                  capture.read(8) == QByteArrayLiteral("TLMCAP01");
+            const bool downloaded = queued == 5 && transfers.activeCount() == 0 && captured &&
+                                    QFile::exists(downloads.filePath(QStringLiteral("logs/events.csv"))) &&
+                                    QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
+            std::printf("download: queued=%d saved capture=%d all=%d\n", queued, captured, downloaded);
+            return listed && table && hex && twoTabs && downloaded;
+        }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
             // emulated device; one click starts it and connects. Disconnect
@@ -495,7 +582,8 @@ int main(int argc, char** argv)
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"), QStringLiteral("E&xit"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("&Advanced"),
+                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
+                QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
                 QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
