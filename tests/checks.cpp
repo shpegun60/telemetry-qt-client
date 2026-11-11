@@ -353,10 +353,13 @@ int main(int argc, char** argv)
                 // The device that waits was selected again; picking another target
                 // names it, and the main button still reads Reconnect and leads back.
                 auto* button = findItem(QStringLiteral("connectButton"));
-                namesRecovery = root->property("selectionProblem").toString().startsWith(
-                                    QStringLiteral("Reconnect to Emulated device first")) &&
+                namesRecovery = root->property("selectionProblem").toString() ==
+                                    QStringLiteral("Reconnect to Emulated device first: a request to it did not finish.") &&
                                 button && button->isEnabled() &&
                                 button->property("text").toString() == QStringLiteral("Reconnect");
+                auto* shown = findItem(QStringLiteral("selectionText"));
+                namesRecovery = namesRecovery && shown &&
+                                shown->property("text").toString() == QStringLiteral("Emulated device");
                 // With --screenshot, the window while the request waits, beside the final picture.
                 device.clearWatch();
                 wait(200);

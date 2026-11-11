@@ -55,6 +55,17 @@ ApplicationWindow {
                  : (control.down ? "#33475f" : "#2a3c52")
             border.color: control.enabled ? (control.primary ? "#6fd4bf" : "#647f9e") : "#2a3646"
             border.width: 1
+            // The focus ring sits outside the button, on the header, so it shows
+            // on the teal primary fill as well.
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                radius: 9
+                color: "transparent"
+                border.width: 2
+                border.color: "#6fd4bf"
+                visible: control.visualFocus
+            }
         }
     }
 
@@ -93,7 +104,7 @@ ApplicationWindow {
         }
         background: Rectangle {
             radius: 4
-            color: link.down ? "#33475f" : link.hovered ? "#2a3c52" : "transparent"
+            color: link.down ? "#233349" : link.hovered ? "#1f2b3a" : "transparent"
             border.width: link.visualFocus ? 2 : 0
             border.color: "#6fd4bf"
         }
@@ -116,7 +127,8 @@ ApplicationWindow {
                 leftPadding: 10
                 rightPadding: 10
                 focusPolicy: Qt.StrongFocus
-                text: window.linkBusy ? window.activeText : window.selectionText
+                text: window.linkBusy ? window.activeText : window.recoveryPending ? window.recoveryText
+                    : window.selectionText
                 onClicked: {
                     if (connectionPanel.opened)
                         connectionPanel.close()
@@ -177,6 +189,7 @@ ApplicationWindow {
                                 required property int index
                                 objectName: "panelRecent_" + index
                                 text: window.methodById(modelData.method).title + " " + modelData.label
+                                enabled: !window.recoveryPending || window.isLastAttempt(modelData.method, modelData.settings)
                                 Layout.fillWidth: true
                                 contentItem: RowLayout {
                                     spacing: 8
@@ -228,6 +241,7 @@ ApplicationWindow {
                                         required property var modelData
                                         objectName: "panelMethod_" + modelData.id
                                         text: modelData.title
+                                        enabled: !window.recoveryPending || modelData.id === window.lastAttempt.method
                                         highlighted: window.selectedId === modelData.id
                                         Layout.fillWidth: true
                                         onClicked: window.select(modelData.id, null)
@@ -287,6 +301,8 @@ ApplicationWindow {
                 text: connection.connecting ? "Cancel" : connection.ready ? "Disconnect"
                     : window.recoveryPending ? "Reconnect" : "Connect"
                 enabled: window.linkBusy || window.recoveryPending || window.selectionProblem.length === 0
+                ToolTip.visible: window.recoveryPending && (hovered || visualFocus)
+                ToolTip.text: window.recoveryExplanation
                 onClicked: {
                     if (window.recoveryPending)
                         window.retry()
@@ -817,7 +833,7 @@ ApplicationWindow {
                                           : selectedMethod ? selectedMethod.defaults() : ({})
     readonly property string selectionProblem: !selectedMethod ? "Choose where to connect"
         : recoveryPending && !isLastAttempt(selectedId, selectedSettings)
-            ? "Reconnect to " + recoveryText + " first: a request to it was interrupted, and only it can settle the outcome."
+            ? qsTr("Reconnect to %1 first: a request to it did not finish.").arg(recoveryText)
         : selectedMethod.problem(selectedSettings)
     // A request was interrupted: the session recovers only with the same device.
     readonly property bool recoveryPending: connection.recoveryRequired && !linkBusy
