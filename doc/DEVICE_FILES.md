@@ -57,8 +57,10 @@ Kept for later, once formats are stable and versioned:
 - a four-letter signature at the start of each new binary format, as `TEQ1`,
   `TRM1` and `TBM1` already have.
 
-A format is shown by the readable name its codec gives, such as `Event log`. A
-technical name appears only in the tooltip and in Properties.
+A format is shown by the readable name its codec gives, such as `Event log`, in
+the Format column and the viewer's footer. A technical name appears only in the
+tooltip and in Properties. The file's own name is never replaced by either: the
+tree row and the viewer's tab always carry the name the device gave.
 
 The codecs for the system formats live in the SDK without Qt, so the Qt program,
 the web pages and the command-line tool share them. The registry that maps a format
@@ -102,6 +104,11 @@ There are two docks.
 
 ### The tree
 
+- **Names are the device's own.** Every file and folder is shown exactly as the
+  device registered it - `descriptor.bin` stays `descriptor.bin`. Nothing is
+  renamed, hidden, translated or sorted into folders of the program's own; the
+  tree is the device's paths split at `/`. A readable format name only ever
+  appears in the Format column, beside the name, never instead of it.
 - **Folders** are virtual, built from the path segments. A folder row shows
   `n files · total size` in muted text and has a three-state mark.
 - **Marks** choose the files to download. This is the same pattern as the Device
