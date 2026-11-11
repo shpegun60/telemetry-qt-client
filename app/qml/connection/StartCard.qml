@@ -2,13 +2,15 @@
 // the connection methods. A click on a recent entry or on a method without
 // settings connects; nothing connects by itself. MIT.
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
-import TelemetryDark
+import TelemetryControls
+import "Format.js" as Format
 
 Rectangle {
     id: card
     required property QtObject controller
+    required property QtObject session
 
     objectName: "startCard"
     color: "#11151c"
@@ -30,14 +32,14 @@ Rectangle {
             spacing: 12
             Label {
                 text: startRow.caption
-                color: startRow.enabled || (startRow.started && connection.connecting) ? "#e8edf5" : "#6b7a8c"
+                color: startRow.enabled || (startRow.started && card.session.connecting) ? "#e8edf5" : "#6b7a8c"
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
             Label {
-                text: startRow.started && connection.connecting ? "Connecting…" : startRow.detail
-                color: startRow.started && connection.connecting ? "#a8d4f5" : "#8597ab"
+                text: startRow.started && card.session.connecting ? "Connecting…" : startRow.detail
+                color: startRow.started && card.session.connecting ? "#a8d4f5" : "#8597ab"
                 textFormat: Text.PlainText
             }
         }
@@ -93,7 +95,7 @@ Rectangle {
                 objectName: "startRecent_" + index
                 key: "recent:" + index
                 caption: card.controller.methodById(modelData.method).title + " · " + modelData.label
-                detail: card.controller.whenText(modelData.time)
+                detail: Format.whenText(modelData.time)
                 onClicked: activated()
                 onActivated: {
                     card.controller.startingKey = key

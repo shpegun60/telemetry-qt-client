@@ -1,9 +1,10 @@
 // A row in the connection lists: a quiet background, the selection in the
 // accent colour, a focus frame for the keyboard, and Enter as activation. MIT.
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 
-ItemDelegate {
+Basic.ItemDelegate {
     id: row
     signal activated()
     implicitHeight: 30

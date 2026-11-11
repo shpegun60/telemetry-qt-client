@@ -2,11 +2,13 @@
 // Recent and every method's own settings form. Readable but closed while
 // connected. MIT.
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import TelemetryDark
+import TelemetryControls
+import "Format.js" as Format
 
-Button {
+Basic.Button {
     id: selector
     required property QtObject controller
     readonly property bool panelOpen: connectionPanel.opened
@@ -59,6 +61,11 @@ Button {
             connectionPanel.open()
         return true
     }
+    function methodHint(method) {
+        return method.deviceWindow.toString().length > 0
+            ? method.description + ". While connected, Device › " + method.deviceWindowTitle + "… opens its settings."
+            : method.description + "."
+    }
     function loadMethodForm() {
         const form = controller.selectedMethod ? controller.selectedMethod.settingsForm.toString() : ""
         if (form.length === 0)
@@ -96,7 +103,7 @@ Button {
         }
     }
 
-    Popup {
+    Basic.Popup {
         id: connectionPanel
         objectName: "connectionPanel"
         y: selector.height + 4
@@ -145,7 +152,7 @@ Button {
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
-                        Label { text: selector.controller.whenText(recentRow.modelData.time); color: "#8597ab" }
+                        Label { text: Format.whenText(recentRow.modelData.time); color: "#8597ab" }
                     }
                     onClicked: {
                         selector.controller.select(modelData.method, modelData.settings)
@@ -215,7 +222,7 @@ Button {
                         wrapMode: Text.Wrap
                         color: "#9fb0c3"
                         text: selector.controller.selectedMethod
-                              ? selector.controller.methodHint(selector.controller.selectedMethod) : ""
+                              ? selector.methodHint(selector.controller.selectedMethod) : ""
                     }
                     Loader {
                         id: methodForm

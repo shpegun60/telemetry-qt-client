@@ -3,11 +3,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import TelemetryDark
+import TelemetryControls
 
 Rectangle {
     id: bar
     required property QtObject controller
+    required property QtObject session
+    required property QtObject provider
     property int errorCount: 0
     signal logRequested()
 
@@ -20,14 +22,14 @@ Rectangle {
         spacing: 16
         Label {
             objectName: "statusLink"
-            text: connection.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : "Connected")
-                : connection.connecting ? "Connecting…" : "Not connected"
+            text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : "Connected")
+                : bar.session.connecting ? "Connecting…" : "Not connected"
             color: "#9fb0c3"
             font.pixelSize: 12
         }
         Label {
             objectName: "statusWatch"
-            text: device.watchCount > 0 ? device.watchCount + " watched · " + device.watchStatus : ""
+            text: bar.provider.watchCount > 0 ? bar.provider.watchCount + " watched · " + bar.provider.watchStatus : ""
             color: "#9fb0c3"
             font.pixelSize: 12
             textFormat: Text.PlainText
@@ -44,8 +46,8 @@ Rectangle {
             ToolTip.text: "Open the Log"
         }
         Label {
-            visible: connection.ready
-            text: device.statusText
+            visible: bar.session.ready
+            text: bar.provider.statusText
             color: "#9fb0c3"
             font.pixelSize: 12
             textFormat: Text.PlainText

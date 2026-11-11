@@ -1,9 +1,10 @@
 // An action drawn as a link that the keyboard reaches too: underlined text, a
 // 24 px target, and the focus frame of the lists. MIT.
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 
-ToolButton {
+Basic.ToolButton {
     id: link
     property color tint: "#ffd2d2"
     implicitHeight: 24

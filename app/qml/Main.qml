@@ -5,7 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Telemetry.UX
-import TelemetryDark
+import TelemetryControls
 import com.kdab.dockwidgets 2.0 as KDDW
 import "connection"
 
@@ -37,6 +37,11 @@ ApplicationWindow {
 
     ConnectionController {
         id: connectionController
+        session: connection
+        history: connectionHistory
+        methods: connectionMethods
+        initialSelection: startSelection
+        connectInitially: connectAtStart
         onLogged: function(text, problem) { window.logEvent(text, problem) }
         onReleased: if (methodWindow.status === Loader.Ready) methodWindow.item.close()
     }
@@ -72,20 +77,17 @@ ApplicationWindow {
             }
             ConnectionChip {
                 controller: connectionController
+                session: connection
                 panelOpen: selector.panelOpen
             }
-            PollingChip { visible: device.watchActive }
+            PollingChip { provider: device; visible: device.watchActive }
             Item { Layout.fillWidth: true }
             HeaderButton {
                 objectName: "allowChanges"
                 text: device.allowMutations ? "Changes allowed · Lock" : "Read-only"
+                tone: device.allowMutations ? "warning" : "neutral"
                 enabled: connection.ready && !device.busy
                 onClicked: device.allowMutations = !device.allowMutations
-                background: Rectangle {
-                    radius: 6
-                    color: !parent.enabled ? "#1b2533" : device.allowMutations ? "#5a3d12" : "#2a3c52"
-                    border.color: device.allowMutations ? "#e0a84a" : "#647f9e"
-                }
                 ToolTip.visible: hovered
                 ToolTip.text: device.allowMutations ? "Writes, Commands and Services are allowed. Click to lock."
                                                     : "Click to allow writes, Commands and Services on this device."
@@ -93,98 +95,29 @@ ApplicationWindow {
         }
     }
 
-    menuBar: MenuBar {
-        Menu {
-            title: "&File"
-            MenuItem {
-                text: connectionController.recoveryPending ? "&Reconnect" : "&Connect"
-                enabled: !connectionController.linkBusy
-                         && (connectionController.recoveryPending || connectionController.selectionProblem.length === 0)
-                onTriggered: connectionController.recoveryPending ? connectionController.retry()
-                                                                  : connectionController.connectSelected()
-            }
-            MenuItem { text: "&Disconnect"; enabled: connectionController.linkBusy; onTriggered: connection.disconnect() }
-            MenuSeparator {}
-            MenuItem { text: "E&xit"; onTriggered: window.close() }
-        }
-        Menu {
-            title: "&View"
-            Repeater {
-                model: [
-                    { name: "Device tree", dock: treeDock },
-                    { name: "Watchlist", dock: watchDock },
-                    { name: "Trend", dock: trendDock },
-                    { name: "Details", dock: endpointDock }
-                ]
-                delegate: MenuItem {
-                    required property var modelData
-                    text: modelData.name
-                    checkable: true
-                    checked: modelData.dock.isOpen
-                    onTriggered: window.togglePanel(modelData.dock, this)
-                }
-            }
-            Menu {
-                title: "&Advanced"
-                Repeater {
-                    model: [
-                        { name: "Batch", dock: batchDock },
-                        { name: "Compare endpoint", dock: compareDock },
-                        { name: "Your own panel", dock: exampleDock },
-                        { name: "Log", dock: logDock }
-                    ]
-                    delegate: MenuItem {
-                        required property var modelData
-                        text: modelData.name
-                        checkable: true
-                        checked: modelData.dock.isOpen
-                        onTriggered: window.togglePanel(modelData.dock, this)
-                    }
-                }
-            }
-            MenuSeparator {}
-            MenuItem { text: "&Find endpoint\tCtrl+K"; onTriggered: window.findEndpoint() }
-            MenuItem { text: "&Reset layout"; onTriggered: window.resetLayout() }
-        }
-        Menu {
-            title: "&Device"
-            // The connection method's own window (the emulated device's settings),
-            // only while connected with that method.
-            MenuItem {
-                objectName: "methodWindowItem"
-                text: connectionController.methodWindowOffered
-                      ? "&" + connectionController.activeMethod.deviceWindowTitle + "…" : ""
-                visible: connectionController.methodWindowOffered
-                height: visible ? implicitHeight : 0
-                onTriggered: window.showMethodWindow()
-            }
-            MenuSeparator { visible: connectionController.methodWindowOffered; height: visible ? implicitHeight : 0 }
-            MenuItem {
-                text: "&Read all now\tF5"
-                enabled: connection.ready && device.watchCount > 0 && !device.watchActive
-                onTriggered: device.refreshWatch()
-            }
-            MenuItem {
-                text: (device.watchActive ? "&Stop polling" : "&Start polling") + "\tCtrl+F5"
-                enabled: connection.ready && device.watchCount > 0
-                onTriggered: window.togglePolling()
-            }
-            MenuSeparator {}
-            MenuItem {
-                text: "&Allow changes and calls"
-                checkable: true
-                checked: device.allowMutations
-                enabled: connection.ready && !device.busy
-                onTriggered: {
-                    device.allowMutations = checked
-                    checked = Qt.binding(function() { return device.allowMutations })
-                }
-            }
-        }
-        Menu {
-            title: "&Help"
-            MenuItem { text: "&About Telemetry Client"; onTriggered: about.open() }
-        }
+    menuBar: AppMenuBar {
+        controller: connectionController
+        session: connection
+        provider: device
+        panels: [
+            { name: "Device tree", dock: treeDock },
+            { name: "Watchlist", dock: watchDock },
+            { name: "Trend", dock: trendDock },
+            { name: "Details", dock: endpointDock }
+        ]
+        advancedPanels: [
+            { name: "Batch", dock: batchDock },
+            { name: "Compare endpoint", dock: compareDock },
+            { name: "Your own panel", dock: exampleDock },
+            { name: "Log", dock: logDock }
+        ]
+        onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
+        onFindRequested: window.findEndpoint()
+        onResetLayoutRequested: window.resetLayout()
+        onMethodWindowRequested: window.showMethodWindow()
+        onPollingToggled: window.togglePolling()
+        onAboutRequested: about.open()
+        onExitRequested: window.close()
     }
     Shortcut { sequence: "F5"; enabled: connection.ready && device.watchCount > 0 && !device.watchActive; onActivated: device.refreshWatch() }
     Shortcut { sequence: "Ctrl+F5"; enabled: connection.ready && device.watchCount > 0; onActivated: window.togglePolling() }
@@ -192,22 +125,15 @@ ApplicationWindow {
 
     footer: StatusBar {
         controller: connectionController
+        session: connection
+        provider: device
         errorCount: window.errorCount
         onLogRequested: window.showDock(logDock)
     }
 
-    Dialog {
+    AboutDialog {
         id: about
-        title: "About Telemetry Client"
         anchors.centerIn: parent
-        modal: true
-        standardButtons: Dialog.Close
-        Label {
-            width: 420
-            wrapMode: Text.Wrap
-            text: "A ready program over the Telemetry SDK and Telemetry UX libraries. " +
-                  "Docking by KDDockWidgets (KDAB, GPL-2.0/3.0 or commercial)."
-        }
     }
 
     KDDW.DockingArea {
@@ -226,6 +152,7 @@ ApplicationWindow {
                 StartCard {
                     anchors.fill: parent
                     controller: connectionController
+                    session: connection
                     visible: !connection.ready && device.watchCount === 0
                 }
             }

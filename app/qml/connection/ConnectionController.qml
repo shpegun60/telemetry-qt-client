@@ -8,8 +8,15 @@ import QtQuick
 QtObject {
     id: controller
 
-    readonly property var methods: connectionMethods
-    readonly property bool linkBusy: connection.ready || connection.connecting
+    // The session that connects, Recent, and the methods of this build.
+    required property QtObject session
+    required property QtObject history
+    required property var methods
+    // What to select at start ({method, settings}, or empty for the last
+    // connection), and whether to connect to it at once.
+    property var initialSelection: ({})
+    property bool connectInitially: false
+    readonly property bool linkBusy: session.ready || session.connecting
     property string selectedId: ""
     // Settings per method id, as last edited or chosen from Recent.
     property var drafts: ({})
@@ -22,7 +29,7 @@ QtObject {
         : selectedMethod.problem(selectedSettings)
     readonly property string selectionText: textFor(selectedMethod, selectedSettings)
     // A request was interrupted: the session recovers only with the same device.
-    readonly property bool recoveryPending: connection.recoveryRequired && !linkBusy
+    readonly property bool recoveryPending: session.recoveryRequired && !linkBusy
     readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
         ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : "the previous device"
     readonly property string recoveryExplanation: qsTr("A request to %1 did not finish before the connection " +
@@ -35,11 +42,11 @@ QtObject {
     // Why the last open() was refused before the session started; the
     // session's own error otherwise.
     property string openFailure: ""
-    readonly property string failure: openFailure.length > 0 ? openFailure : connection.lastError
-    readonly property bool methodWindowOffered: connection.ready && activeMethod !== null &&
+    readonly property string failure: openFailure.length > 0 ? openFailure : session.lastError
+    readonly property bool methodWindowOffered: session.ready && activeMethod !== null &&
                                                 activeMethod.deviceWindow.toString().length > 0
     // Recent entries this build can use; the others stay stored, unseen.
-    readonly property var recentShown: connectionHistory.recent.filter(function(entry) {
+    readonly property var recentShown: history.recent.filter(function(entry) {
         return methodById(entry.method) !== null
     })
     // The last attempt {method, settings}: what Retry repeats.
@@ -72,11 +79,6 @@ QtObject {
             return "Choose a device"
         const target = method.label(settings)
         return target.length > 0 ? method.title + " · " + target : method.title
-    }
-    function methodHint(method) {
-        return method.deviceWindow.toString().length > 0
-            ? method.description + ". While connected, Device › " + method.deviceWindowTitle + "… opens its settings."
-            : method.description + "."
     }
     // Choose a method, with settings (from Recent) or with what it had last.
     function select(id, settings) {
@@ -138,7 +140,7 @@ QtObject {
     }
     function connectOrDisconnect() {
         if (linkBusy)
-            connection.disconnect()
+            session.disconnect()
         else
             connectSelected()
     }
@@ -153,34 +155,18 @@ QtObject {
     function rememberActive() {
         if (activeMethod) {
             const label = activeMethod.label(activeSettings)
-            connectionHistory.remember(activeMethod.id, activeSettings, label, label.length > 0)
+            history.remember(activeMethod.id, activeSettings, label, label.length > 0)
         }
-    }
-    // The time today, "yesterday", else the date: short forms of the user's locale.
-    function whenText(iso) {
-        const time = new Date(iso)
-        if (!iso || isNaN(time.getTime()))
-            return ""
-        const now = new Date()
-        if (time.toDateString() === now.toDateString())
-            return time.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
-        const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-        return time.toDateString() === yesterday.toDateString() ? qsTr("yesterday")
-             : time.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
-    }
-    function shortError() {
-        const text = failure
-        return text.length > 60 ? text.substring(0, 57) + "…" : text
     }
 
     // The session's state: release the method when a connection ends, remember
     // a successful one, and log every change.
     property string lastLinkState: "idle"
     readonly property Connections stateWatch: Connections {
-        target: connection
+        target: controller.session
         function onStateChanged() {
-            const state = connection.ready ? "ready" : connection.connecting ? "connecting"
-                        : connection.lastError.length > 0 ? "failed" : "idle"
+            const state = controller.session.ready ? "ready" : controller.session.connecting ? "connecting"
+                        : controller.session.lastError.length > 0 ? "failed" : "idle"
             if (state === controller.lastLinkState)
                 return
             const wasBusy = controller.lastLinkState === "ready" || controller.lastLinkState === "connecting"
@@ -194,7 +180,7 @@ QtObject {
                 controller.logged("Connected to " + target, false)
             }
             else if (state === "connecting") controller.logged("Connecting to " + target, false)
-            else if (state === "failed") controller.logged("Connection failed: " + connection.lastError, true)
+            else if (state === "failed") controller.logged("Connection failed: " + controller.session.lastError, true)
             else controller.logged("Disconnected", false)
         }
     }
@@ -202,10 +188,10 @@ QtObject {
     // At start: a connection given on the command line, else the last
     // successful one, else the first method. Selecting never connects.
     Component.onCompleted: {
-        const start = startSelection.method ? startSelection : connectionHistory.last
+        const start = initialSelection.method ? initialSelection : history.last
         if (!(start && start.method && select(start.method, start.settings)) && methods.length > 0)
             select(methods[0].id, null)
-        if (connectAtStart)
+        if (connectInitially)
             Qt.callLater(connectSelected)
     }
 }

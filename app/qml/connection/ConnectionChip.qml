@@ -3,11 +3,13 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import TelemetryDark
+import TelemetryControls
+import "Format.js" as Format
 
 Rectangle {
     id: chip
     required property QtObject controller
+    required property QtObject session
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
 
@@ -15,7 +17,7 @@ Rectangle {
     implicitWidth: chipRow.implicitWidth + 20
     implicitHeight: 30
     radius: 15
-    color: connection.ready ? "#164b40" : controller.recoveryPending ? "#3a2a10"
+    color: chip.session.ready ? "#164b40" : controller.recoveryPending ? "#3a2a10"
          : controller.failure.length > 0 ? "#4d2228" : "#263244"
     RowLayout {
         id: chipRow
@@ -23,13 +25,13 @@ Rectangle {
         spacing: 8
         Label {
             objectName: "connectionState"
-            text: connection.ready ? "Connected"
-                : connection.connecting ? "Connecting…"
+            text: chip.session.ready ? "Connected"
+                : chip.session.connecting ? "Connecting…"
                 : chip.controller.recoveryPending ? "! Interrupted: reconnect to finish"
-                : chip.controller.failure.length > 0 ? "Not connected: " + chip.controller.shortError()
+                : chip.controller.failure.length > 0 ? "Not connected: " + Format.shortError(chip.controller.failure)
                 : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem
                 : "Not connected"
-            color: connection.ready ? "#83e1ce" : chip.controller.recoveryPending ? "#e0a84a"
+            color: chip.session.ready ? "#83e1ce" : chip.controller.recoveryPending ? "#e0a84a"
                  : chip.controller.failure.length > 0 ? "#ffb4a8" : "#c3cddd"
             elide: Text.ElideRight
             Layout.maximumWidth: 420

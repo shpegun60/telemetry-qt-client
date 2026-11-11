@@ -3,9 +3,11 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import TelemetryDark
+import TelemetryControls
 
 Rectangle {
+    id: chip
+    required property QtObject provider
     objectName: "pollingChip"
     implicitWidth: pollRow.implicitWidth + 16
     implicitHeight: 30
@@ -15,12 +17,12 @@ Rectangle {
         id: pollRow
         anchors.centerIn: parent
         spacing: 8
-        Label { text: "Polling " + device.watchCount + " · " + device.watchIntervalMs + " ms"; color: "#a8d4f5" }
+        Label { text: "Polling " + chip.provider.watchCount + " · " + chip.provider.watchIntervalMs + " ms"; color: "#a8d4f5" }
         LinkButton {
             objectName: "stopPolling"
             text: "Stop"
             tint: "#d6ecff"
-            onClicked: device.stopWatch()
+            onClicked: chip.provider.stopWatch()
         }
     }
 }
