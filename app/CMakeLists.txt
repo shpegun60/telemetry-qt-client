@@ -19,7 +19,7 @@ qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
     qml/StatusBar.qml qml/LogPanel.qml qml/PollingChip.qml
     qml/connection/ConnectionController.qml qml/connection/ConnectionSelector.qml
     qml/connection/ConnectionChip.qml qml/connection/StartCard.qml qml/connection/Format.js
-    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml qml/TelemetryDark/TextField.qml
+    qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml qml/TelemetryDark/TextField.qml qml/TelemetryDark/MenuItem.qml qml/TelemetryDark/Menu.qml qml/TelemetryDark/Button.qml
     qml/TelemetryControls/qmldir qml/TelemetryControls/HeaderButton.qml
     qml/TelemetryControls/LinkButton.qml qml/TelemetryControls/ListRow.qml)
 qt_add_resources(telemetry_qt_client_app "client-methods" PREFIX "/methods" BASE methods FILES
