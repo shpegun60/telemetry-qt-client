@@ -730,6 +730,50 @@ Wireshark; patterns and interaction are taken, never their look.
   Parsing that defines a format lives in the SDK without Qt; the views and their
   models in telemetry-ux; a program may register codecs of its own. `values.bin`
   needs a context that finds a descriptor by fingerprint.
+- **The descriptor and `values.bin` as one expandable tree** (the owner, 11 November
+  2026): category → group → endpoint → members. Structs expand into their
+  members; arrays read `f32[8]` and expand into their elements. `values.bin` adds
+  a Value column to the same tree, decoded with the descriptor of its fingerprint.
+  - **Live** re-reads it every N ms and updates in place.
+  - **Hold** freezes what is shown, as on an oscilloscope, and says since when.
+  - **Copy:** any node, a subtree or the whole tree, as indented text, JSON or
+    TSV, besides Copy path and Copy value.
+  - The owner asked for all of it in V-1. The designer's layout:
+    - **Columns:** `Name | Value | Type`, with Access in the row's tooltip.
+      Values are in the fixed font, numbers right-aligned, an enum as `Running (2)`.
+    - **Rows:** a struct's row summarises its members on one line; an array
+      loads its elements 128 at a time.
+    - **Live** never overlaps reads: the next read starts only after the
+      previous one has read the whole file (the owner).
+      - **Fastest preset:** "as fast as it reads": the next read starts when the
+        previous one ends, and at least 200 ms after the previous one started.
+      - **The other presets** (0.5, 1, 2, 5 and 10 s) count from the end of
+        the previous read.
+      - **The status line** shows the rate actually reached and how long the last
+        read took (`every 1 s · last read took 640 ms`).
+    - **Hold** (the `H` key) freezes only what is shown. Live keeps reading, the
+      status counts `18 values changed since the hold`, Copy copies the held
+      snapshot, and releasing shows the latest at once. Hold needs Live on; Live
+      off is the real pause. Trend's "Pause view" becomes Hold too.
+    - **Copy as** Text (indented), JSON (64-bit as strings, enums as codes,
+      unavailable as null) or TSV (`path type value`); Ctrl+C is a leaf's value
+      or a container's subtree; the whole tree from `⋯`; 1 MiB at most.
+      - A changed cell fades from `infoContainer` over 400 ms, or keeps a
+        static `•` under 1 s or with reduced motion; the status line counts the
+        changes.
+      - A failed read keeps the values and says when.
+      - A disconnect pauses Live until the same device is back; a changed
+        fingerprint stops it.
+    - **Decoding** happens only with a descriptor of the same fingerprint,
+      through `Decode with ▸` (non-matching ones listed disabled with the reason);
+      otherwise Hex.
+    - **Value states:** `unavailable`, `not readable`, and `! not decoded` as findings.
+    - **Bytes:** a Bytes pane linked to the rows; the selection is kept by path
+      across snapshots.
+    - **Copy:** value (Ctrl+C), path, row, and the subtree as Text, JSON (64-bit
+      as strings) or CSV.
+    - **Later:** Live and Difference columns, Changed only, sparklines, a Trend
+      series from values.bin.
 - **Views planned:** the descriptor tree with its fingerprint, find and Watch; Text
   with line numbers and wrap; CSV with sort and filter; the capability files as
   findings; later `values.bin` with live comparison, identity, JSON, images, and
@@ -760,5 +804,6 @@ buttons.
 | H-1 | The hex view: anatomy, cursor and selection, inspector, Go to, select block, Find, Copy as, regions drawn |
 | V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views |
 | H-2 | Editing, Save, the guards, the three layers |
+| H-1 follow-ups | From the designer's audit of H-1: try the grid's screen-reader role with NVDA (a painted item with `Accessible.Table` may be read as an empty table; a read-only `EditableText` is the fallback); the Viewer dock shows two rows of tabs (the dock group's, then the files') - give the Viewer its own place in the layout pass |
 | F-4 | Write to the device; renaming the device |
 | F-5 | The SDK document "Device file conventions", written once the slices above are done (the owner's call): every file a device serves, its exact path and format, which the SDK writes and which the firmware, what is required and what optional, and the naming rules for a device's own files |

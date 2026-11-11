@@ -163,6 +163,8 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
 
 void prepareApplication()
 {
+    // The library's C++ QML types (the Viewer's hex grid).
+    telemetry::ux::registerQmlTypes();
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
     // The application palette - for every window, dock title bars and floating

@@ -142,7 +142,8 @@ One reviewable change each, normally one pull request.
 | S4-H | Watch as a table: Name, Value, Unit, Age, Status; min/max/mean; limits; sorting, selection, Delete, Ctrl+C | UX [#52](https://github.com/shpegun60/telemetry-ux/pull/52) | S4-D | first part open |
 | S4-I | Workspace file: connections, watched paths, interval, Trend series, layout; never connects or polls by itself | this repository | S1-C, S4-B | planned |
 | S4-J | Direct manipulation: drag onto Watch or Trend, right-click menus, Ctrl+K, shortcuts | UX [#53](https://github.com/shpegun60/telemetry-ux/pull/53) | S4-H | tree part open |
-| T-1 | The Device tree compact (the owner, 11 November 2026: "the tree is enormous"): row height, indent, the heading and footer note; perhaps a Compact density for the whole window. Watch checkboxes on groups too, tri-state, adding all their Fields at once. The button that appears when Fields are marked no longer moves the list | UX, this repository | the device-files slices | designer designing; after F-5 |
+| T-1 | The Device tree compact, a Compact density for the window, and watch boxes on groups ([design below](#the-tree-density-and-trend-designer-11-november-2026)) | UX, this repository | the device-files slices | designed; after F-5 |
+| R-1 | Recording what the Watchlist reads into a time-series store on this computer, with the PC's time, for Grafana and for Trend's history ([below](#recording-the-watchlist-the-owner-11-november-2026)) | SDK or UX, this repository | S3-D, I-1 | idea; the architect chooses the store when its turn comes |
 | S6-A | Parameter set: snapshot the writable Fields to a file; compare the device against it | UX | B1–B5, S1-C | planned |
 | S6-B | Apply chosen differences with readback; "live, not committed" marker; Commit as its own confirmed step | UX, SDK convention | S6-A | planned |
 | S6-C | Configure table (Device, New, State; Apply selected, Revert, Commit) | UX | S6-B, S4-G | planned |
@@ -165,6 +166,72 @@ One reviewable change each, normally one pull request.
 
 The link status (rate, round-trip time, timeouts, reconnects, the last error in words,
 "not a Telemetry device") joins the header with the error kinds of C2.
+
+## The tree, density and Trend (designer, 11 November 2026)
+
+The owner: "the tree is enormous", watch boxes on groups, a button that appears and
+moves everything, and Trend with several Fields.
+
+**The tree (T-1).**
+- **Rows:** on `Type.rowHeight`, not a fixed 38 px. Indent 16 px; a 16 px watch box with a 24 px hit area.
+- **Removed:**
+  - the `DEVICE ENDPOINTS` heading, which repeats the dock's title;
+  - the permanent footer note. Its idea moves into Details' empty state for a Command or Service.
+- **Search:** the `Clear` button becomes a ✕ inside the field, with the placeholder `Find by name (Ctrl+K)`.
+
+**Density (T-1).** View → Density: Comfortable (the default) or Compact, remembered.
+- Compact moves the whole type scale one step down through `Type`.
+- Body text goes from 16 px to about 14 px, rows from 32 px to 24 px, controls from 32 px to 28 px.
+
+**Watch boxes (T-1).** Ticking a box means the Field is watched, at once. There are no marks and no `Add N` button, so nothing appears and nothing moves.
+- **A group's box has three states:** all its Fields watched, some, or none.
+  - Partial or empty → watch all; ticked → stop watching all.
+  - Space does the same on the current row.
+- **No confirmation:** a group change shows `Watching 500 Fields from signals. Undo` in a status line kept at the bottom of the tree, always reserved, blank when idle.
+- **The 1024-Field limit** is said in the same line.
+- **While polling,** the boxes are off with `Stop polling to change the Watchlist.` until the provider can change the list between cycles.
+- `Watch this group` in the context menu flips between `Watch all in group` and `Stop watching group`.
+
+**Trend with several Fields (S3-E).**
+- **Choosing a series:** the Watchlist row's colour swatch toggles plotting it; Trend has `Add series ▸`.
+- **Limit:** at most 8 series.
+- **Colours:** new Theme roles `series1`-`series8`, the dataviz palette.
+  - A colour stays with its Field: removing one series never recolours the others.
+  - Status colours are never series colours.
+- **Layout:** `Lanes | Overlay`.
+  - **Lanes** is the default: one lane and Y axis per series, sharing one time axis, because the descriptor has no units and ranges differ widely.
+  - **Overlay** puts every series on one Y axis.
+- **Legend:** each entry has a swatch, the name and the latest value; a click hides that series.
+- **Crosshair:** one, with a readout of every series.
+- **Gaps:** a line breaks across a lost connection and does not bridge it.
+- **A table version** under `⋯`.
+- **Later:** zoom and pan, Y locks, statistics, export, units.
+
+## Recording the Watchlist (the owner, 11 November 2026)
+
+The owner: what the Watchlist reads could be written to a database, to look at it in Grafana and to show it in Trend. The open question was what happens when the watched Fields change.
+
+**The shape that answers it.** One row per reading: the PC's time when the reading arrived, then the series key and the value.
+- **The series key** is the device's identity ID (I-1) and the Field's path, with the descriptor's fingerprint kept beside it.
+- **Changing the watched Fields** starts or ends series; nothing is rebuilt.
+  - A new Field begins its own series.
+  - A Field no longer watched simply stops.
+  - What was recorded stays.
+- **Grafana and Trend** find a series by device and path.
+- **Gaps** show as gaps.
+- **The fingerprint** shows when new firmware changed what a Field of the same name means.
+
+**Time.** The PC's time now, as Trend already uses. The device's own time joins it with S3-B.
+
+**One store per device** (the owner): it lives in the device's own folder, `Device files\<name> [<id>]\recordings\`, beside its files.
+- It follows the device across connections and renames, as the folder does.
+- Trend can pick several recorded series of that device to show, the same choice as for live series (S3-E).
+- Grafana reads the same store.
+
+**Open, for the architect when its turn comes:**
+- the store: SQLite beside the program, InfluxDB or Prometheus remote write, or a CSV per session first (S3-D);
+- where the writer lives: the SDK, so the web client and the command-line tool share it, or UX;
+- retention and size.
 
 ## How to measure "simpler"
 
