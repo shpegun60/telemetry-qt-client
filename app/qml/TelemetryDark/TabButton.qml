@@ -5,7 +5,9 @@ import QtQuick.Templates as T
 
 T.TabButton {
     id: tab
-    implicitWidth: Math.max(110, label.implicitWidth + 32)
+    // As wide as the text and the paddings (a close button's room included),
+    // up to 240 px: a name is cut only when there is no room.
+    implicitWidth: Math.min(240, Math.max(110, label.implicitWidth + leftPadding + rightPadding))
     implicitHeight: 40
     padding: 8
     font.pointSize: Type.caption

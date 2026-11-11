@@ -235,6 +235,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
+    // The Viewer reads the Telemetry formats (the descriptor) with their own views.
+    telemetry::ux::installTelemetryCodecs(openFiles_);
     context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
     // Device files are kept beside the program, so a copy of the program carries
     // them; where its folder cannot be written (an installed copy), in the
