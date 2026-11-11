@@ -62,6 +62,46 @@ the Format column and the viewer's footer. A technical name appears only in the
 tooltip and in Properties. The file's own name is never replaced by either: the
 tree row and the viewer's tab always carry the name the device gave.
 
+### Any file opens; a codec is a parser and a view
+
+Every file opens. Text and hex are always there; a file whose format has a codec
+opens in the codec's view first, with a `Codec | Text | Hex` switch.
+
+A codec has two parts, kept apart on purpose:
+- **The parser** turns bytes into data - a table, the descriptor's catalogue. It lives
+  in the SDK, without Qt, so the Qt program, the web pages and the command-line tool
+  use the same one.
+- **The view** shows that data. It lives in telemetry-ux, and one view serves many
+  codecs: every table format (CSV logs, settings, values) opens in the one
+  `TableViewer`. A new table format needs a parser, not a new window.
+
+The registry pairs them: format → parser → view.
+
+### A file that needs another file
+
+Some formats only make sense with a companion. `/telemetry/values.bin`, an SDK
+system file, holds the current value of every Field and carries the descriptor's
+fingerprint in its header; it can only be read with that descriptor. So a codec
+declares the companions it needs, and the program finds them:
+
+1. **A live device:** the descriptor read at connect.
+2. **Files on disk:** the companion's standard name beside the file - downloads keep
+   the device's folders, so `values.bin` and `descriptor.bin` sit together. If it is
+   not there, the program asks for it: Open with descriptor….
+3. **Always checked:** the fingerprint in `values.bin` must equal the descriptor's.
+   If it does not, the view says so with both fingerprints, so a wrong descriptor
+   never shows a plausible but false table.
+
+Downloading `values.bin` offers to download `descriptor.bin` with it, so the file can
+be opened later.
+
+**Values as a live table.** The values codec shows `values.bin` as a table - Path,
+Type, Value - with Refresh and Live: Live reads the file again every N milliseconds,
+so the table updates in place. Unlike the Watchlist, which polls chosen Fields one
+by one, one read of `values.bin` is a coherent snapshot of every Field at one
+moment. In files-only mode there is no descriptor, so the view says so and offers
+hex, or a descriptor from disk.
+
 The codecs for the system formats live in the SDK without Qt, so the Qt program,
 the web pages and the command-line tool share them. The registry that maps a format
 to its codec and its viewer lives in telemetry-ux. The program can register codecs
