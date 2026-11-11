@@ -1,4 +1,4 @@
-# The Files dock and its viewers
+# The Device files dock and its viewers
 
 The owner asked for this on 11 November 2026. It is an optional dock that lists the
 device's files, downloads them and opens each one in a viewer chosen by what the
@@ -32,7 +32,7 @@ logs there are.
 is registered or versioned. A file's format follows from its path, by a convention
 written down for the firmware developer:
 
-- **A document, "Device files", in the SDK** says which files a device may create,
+- **A document in the SDK, "Device file conventions",** says which files a device may create,
   what goes in each and what it must be called. It is written with F-3, once the
   first formats settle. Firmware developers read the SDK, so it lives there; this
   page links to it.
@@ -69,8 +69,9 @@ of its own.
 
 There are two docks.
 
-**Files** (`telemetry.files`):
-- It is hidden by default and opened from View › Files.
+**Device files** (`telemetry.deviceFiles`):
+- It is hidden by default and opened from View › Device files. The name tells
+  it apart from files on this computer, which File › Open file… opens.
 - It opens tabbed with the Device tree, because both are catalogues of the device.
 - It is 260 to 360 px wide.
 
@@ -82,7 +83,7 @@ There are two docks.
   because they would have to be read again.
 
 ```
- Files                                         [⇱][×]
+ Device files                                  [⇱][×]
  [Filter by path…                    ] [Refresh]  [⋯]
  ─────────────────────────────────────────────────────
   Name                          Size       Access
@@ -171,7 +172,7 @@ The viewer is chosen by the file's format and its codec:
 
 ### Rejected layouts
 
-- **The viewer inside the Files dock:** at 260 to 360 px it is too narrow for a
+- **The viewer inside the Device files dock:** at 260 to 360 px it is too narrow for a
   table or a hex view.
 - **One dock per file:** each would need its own unique name and its own restore
   logic. The one case that needs two files side by side, comparing descriptors, is
@@ -179,7 +180,7 @@ The viewer is chosen by the file's format and its codec:
 
 ## States
 
-| State | Files dock | Viewer |
+| State | Device files dock | Viewer |
 |---|---|---|
 | Not connected | An empty list with `Connect to see the device's files.` The toolbar is disabled | Open tabs stay. The footer reads `Read 12:04 · not connected`, and Reload is disabled |
 | Only system files | The `telemetry` folder, then the muted line `Only system files so far. Logs and settings appear here when the firmware registers them.` | — |
@@ -198,7 +199,7 @@ again.
 
 ## Keyboard and accessibility
 
-**In the Files tree:**
+**In the Device files tree:**
 
 | Key | Action |
 |---|---|
@@ -295,7 +296,7 @@ panels:
 - **`FileListModel`** (C++): the virtual folders and their totals, with the roles
   `name`, `path`, `isFolder`, `size`, `sizeText`, `readable`, `writable`,
   `format`, `statStatus` and `marked`, plus a proxy for sorting and filtering.
-- **`FilesPanel.qml`:** the toolbar, the tree, the action row and the transfers.
+- **`DeviceFilesPanel.qml`:** the toolbar, the tree, the action row and the transfers.
 - **`TransferQueue`** (C++): one read in flight, read in pieces, `.part` then
   rename, cancel, and the rate.
 - **`ViewerRegistry`** (C++ and QML): maps a format to its codec and a viewer
@@ -307,7 +308,7 @@ panels:
 ### telemetry-qt-client
 
 - The two docks with their default places and the saved layout.
-- View › Files and File › Open file….
+- View › Device files and File › Open file….
 - The save and folder dialogs, and the remembered download folder.
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
@@ -354,8 +355,8 @@ change the wire for every deployed device and put presentation into the protocol
 | Slice | What | Where |
 |---|---|---|
 | F-1 | Read-only file access: List, Stat and Read through the queue, with progress and cancel | SDK |
-| F-2 | The Files panel and dock, downloads, the text and hex viewers | UX, this repository |
-| F-3 | The system formats with their codecs and viewers (the descriptor, CSV tables); the "Device files" document in the SDK | SDK, UX |
+| F-2 | The Device files panel and dock, downloads, the text and hex viewers | UX, this repository |
+| F-3 | The system formats with their codecs and viewers (the descriptor, CSV tables); the "Device file conventions" document in the SDK | SDK, UX |
 | F-4 | Write (upload), behind "Allow changes" | SDK, UX, this repository |
 
 F-1 is tested over real TCP against the demo device:
