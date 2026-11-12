@@ -19,7 +19,7 @@ Rectangle {
         anchors.centerIn: parent
         spacing: 8
         Label {
-            text: qsTr("Polling %1 · %2 ms").arg(chip.provider.watchCount).arg(chip.provider.watchIntervalMs)
+            text: qsTr("Polling %L1 · %L2 ms").arg(chip.provider.watchCount).arg(chip.provider.watchIntervalMs)
             color: Theme.info
         }
         LinkButton {

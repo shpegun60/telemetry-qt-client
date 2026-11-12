@@ -1285,6 +1285,103 @@ int main(int argc, char** argv)
                      emulated->property("gain").toDouble()) < 1e-3;
             std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
                         settingsOpen, inputReaches);
+            // The Device tree (T-1): closed when it arrives, the user opens it.
+            // A group's box watches every Field under it at once and says so,
+            // with Undo; a box shows all, some or none; unticked, the Fields go.
+            bool treeClosed = false, groupWatched = false, groupStates = false, undone = false,
+                 allAndNone = false, rowsAgree = true, pollingSaid = false;
+            {
+                using Model = telemetry::ux::EndpointModel;
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&, const QString&)> named =
+                    [&](const QModelIndex& parent, const QString& name) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, Model::NameRole).toString() == name)
+                            return index;
+                        if (const auto child = named(index, name); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                wait(200);
+                auto* tree = findVisibleItem(QStringLiteral("endpointTreePane"));
+                auto* view = findVisibleItem(QStringLiteral("endpointTree"));
+                auto* status = findVisibleItem(QStringLiteral("endpointWatchSelectionStatus"));
+                auto* undo = tree ? tree->findChild<QQuickItem*>(QStringLiteral("endpointWatchUndo")) : nullptr;
+                treeClosed = view && view->property("rows").toInt() == 3;
+                const auto fields = named({}, QStringLiteral("Fields"));
+                const auto signalGroup = named({}, QStringLiteral("signals"));
+                const auto measure = named({}, QStringLiteral("measure"));
+                const auto config = named({}, QStringLiteral("Config"));
+                const auto toggle = [&](const QModelIndex& index) {
+                    const bool changed = call(tree, "toggleWatch", QVariant::fromValue(index)).toBool();
+                    wait(50);
+                    return changed;
+                };
+                const auto statusText = [&] { return status ? status->property("text").toString() : QString(); };
+                if (tree && status && undo && fields.isValid() && signalGroup.isValid()) {
+                    groupWatched = toggle(signalGroup) && device.watchCount() == 65 &&
+                                   statusText() == QStringLiteral("Added 65") &&
+                                   undo->isVisible();
+                    groupStates = device.watchState(signalGroup) == Qt::Checked &&
+                                  device.watchState(fields) == Qt::PartiallyChecked &&
+                                  device.watchState(measure) == Qt::Unchecked && device.watchState(config) == -1;
+                    undone = click(undo) && device.watchCount() == 0 &&
+                             device.watchState(signalGroup) == Qt::Unchecked && !undo->isVisible();
+                    // Every Field the Watchlist can hold (Config, a struct, it cannot), then none.
+                    allAndNone = toggle(fields) && device.watchCount() == 69 &&
+                                 device.watchState(fields) == Qt::Checked && toggle(fields) &&
+                                 device.watchCount() == 0 &&
+                                 statusText() == QStringLiteral("Removed 69");
+                    // For the designer: measure ticked, the Fields opened by hand.
+                    toggle(measure);
+                    if (view)
+                        QMetaObject::invokeMethod(view, "expand", Q_ARG(int, 0));
+                    wait(300);
+                    std::printf("tree: %d rows once Fields is opened\n", view ? view->property("rows").toInt() : -1);
+                    // Every row shows the box of the node it shows, after opening
+                    // a branch moved nodes to other rows.
+                    int rowsSeen = 0;
+                    const std::function<void(QQuickItem*)> agree = [&](QQuickItem* item) {
+                        if (item->objectName() == QStringLiteral("endpointRow") && item->isVisible()) {
+                            ++rowsSeen;
+                            const auto index = item->property("sourceIndex").value<QModelIndex>();
+                            if (model->data(index, Model::NameRole).toString() != item->property("name").toString() ||
+                                item->property("boxState").toInt() != device.watchState(index))
+                                rowsAgree = false;
+                        }
+                        for (auto* child : item->childItems())
+                            agree(child);
+                    };
+                    if (view)
+                        agree(view);
+                    rowsAgree = rowsAgree && rowsSeen == 6 && device.watchState(measure) == Qt::Checked;
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree.png")));
+                    }
+                    // While it polls the boxes are off, and the line says why.
+                    device.startWatch();
+                    wait(300);
+                    pollingSaid = statusText() == QStringLiteral("Stop polling first") && !undo->isVisible();
+                    pollingSaid = !toggle(signalGroup) && pollingSaid && device.watchCount() == 4;
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        window.grabWindow().save(
+                            file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree-polling.png")));
+                    }
+                    device.stopWatch();
+                    timer.restart();
+                    while (device.watchActive() && timer.elapsed() < 5000)
+                        wait(50);
+                    device.clearWatch();
+                    wait(50);
+                }
+                std::printf("tree: closed=%d group watched=%d all, some, none=%d undo=%d every Field and none=%d "
+                            "rows show their node's box=%d off while polling=%d\n",
+                            treeClosed, groupWatched, groupStates, undone, allAndNone, rowsAgree, pollingSaid);
+            }
             // Disconnect with a read in flight, then Connect again. The session may
             // only recover with the same device: it has to come back where it was.
             const auto watchEndpoint = [&](const QString& name) {
@@ -1364,8 +1461,9 @@ int main(int argc, char** argv)
                                     history.recent().isEmpty();
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
-            return connected && settingsOpen && inputReaches && watching && polling && namesRecovery &&
-                   reconnected && closed && remembered;
+            return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
+                   undone && allAndNone && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && closed &&
+                   remembered;
         }
         if (connectionCheck) {
             unsigned passed = 0, failed = 0;

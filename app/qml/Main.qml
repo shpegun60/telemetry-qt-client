@@ -218,7 +218,7 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device }
+                EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device; framed: false; openOnLoad: false }
             }
         }
         KDDW.DockWidget {
@@ -265,6 +265,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
                     EndpointTreePanel {
+                        framed: false
+                        openOnLoad: false
                         SplitView.preferredWidth: 240
                         SplitView.preferredHeight: 230
                         SplitView.minimumWidth: 220
