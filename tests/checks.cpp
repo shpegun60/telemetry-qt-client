@@ -9,6 +9,8 @@
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/DeviceBytes.hpp>
+#include <QtCore/QDateTime>
 
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
@@ -927,6 +929,171 @@ int main(int argc, char** argv)
             call(root, "closeViewerTabsRightOf", 0);
             const bool closedRight = tabs && tabs->property("count").toInt() == 1;
             std::printf("tabs: close buttons=%d closed to the right=%d\n", closeButtons, closedRight);
+            // Write to the device, as the user takes it, each ending real:
+            // capture.bin's first byte edited, the question, the run - checked,
+            // kept until the emulated device closes - and the device's layer
+            // the same again; a record that is not the device's any more, so
+            // the conflict, then Write anyway; a write cancelled part way, its
+            // dialog, then Write again (the finished rows cleared on the way,
+            // so its row moves); settings.csv, which the device keeps. With
+            // --screenshot the question, the finished row and both dialogs.
+            bool writeAsked = false, written = false, conflicted = false, stoppedPartWay = false, kept = false;
+            {
+                using Transfers = telemetry::ux::DeviceFileTransfers;
+                const auto shotWrite = [&](const QString& suffix) {
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        wait(250);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + suffix));
+                    }
+                };
+                if (auto* allow = findVisibleItem(QStringLiteral("allowChanges"));
+                    allow && allow->property("text").toString() == QStringLiteral("Read-only"))
+                    click(allow);
+                wait(100);
+                enum class Way { Plain, Conflict, CancelMidway };
+                // Returns whether it was asked and how its row ended; content is the copy's.
+                QObject* content = nullptr;
+                const auto writeFirstByte = [&](const char* devicePath, const QString& hex, Way way,
+                                                bool shots) -> std::pair<bool, QString> {
+                    open(devicePath);
+                    if (!awaitItem("fileViewer", [](QQuickItem* item) { return item->property("ready").toBool(); }))
+                        return {false, {}};
+                    if (auto* edit = findVisibleItem(QStringLiteral("hexEdit")))
+                        QMetaObject::invokeMethod(edit, "clicked");
+                    if (!awaitItem("fileViewerHex", [](QQuickItem* item) { return item->property("size").toLongLong() > 0; }))
+                        return {false, {}};
+                    auto* grid = findVisibleItem(QStringLiteral("fileViewerHex"));
+                    content = grid->property("content").value<QObject*>();
+                    QMetaObject::invokeMethod(grid, "moveTo", Q_ARG(qint64, 0), Q_ARG(bool, false));
+                    grid->forceActiveFocus();
+                    for (const QChar c : hex) {
+                        const auto key = c.isDigit() ? Qt::Key_0 + (c.unicode() - '0') : Qt::Key_A + (c.toUpper().unicode() - 'A');
+                        QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier, QString(c));
+                        QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier, QString(c));
+                        QCoreApplication::sendEvent(grid, &down);
+                        QCoreApplication::sendEvent(grid, &up);
+                    }
+                    wait(100);
+                    if (way == Way::Conflict && content) {
+                        // The device's bytes as this copy's record says they were,
+                        // but one other than the device's now: changed behind it.
+                        QFile copy(content->property("localFile").toString());
+                        auto other = copy.open(QIODevice::ReadOnly) ? copy.readAll() : QByteArray{};
+                        copy.close();
+                        if (other.size() > 1)
+                            other[1] = char(other[1] ^ 0x20);
+                        telemetry::ux::DeviceBytes::keepBytes(call(root, "deviceFolder").toString(),
+                                                              content->property("localFile").toString(),
+                                                              QString::fromLatin1(devicePath), other,
+                                                              QDateTime::currentDateTime());
+                        QMetaObject::invokeMethod(content, "refreshReference");
+                        wait(100);
+                    }
+                    auto* button = findVisibleItem(QStringLiteral("writeToDevice"));
+                    if (!content || !button || !button->property("enabled").toBool()) {
+                        std::printf("write: not offered (%s)\n",
+                                    button ? qPrintable(button->property("text").toString()) : "no button");
+                        return {false, {}};
+                    }
+                    QMetaObject::invokeMethod(button, "clicked");
+                    wait(200);
+                    auto* question = root->findChild<QObject*>(QStringLiteral("writeToDeviceQuestion"));
+                    const bool asked = question && question->property("visible").toBool();
+                    if (shots && asked)
+                        shotWrite(QStringLiteral("-write-question.png"));
+                    if (!asked)
+                        return {false, {}};
+                    const auto localFile = content->property("localFile").toString();
+                    const auto rowNow = [&] {
+                        for (int row = transfers.rowCount() - 1; row >= 0; --row)
+                            if (transfers.localFileAt(row) == localFile && transfers.outcomeAt(row) != 0)
+                                return row;
+                        return int(transfers.rowCount()) - 1;
+                    };
+                    // Cancelled at the first reply after some bytes went, every
+                    // run alike: a loopback write is too quick to catch by time.
+                    // The finished rows are cleared under it, so its row moves.
+                    QMetaObject::Connection stopper;
+                    if (way == Way::CancelMidway)
+                        stopper = QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::progressed,
+                                                   &connection, [&] {
+                            const auto row = rowNow();
+                            if (transfers.data(transfers.index(row), Transfers::StepRole).toInt() !=
+                                    int(Transfers::Step::Write) ||
+                                transfers.data(transfers.index(row), Transfers::ReceivedRole).toULongLong() == 0)
+                                return;
+                            QObject::disconnect(stopper);
+                            transfers.clearFinished();
+                            transfers.cancel(rowNow());
+                        });
+                    QMetaObject::invokeMethod(question, "accept");
+                    timer.restart();
+                    wait(150);
+                    if (way == Way::CancelMidway) {
+                        auto* partial = root->findChild<QObject*>(QStringLiteral("writeToDevicePartial"));
+                        while (timer.elapsed() < 30000 && !(partial && partial->property("visible").toBool()))
+                            wait(20);
+                        stoppedPartWay = partial && partial->property("visible").toBool() &&
+                                         transfers.outcomeAt(rowNow()) == int(Transfers::Outcome::Partial) &&
+                                         !content->property("hasReference").toBool();
+                        std::printf("write: %s\n", qPrintable(transfers.data(transfers.index(rowNow()), Transfers::ResultRole).toString()));
+                        if (stoppedPartWay)
+                            shotWrite(QStringLiteral("-write-partial.png"));
+                        if (partial)
+                            QMetaObject::invokeMethod(partial, "accept");
+                        wait(150);
+                    }
+                    if (way == Way::Conflict) {
+                        auto* conflict = root->findChild<QObject*>(QStringLiteral("writeToDeviceConflict"));
+                        while (timer.elapsed() < 30000 && !(conflict && conflict->property("visible").toBool()))
+                            wait(20);
+                        conflicted = conflict && conflict->property("visible").toBool() &&
+                                     transfers.outcomeAt(rowNow()) == int(Transfers::Outcome::Changed);
+                        if (conflicted)
+                            shotWrite(QStringLiteral("-write-conflict.png"));
+                        if (conflict)
+                            QMetaObject::invokeMethod(conflict, "accept");
+                        wait(150);
+                    }
+                    while (transfers.activeCount() > 0 && timer.elapsed() < 60000)
+                        wait(50);
+                    wait(200);
+                    const auto result = transfers.data(transfers.index(rowNow()), Transfers::ResultRole).toString();
+                    std::printf("write: %s\n", qPrintable(result));
+                    if (shots) {
+                        call(root, "showPanelByName", QStringLiteral("files"));
+                        shotWrite(QStringLiteral("-write-done.png"));
+                    }
+                    content->setProperty("editing", false);
+                    return {asked, result};
+                };
+                const auto writtenSame = [&] {
+                    auto* state = findVisibleItem(QStringLiteral("hexEditState"));
+                    return content && !content->property("modified").toBool() && content->property("hasReference").toBool() &&
+                           content->property("referenceDiffers").toLongLong() == 0 &&
+                           content->property("referenceLabel").toString().contains(QStringLiteral("as written")) && state &&
+                           state->property("text").toString() == QStringLiteral("Written to the device · checked");
+                };
+                const auto untilRestart = QStringLiteral("Written · checked · kept until the device restarts");
+                // The downloads' rows go, so the write's row is the one shown.
+                transfers.clearFinished();
+                const auto first = writeFirstByte("/data/capture.bin", QStringLiteral("58"), Way::Plain, true);
+                writeAsked = first.first;
+                written = first.second == untilRestart && writtenSame();
+                conflicted = writeFirstByte("/data/capture.bin", QStringLiteral("54"), Way::Conflict, false).second ==
+                                 untilRestart &&
+                             conflicted && writtenSame();
+                stoppedPartWay = writeFirstByte("/data/capture.bin", QStringLiteral("58"), Way::CancelMidway, false).second ==
+                                     untilRestart &&
+                                 stoppedPartWay && writtenSame();
+                kept = writeFirstByte("/config/settings.csv", QStringLiteral("4E"), Way::Plain, false).second ==
+                           QStringLiteral("Written · checked") &&
+                       writtenSame();
+                call(root, "closeAllViewerTabs");
+            }
+            std::printf("write: asked=%d written=%d conflict=%d stopped part way=%d kept=%d\n", writeAsked, written,
+                        conflicted, stoppedPartWay, kept);
             // Renamed on the device: the next connection keeps the same folder
             // under the new name, once no tab holds a file in it.
             call(root, "closeAllViewerTabs");
@@ -977,7 +1144,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && closeButtons && closedRight && followed;
+                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
@@ -1195,6 +1362,7 @@ int main(int argc, char** argv)
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…\tCtrl+O"), QStringLiteral("&Save\tCtrl+S"),
+                QStringLiteral("&Write to the device…"),
                 QStringLiteral("Save &as…\tCtrl+Shift+S"), QStringLiteral("&Reload\tCtrl+R"),
                 QStringLiteral("Clos&e\tCtrl+W"), QStringLiteral("Close o&thers"),
                 QStringLiteral("Close a&ll\tCtrl+Shift+W"), QStringLiteral("Copy &path\tAlt+Shift+C"),

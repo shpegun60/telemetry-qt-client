@@ -73,6 +73,12 @@ rows), `/config/settings.csv` (the configuration's defaults as a table),
 int16 samples of a sine) and `/readme.txt`. They are made once at start and are
 not live. The legacy profile keeps the Descriptor alone.
 
+`/config/settings.csv` and `/data/capture.bin` can be written, as a whole file of
+the same size: the pieces of a write are kept apart and applied when the final one
+completes the file. `settings.csv` has `save()`, so the client is told it is kept;
+`capture.bin` has none, so a write lasts until the emulator closes and the client
+says "kept until the device restarts". Nothing is written to disk.
+
 **Capabilities:** both allow up to 32 items and 4096-byte payload budgets. The
 transport buffers are 8192 bytes each, and incoming pending bytes are limited to
 16384.

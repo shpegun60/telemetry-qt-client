@@ -16,7 +16,7 @@ endif()
 add_library(telemetry_qt_client_app STATIC App.cpp App.hpp ${client_methods_sources})
 qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
     qml/Main.qml qml/AppMenuBar.qml qml/AboutDialog.qml qml/TrendContent.qml
-    qml/StatusBar.qml qml/LogPanel.qml qml/PollingChip.qml
+    qml/StatusBar.qml qml/LogPanel.qml qml/PollingChip.qml qml/WriteToDevice.qml
     qml/connection/ConnectionController.qml qml/connection/ConnectionSelector.qml
     qml/connection/ConnectionChip.qml qml/connection/StartCard.qml qml/connection/Format.js
     qml/TelemetryDark/qmldir qml/TelemetryDark/TabButton.qml qml/TelemetryDark/TextField.qml qml/TelemetryDark/MenuItem.qml qml/TelemetryDark/Menu.qml qml/TelemetryDark/Button.qml

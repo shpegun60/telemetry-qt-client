@@ -14,6 +14,10 @@ MenuBar {
     required property QtObject provider
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
+    // Write to the device: why not now (empty when it can), and whether it runs.
+    property string writeBlocked: ""
+    property bool writing: false
+    signal writeRequested()
     readonly property var viewerContent: viewer ? viewer.content : null
     readonly property bool viewerReady: !!viewer && viewer.ready
     // Files open in the Viewer, for Close others.
@@ -76,8 +80,16 @@ MenuBar {
             // A device's file is saved to its copy here, never on the device.
             text: bar.viewerContent && bar.viewerContent.devicePath.length > 0 ? qsTr("&Save locally\tCtrl+S")
                                                                                : qsTr("&Save\tCtrl+S")
-            enabled: !!bar.viewerContent && bar.viewerContent.modified
+            enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.save()
+        }
+        MenuItem {
+            objectName: "menuWriteToDevice"
+            text: qsTr("&Write to the device…")
+            visible: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0
+            height: visible ? implicitHeight : 0
+            enabled: !bar.writing && bar.writeBlocked.length === 0
+            onTriggered: bar.writeRequested()
         }
         MenuItem {
             objectName: "menuSaveAs"
@@ -88,7 +100,7 @@ MenuBar {
         MenuItem {
             objectName: "menuReload"
             text: qsTr("&Reload\tCtrl+R")
-            enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading
+            enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading && !bar.writing
             onTriggered: bar.viewer.askReload()
         }
         MenuSeparator {}
@@ -137,43 +149,43 @@ MenuBar {
         title: qsTr("&Edit")
         MenuItem {
             text: qsTr("&Undo\tCtrl+Z")
-            enabled: !!bar.viewerContent && bar.viewerContent.canUndo
+            enabled: !!bar.viewerContent && bar.viewerContent.canUndo && !bar.writing
             onTriggered: bar.viewerContent.undo()
         }
         MenuItem {
             text: qsTr("&Redo\tCtrl+Y")
-            enabled: !!bar.viewerContent && bar.viewerContent.canRedo
+            enabled: !!bar.viewerContent && bar.viewerContent.canRedo && !bar.writing
             onTriggered: bar.viewerContent.redo()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "menuPaste"
             text: qsTr("&Paste over the bytes\tCtrl+V")
-            enabled: !!bar.viewerContent && bar.viewerContent.editing
+            enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.paste()
         }
         MenuItem {
             objectName: "menuReplace"
             text: qsTr("Repl&ace…\tCtrl+H")
-            enabled: !!bar.viewerContent && bar.viewerContent.editing
+            enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.openReplace()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "menuEditBytes"
             text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes") : qsTr("&Edit the bytes")
-            enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0
+            enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0 && !bar.writing
             onTriggered: bar.viewerContent.editing ? bar.viewer.stopEditing() : bar.viewer.startEditing()
         }
         MenuItem {
             objectName: "menuRestore"
             text: qsTr("Restore the device's &version…")
-            enabled: !!bar.viewer && bar.viewer.restorable
+            enabled: !!bar.viewer && bar.viewer.restorable && !bar.writing
             onTriggered: bar.viewer.askRestore()
         }
         MenuItem {
             text: qsTr("&Discard the changes…")
-            enabled: !!bar.viewerContent && bar.viewerContent.modified
+            enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.askDiscard()
         }
     }
