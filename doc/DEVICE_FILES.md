@@ -802,7 +802,13 @@ buttons.
 |---|---|
 | I-1 | The identity file in the SDK, read by the session; the emulated device serves one; the folder named from it; the device's name in the header chip and the window title. Follow-up: `decodeIdentity` in the SDK's `web/telemetry.js`, checked against the same bytes as the C++ test |
 | H-1 | The hex view: anatomy, cursor and selection, inspector, Go to, select block, Find, Copy as, regions drawn |
-| V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views |
+| V-1 | One anatomy for every view, the Find bar, the menus; codecs with regions and findings, linked selection; the descriptor, Text, CSV and capability views. In five parts: |
+| V-1a | Done: the context menus of the files, the tabs and the Viewer, Properties, the clipboard |
+| V-1b | Done: codecs that match by place, signature or format; the Descriptor view - its fingerprint, the endpoint tree, Find, Copy as Text, JSON or TSV, the header's regions in Hex. Find filters a tree built once (a proxy), so no row the view points at is ever freed |
+| V-1c | `values.bin`: the SDK's `values_reader` reads it against the descriptor it names; the Values view shows every Field with its value, read against the descriptor beside the file, the connected device's, or one the user chooses - only with its fingerprint; Live re-reads it into memory (never two reads at once; as fast as it reads with 200 ms between starts, or 0.5 to 10 s after the last read); Hold; changed values marked; Copy as Text, JSON or TSV; the emulated device serves it |
+| V-1d | Text with line numbers, wrap, Find and Go to line; CSV with headings, sort and filter; one Find bar for every view |
+| V-1e | JSON as a tree; the capability files (`session.bin`, `read-many.bin`, `batch.bin`) as findings |
+| V-1 follow-ups | From the architect's review of V-1b: a node budget for very large types (a struct used by thousands of Fields), or members built when a row is first opened; counts in a category and group row while Find is on; one parsed descriptor shared by the Descriptor and Values codecs and handed out by the context. From the designer's V-1 layout, not yet in V-1c: a changed value fading from `infoContainer` (a static mark today), the count of values changed since Hold, the rate reached on the status line, an array's elements loaded 128 at a time, a Bytes pane linked to the rows, `Decode with ▸` listing every descriptor at hand |
 | H-2 | Editing, Save, the guards, the three layers |
 | H-1 follow-ups | From the designer's audit of H-1: try the grid's screen-reader role with NVDA (a painted item with `Accessible.Table` may be read as an empty table; a read-only `EditableText` is the fallback); the Viewer dock shows two rows of tabs (the dock group's, then the files') - give the Viewer its own place in the layout pass |
 | F-4 | Write to the device; renaming the device |

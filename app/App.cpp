@@ -235,18 +235,22 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
-    // The Viewer reads the Telemetry formats (the descriptor) with their own views.
-    telemetry::ux::installTelemetryCodecs(openFiles_);
-    context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
     // Device files are kept beside the program, so a copy of the program carries
     // them; where its folder cannot be written (an installed copy), in the
     // user's local data instead. Neither is made until a file is kept.
-    context->setContextProperty(QStringLiteral("deviceFilesRoot"),
-                                QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("Device files")));
-    context->setContextProperty(
-        QStringLiteral("deviceFilesFallbackRoot"),
-        QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-            .filePath(QStringLiteral("Device files")));
+    const auto filesRoot = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("Device files"));
+    const auto filesFallbackRoot = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+                                       .filePath(QStringLiteral("Device files"));
+    // The Viewer reads the Telemetry formats (the descriptor, values.bin) with
+    // their own views: values against the connected device's descriptor or one
+    // downloaded into a device's folder, and read live through the connection.
+    telemetry::ux::installTelemetryCodecs(openFiles_);
+    telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [filesRoot, filesFallbackRoot] {
+        return QStringList{filesRoot, filesFallbackRoot};
+    });
+    context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
+    context->setContextProperty(QStringLiteral("deviceFilesRoot"), filesRoot);
+    context->setContextProperty(QStringLiteral("deviceFilesFallbackRoot"), filesFallbackRoot);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     QList<QObject*> methods;
     for (const auto& method : methods_)

@@ -4,6 +4,7 @@
 #include <telemetry/Telemetry.hpp>
 #include <telemetry/descriptor/Descriptor.hpp>
 #include <integration/tcp/Server.hpp>
+#include <integration/telemetry/v3/ValuesFile.hpp>
 #include <resource/BytesFile.hpp>
 #include <resource/FileSystem.hpp>
 #include <array>
@@ -127,6 +128,11 @@ constexpr auto scratchBytes = [] {
 }();
 alignas(std::max_align_t) std::array<std::byte, scratchBytes> scratch{};
 telemetry::Workspace nativeWorkspace{scratch};
+// Every Field's value as /telemetry/values.bin, sampled at each read: what the
+// Viewer's Live reads. One per descriptor of the default profile; the legacy
+// profile keeps the Descriptor alone.
+const resource::telemetry::v3::ValuesFile extendedValues{extendedDescriptor, nativeWorkspace};
+const resource::telemetry::v3::ValuesFile persistentExtendedValues{persistentExtendedDescriptor, nativeWorkspace};
 constexpr resource::BytesFile descriptorFile{descriptorBytes};
 constexpr auto nativeFiles = resource::filesystem(
     resource::file("/telemetry/descriptor.bin", descriptorFile));
@@ -191,12 +197,13 @@ struct DemoFiles {
         "Demo files of the Telemetry Client's emulated device.\n"
         "\n"
         "/telemetry/descriptor.bin  the device's Descriptor (the protocol's own file)\n"
+        "/telemetry/values.bin      every Field's value, read when the file is read\n"
         "/logs/events.csv           a made-up event log, 240 rows\n"
         "/config/settings.csv       the configuration's defaults, as a table\n"
         "/data/capture.bin          1 MiB: \"TLMCAP01\", a 64-bit sample count,\n"
         "                           then int16 samples of a sine, little-endian\n"
         "\n"
-        "None of them is live: the bytes are made once when the device starts.\n";
+        "Only values.bin is live; the others are made once when the device starts.\n";
     std::vector<std::byte> capture = captureBytes();
     resource::BytesFile eventsFile{bytesOf(events)};
     resource::BytesFile settingsFile{bytesOf(settings)};
@@ -217,6 +224,11 @@ std::array<resource::FileEntry, 4> demoFiles()
             resource::file("/config/settings.csv", demo.settingsFile),
             resource::file("/data/capture.bin", demo.captureFile),
             resource::file("/readme.txt", demo.readmeFile)};
+}
+resource::FileEntry valuesFile()
+{
+    return state.configStore ? resource::file("/telemetry/values.bin", persistentExtendedValues)
+                             : resource::file("/telemetry/values.bin", extendedValues);
 }
 Device& device() noexcept { return state; }
 void setLegacyProfile(bool value) noexcept { legacy = value; }

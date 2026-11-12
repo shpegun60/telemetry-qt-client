@@ -58,6 +58,8 @@ resource::FileSystemView files() noexcept;
 // The application's own files, which the default profile serves after its
 // system files: a log, a settings table, a 1 MiB capture and a note.
 std::array<resource::FileEntry, 4> demoFiles();
+// /telemetry/values.bin for the model in use: every Field's value at each read.
+resource::FileEntry valuesFile();
 std::span<const std::byte> descriptor() noexcept;
 std::uint64_t fingerprint() noexcept;
 bool modelSelfTest();
