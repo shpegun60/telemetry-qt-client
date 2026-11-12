@@ -14,7 +14,7 @@ this is:
 ## Start here
 
 1. In Qt Creator, **Open Project** → this folder's `CMakeLists.txt`, choose a Qt
-   6.4+ desktop kit, **Run**. The first configuration downloads the two libraries
+   6.12 LTS desktop kit, **Run**. The first configuration downloads the two libraries
    and [KDDockWidgets](https://github.com/KDAB/KDDockWidgets) (network access once).
 
    On Windows the build directory must be short: the build writes files about

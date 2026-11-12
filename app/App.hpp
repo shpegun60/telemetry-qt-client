@@ -128,6 +128,7 @@ public:
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
+    QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     telemetry::ux::OpenFiles& openFiles() { return openFiles_; }

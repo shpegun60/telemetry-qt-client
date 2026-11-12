@@ -38,20 +38,6 @@ def run(title: str, command: list, timeout: int = 600) -> bool:
     return result.returncode == 0
 
 
-def ux_theme(build: Path):
-    """The Theme.qml of the telemetry-ux this build used, from its CMake cache."""
-    cache = build / 'CMakeCache.txt'
-    if cache.is_file():
-        for line in cache.read_text(encoding='utf-8', errors='replace').splitlines():
-            for key in ('FETCHCONTENT_SOURCE_DIR_TELEMETRYUX:PATH=', 'TelemetryUX_SOURCE_DIR:STATIC='):
-                if line.startswith(key) and line[len(key):].strip():
-                    theme = Path(line[len(key):].strip()) / 'lib/qml/Telemetry/UX/Theme.qml'
-                    if theme.is_file():
-                        return theme
-    fetched = build / '_deps/telemetryux-src/lib/qml/Telemetry/UX/Theme.qml'
-    return fetched if fetched.is_file() else None
-
-
 def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
     """For checks that need a device already listening: one on a free port."""
     peer = subprocess.Popen([str(device), '--port', '0'], stdout=subprocess.PIPE, text=True)
@@ -83,11 +69,8 @@ def main() -> int:
     device = program(arguments.build, 'telemetry-demo-device')
     python = sys.executable
     layout = output / 'layout.json'
-    theme = ux_theme(arguments.build)
     results = [
         run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
-        run('The C++ palette equals the Theme roles it names',
-            [python, HERE / 'check_palette.py'] + (['--theme', theme] if theme else [])),
         run('Build paths: no object deeper than the Windows guard records',
             [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),

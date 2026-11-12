@@ -244,41 +244,49 @@ void Zoom::set(int percent)
     Q_EMIT changed();
 }
 
+namespace {
+// The application palette - for every window, dock title bars and floating
+// docks included - read from the Telemetry.UX Theme roles themselves, before
+// the first window, so the one set of colours is Theme.qml's.
+void applyThemePalette(QQmlEngine& engine)
+{
+    auto* theme = engine.singletonInstance<QObject*>("Telemetry.UX", "Theme");
+    if (!theme)
+        return;
+    struct Entry { QPalette::ColorRole role; const char* role_name; };
+    static constexpr Entry entries[] = {
+        {QPalette::Window, "surfaceTitleBar"},
+        {QPalette::WindowText, "textPrimary"},
+        {QPalette::Base, "surface"},
+        {QPalette::AlternateBase, "surfaceAlternate"},
+        {QPalette::Text, "textPrimary"},
+        {QPalette::Button, "buttonFill"},
+        {QPalette::ButtonText, "textPrimary"},
+        {QPalette::Light, "buttonFillPressed"},
+        {QPalette::Midlight, "buttonFill"},
+        {QPalette::Dark, "surfaceBar"},
+        {QPalette::Mid, "outlineVariant"},
+        {QPalette::Shadow, "shadow"},
+        {QPalette::BrightText, "textSecondary"},
+        {QPalette::Highlight, "stateSelected"},
+        {QPalette::HighlightedText, "selectedForeground"},
+        {QPalette::PlaceholderText, "textMuted"},
+        {QPalette::ToolTipBase, "surface"},
+        {QPalette::ToolTipText, "textPrimary"},
+    };
+    QPalette palette;
+    for (const auto& entry : entries)
+        palette.setColor(entry.role, theme->property(entry.role_name).value<QColor>());
+    QGuiApplication::setPalette(palette);
+}
+} // namespace
+
 void prepareApplication()
 {
     // The library's C++ QML types (the Viewer's hex grid).
     telemetry::ux::registerQmlTypes();
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
-    // The application palette - for every window, dock title bars and floating
-    // docks included - from the Telemetry.UX Theme roles. Qt 6.4 cannot read a
-    // QML singleton from C++, so the values are repeated here and
-    // tests/check_palette.py holds them equal to Theme.qml.
-    struct Entry { QPalette::ColorRole role; const char* theme; const char* value; };
-    static constexpr Entry entries[] = {
-        {QPalette::Window, "surfaceTitleBar", "#263b4c"},
-        {QPalette::WindowText, "textPrimary", "#e8edf5"},
-        {QPalette::Base, "surface", "#17202b"},
-        {QPalette::AlternateBase, "surfaceAlternate", "#151d27"},
-        {QPalette::Text, "textPrimary", "#e8edf5"},
-        {QPalette::Button, "buttonFill", "#2a3c52"},
-        {QPalette::ButtonText, "textPrimary", "#e8edf5"},
-        {QPalette::Light, "buttonFillPressed", "#33475f"},
-        {QPalette::Midlight, "buttonFill", "#2a3c52"},
-        {QPalette::Dark, "surfaceBar", "#1a2533"},
-        {QPalette::Mid, "outlineVariant", "#2a3646"},
-        {QPalette::Shadow, "shadow", "#0b0f14"},
-        {QPalette::BrightText, "textSecondary", "#9fb0c3"},
-        {QPalette::Highlight, "stateSelected", "#215a68"},
-        {QPalette::HighlightedText, "selectedForeground", "#ffffff"},
-        {QPalette::PlaceholderText, "textMuted", "#8c9fb3"},
-        {QPalette::ToolTipBase, "surface", "#17202b"},
-        {QPalette::ToolTipText, "textPrimary", "#e8edf5"},
-    };
-    QPalette palette;
-    for (const auto& entry : entries)
-        palette.setColor(entry.role, QColor(QString::fromLatin1(entry.value)));
-    QGuiApplication::setPalette(palette);
     // The type scale's base (Telemetry.UX Type) at no zoom: Windows' 9 pt system
     // font becomes 10 pt, a 13.3 px body as an IDE's, and a larger system font
     // stays larger. The App applies its saved zoom before the first window,
@@ -315,6 +323,7 @@ App::App(const Options& options)
     compare_ = binding_.createProvider();
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
+    applyThemePalette(engine_);
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
         warnings_ += unsigned(list.size());
         for (const auto& error : list)

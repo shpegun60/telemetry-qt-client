@@ -23,7 +23,9 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
+#include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPalette>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
@@ -1630,6 +1632,16 @@ int main(int argc, char** argv)
             if (menus != expectedMenus)
                 std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
             expect(menus == expectedMenus, "every menu title and item reads as written");
+            // The application palette is Theme's own colours, read from the
+            // singleton, so dock title bars and floating docks match the panels.
+            {
+                auto* theme = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Theme");
+                const auto palette = QGuiApplication::palette();
+                expect(theme && palette.color(QPalette::Window) == theme->property("surfaceTitleBar").value<QColor>() &&
+                           palette.color(QPalette::Highlight) == theme->property("stateSelected").value<QColor>() &&
+                           palette.color(QPalette::Text) == theme->property("textPrimary").value<QColor>(),
+                       "the application palette carries Theme's roles");
+            }
             // View > Zoom: text and frames scale together, the percentage shows
             // in the status bar while it is not 100 %, and Reset comes back.
             {

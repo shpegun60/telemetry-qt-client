@@ -275,8 +275,8 @@ again.
 - Folder: `logs, folder, 1 file`.
 - Transfer: `events.log, 75 percent`.
 
-**The end of a transfer** is announced with `Accessible.announce` on Qt 6.8 and
-later. On 6.4 the status bar carries it, and focus is never moved.
+**The end of a transfer** is announced with `Accessible.announce`, and focus is
+never moved.
 
 **Sizes and type:** rows are 32 px, link targets 24 px, and every row and button
 has a focus frame. The dock uses body type for rows and caption for headers, totals
@@ -384,8 +384,8 @@ files are parsed on a worker thread, and the hex view reads lazily.
   `Reading events.log… 96 / 128 KiB · 42 KiB/s · about 1 s left`. Both sizes in the
   total's unit (`QLocale::formattedDataSize`). A percentage only in compact places
   (status bar, start card) and in the accessible value. The width is reserved with a
-  `TextMetrics` of the widest string, so the layout does not jump as digits change;
-  on Qt 6.6 and later, also `font.features: {"tnum": 1}`.
+  `TextMetrics` of the widest string, so the layout does not jump as digits change,
+  and the figures are tabular (`font.features: {"tnum": 1}`).
 - **Rate:** an exponential moving average over about 2 s, shown only after 2 s and
   three pieces; never `0 B/s`.
 - **Time left:** only when the whole is expected to take over 10 s and the rate is
@@ -435,8 +435,7 @@ files are parsed on a worker thread, and the hex view reads lazily.
   (`Downloading events.log`), the value through `value` and `to`, the description
   `96 of 128 kibibytes, about 1 second left`, updated at most twice a second;
   indeterminate reads `in progress`.
-- Announced, politely and once (`Accessible.announce` on Qt 6.8 and later, the status
-  bar below): the start of a user's task expected to take over 10 s
+- Announced, politely and once (`Accessible.announce`): the start of a user's task expected to take over 10 s
   (`Downloading 3 files, about 40 seconds.`), its end (`events.log saved.`,
   `Download cancelled.`, or the error in words), and `Halfway` once for tasks over
   30 s. No periodic percentages. Connecting announces only its outcome.
