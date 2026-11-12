@@ -1,6 +1,6 @@
-// A device's folder with a values file whose Field is an array longer than a
-// step of the Values tree, and its descriptor beside it: what the files check
-// opens to see "Show 256 more of 600" in the real window. MIT.
+// A device's folder with a values file whose Field is an array of 600
+// elements, and its descriptor beside it: what the files check opens to see
+// a long array as ranges of 256, as Eclipse shows one, in the real window. MIT.
 #pragma once
 
 #include <QtCore/QString>
