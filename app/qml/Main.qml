@@ -609,7 +609,8 @@ ApplicationWindow {
         }
         if (view === "external")
             externalPending[local] = true
-        if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local) < 0)
+        if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
+                                                       deviceFolder()) < 0)
             return
         const row = openFiles.rowOf(local)
         showViewerTab(row)
@@ -838,6 +839,13 @@ ApplicationWindow {
             height: visible ? implicitHeight : 0
             text: qsTr("Save the &edited bytes as…")
             onTriggered: tabMenu.viewer.saveEditedCopy()
+        }
+        MenuItem {
+            objectName: "viewerTabMenuRestore"
+            visible: !!tabMenu.viewer && tabMenu.viewer.restorable
+            height: visible ? implicitHeight : 0
+            text: qsTr("Restore the &device's version…")
+            onTriggered: tabMenu.viewer.askRestore()
         }
         MenuItem {
             objectName: "viewerTabMenuDiscard"

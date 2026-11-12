@@ -3,6 +3,7 @@
 #define TELEMETRY_CLIENT_APP_HPP
 #pragma once
 
+#include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/FileContent.hpp>

@@ -166,6 +166,12 @@ MenuBar {
             onTriggered: bar.viewerContent.editing ? bar.viewer.stopEditing() : bar.viewer.startEditing()
         }
         MenuItem {
+            objectName: "menuRestore"
+            text: qsTr("Restore the device's &version…")
+            enabled: !!bar.viewer && bar.viewer.restorable
+            onTriggered: bar.viewer.askRestore()
+        }
+        MenuItem {
             text: qsTr("&Discard the changes…")
             enabled: !!bar.viewerContent && bar.viewerContent.modified
             onTriggered: bar.viewer.askDiscard()
