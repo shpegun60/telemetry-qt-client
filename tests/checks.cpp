@@ -417,6 +417,11 @@ int main(int argc, char** argv)
             }
             if (liveOffered)
                 QMetaObject::invokeMethod(findVisibleItem(QStringLiteral("valuesLive")), "clicked");
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && liveOffered) {
+                const QFileInfo file(path);
+                wait(1500);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-stopped.png")));
+            }
             // A values file whose descriptor is nowhere: it says which one it needs.
             bool asksForDescriptor = false;
             {
@@ -558,8 +563,31 @@ int main(int argc, char** argv)
             // Back to its own name, so the next run starts where this one did.
             if (emulated)
                 emulated->setProperty("deviceName", QStringLiteral("Emulated device"));
+            // Last, as it ends the connection: Live loses the device and says so,
+            // the values it read staying on screen.
+            bool liveWaits = false;
+            open("/telemetry/values.bin");
+            if (awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })) {
+                auto* view = findVisibleItem(QStringLiteral("valuesView"));
+                auto* live = view ? view->property("live").value<QObject*>() : nullptr;
+                if (live && findVisibleItem(QStringLiteral("valuesLive"))) {
+                    QMetaObject::invokeMethod(findVisibleItem(QStringLiteral("valuesLive")), "clicked");
+                    const int before = live->property("reads").toInt();
+                    awaitItem("valuesTree", [&](QQuickItem*) { return live->property("reads").toInt() > before; });
+                    connection.disconnect();
+                    liveWaits = awaitItem("valuesLiveState", [](QQuickItem* item) {
+                        return item->property("text").toString().contains(QStringLiteral("not connected"));
+                    });
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && liveWaits) {
+                        const QFileInfo file(path);
+                        wait(300);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-offline.png")));
+                    }
+                }
+            }
+            std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && hex && descriptorView && valuesView && liveRead &&
-                   asksForDescriptor && twoTabs && downloaded && closeButtons && closedRight && followed;
+                   asksForDescriptor && liveWaits && twoTabs && downloaded && closeButtons && closedRight && followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
