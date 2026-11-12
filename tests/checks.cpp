@@ -366,6 +366,8 @@ int main(int argc, char** argv)
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-table-sorted.png")));
                 }
                 findVisibleItem(QStringLiteral("tableFilter"))->setProperty("text", QString());
+                // Back to the file's order, as the tab is shown again later.
+                QMetaObject::invokeMethod(rows, "clearSort");
             }
             std::printf("table: sorted and filtered=%d\n", sortedFiltered);
             // A text file: numbered lines, Find with its matches marked.
