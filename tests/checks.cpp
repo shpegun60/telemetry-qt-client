@@ -317,8 +317,8 @@ int main(int argc, char** argv)
                 wait(50);
             // The profile's own files, then the device's demo files.
             bool listed = offered && files.error().isEmpty();
-            for (const char* path : {"/telemetry/descriptor.bin", "/logs/events.csv", "/config/settings.csv",
-                                     "/data/capture.bin", "/readme.txt"})
+            for (const char* path : {"/telemetry/descriptor.bin", "/telemetry/values.bin", "/logs/events.csv",
+                                     "/config/settings.csv", "/data/capture.bin", "/readme.txt"})
                 listed = listed && files.indexOfPath(QString::fromLatin1(path)).isValid();
             std::printf("listed=%d files=%d\n", listed, files.fileCount());
             // Its identity names its folder beside the program.
@@ -375,6 +375,101 @@ int main(int argc, char** argv)
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-descriptor-hex.png")));
                 }
             }
+            call(root, "closeViewerTab", 2);
+            // values.bin opens as every Field with its value, read against the
+            // connected device's descriptor; Live reads it again and again.
+            open("/telemetry/values.bin");
+            const bool valuesView = awaitItem("valuesTree", [](QQuickItem* item) {
+                return item->property("rows").toInt() >= 1;
+            });
+            QObject* valuesLive = nullptr;
+            if (auto* view = findVisibleItem(QStringLiteral("valuesView")))
+                valuesLive = view->property("live").value<QObject*>();
+            const bool liveOffered = valuesLive && findVisibleItem(QStringLiteral("valuesLive"));
+            if (liveOffered)
+                QMetaObject::invokeMethod(findVisibleItem(QStringLiteral("valuesLive")), "clicked");
+            bool liveRead = false;
+            for (QElapsedTimer limit; liveOffered && !liveRead;) {
+                if (!limit.isValid())
+                    limit.start();
+                liveRead = valuesLive->property("reads").toInt() >= 3;
+                if (limit.elapsed() > 10000)
+                    break;
+                wait(50);
+            }
+            std::printf("values: its own view=%d live offered=%d reads=%d\n", valuesView, liveOffered,
+                        valuesLive ? valuesLive->property("reads").toInt() : -1);
+            // Every read reached the view and was taken (the first snapshot is the
+            // download); behind another tab Live reads nothing, and in front again
+            // it goes on.
+            bool everyReadShown = false, pausedHidden = false, resumedShown = false;
+            if (liveRead) {
+                auto* view = findVisibleItem(QStringLiteral("valuesView"));
+                auto* decoded = view ? view->property("decoded").value<QObject*>() : nullptr;
+                everyReadShown = decoded && decoded->property("snapshots").toInt() ==
+                                                valuesLive->property("reads").toInt() + 1;
+                const auto valuesRow = app.openFiles().rowOf(
+                    QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("telemetry/values.bin")));
+                call(root, "showViewerTab", 0);
+                wait(200);
+                const int readsHidden = valuesLive->property("reads").toInt();
+                pausedHidden = !valuesLive->property("running").toBool();
+                wait(1500);
+                pausedHidden = pausedHidden && valuesLive->property("reads").toInt() <= readsHidden + 1;
+                call(root, "showViewerTab", valuesRow);
+                wait(300);
+                resumedShown = valuesRow >= 0 && valuesLive->property("running").toBool();
+            }
+            std::printf("values: every read shown=%d paused when hidden=%d resumed=%d\n", everyReadShown, pausedHidden,
+                        resumedShown);
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && valuesView) {
+                const QFileInfo file(path);
+                // Live, the groups open and one Field's members shown.
+                if (auto* tree = findVisibleItem(QStringLiteral("valuesTree"))) {
+                    for (int row = tree->property("rows").toInt() - 1; row >= 0; --row)
+                        QMetaObject::invokeMethod(tree, "expand", Q_ARG(int, row));
+                }
+                wait(400);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values.png")));
+                if (auto* hold = findVisibleItem(QStringLiteral("valuesHold"))) {
+                    QMetaObject::invokeMethod(hold, "clicked");
+                    wait(700);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-held.png")));
+                    QMetaObject::invokeMethod(hold, "clicked");
+                }
+            }
+            if (liveOffered)
+                QMetaObject::invokeMethod(findVisibleItem(QStringLiteral("valuesLive")), "clicked");
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && liveOffered) {
+                const QFileInfo file(path);
+                wait(1500);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-stopped.png")));
+            }
+            // A values file whose descriptor is nowhere: it says which one it needs.
+            bool asksForDescriptor = false;
+            {
+                const auto valuesCopy = QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("telemetry/values.bin"));
+                QFile source(valuesCopy);
+                QByteArray foreign = source.open(QIODevice::ReadOnly) ? source.readAll() : QByteArray{};
+                if (foreign.size() >= 24) {
+                    foreign[16] = char(foreign[16] ^ 0x5a);
+                    const auto unknown = QDir(QFileInfo(valuesCopy).absolutePath()).filePath(QStringLiteral("../unknown-values.bin"));
+                    QFile out(unknown);
+                    if (out.open(QIODevice::WriteOnly) && out.write(foreign) == foreign.size()) {
+                        out.close();
+                        call(root, "showViewerTab", app.openFiles().open(QFileInfo(unknown).absoluteFilePath()));
+                        asksForDescriptor = awaitItem("valuesNeedsDescriptor", [](QQuickItem*) { return true; });
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && asksForDescriptor) {
+                            const QFileInfo file(path);
+                            wait(200);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-needs.png")));
+                        }
+                        call(root, "closeViewerTab", app.openFiles().rowOf(QFileInfo(unknown).absoluteFilePath()));
+                        QFile::remove(unknown);
+                    }
+                }
+            }
+            std::printf("values: asks for its descriptor=%d\n", asksForDescriptor);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -491,8 +586,32 @@ int main(int argc, char** argv)
             // Back to its own name, so the next run starts where this one did.
             if (emulated)
                 emulated->setProperty("deviceName", QStringLiteral("Emulated device"));
-            return listed && identified && named && table && hex && descriptorView && twoTabs && downloaded &&
-                   closeButtons && closedRight && followed;
+            // Last, as it ends the connection: Live loses the device and says so,
+            // the values it read staying on screen.
+            bool liveWaits = false;
+            open("/telemetry/values.bin");
+            if (awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })) {
+                auto* view = findVisibleItem(QStringLiteral("valuesView"));
+                auto* live = view ? view->property("live").value<QObject*>() : nullptr;
+                if (live && findVisibleItem(QStringLiteral("valuesLive"))) {
+                    QMetaObject::invokeMethod(findVisibleItem(QStringLiteral("valuesLive")), "clicked");
+                    const int before = live->property("reads").toInt();
+                    awaitItem("valuesTree", [&](QQuickItem*) { return live->property("reads").toInt() > before; });
+                    connection.disconnect();
+                    liveWaits = awaitItem("valuesLiveState", [](QQuickItem* item) {
+                        return item->property("text").toString().startsWith(QStringLiteral("Not connected · showing values read at"));
+                    });
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && liveWaits) {
+                        const QFileInfo file(path);
+                        wait(300);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-offline.png")));
+                    }
+                }
+            }
+            std::printf("values: Live waits for the device=%d\n", liveWaits);
+            return listed && identified && named && table && hex && descriptorView && valuesView && liveRead &&
+                   everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
+                   downloaded && closeButtons && closedRight && followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the

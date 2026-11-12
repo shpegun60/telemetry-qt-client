@@ -90,6 +90,7 @@ public:
     ConnectionHistory& history() { return history_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
+    telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
     // The method with this id, or null when the build has none.
     ConnectionMethod* method(const QString& id) const;
     unsigned warnings() const { return warnings_; }

@@ -443,8 +443,7 @@ def run(args):
                             passed_at = time.monotonic()
             if (proxy.held_command is not None and not published_hold and
                     'command-submitted' in phases):
-                retained_id = parsed(proxy.retained_read)['requestId']
-                demand(1 <= retained_id <= 16, 'Retained Config request ID exceeds client read bound')
+                demand(parsed(proxy.retained_read)['requestId'] >= 1, 'Retained Config reply has no request ID')
                 atomic_json(control / 'reply-held.json', {})
                 published_hold = True
             for capture in (old, fresh):

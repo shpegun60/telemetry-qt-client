@@ -19,14 +19,14 @@
 
 namespace {
 // The profile's files first, where its sessions expect them, then the
-// device's identity and its demo files.
+// device's identity, its values and its demo files.
 template<std::size_t N>
-resource::FileSystem<N + 5> withDemoFiles(const std::array<resource::FileEntry, N>& system,
+resource::FileSystem<N + 6> withDemoFiles(const std::array<resource::FileEntry, N>& system,
                                           resource::telemetry::v3::IdentityFile& identity)
 {
 	const auto demo = emulator::demoFiles();
-	return resource::filesystem(system, resource::file(telemetry::protocol::identity::path, identity), demo[0],
-	                            demo[1], demo[2], demo[3]);
+	return resource::filesystem(system, resource::file(telemetry::protocol::identity::path, identity),
+	                            emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3]);
 }
 } // namespace
 
@@ -40,8 +40,8 @@ struct DeviceServer::Impl {
 	// The profile's own files, then the device's identity and demo files; the
 	// server reads them. The identity outlives connections.
 	resource::telemetry::v3::IdentityFile identity;
-	std::unique_ptr<resource::FileSystem<8>> profileFiles;
-	std::unique_ptr<resource::FileSystem<9>> encodedFiles;
+	std::unique_ptr<resource::FileSystem<9>> profileFiles;
+	std::unique_ptr<resource::FileSystem<10>> encodedFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
 	QByteArray pending, reply;
 	qsizetype replyAt = 0;
@@ -81,7 +81,7 @@ struct DeviceServer::Impl {
 		} else if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
-			encodedFiles = std::make_unique<resource::FileSystem<9>>(
+			encodedFiles = std::make_unique<resource::FileSystem<10>>(
 			    withDemoFiles(encodedProfile->systemFiles(), identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
 			    emulator::model(), emulator::workspace(), *encodedProfile, encodedFiles->view(), rx, tx);
@@ -89,7 +89,7 @@ struct DeviceServer::Impl {
 			profile = std::make_unique<telemetry::integration::tcp::ReadManyProfile>(
 			    emulator::descriptor(), emulator::fingerprint());
 			profileFiles =
-			    std::make_unique<resource::FileSystem<8>>(withDemoFiles(profile->systemFiles(), identity));
+			    std::make_unique<resource::FileSystem<9>>(withDemoFiles(profile->systemFiles(), identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
 			    emulator::model(), emulator::workspace(), *profile, profileFiles->view(), rx, tx);
 		}
