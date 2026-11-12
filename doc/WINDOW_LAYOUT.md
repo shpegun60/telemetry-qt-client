@@ -426,6 +426,63 @@ The designer and the architect agreed.
 - [JetBrains: background processes](https://plugins.jetbrains.com/docs/intellij/background-processes.html)
 - [Qt Creator: output panes](https://docs.huihoo.com/qt/qtcreator/10.x/creator-output-panes.html)
 
+### The designer's review of the window fixes: what is left (12 November 2026)
+
+Done in the same slice: the Watchlist (status words, two-line narrow rows, the
+title that folds it, Clear asking with Cancel focused, the interval's tooltip
+while polling, Other… in ms with its unit, the ⋯ menu as wide as its items),
+one name for a dropped connection with one accent Reconnect, the style's own
+Dialog, the polling chip in the Watchlist's words, "No errors", the Device
+tree's line while not connected, the chevrons in one column, Trend's list off
+while nothing is watched.
+
+Left for later, in this order:
+1. **The Watchlist's status line in the client, problems only.** It is hidden
+   there today because the status bar says the same; the status bar elides a
+   long advice. Needs the providers to say which status is a problem (a kind
+   beside `watchStatus`), not a guess from the words.
+2. **Advice in the menu's own names:** "This device can't read several Fields
+   at once. Choose ⋯ › Read each Field with FieldRead, or reconnect with TRM1
+   discovery." The words live in the UX Watchlist and the SDK's inspector, and
+   the tests that read them.
+3. **The interval while polling:** applied live where the provider can.
+4. **Menus checked on screen:** a window grab misses menus in windows of their
+   own; the checks capture the screen for them.
+5. **Values:** a change marked by a 2 px accent bar or the info colour for one
+   cycle, since a green dot means OK in the Watchlist; the Value title
+   right-aligned over its numbers; Live / Hold become the Watchlist's Start /
+   Stop / Every.
+6. **Write and Save dialogs:** a no-break space between every number and its
+   unit ("1.0 MiB" never splits); "Unsaved edits are saved on this computer
+   first."; "Without saving, your edits are lost. The file on the device is not
+   changed either way."
+7. **Properties:** in Details (item 6 of the list), or at least anchored at its
+   row with a border and a shadow.
+8. **Transfers:** Clear finished in a fixed bar; rows a row high (22 px).
+9. **The accent spent once:** a selected segment (Table, Values) as the
+   selection fill with a 2 px accent underline, so primary buttons alone are
+   filled with the accent.
+10. **Document tabs apart from dock tabs:** no fill, a 2 px accent underline on
+    the active one.
+11. **The status bar:** "Select an endpoint" goes; nothing shows when idle.
+
+### Project files (P-1): the designer's layout (12 November 2026)
+
+- **One Files panel, two sections:** Project and Device, as VS Code's Explorer
+  and JetBrains' Project window. A drag from Device to Project downloads; the
+  other way writes to the device.
+- **Section headers:** 22 px, collapsible, a chevron, "Project" with the
+  folder's name muted, then a count. Actions show on hover or focus: Reveal in
+  Explorer and Refresh for Project; Download marked and Refresh for Device.
+- **Height:** two open sections share it through a splitter; a collapsed one
+  shrinks to its header at the bottom.
+- **Defaults:** Project open. Device open while connected, otherwise collapsed
+  with "Not connected" in its header. Remembered per project.
+- **No project open:** the Project section offers New project… and Open
+  project….
+- **The saved state** (watched Fields, layout, open files) comes back when the
+  project opens and is not shown as files.
+
 ### What instrument and data tools do better (designer, 12 November 2026)
 
 **The ten to adopt, in order.** These come after the Qt 6.12 move. **[A]** means model work.
@@ -443,6 +500,7 @@ The designer and the architect agreed.
 8. **A number format per row:** decimal, hex or binary (Modbus Poll).
 9. **CSV export** of the Watchlist and of Trend (Serial Studio, MCUViewer).
 10. **Views as profiles** on Ctrl+1..3 (Wireshark, Visual Studio).
+11. **Watch by name** (the owner, 12 November 2026, for later): an empty last row in the Watchlist where a Field's name is typed, completed from the Device tree, and Enter watches it (Visual Studio's Watch window, Eclipse's Expressions). Until then a Field is watched by its box in the tree, found with the tree's search.
 
 **What the popular tools do better than this layout today.**
 - **Panes are linked.** Selecting a Watchlist row should show it in Details and highlight it in Trend.

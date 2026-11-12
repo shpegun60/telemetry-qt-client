@@ -71,7 +71,10 @@ ApplicationWindow {
             HeaderButton {
                 id: connectButton
                 objectName: "connectButton"
+                // While the start card shows a dropped connection, its Reconnect
+                // is the one accent on screen.
                 primary: !connectionController.linkBusy
+                         && !(connectionController.recoveryPending && device.watchCount === 0)
                 text: connection.connecting ? qsTr("Cancel") : connection.ready ? qsTr("Disconnect")
                     : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
                 enabled: connectionController.linkBusy || connectionController.recoveryPending
@@ -214,7 +217,15 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(400, 240)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                WatchlistPanel { anchors.fill: parent; provider: device; expanded: true; collapsible: false }
+                WatchlistPanel {
+                    anchors.fill: parent
+                    provider: device
+                    expanded: true
+                    collapsible: false
+                    framed: false
+                    // The status bar already says how polling went.
+                    statusShown: false
+                }
                 StartCard {
                     anchors.fill: parent
                     controller: connectionController

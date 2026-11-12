@@ -19,7 +19,10 @@ Rectangle {
         anchors.centerIn: parent
         spacing: Type.padding
         Label {
-            text: qsTr("Polling %L1 · %L2 ms").arg(chip.provider.watchCount).arg(chip.provider.watchIntervalMs)
+            readonly property int ms: chip.provider.watchIntervalMs
+            text: ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watchCount)
+                : qsTr("Polling %L1 · every %2").arg(chip.provider.watchCount)
+                      .arg(ms === 60000 ? qsTr("1 min") : ms >= 1000 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%1 ms").arg(ms))
             color: Theme.info
         }
         LinkButton {

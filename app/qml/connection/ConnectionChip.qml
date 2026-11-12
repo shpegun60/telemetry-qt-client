@@ -31,6 +31,16 @@ Rectangle {
         id: chipRow
         anchors.centerIn: parent
         spacing: Type.padding
+        // A dropped connection carries the warning sign beside its words.
+        ToolIcon {
+            objectName: "connectionWarning"
+            visible: chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting
+            name: "warning"
+            color: Theme.warning
+            Layout.preferredWidth: Type.iconSize
+            Layout.preferredHeight: Type.iconSize
+            Accessible.ignored: true
+        }
         Label {
             id: connectionStateLabel
             objectName: "connectionState"
@@ -38,7 +48,7 @@ Rectangle {
             text: chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
                                                                    : qsTr("Connected"))
                 : chip.session.connecting ? qsTr("Connecting…")
-                : chip.controller.recoveryPending ? qsTr("! Interrupted: reconnect to finish")
+                : chip.controller.recoveryPending ? qsTr("Connection dropped")
                 : chip.controller.failure.length > 0
                     ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
                 : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem

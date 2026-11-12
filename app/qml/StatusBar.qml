@@ -34,7 +34,8 @@ Rectangle {
         StatusLabel {
             objectName: "statusLink"
             text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
-                : bar.session.connecting ? qsTr("Connecting…") : qsTr("Not connected")
+                : bar.session.connecting ? qsTr("Connecting…")
+                : bar.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Not connected")
         }
         StatusLabel {
             objectName: "statusWatch"
@@ -56,8 +57,11 @@ Rectangle {
         }
         LinkButton {
             objectName: "statusErrors"
-            text: qsTr("errors %1").arg(bar.errorCount)
-            tint: bar.errorCount > 0 ? Theme.error : Theme.textSecondary
+            // A muted "No errors" until there is one; then a link to the Log.
+            text: bar.errorCount === 0 ? qsTr("No errors")
+                : bar.errorCount === 1 ? qsTr("1 error") : qsTr("%L1 errors").arg(bar.errorCount)
+            tint: bar.errorCount > 0 ? Theme.error : Theme.textMuted
+            font.underline: bar.errorCount > 0
             font.pointSize: Type.caption
             onClicked: bar.logRequested()
             ToolTip.visible: hovered || visualFocus

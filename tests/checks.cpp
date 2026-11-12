@@ -895,8 +895,25 @@ int main(int argc, char** argv)
                     QGuiApplication::sendEvent(&window, &escape);
                 }
                 if (auto* tabMenu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu"))) {
-                    tabMenu->setProperty("row", 0);
-                    QMetaObject::invokeMethod(tabMenu, "open");
+                    // A right click on the first tab, as a user opens it: the
+                    // menu stands at the click, not at the window's corner.
+                    QQuickItem* firstTab = nullptr;
+                    if (auto* viewerTabs = findVisibleItem(QStringLiteral("viewerTabs")))
+                        QMetaObject::invokeMethod(viewerTabs, "itemAt", Q_RETURN_ARG(QQuickItem*, firstTab), Q_ARG(int, 0));
+                    if (firstTab && firstTab->window()) {
+                        auto* tabWindow = firstTab->window();
+                        const QPointF scene = firstTab->mapToScene(QPointF(firstTab->width() / 2, firstTab->height() / 2));
+                        const QPointF global = tabWindow->mapToGlobal(scene);
+                        QMouseEvent press(QEvent::MouseButtonPress, scene, scene, global, Qt::RightButton,
+                                          Qt::RightButton, Qt::NoModifier);
+                        QGuiApplication::sendEvent(tabWindow, &press);
+                        QMouseEvent release(QEvent::MouseButtonRelease, scene, scene, global, Qt::RightButton,
+                                            Qt::NoButton, Qt::NoModifier);
+                        QGuiApplication::sendEvent(tabWindow, &release);
+                    } else {
+                        tabMenu->setProperty("row", 0);
+                        QMetaObject::invokeMethod(tabMenu, "open");
+                    }
                     shot("-tabmenu.png");
                     QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
                     QGuiApplication::sendEvent(&window, &escape);
@@ -1415,7 +1432,7 @@ int main(int argc, char** argv)
                     // While it polls the boxes are off, and the line says why.
                     device.startWatch();
                     wait(300);
-                    pollingSaid = statusText() == QStringLiteral("Stop polling first") && !undo->isVisible();
+                    pollingSaid = statusText() == QStringLiteral("Stop polling to change the Watchlist.") && !undo->isVisible();
                     pollingSaid = !toggle(signalGroup) && pollingSaid && device.watchCount() == 4;
                     if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                         const QFileInfo file(path);
@@ -1479,6 +1496,14 @@ int main(int argc, char** argv)
                 // With --screenshot, the window while the request waits, beside the final picture.
                 device.clearWatch();
                 wait(200);
+                // The start card says the connection dropped, in one sentence,
+                // with Reconnect as its primary button.
+                auto* heading = findItem(QStringLiteral("startHeading"));
+                auto* reconnect = findItem(QStringLiteral("startReconnect"));
+                namesRecovery = namesRecovery && heading && reconnect && reconnect->isVisible() &&
+                                heading->property("text").toString() == QStringLiteral("Connection dropped") &&
+                                reconnect->property("text").toString() == QStringLiteral("Reconnect") &&
+                                reconnect->property("highlighted").toBool();
                 if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                     const QFileInfo file(path);
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-recovery.png")));

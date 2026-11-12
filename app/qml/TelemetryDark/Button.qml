@@ -3,7 +3,8 @@
 // labelled in the selected foreground (4.71:1), so the chosen segment reads
 // as chosen, never as disabled; and a disabled one, filled and labelled in
 // the disabled colours, so it never looks as if it could be pressed.
-// Highlighted buttons keep Basic's look.
+// A highlighted button - by default the accepting one of a dialog, the action
+// named by its verb - carries the accent.
 import QtQuick
 import QtQuick.Controls.impl
 import QtQuick.Templates as T
@@ -21,10 +22,12 @@ T.Button {
     verticalPadding: Type.tight
     horizontalPadding: Type.padding + Type.spacing
     spacing: Type.spacing
+    highlighted: T.DialogButtonBox.buttonRole === T.DialogButtonBox.AcceptRole
+                 || T.DialogButtonBox.buttonRole === T.DialogButtonBox.YesRole
 
     readonly property color labelColor: !control.enabled ? Theme.textDisabled
         : control.checked ? Theme.selectedForeground
-        : control.highlighted ? control.palette.brightText
+        : control.highlighted ? Theme.accentForeground
         : control.flat && !control.down ? (control.visualFocus ? control.palette.highlight : control.palette.windowText)
         : control.palette.buttonText
 
@@ -49,8 +52,8 @@ T.Button {
         radius: Type.radius
         visible: !control.flat || control.down || control.checked || control.highlighted
         color: !control.enabled ? Theme.surfaceDisabled
-             : Color.blend(control.checked ? Theme.selectionFill
-                                           : control.highlighted ? control.palette.dark : control.palette.button,
+             : control.highlighted ? (control.down ? Theme.accentPressed : Theme.accent)
+             : Color.blend(control.checked ? Theme.selectionFill : control.palette.button,
                            control.palette.mid, control.down ? 0.5 : 0.0)
         border.color: control.visualFocus ? control.palette.highlight : control.palette.windowText
         border.width: control.visualFocus ? 2 : 0
