@@ -86,10 +86,13 @@ ApplicationWindow {
             }
             PollingChip { provider: device; visible: device.watchActive }
             ToolSeparator {}
-            // The Viewer's file in front: Edit, Save, Undo, Redo.
+            // The Viewer's file in front: Edit, Save, Write to the device, Undo, Redo.
             FileEditTools {
                 objectName: "windowEditTools"
                 viewer: window.frontViewer
+                writeBlocked: deviceWriter.blocked(window.frontViewer)
+                writing: window.uploading(window.frontViewer)
+                onWriteRequested: deviceWriter.ask(window.frontViewer)
             }
             Item { Layout.fillWidth: true }
             HeaderButton {
@@ -111,6 +114,10 @@ ApplicationWindow {
         provider: device
         viewer: window.frontViewer
         fileCount: openFiles.count
+        writeBlocked: deviceWriter.blocked(window.frontViewer)
+        writing: window.uploading(window.frontViewer)
+        onWriteRequested: deviceWriter.ask(window.frontViewer)
+        onRenameRequested: renameDevice.open()
         onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: [
@@ -153,6 +160,33 @@ ApplicationWindow {
     AboutDialog {
         id: about
         anchors.centerIn: parent
+    }
+
+    RenameDevice {
+        id: renameDevice
+        session: connection
+        folderAfter: function() {
+            const folder = window.deviceFolder()
+            const name = folder.substring(folder.lastIndexOf("/") + 1)
+            return { name: name, followed: name.length > 0 && name === fileTransfers.deviceFolderName() }
+        }
+    }
+
+    WriteToDevice {
+        id: deviceWriter
+        transfers: fileTransfers
+        files: deviceFiles
+        session: connection
+        provider: device
+        viewerFiles: openFiles
+        deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
+        deviceFolder: function() { return window.deviceFolder() }
+        onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
+        onWriteStarted: window.showPanelByName("files")
+        viewerFor: function(localFile) {
+            const row = openFiles.rowOf(localFile)
+            return row >= 0 ? viewerPages.itemAt(row) : null
+        }
     }
 
     KDDW.DockingArea {
@@ -327,13 +361,20 @@ ApplicationWindow {
                                 // same name carry their folder (OpenFiles). A dot
                                 // after it while it has edits not saved.
                                 readonly property bool unsaved: !!content && content.modified
-                                text: unsaved ? qsTr("%1 ●").arg(name) : name
-                                Accessible.name: unsaved ? qsTr("%1, not saved").arg(name) : name
+                                // An arrow up while the copy is written to the device.
+                                readonly property bool writing: fileTransfers.activeCount >= 0 && !!content
+                                                                && fileTransfers.uploading(content.localFile)
+                                // The device's version opened after a conflict, told apart from the copy.
+                                readonly property var version: !!content ? window.deviceVersions[content.localFile] : undefined
+                                readonly property string shownName: version ? version.name : name
+                                text: writing ? qsTr("%1 ↑").arg(shownName) : unsaved ? qsTr("%1 ●").arg(shownName) : shownName
+                                Accessible.name: writing ? qsTr("%1, being written to the device").arg(shownName)
+                                               : unsaved ? qsTr("%1, not saved").arg(shownName) : shownName
                                 width: implicitWidth
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8
                                 ToolTip.visible: hovered && devicePath.length > 0 && !closeTab.hovered
-                                ToolTip.text: devicePath
+                                ToolTip.text: version ? version.tip : devicePath
                                 Accessible.description: devicePath
                                 // Every tab closes with its ×, as tabs everywhere do;
                                 // it shows on the current tab and under the pointer.
@@ -620,6 +661,33 @@ ApplicationWindow {
                 viewer.mode = view
         }
     }
+    // Whether the viewer's copy is being written to the device.
+    function uploading(viewer) {
+        return fileTransfers.activeCount >= 0 && !!viewer && !!viewer.content
+               && fileTransfers.uploading(viewer.content.localFile)
+    }
+    // The device's present version of a file, after a write found it changed:
+    // read into a tab of its own, apart from the copy and its edits.
+    function openDeviceVersion(devicePath) {
+        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
+        if (file.path === undefined)
+            return
+        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
+        const local = fileTransfers.localPathFor(deviceFolder() + "/" + qsTr("device versions") + "/" + stamp,
+                                                 devicePath)
+        if (local.length === 0 || fileTransfers.openIn(openFiles, devicePath, file.fileIndex, file.size, local) < 0)
+            return
+        const time = Qt.formatTime(new Date(), Locale.ShortFormat)
+        const versions = deviceVersions
+        versions[local] = {
+            name: qsTr("%1 (device, %2)").arg(file.name).arg(time),
+            tip: qsTr("The device's %1 as read today at %2").arg(devicePath).arg(time)
+        }
+        deviceVersions = versions
+        showViewerTab(openFiles.rowOf(local))
+    }
+    // The device's versions opened after a conflict: their tabs' names.
+    property var deviceVersions: ({})
     function takeExternal(localFile) {
         if (!externalPending[localFile])
             return false
@@ -828,7 +896,7 @@ ApplicationWindow {
         MenuItem {
             objectName: "viewerTabMenuReload"
             text: qsTr("&Reload%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
-            enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable
+            enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !window.uploading(tabMenu.viewer)
             onTriggered: tabMenu.viewer.askReload()
         }
         MenuSeparator {}
@@ -841,9 +909,19 @@ ApplicationWindow {
             onTriggered: tabMenu.viewer.saveEditedCopy()
         }
         MenuItem {
+            objectName: "viewerTabMenuWrite"
+            visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("&Write to the device…")
+            enabled: !!tabMenu.viewer && !window.uploading(tabMenu.viewer)
+                     && deviceWriter.blocked(tabMenu.viewer).length === 0
+            onTriggered: deviceWriter.ask(tabMenu.viewer)
+        }
+        MenuItem {
             objectName: "viewerTabMenuRestore"
             visible: !!tabMenu.viewer && tabMenu.viewer.restorable
             height: visible ? implicitHeight : 0
+            enabled: !window.uploading(tabMenu.viewer)
             text: qsTr("Restore the &device's version…")
             onTriggered: tabMenu.viewer.askRestore()
         }
@@ -851,6 +929,7 @@ ApplicationWindow {
             objectName: "viewerTabMenuDiscard"
             visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
             height: visible ? implicitHeight : 0
+            enabled: !window.uploading(tabMenu.viewer)
             text: qsTr("&Discard the changes…")
             onTriggered: tabMenu.viewer.askDiscard()
         }

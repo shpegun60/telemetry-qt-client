@@ -7,6 +7,7 @@
 #include <integration/telemetry/v3/ValuesFile.hpp>
 #include <resource/BytesFile.hpp>
 #include <resource/FileSystem.hpp>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -186,6 +187,61 @@ std::vector<std::byte> captureBytes()
     return bytes;
 }
 
+// A demo file the client may write: the pieces of a write kept apart and
+// applied when the final one completes the file, whose size never changes.
+// With Savable it keeps what it was given (save() answers at once); without,
+// a write lasts until the emulator closes, and the client says so.
+template<bool Savable>
+struct WritableFile {
+    std::vector<std::byte> bytes, incoming;
+    std::size_t taken = 0;
+    unsigned saves = 0;
+
+    explicit WritableFile(std::vector<std::byte> initial) : bytes(std::move(initial)), incoming(bytes.size()) {}
+
+    resource::FileSize size() const noexcept
+    {
+        return static_cast<resource::FileSize>(bytes.size());
+    }
+
+    resource::ReadResult read(resource::Cursor cursor, resource::Output output) const noexcept
+    {
+        return resource::BytesFile{std::span<const std::byte>(bytes)}.read(cursor, output);
+    }
+
+    resource::WriteResult write(resource::Cursor cursor, resource::Input in, bool final) noexcept
+    {
+        if (cursor == 0)
+            taken = 0;
+        if (cursor != taken || in.size() > bytes.size() - taken)
+            return {resource::Status::InvalidCursor, cursor};
+        std::copy(in.begin(), in.end(), incoming.begin() + static_cast<std::ptrdiff_t>(taken));
+        taken += in.size();
+        if (!final)
+            return {resource::Status::Ok, taken, static_cast<std::uint32_t>(in.size())};
+        if (taken != bytes.size()) {
+            taken = 0;
+            return {resource::Status::InvalidData, cursor};
+        }
+        bytes = incoming;
+        taken = 0;
+        return {resource::Status::Ok, bytes.size(), static_cast<std::uint32_t>(in.size()), true};
+    }
+
+    resource::SaveResult save(resource::Cursor cursor) noexcept
+        requires Savable
+    {
+        ++saves;
+        return {resource::Status::Ok, cursor, true};
+    }
+};
+
+std::vector<std::byte> copyOf(const std::string& text)
+{
+    const auto bytes = bytesOf(text);
+    return {bytes.begin(), bytes.end()};
+}
+
 struct DemoFiles {
     std::string events = eventsText();
     std::string settings =
@@ -199,27 +255,30 @@ struct DemoFiles {
         "/telemetry/descriptor.bin  the device's Descriptor (the protocol's own file)\n"
         "/telemetry/values.bin      every Field's value, read when the file is read\n"
         "/logs/events.csv           a made-up event log, 240 rows\n"
-        "/config/settings.csv       the configuration's defaults, as a table\n"
+        "/config/settings.csv       the configuration's defaults, as a table;\n"
+        "                           writable, and kept when written\n"
         "/data/capture.bin          1 MiB: \"TLMCAP01\", a 64-bit sample count,\n"
-        "                           then int16 samples of a sine, little-endian\n"
+        "                           then int16 samples of a sine, little-endian;\n"
+        "                           writable, kept until the emulator closes\n"
         "\n"
-        "Only values.bin is live; the others are made once when the device starts.\n";
+        "Only values.bin is live; the others are made once when the device starts.\n"
+        "A written file keeps its size: the device cannot change it.\n";
     std::vector<std::byte> capture = captureBytes();
     resource::BytesFile eventsFile{bytesOf(events)};
-    resource::BytesFile settingsFile{bytesOf(settings)};
+    WritableFile<true> settingsFile{copyOf(settings)};
     resource::BytesFile readmeFile{bytesOf(readme)};
-    resource::BytesFile captureFile{std::span<const std::byte>(capture)};
+    WritableFile<false> captureFile{capture};
 };
 
-const DemoFiles& demoContent()
+DemoFiles& demoContent()
 {
-    static const DemoFiles files;
+    static DemoFiles files;
     return files;
 }
 }
 std::array<resource::FileEntry, 4> demoFiles()
 {
-    const auto& demo = demoContent();
+    auto& demo = demoContent();
     return {resource::file("/logs/events.csv", demo.eventsFile),
             resource::file("/config/settings.csv", demo.settingsFile),
             resource::file("/data/capture.bin", demo.captureFile),

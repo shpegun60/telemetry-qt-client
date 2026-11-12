@@ -19,6 +19,8 @@ public:
 	// profile's files; false, with nothing changed, when a text is invalid.
 	bool setIdentity(const QString& id, const QString& name, const QString& model, const QString& firmware);
 	bool renameIdentity(const QString& name);
+	// The name the identity file serves now.
+	QString identityName() const;
 	void close();
 	void disconnectClient();
 	quint16 port() const;
@@ -35,6 +37,9 @@ Q_SIGNALS:
 	void stateChanged();
 	void activity(QString message);
 	void webLeaseClosed();
+	// A client renamed the device through its identity file; identityName()
+	// has the name.
+	void identityRenamed();
 
 private:
 	struct Impl;

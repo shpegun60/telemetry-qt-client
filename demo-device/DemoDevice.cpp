@@ -86,6 +86,14 @@ bool DemoDevice::start(const Options& options)
         return false;
     }
     connect(server.get(), &DeviceServer::stateChanged, this, &DemoDevice::stateChanged);
+    // A client renamed the device: its window shows the name it now serves.
+    connect(server.get(), &DeviceServer::identityRenamed, this, [this] {
+        const auto name = server_ ? server_->identityName() : QString{};
+        if (name.isEmpty() || name == deviceName_)
+            return;
+        deviceName_ = name;
+        Q_EMIT identityChanged();
+    });
     connect(server.get(), &DeviceServer::activity, this, [this](const QString& text) {
         activity_.prepend(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + text);
         while (activity_.size() > 200)
