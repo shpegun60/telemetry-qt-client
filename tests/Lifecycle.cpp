@@ -184,7 +184,7 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     QJsonParseError parse;
     const auto info = QJsonDocument::fromJson(restart.readAll(), &parse);
     const auto retainedReadId = info.object().value(QStringLiteral("retainedReadId")).toInt();
-    REQUIRE(parse.error == QJsonParseError::NoError && retainedReadId >= 1 && retainedReadId <= 16, "Retained reply identity is usable");
+    REQUIRE(parse.error == QJsonParseError::NoError && retainedReadId >= 1, "Retained reply identity is usable");
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted for same peer");
     REQUIRE(await(admittedAndQuiet), "Fresh session admission completes");
     REQUIRE(connection.workbench()->session() > oldSession && !connection.recoveryRequired(), "Session advances and recovery completes");
@@ -193,9 +193,10 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     phase(QStringLiteral("readmitted"));
     REQUIRE(marker("readmitted-encoded-ready.json"), "Relay acknowledges new Encoded boundary");
     REQUIRE(provider.selectEndpoint(endpoint(*provider.endpoints(), QStringLiteral("Config"))), "Fresh Config selected");
-    // Reach the same request ID as the retained old FieldRead. The relay checks
-    // that only session differs, and prepends both old replies at this boundary.
-    for (int round = 0; round <= retainedReadId; ++round) {
+    // The relay puts both old replies in front of the first fresh read, with
+    // that read's request ID: only the session tells them apart. Two more reads
+    // show that nothing of the old session arrives later.
+    for (int round = 0; round < 3; ++round) {
         const auto expectedReads = readCallbacks + 1;
         REQUIRE(provider.refresh(), "Explicit fresh FieldRead submitted");
         REQUIRE(await([&] { return readCallbacks == expectedReads && !provider.busy(); }) && readPublished, "Fresh FieldRead completes once");
