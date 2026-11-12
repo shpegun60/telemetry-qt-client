@@ -743,9 +743,13 @@ ApplicationWindow {
     // File › Open file…: any file, read in the Viewer with no connection
     // needed - first in the device folder, where downloads are.
     function chooseFileToOpen() {
-        const folder = window.deviceFolder()
-        if (folder.length > 0)
-            openFileDialog.currentFolder = fileTransfers.urlOfLocalFile(folder)
+        // Opening the dialog makes no folder: it starts where downloads already are.
+        for (const root of [deviceFilesRoot, deviceFilesFallbackRoot]) {
+            if (fileTransfers.folderHasFiles(root)) {
+                openFileDialog.currentFolder = fileTransfers.urlOfLocalFile(root)
+                break
+            }
+        }
         openFileDialog.open()
     }
     function openLocalFile(localFile) {
