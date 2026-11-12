@@ -147,6 +147,19 @@ MenuBar {
         }
         MenuSeparator {}
         MenuItem {
+            objectName: "menuPaste"
+            text: qsTr("&Paste over the bytes\tCtrl+V")
+            enabled: !!bar.viewerContent && bar.viewerContent.editing
+            onTriggered: bar.viewer.paste()
+        }
+        MenuItem {
+            objectName: "menuReplace"
+            text: qsTr("Repl&ace…\tCtrl+H")
+            enabled: !!bar.viewerContent && bar.viewerContent.editing
+            onTriggered: bar.viewer.openReplace()
+        }
+        MenuSeparator {}
+        MenuItem {
             objectName: "menuEditBytes"
             text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes") : qsTr("&Edit the bytes")
             enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0
