@@ -419,8 +419,8 @@ ApplicationWindow {
                                     anchors.right: parent.right
                                     anchors.rightMargin: Type.tight
                                     anchors.verticalCenter: parent.verticalCenter
-                                    implicitWidth: 24
-                                    implicitHeight: 24
+                                    implicitWidth: Math.round(Type.controlHeight * 0.75)
+                                    implicitHeight: Math.round(Type.controlHeight * 0.75)
                                     flat: true
                                     focusPolicy: Qt.NoFocus
                                     opacity: viewerTab.checked || viewerTab.hovered || hovered ? 1 : 0

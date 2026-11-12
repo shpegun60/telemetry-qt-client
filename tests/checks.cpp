@@ -197,6 +197,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
+    arguments.addOption({QStringLiteral("zoom"), QStringLiteral("Start at this View > Zoom step, in percent (80..200)"), QStringLiteral("percent")});
     arguments.process(application);
     const bool smoke = arguments.isSet(QStringLiteral("smoke-test"));
     const bool batchLifecycle = arguments.isSet(QStringLiteral("batch-lifecycle-test"));
@@ -256,6 +257,12 @@ int main(int argc, char** argv)
         stored.setValue(QStringLiteral("connections/last"), QJsonDocument(QJsonObject{
             {QStringLiteral("method"), QStringLiteral("tcp")}, {QStringLiteral("settings"), earlier}})
             .toJson(QJsonDocument::Compact));
+        stored.sync();
+    }
+    // --zoom: the window at that View > Zoom step, for screenshots at each size.
+    if (const auto zoom = arguments.value(QStringLiteral("zoom")); !zoom.isEmpty()) {
+        QSettings stored(options.settingsFile, QSettings::IniFormat);
+        stored.setValue(QStringLiteral("view/zoom"), zoom.toInt());
         stored.sync();
     }
     telemetry_client::App app(options);

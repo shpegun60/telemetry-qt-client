@@ -18,6 +18,8 @@ Basic.Button {
 
     objectName: "connectionSelector"
     implicitHeight: Type.controlHeight
+    // The height is the control token's; Basic's 6 px above and below would push the text down.
+    verticalPadding: 0
     leftPadding: Type.groupSpacing
     rightPadding: Type.groupSpacing
     focusPolicy: Qt.StrongFocus

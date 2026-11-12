@@ -1,14 +1,34 @@
 // A compact combo box: the Basic one, a control high, one ▾ chevron as the
-// connection selector has, its list rows a row high.
+// connection selector has, its list rows a row high. Its text field has no
+// padding of its own (Basic's 6 px above and below would cut the text at a
+// control's height); the control's padding places it.
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQuick.Templates as T
 import Telemetry.UX
 
 Basic.ComboBox {
     id: control
     implicitHeight: Type.controlHeight
+    topPadding: 0
+    bottomPadding: 0
     leftPadding: Type.padding
     rightPadding: Type.padding + (indicator ? indicator.width + Type.spacing : 0)
+    contentItem: T.TextField {
+        padding: 0
+        text: control.editable ? control.editText : control.displayText
+        enabled: control.editable
+        autoScroll: control.editable
+        readOnly: control.down
+        inputMethodHints: control.inputMethodHints
+        validator: control.validator
+        selectByMouse: control.selectTextByMouse
+        font: control.font
+        color: control.enabled ? Theme.textPrimary : Theme.textDisabled
+        selectionColor: Theme.stateSelected
+        selectedTextColor: Theme.selectedForeground
+        verticalAlignment: Text.AlignVCenter
+    }
     indicator: Text {
         x: control.width - width - Type.padding
         y: Math.round((control.height - height) / 2)

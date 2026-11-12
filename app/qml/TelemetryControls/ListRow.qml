@@ -9,10 +9,13 @@ Basic.ItemDelegate {
     id: row
     signal activated()
     implicitHeight: Type.rowHeight
+    // A row high: the text with a little room, never Basic's 8 px above and below.
+    verticalPadding: 0
+    horizontalPadding: Type.padding
     Keys.onReturnPressed: row.activated()
     Keys.onEnterPressed: row.activated()
     background: Rectangle {
-        radius: 4
+        radius: Type.radius
         color: row.highlighted ? Theme.stateSelected : row.down ? Theme.statePressed
              : row.hovered ? Theme.stateHover : "transparent"
         border.width: row.visualFocus ? 2 : 0

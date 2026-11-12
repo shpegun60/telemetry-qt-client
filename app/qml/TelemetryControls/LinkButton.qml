@@ -8,7 +8,7 @@ import Telemetry.UX
 Basic.ToolButton {
     id: link
     property color tint: Theme.errorLink
-    implicitHeight: 24
+    implicitHeight: Type.rowHeight
     leftPadding: Type.tight
     rightPadding: Type.tight
     topPadding: 0

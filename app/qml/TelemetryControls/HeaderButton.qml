@@ -11,6 +11,8 @@ Basic.Button {
     property bool primary: false
     property string tone: primary ? "primary" : "neutral"
     implicitHeight: Type.controlHeight
+    // The height is the control token's; Basic's 6 px above and below would push the text down.
+    verticalPadding: 0
     leftPadding: Type.padding + Type.spacing
     rightPadding: Type.padding + Type.spacing
     contentItem: Label {
