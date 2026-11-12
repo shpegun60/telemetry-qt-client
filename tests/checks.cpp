@@ -668,7 +668,8 @@ int main(int argc, char** argv)
             // Editing the bytes: Edit, two hex digits, the change marked; closing
             // the tab asks first and Discard keeps the copy on disk; edited again
             // and saved, the copy on disk has the byte; then put back.
-            bool editTyped = false, tabMenuEdits = false, closeAsked = false, discardKept = false, saveWritten = false;
+            bool editTyped = false, tabMenuEdits = false, closeAsked = false, discardKept = false, saveWritten = false,
+                 replacedAll = false;
             {
                 const auto capturePath = QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("data/capture.bin"));
                 const auto typeHex = [&](QQuickItem* grid, const QString& digits) {
@@ -772,9 +773,38 @@ int main(int argc, char** argv)
                     saveWritten = saveWritten && firstByte() == QByteArray("T");
                     call(root, "closeViewerTab", app.openFiles().rowOf(capturePath));
                 }
+                // Replace by the Edit menu's path: the bar under Find, every
+                // match written over as one step, taken back by one Undo.
+                if (auto* grid = startEditing()) {
+                    auto* content = grid->property("content").value<QObject*>();
+                    if (auto* viewer = findVisibleItem(QStringLiteral("fileViewer")))
+                        QMetaObject::invokeMethod(viewer, "openReplace");
+                    wait(150);
+                    auto* findField = findVisibleItem(QStringLiteral("hexFindField"));
+                    auto* replaceField = findVisibleItem(QStringLiteral("hexReplaceField"));
+                    if (content && findField && replaceField) {
+                        findField->setProperty("text", QStringLiteral("TLM"));
+                        replaceField->setProperty("text", QStringLiteral("XYZ"));
+                        if (auto* all = findVisibleItem(QStringLiteral("hexReplaceAll")))
+                            QMetaObject::invokeMethod(all, "clicked");
+                        wait(150);
+                        auto* problem = findVisibleItem(QStringLiteral("hexReplaceResult"));
+                        replacedAll = content->property("editedBytes").toLongLong() == 3 && problem &&
+                                      problem->property("text").toString() == QStringLiteral("Replaced 1");
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                            const QFileInfo file(path);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-replace.png")));
+                        }
+                        QMetaObject::invokeMethod(content, "undo");
+                        replacedAll = replacedAll && !content->property("modified").toBool();
+                    }
+                    if (content)
+                        content->setProperty("editing", false);
+                    call(root, "closeViewerTab", app.openFiles().rowOf(capturePath));
+                }
             }
-            std::printf("hex: typed=%d tab menu=%d close asks=%d discard keeps the copy=%d save writes=%d\n", editTyped, tabMenuEdits, closeAsked,
-                        discardKept, saveWritten);
+            std::printf("hex: typed=%d tab menu=%d close asks=%d discard keeps the copy=%d save writes=%d replace all=%d\n",
+                        editTyped, tabMenuEdits, closeAsked, discardKept, saveWritten, replacedAll);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -915,7 +945,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && closeAsked && discardKept && saveWritten &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
@@ -1141,6 +1171,7 @@ int main(int argc, char** argv)
                 QStringLiteral("Copy local pat&h"), QStringLiteral("Show in &folder\tAlt+Shift+R"),
                 QStringLiteral("Open in another pro&gram"), QStringLiteral("E&xit"),
                 QStringLiteral("&Edit"), QStringLiteral("&Undo\tCtrl+Z"), QStringLiteral("&Redo\tCtrl+Y"),
+                QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
                 QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
