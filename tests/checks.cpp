@@ -399,6 +399,29 @@ int main(int argc, char** argv)
             }
             std::printf("values: its own view=%d live offered=%d reads=%d\n", valuesView, liveOffered,
                         valuesLive ? valuesLive->property("reads").toInt() : -1);
+            // Every read reached the view and was taken (the first snapshot is the
+            // download); behind another tab Live reads nothing, and in front again
+            // it goes on.
+            bool everyReadShown = false, pausedHidden = false, resumedShown = false;
+            if (liveRead) {
+                auto* view = findVisibleItem(QStringLiteral("valuesView"));
+                auto* decoded = view ? view->property("decoded").value<QObject*>() : nullptr;
+                everyReadShown = decoded && decoded->property("snapshots").toInt() ==
+                                                valuesLive->property("reads").toInt() + 1;
+                const auto valuesRow = app.openFiles().rowOf(
+                    QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("telemetry/values.bin")));
+                call(root, "showViewerTab", 0);
+                wait(200);
+                const int readsHidden = valuesLive->property("reads").toInt();
+                pausedHidden = !valuesLive->property("running").toBool();
+                wait(1500);
+                pausedHidden = pausedHidden && valuesLive->property("reads").toInt() <= readsHidden + 1;
+                call(root, "showViewerTab", valuesRow);
+                wait(300);
+                resumedShown = valuesRow >= 0 && valuesLive->property("running").toBool();
+            }
+            std::printf("values: every read shown=%d paused when hidden=%d resumed=%d\n", everyReadShown, pausedHidden,
+                        resumedShown);
             if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && valuesView) {
                 const QFileInfo file(path);
                 // Live, the groups open and one Field's members shown.
@@ -587,7 +610,8 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && hex && descriptorView && valuesView && liveRead &&
-                   asksForDescriptor && liveWaits && twoTabs && downloaded && closeButtons && closedRight && followed;
+                   everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
+                   downloaded && closeButtons && closedRight && followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
