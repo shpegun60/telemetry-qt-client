@@ -20,9 +20,8 @@
 namespace {
 // The profile's files first, where its sessions expect them, then the
 // device's identity, its values and its demo files.
-template<std::size_t N>
-resource::FileSystem<N + 6> withDemoFiles(const std::array<resource::FileEntry, N>& system,
-                                          resource::telemetry::v3::IdentityFile& identity)
+template<std::size_t N, class Identity>
+resource::FileSystem<N + 6> withDemoFiles(const std::array<resource::FileEntry, N>& system, Identity& identity)
 {
 	const auto demo = emulator::demoFiles();
 	return resource::filesystem(system, resource::file(telemetry::protocol::identity::path, identity),
@@ -37,9 +36,34 @@ struct DeviceServer::Impl {
 	std::array<std::byte, 8192> rx{}, tx{};
 	std::unique_ptr<telemetry::integration::tcp::ReadManyProfile> profile;
 	std::unique_ptr<telemetry::integration::tcp::EncodedProfile> encodedProfile;
+	// The device's identity, which a client may rename: write() takes a whole
+	// identity file that only changes the name (check()), save() keeps it at
+	// once and the emulator's window is told (identityRenamed). Savable, but
+	// the emulator keeps the name only while it runs: closing it forgets it.
+	struct Identity : resource::telemetry::v3::IdentityFile {
+		DeviceServer* owner = nullptr;
+
+		resource::WriteResult write(resource::Cursor cursor, resource::Input bytes, bool final) noexcept
+		{
+			std::string_view name;
+			if (cursor != 0 || !final || check(bytes, name) != resource::Status::Ok || !rename(name))
+				return {resource::Status::InvalidData, cursor};
+			if (owner)
+				QMetaObject::invokeMethod(
+				    owner, [target = owner] { Q_EMIT target->identityRenamed(); }, Qt::QueuedConnection);
+			const auto size = static_cast<std::uint32_t>(bytes.size());
+			return {resource::Status::Ok, size, size, true};
+		}
+
+		resource::SaveResult save(resource::Cursor cursor) noexcept
+		{
+			return {resource::Status::Ok, cursor, true};
+		}
+	};
+
 	// The profile's own files, then the device's identity and demo files; the
 	// server reads them. The identity outlives connections.
-	resource::telemetry::v3::IdentityFile identity;
+	Identity identity;
 	std::unique_ptr<resource::FileSystem<9>> profileFiles;
 	std::unique_ptr<resource::FileSystem<10>> encodedFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
@@ -226,7 +250,9 @@ struct DeviceServer::Impl {
 };
 
 DeviceServer::DeviceServer(QObject* parent) : QObject(parent), d(std::make_unique<Impl>(*this))
-{}
+{
+	d->identity.owner = this;
+}
 
 DeviceServer::~DeviceServer()
 {
@@ -266,6 +292,12 @@ bool DeviceServer::renameIdentity(const QString& name)
 {
 	const auto bytes = name.toUtf8();
 	return d->identity.rename(std::string_view(bytes.constData(), static_cast<std::size_t>(bytes.size())));
+}
+
+QString DeviceServer::identityName() const
+{
+	const auto name = d->identity.name();
+	return QString::fromUtf8(name.data(), static_cast<qsizetype>(name.size()));
 }
 
 void DeviceServer::close()

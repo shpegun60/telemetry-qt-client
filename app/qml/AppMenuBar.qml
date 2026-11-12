@@ -18,6 +18,8 @@ MenuBar {
     property string writeBlocked: ""
     property bool writing: false
     signal writeRequested()
+    // Device > Rename the device…
+    signal renameRequested()
     readonly property var viewerContent: viewer ? viewer.content : null
     readonly property bool viewerReady: !!viewer && viewer.ready
     // Files open in the Viewer, for Close others.
@@ -252,6 +254,14 @@ MenuBar {
                 bar.provider.allowMutations = checked
                 checked = Qt.binding(function() { return bar.provider.allowMutations })
             }
+        }
+        // The name in the device's identity file; the device must let itself
+        // be renamed, and changes be allowed.
+        MenuItem {
+            objectName: "renameDeviceItem"
+            text: qsTr("Re&name the device…")
+            enabled: bar.session.renamable && bar.provider.allowMutations
+            onTriggered: bar.renameRequested()
         }
         MenuSeparator {}
         // Where the devices' files are kept on this computer: the connected

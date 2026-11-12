@@ -1094,6 +1094,96 @@ int main(int argc, char** argv)
             }
             std::printf("write: asked=%d written=%d conflict=%d stopped part way=%d kept=%d\n", writeAsked, written,
                         conflicted, stoppedPartWay, kept);
+            // Renamed from the program: Device > Rename the device… - off while
+            // Read-only - a name the identity cannot hold refused as it is
+            // typed, then the name, the device's answer read back and the
+            // emulator's window following. The folder: kept while a file in it
+            // is open, and said so; then, with nothing open, renamed after a
+            // name with a colon and longer than a folder takes. With
+            // --screenshot the dialog before and after.
+            bool renameOffWhenLocked = false, refusedAsTyped = false, folderKept = false, renamedHere = false;
+            {
+                const auto shotRename = [&](const QString& suffix) {
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        wait(250);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + suffix));
+                    }
+                };
+                auto* menuItem = root->findChild<QObject*>(QStringLiteral("renameDeviceItem"));
+                auto* dialog = root->findChild<QObject*>(QStringLiteral("renameDeviceDialog"));
+                if (auto* allow = findVisibleItem(QStringLiteral("allowChanges")); allow && menuItem) {
+                    click(allow);
+                    wait(100);
+                    renameOffWhenLocked = !menuItem->property("enabled").toBool();
+                    click(allow);
+                    wait(100);
+                }
+                // Renames to name and returns what the dialog says once the device answered.
+                const auto renameTo = [&](const QString& name, bool shots) -> QString {
+                    QMetaObject::invokeMethod(dialog, "open");
+                    wait(250);
+                    auto* field = findVisibleItem(QStringLiteral("renameDeviceName"));
+                    auto* button = findVisibleItem(QStringLiteral("renameDeviceButton"));
+                    if (!field || !button)
+                        return {};
+                    if (shots) {
+                        field->setProperty("text", name + QStringLiteral(" "));
+                        wait(80);
+                        auto* problem = findVisibleItem(QStringLiteral("renameDeviceProblem"));
+                        refusedAsTyped = !button->property("enabled").toBool() && problem &&
+                                         problem->property("text").toString().isEmpty();
+                        field->setProperty("text", QStringLiteral(" ") + name);
+                        wait(80);
+                        refusedAsTyped = refusedAsTyped && !button->property("enabled").toBool() &&
+                                         problem->property("text").toString() == QStringLiteral("It starts or ends with a space.");
+                    }
+                    field->setProperty("text", name);
+                    wait(80);
+                    if (shots)
+                        shotRename(QStringLiteral("-rename.png"));
+                    QMetaObject::invokeMethod(button, "clicked");
+                    timer.restart();
+                    wait(100);
+                    while (timer.elapsed() < 15000 && dialog->property("running").toBool())
+                        wait(50);
+                    wait(200);
+                    auto* outcome = findVisibleItem(QStringLiteral("renameDeviceOutcome"));
+                    const auto said = outcome ? outcome->property("text").toString() : QString{};
+                    std::printf("rename: %s\n", qPrintable(said));
+                    if (shots)
+                        shotRename(QStringLiteral("-rename-done.png"));
+                    QMetaObject::invokeMethod(dialog, "close");
+                    wait(150);
+                    return said;
+                };
+                if (menuItem && dialog && menuItem->property("enabled").toBool()) {
+                    auto* renameMethod = app.method(QStringLiteral("emulated"));
+                    auto* renamedDevice = renameMethod ? renameMethod->property("device").value<QObject*>() : nullptr;
+                    // A file open in its folder: the folder keeps its name.
+                    open("/readme.txt");
+                    awaitItem("fileViewer", [](QQuickItem* item) { return item->property("ready").toBool(); });
+                    const auto before = QFileInfo(call(root, "deviceFolder").toString()).fileName();
+                    const auto kept = renameTo(QStringLiteral("Bench R"), true);
+                    folderKept = kept.startsWith(QStringLiteral("Renamed to Bench R.")) &&
+                                 kept.contains(QStringLiteral("Its folder here stays %1 while something in it is open").arg(before)) &&
+                                 connection.deviceName() == QStringLiteral("Bench R") && renamedDevice &&
+                                 renamedDevice->property("deviceName").toString() == QStringLiteral("Bench R");
+                    call(root, "closeAllViewerTabs");
+                    wait(150);
+                    // Nothing open: renamed, after a name a folder takes in its own way.
+                    const auto longName = QStringLiteral("Bay 2: pump station north, line 3 inverter");
+                    const auto renamed = renameTo(longName, false);
+                    const auto folderName = app.fileTransfers().deviceFolderName();
+                    renamedHere = renamed.startsWith(QStringLiteral("Renamed to %1.").arg(longName)) &&
+                                  renamed.contains(QStringLiteral("Its folder here is now %1.").arg(folderName)) &&
+                                  folderName.startsWith(QStringLiteral("Bay 2_ pump")) &&
+                                  call(root, "deviceFolder").toString().endsWith(QLatin1Char('/') + folderName) &&
+                                  renamedDevice->property("deviceName").toString() == longName;
+                }
+            }
+            std::printf("rename: off when locked=%d refused as typed=%d folder kept while open=%d renamed=%d\n",
+                        renameOffWhenLocked, refusedAsTyped, folderKept, renamedHere);
             // Renamed on the device: the next connection keeps the same folder
             // under the new name, once no tab holds a file in it.
             call(root, "closeAllViewerTabs");
@@ -1144,7 +1234,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept;
+                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
@@ -1379,7 +1469,7 @@ int main(int argc, char** argv)
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
                 QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
-                QStringLiteral("&Allow changes and calls"),
+                QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
                 QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
             if (menus != expectedMenus)

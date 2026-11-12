@@ -117,6 +117,7 @@ ApplicationWindow {
         writeBlocked: deviceWriter.blocked(window.frontViewer)
         writing: window.uploading(window.frontViewer)
         onWriteRequested: deviceWriter.ask(window.frontViewer)
+        onRenameRequested: renameDevice.open()
         onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: [
@@ -159,6 +160,16 @@ ApplicationWindow {
     AboutDialog {
         id: about
         anchors.centerIn: parent
+    }
+
+    RenameDevice {
+        id: renameDevice
+        session: connection
+        folderAfter: function() {
+            const folder = window.deviceFolder()
+            const name = folder.substring(folder.lastIndexOf("/") + 1)
+            return { name: name, followed: name.length > 0 && name === fileTransfers.deviceFolderName() }
+        }
     }
 
     WriteToDevice {

@@ -23,6 +23,18 @@
 
 #include <algorithm>
 
+// RenameDevice.qml and WriteToDevice.qml, DeviceFilesPanel.qml match these by number.
+using RenameResult = telemetry::integration::qt::ConnectionSession::RenameResult;
+static_assert(int(RenameResult::Renamed) == 0 && int(RenameResult::RenamedUntilRestart) == 1 &&
+              int(RenameResult::RenamedNotKept) == 2 && int(RenameResult::NotRenamed) == 3 &&
+              int(RenameResult::Unconfirmed) == 4);
+using Transfers = telemetry::ux::DeviceFileTransfers;
+static_assert(int(Transfers::State::Cancelled) == 3 && int(Transfers::State::Failed) == 4 &&
+              int(Transfers::State::Writing) == 5 && int(Transfers::State::Written) == 6);
+static_assert(int(Transfers::Outcome::Checked) == 1 && int(Transfers::Outcome::NotChecked) == 3 &&
+              int(Transfers::Outcome::Changed) == 4 && int(Transfers::Outcome::NotKnown) == 5 &&
+              int(Transfers::Outcome::Partial) == 8 && int(Transfers::Outcome::Failed) == 9);
+
 namespace telemetry_client {
 namespace {
 // Save before KDDockWidgets closes the docks; QML onClosing may be too late.
