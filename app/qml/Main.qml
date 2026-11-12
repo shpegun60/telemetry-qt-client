@@ -125,6 +125,7 @@ ApplicationWindow {
         onDeviceFolderRequested: window.showDeviceFolder()
         onPollingToggled: window.togglePolling()
         onAboutRequested: about.open()
+        onOpenFileRequested: window.chooseFileToOpen()
         onExitRequested: window.close()
     }
     Shortcut { sequence: "F5"; enabled: connection.ready && device.watchCount > 0 && !device.watchActive; onActivated: device.refreshWatch() }
@@ -738,6 +739,31 @@ ApplicationWindow {
             enabled: !!tabMenu.viewer && tabMenu.viewer.ready
             onTriggered: Qt.openUrlExternally(fileTransfers.urlOfLocalFile(tabMenu.viewer.content.localFile))
         }
+    }
+    // File › Open file…: any file, read in the Viewer with no connection
+    // needed - first in the device folder, where downloads are.
+    function chooseFileToOpen() {
+        const folder = window.deviceFolder()
+        if (folder.length > 0)
+            openFileDialog.currentFolder = fileTransfers.urlOfLocalFile(folder)
+        openFileDialog.open()
+    }
+    function openLocalFile(localFile) {
+        if (localFile.length === 0)
+            return -1
+        const row = openFiles.open(localFile)
+        showViewerTab(row)
+        return row
+    }
+    FileDialog {
+        id: openFileDialog
+        title: qsTr("Open a file in the Viewer")
+        fileMode: FileDialog.OpenFile
+        onAccepted: window.openLocalFile(fileTransfers.localFileOf(selectedFile))
+    }
+    Shortcut {
+        sequence: "Ctrl+O"
+        onActivated: window.chooseFileToOpen()
     }
     FileDialog {
         id: saveAsDialog

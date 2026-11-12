@@ -349,6 +349,50 @@ int main(int argc, char** argv)
             const bool table = awaitItem("fileViewerTable", [](QQuickItem* item) {
                 return item->property("rows").toInt() == 240 && item->property("columns").toInt() == 4;
             });
+            // The table sorted by a heading and filtered: every fifth event is a
+            // WARN, so 48 of the 240 rows stay.
+            bool sortedFiltered = false;
+            if (auto* tablePane = findVisibleItem(QStringLiteral("tablePane"))) {
+                auto* rows = tablePane->property("rows").value<QObject*>();
+                QMetaObject::invokeMethod(rows, "sortBy", Q_ARG(int, 3));
+                QMetaObject::invokeMethod(rows, "sortBy", Q_ARG(int, 3));
+                findVisibleItem(QStringLiteral("tableFilter"))->setProperty("text", QStringLiteral("WARN"));
+                sortedFiltered = awaitItem("tableShown", [](QQuickItem* item) {
+                    return item->property("text").toString() == QStringLiteral("48 of 240 rows");
+                }) && rows->property("sortedColumn").toInt() == 3 && rows->property("descending").toBool();
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && sortedFiltered) {
+                    const QFileInfo file(path);
+                    wait(250);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-table-sorted.png")));
+                }
+                findVisibleItem(QStringLiteral("tableFilter"))->setProperty("text", QString());
+            }
+            std::printf("table: sorted and filtered=%d\n", sortedFiltered);
+            // A text file: numbered lines, Find with its matches marked.
+            open("/readme.txt");
+            bool textView = awaitItem("textLines", [](QQuickItem* item) { return item->property("count").toInt() >= 5; });
+            if (textView) {
+                auto* textPane = findVisibleItem(QStringLiteral("textPane"));
+                auto* lines = textPane ? textPane->property("lines").value<QObject*>() : nullptr;
+                QMetaObject::invokeMethod(textPane, "openFind");
+                wait(100);
+                if (auto* field = findVisibleItem(QStringLiteral("textFindField")))
+                    field->setProperty("text", QStringLiteral(".bin"));
+                // descriptor.bin, values.bin (twice) and capture.bin: matches marked, counted.
+                textView = lines && awaitItem("textFindCount", [&](QQuickItem* item) {
+                    return lines->property("matchCount").toInt() >= 3 &&
+                           item->property("text").toString().startsWith(QStringLiteral("1 of "));
+                });
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && textView) {
+                    const QFileInfo file(path);
+                    wait(250);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-text-find.png")));
+                }
+                QMetaObject::invokeMethod(textPane, "closeFind");
+            }
+            std::printf("text: lines and Find=%d\n", textView);
+            call(root, "closeViewerTab", app.openFiles().rowOf(
+                QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("readme.txt"))));
             open("/data/capture.bin");
             const bool hex = awaitItem("fileViewerHex", [](QQuickItem* item) {
                 return item->property("size").toLongLong() == 1048592 &&
@@ -457,7 +501,8 @@ int main(int argc, char** argv)
                     QFile out(unknown);
                     if (out.open(QIODevice::WriteOnly) && out.write(foreign) == foreign.size()) {
                         out.close();
-                        call(root, "showViewerTab", app.openFiles().open(QFileInfo(unknown).absoluteFilePath()));
+                        // File › Open file…'s own path: a file from disk in the Viewer.
+                        call(root, "openLocalFile", QFileInfo(unknown).absoluteFilePath());
                         asksForDescriptor = awaitItem("valuesNeedsDescriptor", [](QQuickItem*) { return true; });
                         if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && asksForDescriptor) {
                             const QFileInfo file(path);
@@ -609,7 +654,8 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
-            return listed && identified && named && table && hex && descriptorView && valuesView && liveRead &&
+            return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
+                   valuesView && liveRead &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
@@ -827,7 +873,8 @@ int main(int argc, char** argv)
             // The menus read as written: every title and item, in order.
             const QStringList menus = call(root, "menuTexts").toStringList();
             const QStringList expectedMenus{
-                QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"), QStringLiteral("E&xit"),
+                QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
+                QStringLiteral("&Open file…\tCtrl+O"), QStringLiteral("E&xit"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
                 QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),

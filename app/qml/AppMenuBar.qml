@@ -21,6 +21,8 @@ MenuBar {
     property bool downloadsExist: false
     signal pollingToggled()
     signal aboutRequested()
+    // File › Open file…: a downloaded file, or any, in the Viewer.
+    signal openFileRequested()
     signal exitRequested()
 
     // For telemetry-qt-client-checks: every menu title and item text, in order.
@@ -51,6 +53,12 @@ MenuBar {
                                                               : bar.controller.connectSelected()
         }
         MenuItem { text: qsTr("&Disconnect"); enabled: bar.controller.linkBusy; onTriggered: bar.session.disconnect() }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "menuOpenFile"
+            text: qsTr("&Open file…\tCtrl+O")
+            onTriggered: bar.openFileRequested()
+        }
         MenuSeparator {}
         MenuItem { text: qsTr("E&xit"); onTriggered: bar.exitRequested() }
     }
