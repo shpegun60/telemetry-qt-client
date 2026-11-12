@@ -1,13 +1,25 @@
-// The menu bar: File, View, Device, Help. It acts through the connection's
-// controller and the provider it is given, and asks the window for the rest. MIT.
+// The menu bar: File, Edit, View, Device, Help. It acts through the
+// connection's controller, the provider and the Viewer in front it is given,
+// and asks the window for the rest. File carries what a Viewer tab's
+// right-click menu does, for the file in front: a menu bar is where actions
+// are found, a tab's menu the short way to them. MIT.
 import QtQuick
 import QtQuick.Controls
+import Telemetry.UX
 
 MenuBar {
     id: bar
     required property QtObject controller
     required property QtObject session
     required property QtObject provider
+    // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
+    property var viewer: null
+    readonly property var viewerContent: viewer ? viewer.content : null
+    readonly property bool viewerReady: !!viewer && viewer.ready
+    // Files open in the Viewer, for Close others.
+    property int fileCount: 0
+    signal closeOthersRequested()
+    signal closeAllRequested()
     // {name, dock} for View, and for View > Advanced.
     required property var panels
     required property var advancedPanels
@@ -59,8 +71,92 @@ MenuBar {
             text: qsTr("&Open file…\tCtrl+O")
             onTriggered: bar.openFileRequested()
         }
+        MenuItem {
+            objectName: "menuSave"
+            // A device's file is saved to its copy here, never on the device.
+            text: bar.viewerContent && bar.viewerContent.devicePath.length > 0 ? qsTr("&Save locally\tCtrl+S")
+                                                                               : qsTr("&Save\tCtrl+S")
+            enabled: !!bar.viewerContent && bar.viewerContent.modified
+            onTriggered: bar.viewer.save()
+        }
+        MenuItem {
+            objectName: "menuSaveAs"
+            text: qsTr("Save &as…\tCtrl+Shift+S")
+            enabled: bar.viewerReady
+            onTriggered: bar.viewer.saveAsRequested(bar.viewerContent.localFile)
+        }
+        MenuItem {
+            objectName: "menuReload"
+            text: qsTr("&Reload\tCtrl+R")
+            enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading
+            onTriggered: bar.viewer.askReload()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "menuClose"
+            text: qsTr("Clos&e\tCtrl+W")
+            enabled: !!bar.viewer
+            onTriggered: bar.viewer.closeRequested()
+        }
+        MenuItem {
+            text: qsTr("Close o&thers")
+            enabled: !!bar.viewer && bar.fileCount > 1
+            onTriggered: bar.closeOthersRequested()
+        }
+        MenuItem {
+            text: qsTr("Close a&ll\tCtrl+Shift+W")
+            enabled: !!bar.viewer
+            onTriggered: bar.closeAllRequested()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "menuCopyPath"
+            text: qsTr("Copy &path\tAlt+Shift+C")
+            enabled: !!bar.viewer && bar.viewer.shownPath.length > 0
+            onTriggered: Clipboard.setText(bar.viewer.shownPath)
+        }
+        MenuItem {
+            text: qsTr("Copy local pat&h")
+            enabled: bar.viewerReady
+            onTriggered: Clipboard.setText(bar.viewerContent.localFile)
+        }
+        MenuItem {
+            text: qsTr("Show in &folder\tAlt+Shift+R")
+            enabled: bar.viewerReady
+            onTriggered: bar.viewer.showInFolderRequested(bar.viewerContent.localFile)
+        }
+        MenuItem {
+            text: qsTr("Open in another pro&gram")
+            enabled: bar.viewerReady
+            onTriggered: bar.viewer.openExternallyRequested(bar.viewerContent.localFile)
+        }
         MenuSeparator {}
         MenuItem { text: qsTr("E&xit"); onTriggered: bar.exitRequested() }
+    }
+    Menu {
+        title: qsTr("&Edit")
+        MenuItem {
+            text: qsTr("&Undo\tCtrl+Z")
+            enabled: !!bar.viewerContent && bar.viewerContent.canUndo
+            onTriggered: bar.viewerContent.undo()
+        }
+        MenuItem {
+            text: qsTr("&Redo\tCtrl+Y")
+            enabled: !!bar.viewerContent && bar.viewerContent.canRedo
+            onTriggered: bar.viewerContent.redo()
+        }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "menuEditBytes"
+            text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes") : qsTr("&Edit the bytes")
+            enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0
+            onTriggered: bar.viewerContent.editing ? bar.viewer.stopEditing() : bar.viewer.startEditing()
+        }
+        MenuItem {
+            text: qsTr("&Discard the changes…")
+            enabled: !!bar.viewerContent && bar.viewerContent.modified
+            onTriggered: bar.viewer.askDiscard()
+        }
     }
     Menu {
         title: qsTr("&View")
