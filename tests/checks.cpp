@@ -5,6 +5,7 @@
 #include "Batch.hpp"
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
+#include "WideValues.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -24,6 +25,8 @@
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <cstdio>
 #include <functional>
@@ -407,11 +410,76 @@ int main(int argc, char** argv)
                 return item->property("rows").toInt() >= 1;
             });
             std::printf("descriptor: its own view=%d\n", descriptorView);
-            // With --screenshot, the descriptor's view and its bytes with their regions.
+            // A tree row's depth and name, as the view shows them.
+            const auto rowDepth = [](QQuickItem* tree, int row) {
+                int depth = -1;
+                QMetaObject::invokeMethod(tree, "depth", Q_RETURN_ARG(int, depth), Q_ARG(int, row));
+                return depth;
+            };
+            const auto rowName = [](QQuickItem* tree, int row) {
+                QModelIndex index;
+                QMetaObject::invokeMethod(tree, "index", Q_RETURN_ARG(QModelIndex, index), Q_ARG(int, row), Q_ARG(int, 0));
+                return index.data().toString();
+            };
+            // Opens the first row with this name; false when there is none.
+            const auto expandNamed = [&](QQuickItem* tree, const QString& name) {
+                for (int row = 0; row < tree->property("rows").toInt(); ++row) {
+                    if (rowName(tree, row) == name) {
+                        QMetaObject::invokeMethod(tree, "expand", Q_ARG(int, row));
+                        wait(100);
+                        return true;
+                    }
+                }
+                return false;
+            };
+            // It opens folded: only the categories, every one closed.
+            bool descriptorFolded = false;
+            if (auto* tree = descriptorView ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
+                wait(150);
+                const int rows = tree->property("rows").toInt();
+                descriptorFolded = rows >= 1;
+                for (int row = 0; row < rows; ++row) {
+                    bool expanded = true;
+                    QMetaObject::invokeMethod(tree, "isExpanded", Q_RETURN_ARG(bool, expanded), Q_ARG(int, row));
+                    descriptorFolded = descriptorFolded && rowDepth(tree, row) == 0 && !expanded;
+                }
+            }
+            std::printf("descriptor: opens folded=%d\n", descriptorFolded);
+            const auto descriptorShot = [&](const char* suffix) {
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && descriptorView) {
+                    const QFileInfo file(path);
+                    wait(200);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1String(suffix)));
+                }
+            };
+            descriptorShot("-descriptor.png");
+            // A row opened makes its members: Fields, the group "device", its Config struct.
+            bool membersOnOpen = false;
+            if (auto* tree = descriptorFolded ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
+                if (expandNamed(tree, QStringLiteral("Fields")) && expandNamed(tree, QStringLiteral("device"))) {
+                    const int before = tree->property("rows").toInt();
+                    int configRow = -1;
+                    for (int row = 0; row < before && configRow < 0; ++row)
+                        configRow = rowName(tree, row) == QStringLiteral("Config") ? row : -1;
+                    membersOnOpen = configRow >= 0 && expandNamed(tree, QStringLiteral("Config")) &&
+                                    tree->property("rows").toInt() > before && rowDepth(tree, configRow + 1) == 3;
+                }
+            }
+            std::printf("descriptor: members made when opened=%d\n", membersOnOpen);
+            descriptorShot("-descriptor-open.png");
+            // Find waits for the typing to pause, then counts: Config's SamplePeriodMs, once.
+            bool descriptorFound = false;
+            if (auto* findField = descriptorView ? findVisibleItem(QStringLiteral("descriptorFind")) : nullptr) {
+                findField->setProperty("text", QStringLiteral("SamplePeriod"));
+                descriptorFound = awaitItem("descriptorMatches", [](QQuickItem* item) {
+                    return item->property("text").toString() == QStringLiteral("1 match");
+                });
+                findField->setProperty("text", QString());
+            }
+            std::printf("descriptor: Find counts after typing=%d\n", descriptorFound);
+            // With --screenshot, the descriptor's bytes with their regions.
             if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && descriptorView) {
                 const QFileInfo file(path);
-                wait(200);
-                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-descriptor.png")));
                 if (auto* hexButton = findVisibleItem(QStringLiteral("fileViewerMode_hex"))) {
                     QMetaObject::invokeMethod(hexButton, "clicked");
                     wait(150);
@@ -517,6 +585,49 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("values: asks for its descriptor=%d\n", asksForDescriptor);
+            // An array longer than a step: 256 elements, then a "Show 256 more
+            // of 600" row that brings the next ones; the tree opens folded.
+            bool valuesFolded = false, moreRow = false, moreShown = false;
+            {
+                QTemporaryDir wideFolder;
+                const auto wideValues = wideFolder.isValid() ? checks::writeWideValues(wideFolder.path()) : QString{};
+                if (!wideValues.isEmpty()) {
+                    call(root, "openLocalFile", wideValues);
+                    auto* view = awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })
+                                     ? findVisibleItem(QStringLiteral("valuesView"))
+                                     : nullptr;
+                    auto* tree = view ? findVisibleItem(QStringLiteral("valuesTree")) : nullptr;
+                    if (tree) {
+                        wait(150);
+                        valuesFolded = tree->property("rows").toInt() == 1 && rowDepth(tree, 0) == 0;
+                        // The group, then Counts: its first step and the "more" row after it.
+                        if (expandNamed(tree, QStringLiteral("wide")) && expandNamed(tree, QStringLiteral("Counts"))) {
+                            moreRow = tree->property("rows").toInt() == 1 + 2 + 257 &&
+                                      rowName(tree, 258) == QStringLiteral("Show 256 more · 256 of 600 shown") &&
+                                      rowName(tree, 257) == QStringLiteral("[255]");
+                            // The "more" row in view, for the screenshot.
+                            QQmlExpression scroll(qmlContext(tree), tree, QStringLiteral("positionViewAtRow(259, TableView.Contain)"));
+                            scroll.evaluate();
+                        }
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && moreRow) {
+                            const QFileInfo file(path);
+                            wait(250);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-more.png")));
+                        }
+                        if (moreRow) {
+                            QModelIndex more;
+                            QMetaObject::invokeMethod(tree, "index", Q_RETURN_ARG(QModelIndex, more), Q_ARG(int, 258), Q_ARG(int, 0));
+                            QMetaObject::invokeMethod(view, "showMore", Q_ARG(QVariant, QVariant::fromValue(more)));
+                            wait(150);
+                            moreShown = tree->property("rows").toInt() == 1 + 2 + 513 &&
+                                        rowName(tree, 514) == QStringLiteral("Show 88 more · 512 of 600 shown") &&
+                                        rowName(tree, 258) == QStringLiteral("[256]");
+                        }
+                    }
+                    call(root, "closeViewerTab", app.openFiles().rowOf(QFileInfo(wideValues).absoluteFilePath()));
+                }
+            }
+            std::printf("values: opens folded=%d more row=%d shows more=%d\n", valuesFolded, moreRow, moreShown);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -657,7 +768,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   valuesView && liveRead &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && moreRow && moreShown &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
