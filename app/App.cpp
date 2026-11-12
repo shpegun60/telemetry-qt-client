@@ -245,6 +245,10 @@ App::App(const Options& options)
     // their own views: values against the connected device's descriptor or one
     // downloaded into a device's folder, and read live through the connection.
     telemetry::ux::installTelemetryCodecs(openFiles_);
+    // A file read for the Viewer leaves the device's bytes as read in its
+    // device's folder (.device-bytes); each copy is compared against them.
+    transfers_.setKeepDeviceBytes(true);
+    openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
     telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [filesRoot, filesFallbackRoot] {
         return QStringList{filesRoot, filesFallbackRoot};
     });

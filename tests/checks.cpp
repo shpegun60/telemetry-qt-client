@@ -669,7 +669,7 @@ int main(int argc, char** argv)
             // the tab asks first and Discard keeps the copy on disk; edited again
             // and saved, the copy on disk has the byte; then put back.
             bool editTyped = false, tabMenuEdits = false, closeAsked = false, discardKept = false, saveWritten = false,
-                 replacedAll = false;
+                 replacedAll = false, deviceLayer = false;
             {
                 const auto capturePath = QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("data/capture.bin"));
                 const auto typeHex = [&](QQuickItem* grid, const QString& digits) {
@@ -766,10 +766,39 @@ int main(int argc, char** argv)
                         QMetaObject::invokeMethod(save, "clicked");
                     wait(150);
                     saveWritten = firstByte() == QByteArray("X") && content && !content->property("modified").toBool();
-                    QMetaObject::invokeMethod(grid, "moveTo", Q_ARG(qint64, 0), Q_ARG(bool, false));
-                    typeHex(grid, QStringLiteral("54"));
-                    QMetaObject::invokeMethod(content, "save");
-                    content->setProperty("editing", false);
+                    // The device's layer: saved here, not the device's - said on
+                    // the status line; Restore puts the device's bytes back as one
+                    // step, then saved like any edit.
+                    if (content) {
+                        content->setProperty("editing", false);
+                        wait(100);
+                        auto* state = findVisibleItem(QStringLiteral("hexEditState"));
+                        deviceLayer = content->property("hasReference").toBool() &&
+                                      content->property("referenceDiffers").toLongLong() == 1 && state &&
+                                      state->property("text").toString() ==
+                                          QStringLiteral("Saved here · 1 byte differs from the device");
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                            const QFileInfo file(path);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-device-layer.png")));
+                        }
+                        auto* viewer = findVisibleItem(QStringLiteral("fileViewer"));
+                        if (viewer)
+                            QMetaObject::invokeMethod(viewer, "askRestore");
+                        wait(150);
+                        auto* restore = viewer ? viewer->findChild<QObject*>(QStringLiteral("restoreDeviceDialog")) : nullptr;
+                        deviceLayer = deviceLayer && restore && restore->property("visible").toBool();
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && restore) {
+                            const QFileInfo file(path);
+                            wait(150);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-restore.png")));
+                        }
+                        if (restore)
+                            QMetaObject::invokeMethod(restore, "accept");
+                        wait(150);
+                        deviceLayer = deviceLayer && content->property("referenceDiffers").toLongLong() == 0 &&
+                                      content->property("modified").toBool();
+                        QMetaObject::invokeMethod(content, "save");
+                    }
                     saveWritten = saveWritten && firstByte() == QByteArray("T");
                     call(root, "closeViewerTab", app.openFiles().rowOf(capturePath));
                 }
@@ -803,8 +832,9 @@ int main(int argc, char** argv)
                     call(root, "closeViewerTab", app.openFiles().rowOf(capturePath));
                 }
             }
-            std::printf("hex: typed=%d tab menu=%d close asks=%d discard keeps the copy=%d save writes=%d replace all=%d\n",
-                        editTyped, tabMenuEdits, closeAsked, discardKept, saveWritten, replacedAll);
+            std::printf("hex: typed=%d tab menu=%d close asks=%d discard keeps the copy=%d save writes=%d replace all=%d "
+                        "device layer=%d\n",
+                        editTyped, tabMenuEdits, closeAsked, discardKept, saveWritten, replacedAll, deviceLayer);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -945,7 +975,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && closeAsked && discardKept && saveWritten &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
@@ -1172,7 +1202,8 @@ int main(int argc, char** argv)
                 QStringLiteral("Open in another pro&gram"), QStringLiteral("E&xit"),
                 QStringLiteral("&Edit"), QStringLiteral("&Undo\tCtrl+Z"), QStringLiteral("&Redo\tCtrl+Y"),
                 QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
-                QStringLiteral("&Edit the bytes"), QStringLiteral("&Discard the changes…"),
+                QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
+                QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
                 QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
