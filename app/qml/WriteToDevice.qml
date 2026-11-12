@@ -80,6 +80,12 @@ Item {
         if (!viewer || !viewer.content || viewer.content.devicePath.length === 0)
             return ""
         const content = viewer.content
+        // The connection's own files are never written from here, whatever
+        // their Stat says; the identity changes through the rename.
+        if (session.protocolFile(content.devicePath))
+            return content.devicePath === "/telemetry/identity.bin" && session.renamable
+                ? qsTr("%1 holds the device's name: use Device › Rename the device…").arg(content.devicePath)
+                : qsTr("%1 is one of the connection's own files and is not written from here").arg(content.devicePath)
         if (!session.ready && !session.filesOnly)
             return qsTr("Connect to write")
         if (files.loading)

@@ -937,7 +937,8 @@ int main(int argc, char** argv)
             // dialog, then Write again (the finished rows cleared on the way,
             // so its row moves); settings.csv, which the device keeps. With
             // --screenshot the question, the finished row and both dialogs.
-            bool writeAsked = false, written = false, conflicted = false, stoppedPartWay = false, kept = false;
+            bool writeAsked = false, written = false, conflicted = false, stoppedPartWay = false, kept = false,
+                 identityHeld = false;
             {
                 using Transfers = telemetry::ux::DeviceFileTransfers;
                 const auto shotWrite = [&](const QString& suffix) {
@@ -1090,10 +1091,20 @@ int main(int argc, char** argv)
                 kept = writeFirstByte("/config/settings.csv", QStringLiteral("4E"), Way::Plain, false).second ==
                            QStringLiteral("Written · checked") &&
                        writtenSame();
+                // The identity: its Stat says Writable, but it is the
+                // protocol's; the write is not offered, and the rename named.
+                open("/telemetry/identity.bin");
+                if (awaitItem("fileViewer", [](QQuickItem* item) { return item->property("ready").toBool(); })) {
+                    wait(100);
+                    auto* tools = findVisibleItem(QStringLiteral("windowEditTools"));
+                    auto* button = findVisibleItem(QStringLiteral("writeToDevice"));
+                    identityHeld = tools && button && !button->property("enabled").toBool() &&
+                                   tools->property("writeBlocked").toString().contains(QStringLiteral("Rename the device"));
+                }
                 call(root, "closeAllViewerTabs");
             }
-            std::printf("write: asked=%d written=%d conflict=%d stopped part way=%d kept=%d\n", writeAsked, written,
-                        conflicted, stoppedPartWay, kept);
+            std::printf("write: asked=%d written=%d conflict=%d stopped part way=%d kept=%d identity held=%d\n",
+                        writeAsked, written, conflicted, stoppedPartWay, kept, identityHeld);
             // Renamed from the program: Device > Rename the device… - off while
             // Read-only - a name the identity cannot hold refused as it is
             // typed, then the name, the device's answer read back and the
@@ -1234,7 +1245,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
+                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
