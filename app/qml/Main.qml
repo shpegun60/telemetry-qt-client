@@ -85,6 +85,12 @@ ApplicationWindow {
                 panelOpen: selector.panelOpen
             }
             PollingChip { provider: device; visible: device.watchActive }
+            ToolSeparator {}
+            // The Viewer's file in front: Edit, Save, Undo, Redo.
+            FileEditTools {
+                objectName: "windowEditTools"
+                viewer: window.frontViewer
+            }
             Item { Layout.fillWidth: true }
             HeaderButton {
                 objectName: "allowChanges"
@@ -103,6 +109,10 @@ ApplicationWindow {
         controller: connectionController
         session: connection
         provider: device
+        viewer: window.frontViewer
+        fileCount: openFiles.count
+        onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
+        onCloseAllRequested: window.closeAllViewerTabs()
         panels: [
             { name: qsTr("Device tree"), dock: treeDock },
             { name: qsTr("Watchlist"), dock: watchDock },
@@ -312,9 +322,13 @@ ApplicationWindow {
                                 required property string name
                                 required property string devicePath
                                 required property bool loading
+                                required property var content
                                 // The device's own name, never replaced; two of the
-                                // same name carry their folder (OpenFiles).
-                                text: name
+                                // same name carry their folder (OpenFiles). A dot
+                                // after it while it has edits not saved.
+                                readonly property bool unsaved: !!content && content.modified
+                                text: unsaved ? qsTr("%1 ●").arg(name) : name
+                                Accessible.name: unsaved ? qsTr("%1, not saved").arg(name) : name
                                 width: implicitWidth
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8
@@ -346,6 +360,15 @@ ApplicationWindow {
                                         tabMenu.popup(viewerTab, point.position.x, point.position.y)
                                     }
                                 }
+                                // The same menu from the keyboard: the Menu key or Shift+F10.
+                                Keys.onPressed: function(event) {
+                                    if (event.key === Qt.Key_Menu
+                                            || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
+                                        tabMenu.row = viewerTab.index
+                                        tabMenu.popup(viewerTab, 0, viewerTab.height)
+                                        event.accepted = true
+                                    }
+                                }
                                 // While the file is read: a line along the tab's edge.
                                 Rectangle {
                                     visible: viewerTab.loading
@@ -372,6 +395,10 @@ ApplicationWindow {
                             // Its `content` comes from the OpenFiles row of the same name.
                             FileViewer {
                                 required property int index
+                                // Editing's actions are on the window's toolbar, the
+                                // file's in its tab's menu (a right click, or the Menu key).
+                                editToolsShown: false
+                                menuButtonShown: false
                                 reloadable: deviceFiles.available && content.devicePath.length > 0
                                 onReloadRequested: window.reopenDeviceFile(content.devicePath)
                                 onCancelRequested: window.closeViewerTab(index)
@@ -570,6 +597,16 @@ ApplicationWindow {
     }
     function openDeviceFileAs(file, view) {
         const local = fileTransfers.localPathFor(deviceFolder(), file.path)
+        // Read again over a tab with edits not saved: asked first.
+        const open = openFiles.rowOf(local)
+        const viewer = open >= 0 ? viewerPages.itemAt(open) : null
+        if (viewer && viewer.content.modified) {
+            const name = file.path.substring(file.path.lastIndexOf("/") + 1)
+            unsavedChanges.ask([name], function() { return viewer.content.save() },
+                               function() { viewer.content.discard() },
+                               function() { window.openDeviceFileAs(file, view) })
+            return
+        }
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local) < 0)
@@ -598,31 +635,102 @@ ApplicationWindow {
                 viewer.focusContent()
         })
     }
+    // Closes tabs; those with edits not saved are asked about first, all in
+    // one question, and the rest close only once it is answered.
+    function closeViewerTabs(rows) {
+        // Kept by their local copies, never by the content objects: a tab may
+        // go while the question is open.
+        const files = rows.filter(function(row) { return row >= 0 && row < openFiles.count })
+                          .map(function(row) { return viewerPages.itemAt(row) })
+                          .filter(function(viewer) { return !!viewer })
+                          .map(function(viewer) { return viewer.content.localFile })
+        const contentOf = function(localFile) {
+            const viewer = viewerPages.itemAt(openFiles.rowOf(localFile))
+            return viewer ? viewer.content : null
+        }
+        const edited = files.filter(function(localFile) {
+            const content = contentOf(localFile)
+            return !!content && content.modified
+        })
+        const names = edited.map(function(localFile) {
+            const content = contentOf(localFile)
+            const path = content.devicePath.length > 0 ? content.devicePath : content.localFile
+            return path.substring(path.lastIndexOf("/") + 1)
+        })
+        unsavedChanges.ask(names, function() {
+            // Only what is still edited: a second Save after a failure writes nothing twice.
+            for (const localFile of edited) {
+                const content = contentOf(localFile)
+                if (!content || !content.modified)
+                    continue
+                const problem = content.save()
+                if (problem.length > 0)
+                    return problem
+            }
+            return ""
+        }, function() {
+            for (const localFile of edited) {
+                const content = contentOf(localFile)
+                if (content)
+                    content.discard()
+            }
+        }, function() {
+            // Rows move as tabs close: each file is found again by its copy.
+            for (const localFile of files) {
+                const row = openFiles.rowOf(localFile)
+                if (row < 0)
+                    continue
+                fileTransfers.cancelFor(localFile)
+                openFiles.close(row)
+            }
+        })
+    }
     function closeViewerTab(row) {
-        if (row < 0 || row >= openFiles.count)
-            return
-        const viewer = viewerPages.itemAt(row)
-        if (viewer)
-            fileTransfers.cancelFor(viewer.content.localFile)
-        openFiles.close(row)
+        closeViewerTabs([row])
     }
     // The tab menu's closes: every other tab, those to the right, all.
     function closeOtherViewerTabs(row) {
-        for (let i = openFiles.count - 1; i >= 0; --i)
+        const rows = []
+        for (let i = 0; i < openFiles.count; ++i)
             if (i !== row)
-                closeViewerTab(i)
+                rows.push(i)
+        closeViewerTabs(rows)
     }
     function closeViewerTabsRightOf(row) {
-        for (let i = openFiles.count - 1; i > row; --i)
-            closeViewerTab(i)
+        const rows = []
+        for (let i = row + 1; i < openFiles.count; ++i)
+            rows.push(i)
+        closeViewerTabs(rows)
     }
     function closeAllViewerTabs() {
-        for (let i = openFiles.count - 1; i >= 0; --i)
-            closeViewerTab(i)
+        const rows = []
+        for (let i = 0; i < openFiles.count; ++i)
+            rows.push(i)
+        closeViewerTabs(rows)
     }
+    // Quitting with edits not saved asks first.
+    property bool quitting: false
+    onClosing: function(close) {
+        if (window.quitting)
+            return
+        const names = openFiles.modifiedNames()
+        if (names.length === 0)
+            return
+        close.accepted = false
+        unsavedChanges.ask(names, function() { return openFiles.saveAll() }, function() { openFiles.discardAll() },
+                           function() {
+                               window.quitting = true
+                               window.close()
+                           })
+    }
+    UnsavedChangesDialog { id: unsavedChanges }
     function currentViewer() {
-        return openFiles.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
+        // count read here so a binding calling this follows the pages too.
+        return openFiles.count > 0 && viewerPages.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
     }
+    // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
+    // tab in front, while the Viewer is open.
+    readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
     // Save as: the local copy, byte for byte, where a save dialog says.
     function saveViewerFileAs(localFile) {
         if (!localFile || localFile.length === 0)
@@ -656,7 +764,15 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().reloadable
-        onActivated: window.reopenDeviceFile(window.currentViewer().content.devicePath)
+        onActivated: window.currentViewer().askReload()
+    }
+    // Ctrl+S saves the file in front from anywhere in the window; inside the
+    // Viewer its own Ctrl+S does, so the two are never both on. The Device
+    // files list keeps Ctrl+S for Download.
+    Shortcut {
+        sequences: [StandardKey.Save]
+        enabled: !!window.frontViewer && !window.frontViewer.activeFocus && window.frontViewer.content.modified
+        onActivated: window.frontViewer.save()
     }
     Shortcut {
         sequence: "Ctrl+Shift+S"
@@ -678,6 +794,12 @@ ApplicationWindow {
         id: tabMenu
         objectName: "viewerTabMenu"
         property int row: -1
+        // Opened from a tab, the menu takes that tab as its parent; it goes
+        // back to its own as it hides, so a tab closed from it leaves it no
+        // parent that is gone (that crashed the next opening).
+        property Item homeParent: null
+        Component.onCompleted: homeParent = parent
+        onAboutToHide: parent = homeParent
         readonly property var viewer: row >= 0 && row < openFiles.count ? viewerPages.itemAt(row) : null
         MenuItem {
             objectName: "viewerTabMenuClose"
@@ -706,9 +828,24 @@ ApplicationWindow {
             objectName: "viewerTabMenuReload"
             text: qsTr("&Reload%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable
-            onTriggered: window.reopenDeviceFile(tabMenu.viewer.content.devicePath)
+            onTriggered: tabMenu.viewer.askReload()
         }
         MenuSeparator {}
+        // The edits' actions, while there are edits.
+        MenuItem {
+            objectName: "viewerTabMenuSaveEdited"
+            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
+            height: visible ? implicitHeight : 0
+            text: qsTr("Save the &edited bytes as…")
+            onTriggered: tabMenu.viewer.saveEditedCopy()
+        }
+        MenuItem {
+            objectName: "viewerTabMenuDiscard"
+            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
+            height: visible ? implicitHeight : 0
+            text: qsTr("&Discard the changes…")
+            onTriggered: tabMenu.viewer.askDiscard()
+        }
         MenuItem {
             objectName: "viewerTabMenuSaveAs"
             text: qsTr("&Save as…\tCtrl+Shift+S")

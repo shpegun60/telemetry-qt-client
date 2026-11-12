@@ -665,6 +665,116 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("json: file order=%d members made when opened=%d\n", jsonShown, jsonOpened);
+            // Editing the bytes: Edit, two hex digits, the change marked; closing
+            // the tab asks first and Discard keeps the copy on disk; edited again
+            // and saved, the copy on disk has the byte; then put back.
+            bool editTyped = false, tabMenuEdits = false, closeAsked = false, discardKept = false, saveWritten = false;
+            {
+                const auto capturePath = QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("data/capture.bin"));
+                const auto typeHex = [&](QQuickItem* grid, const QString& digits) {
+                    for (const QChar c : digits) {
+                        const auto upper = c.toUpper().unicode();
+                        const int key = upper >= 'A' ? Qt::Key_A + (upper - 'A') : Qt::Key_0 + (upper - '0');
+                        QKeyEvent down(QEvent::KeyPress, key, Qt::NoModifier, QString(c));
+                        QKeyEvent up(QEvent::KeyRelease, key, Qt::NoModifier, QString(c));
+                        QCoreApplication::sendEvent(grid, &down);
+                        QCoreApplication::sendEvent(grid, &up);
+                    }
+                    wait(100);
+                };
+                const auto firstByte = [&] {
+                    QFile file(capturePath);
+                    return file.open(QIODevice::ReadOnly) ? file.read(1) : QByteArray{};
+                };
+                const auto startEditing = [&]() -> QQuickItem* {
+                    open("/data/capture.bin");
+                    if (!awaitItem("fileViewerHex", [](QQuickItem* item) { return item->property("size").toLongLong() > 0; }))
+                        return nullptr;
+                    auto* grid = findVisibleItem(QStringLiteral("fileViewerHex"));
+                    if (auto* edit = findVisibleItem(QStringLiteral("hexEdit")))
+                        QMetaObject::invokeMethod(edit, "clicked");
+                    wait(100);
+                    QMetaObject::invokeMethod(grid, "moveTo", Q_ARG(qint64, 0), Q_ARG(bool, false));
+                    grid->forceActiveFocus();
+                    return grid;
+                };
+                if (auto* grid = startEditing()) {
+                    auto* content = grid->property("content").value<QObject*>();
+                    typeHex(grid, QStringLiteral("58"));
+                    editTyped = content && content->property("editing").toBool() &&
+                                content->property("editedBytes").toLongLong() == 1 &&
+                                findVisibleItem(QStringLiteral("hexEditState")) != nullptr &&
+                                findVisibleItem(QStringLiteral("hexEditState"))->property("text").toString() ==
+                                    QStringLiteral("Editing · 1 byte changed") &&
+                                // The window's toolbar acts on the tab in front and names its file.
+                                findVisibleItem(QStringLiteral("hexSave")) != nullptr &&
+                                findVisibleItem(QStringLiteral("hexSave"))->property("enabled").toBool() &&
+                                findVisibleItem(QStringLiteral("hexSave"))->property("text").toString().contains(
+                                    QStringLiteral("capture.bin"));
+                    // The file's actions are its tab's menu - no ⋯ and, for a file
+                    // with one view, no row above the bytes - with the edits'
+                    // actions while there are edits; Shift+F10 on the tab opens it.
+                    auto* fileTabs = findItem(QStringLiteral("viewerTabs"));
+                    if (auto* tabMenu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu"));
+                        tabMenu && fileTabs) {
+                        auto* tab = fileTabs->property("currentItem").value<QQuickItem*>();
+                        QKeyEvent shiftF10(QEvent::KeyPress, Qt::Key_F10, Qt::ShiftModifier);
+                        if (tab)
+                            QCoreApplication::sendEvent(tab, &shiftF10);
+                        wait(150);
+                        auto* discard = root->findChild<QObject*>(QStringLiteral("viewerTabMenuDiscard"));
+                        auto* saveEdited = root->findChild<QObject*>(QStringLiteral("viewerTabMenuSaveEdited"));
+                        tabMenuEdits = tabMenu->property("visible").toBool() &&
+                                       tabMenu->property("row").toInt() == app.openFiles().rowOf(capturePath) &&
+                                       discard && discard->property("visible").toBool() && saveEdited &&
+                                       saveEdited->property("visible").toBool() &&
+                                       findVisibleItem(QStringLiteral("fileViewerTopRow")) == nullptr &&
+                                       findVisibleItem(QStringLiteral("fileViewerMore")) == nullptr;
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                            const QFileInfo file(path);
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-tab-menu-edits.png")));
+                        }
+                        tabMenu->setProperty("visible", false);
+                        wait(100);
+                        grid->forceActiveFocus();
+                    }
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && editTyped) {
+                        const QFileInfo file(path);
+                        wait(250);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-edit.png")));
+                    }
+                    const auto row = app.openFiles().rowOf(capturePath);
+                    call(root, "closeViewerTab", row);
+                    wait(150);
+                    auto* dialog = root->findChild<QObject*>(QStringLiteral("unsavedChangesDialog"));
+                    closeAsked = dialog && dialog->property("visible").toBool() && app.openFiles().rowOf(capturePath) >= 0;
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && closeAsked) {
+                        const QFileInfo file(path);
+                        wait(250);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-unsaved.png")));
+                    }
+                    if (dialog)
+                        QMetaObject::invokeMethod(dialog, "discarded");
+                    wait(150);
+                    discardKept = app.openFiles().rowOf(capturePath) < 0 && firstByte() == QByteArray("T");
+                }
+                if (auto* grid = startEditing()) {
+                    auto* content = grid->property("content").value<QObject*>();
+                    typeHex(grid, QStringLiteral("58"));
+                    if (auto* save = findVisibleItem(QStringLiteral("hexSave")))
+                        QMetaObject::invokeMethod(save, "clicked");
+                    wait(150);
+                    saveWritten = firstByte() == QByteArray("X") && content && !content->property("modified").toBool();
+                    QMetaObject::invokeMethod(grid, "moveTo", Q_ARG(qint64, 0), Q_ARG(bool, false));
+                    typeHex(grid, QStringLiteral("54"));
+                    QMetaObject::invokeMethod(content, "save");
+                    content->setProperty("editing", false);
+                    saveWritten = saveWritten && firstByte() == QByteArray("T");
+                    call(root, "closeViewerTab", app.openFiles().rowOf(capturePath));
+                }
+            }
+            std::printf("hex: typed=%d tab menu=%d close asks=%d discard keeps the copy=%d save writes=%d\n", editTyped, tabMenuEdits, closeAsked,
+                        discardKept, saveWritten);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -805,7 +915,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
@@ -1024,7 +1134,14 @@ int main(int argc, char** argv)
             const QStringList menus = call(root, "menuTexts").toStringList();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
-                QStringLiteral("&Open file…\tCtrl+O"), QStringLiteral("E&xit"),
+                QStringLiteral("&Open file…\tCtrl+O"), QStringLiteral("&Save\tCtrl+S"),
+                QStringLiteral("Save &as…\tCtrl+Shift+S"), QStringLiteral("&Reload\tCtrl+R"),
+                QStringLiteral("Clos&e\tCtrl+W"), QStringLiteral("Close o&thers"),
+                QStringLiteral("Close a&ll\tCtrl+Shift+W"), QStringLiteral("Copy &path\tAlt+Shift+C"),
+                QStringLiteral("Copy local pat&h"), QStringLiteral("Show in &folder\tAlt+Shift+R"),
+                QStringLiteral("Open in another pro&gram"), QStringLiteral("E&xit"),
+                QStringLiteral("&Edit"), QStringLiteral("&Undo\tCtrl+Z"), QStringLiteral("&Redo\tCtrl+Y"),
+                QStringLiteral("&Edit the bytes"), QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
                 QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
