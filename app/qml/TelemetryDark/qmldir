@@ -4,3 +4,10 @@ TextField 2.15 TextField.qml
 MenuItem 2.15 MenuItem.qml
 Menu 2.15 Menu.qml
 Button 2.15 Button.qml
+CheckBox 2.15 CheckBox.qml
+ToolButton 2.15 ToolButton.qml
+ComboBox 2.15 ComboBox.qml
+SpinBox 2.15 SpinBox.qml
+MenuBar 2.15 MenuBar.qml
+MenuBarItem 2.15 MenuBarItem.qml
+ToolSeparator 2.15 ToolSeparator.qml

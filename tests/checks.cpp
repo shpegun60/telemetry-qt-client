@@ -23,7 +23,9 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
+#include <QtGui/QColor>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QPalette>
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
@@ -31,6 +33,7 @@
 #include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <cstdio>
+#include <algorithm>
 #include <functional>
 
 namespace {
@@ -197,6 +200,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
+    arguments.addOption({QStringLiteral("zoom"), QStringLiteral("Start at this View > Zoom step, in percent (80..200)"), QStringLiteral("percent")});
     arguments.process(application);
     const bool smoke = arguments.isSet(QStringLiteral("smoke-test"));
     const bool batchLifecycle = arguments.isSet(QStringLiteral("batch-lifecycle-test"));
@@ -256,6 +260,12 @@ int main(int argc, char** argv)
         stored.setValue(QStringLiteral("connections/last"), QJsonDocument(QJsonObject{
             {QStringLiteral("method"), QStringLiteral("tcp")}, {QStringLiteral("settings"), earlier}})
             .toJson(QJsonDocument::Compact));
+        stored.sync();
+    }
+    // --zoom: the window at that View > Zoom step, for screenshots at each size.
+    if (const auto zoom = arguments.value(QStringLiteral("zoom")); !zoom.isEmpty()) {
+        QSettings stored(options.settingsFile, QSettings::IniFormat);
+        stored.setValue(QStringLiteral("view/zoom"), zoom.toInt());
         stored.sync();
     }
     telemetry_client::App app(options);
@@ -908,6 +918,18 @@ int main(int argc, char** argv)
                                        transfers.localPathFor(downloads.path(), path)) >= 0)
                     ++queued;
             }
+            // Transfers in a dock of their own (WINDOW_LAYOUT.md, slice 1): it
+            // opens with the rows, and Device files keeps only its list.
+            call(root, "showPanelByName", QStringLiteral("transfers"));
+            wait(150);
+            auto* transfersList = findVisibleItem(QStringLiteral("deviceFilesTransfers"));
+            auto* filesTransfers = findItem(QStringLiteral("deviceFilesTransfersPanel"));
+            const bool transfersDocked = transfersList && transfersList->property("count").toInt() >= queued &&
+                                         filesTransfers && !filesTransfers->property("visible").toBool();
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                const QFileInfo file(path);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-transfers.png")));
+            }
             timer.restart();
             while (transfers.activeCount() > 0 && timer.elapsed() < 60000)
                 wait(50);
@@ -921,11 +943,13 @@ int main(int argc, char** argv)
                                     transfers.activeCount() == 0 && captured &&
                                     QFile::exists(downloads.filePath(QStringLiteral("logs/events.csv"))) &&
                                     QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
-            std::printf("download: queued=%d saved capture=%d all=%d (%s)\n", queued, captured, downloaded,
-                        qPrintable(taken.join(QLatin1Char(' '))));
+            std::printf("download: queued=%d saved capture=%d all=%d transfers docked=%d (%s)\n", queued, captured,
+                        downloaded, transfersDocked, qPrintable(taken.join(QLatin1Char(' '))));
             // The tab menu's closes: to the right of the first leaves one tab,
             // and every tab carries its own close button.
-            const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr;
+            // Every Viewer tab, and the Watchlist/Viewer dock group (no title bar), close by a cross.
+            const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr &&
+                                      findVisibleItem(QStringLiteral("dockTabClose")) != nullptr;
             call(root, "closeViewerTabsRightOf", 0);
             const bool closedRight = tabs && tabs->property("count").toInt() == 1;
             std::printf("tabs: close buttons=%d closed to the right=%d\n", closeButtons, closedRight);
@@ -1063,7 +1087,7 @@ int main(int argc, char** argv)
                     const auto result = transfers.data(transfers.index(rowNow()), Transfers::ResultRole).toString();
                     std::printf("write: %s\n", qPrintable(result));
                     if (shots) {
-                        call(root, "showPanelByName", QStringLiteral("files"));
+                        call(root, "showPanelByName", QStringLiteral("transfers"));
                         shotWrite(QStringLiteral("-write-done.png"));
                     }
                     content->setProperty("editing", false);
@@ -1245,7 +1269,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
+                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
@@ -1285,6 +1309,130 @@ int main(int argc, char** argv)
                      emulated->property("gain").toDouble()) < 1e-3;
             std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
                         settingsOpen, inputReaches);
+            // The Device tree (T-1): closed when it arrives, the user opens it.
+            // A group's box watches every Field under it at once and says so,
+            // with Undo; a box shows all, some or none; unticked, the Fields go.
+            bool treeClosed = false, groupWatched = false, groupStates = false, undone = false,
+                 allAndNone = false, rowsAgree = true, pollingSaid = false;
+            {
+                using Model = telemetry::ux::EndpointModel;
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&, const QString&)> named =
+                    [&](const QModelIndex& parent, const QString& name) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, Model::NameRole).toString() == name)
+                            return index;
+                        if (const auto child = named(index, name); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                wait(200);
+                auto* tree = findVisibleItem(QStringLiteral("endpointTreePane"));
+                auto* view = findVisibleItem(QStringLiteral("endpointTree"));
+                auto* status = findVisibleItem(QStringLiteral("endpointWatchSelectionStatus"));
+                auto* undo = tree ? tree->findChild<QQuickItem*>(QStringLiteral("endpointWatchUndo")) : nullptr;
+                treeClosed = view && view->property("rows").toInt() == 3;
+                const auto fields = named({}, QStringLiteral("Fields"));
+                const auto signalGroup = named({}, QStringLiteral("signals"));
+                const auto measure = named({}, QStringLiteral("measure"));
+                const auto config = named({}, QStringLiteral("Config"));
+                const auto toggle = [&](const QModelIndex& index) {
+                    const bool changed = call(tree, "toggleWatch", QVariant::fromValue(index)).toBool();
+                    wait(50);
+                    return changed;
+                };
+                const auto statusText = [&] { return status ? status->property("text").toString() : QString(); };
+                if (tree && status && undo && fields.isValid() && signalGroup.isValid()) {
+                    groupWatched = toggle(signalGroup) && device.watchCount() == 65 &&
+                                   statusText() == QStringLiteral("Added 65") &&
+                                   undo->isVisible();
+                    groupStates = device.watchState(signalGroup) == Qt::Checked &&
+                                  device.watchState(fields) == Qt::PartiallyChecked &&
+                                  device.watchState(measure) == Qt::Unchecked && device.watchState(config) == -1;
+                    undone = click(undo) && device.watchCount() == 0 &&
+                             device.watchState(signalGroup) == Qt::Unchecked && !undo->isVisible();
+                    // Every Field the Watchlist can hold (Config, a struct, it cannot), then none.
+                    allAndNone = toggle(fields) && device.watchCount() == 69 &&
+                                 device.watchState(fields) == Qt::Checked && toggle(fields) &&
+                                 device.watchCount() == 0 &&
+                                 statusText() == QStringLiteral("Removed 69");
+                    // For the designer: measure ticked, the Fields opened by hand.
+                    toggle(measure);
+                    if (view)
+                        QMetaObject::invokeMethod(view, "expand", Q_ARG(int, 0));
+                    wait(300);
+                    std::printf("tree: %d rows once Fields is opened\n", view ? view->property("rows").toInt() : -1);
+                    // Every row shows the box of the node it shows, after opening
+                    // a branch moved nodes to other rows.
+                    int rowsSeen = 0;
+                    const std::function<void(QQuickItem*)> agree = [&](QQuickItem* item) {
+                        if (item->objectName() == QStringLiteral("endpointRow") && item->isVisible()) {
+                            ++rowsSeen;
+                            const auto index = item->property("sourceIndex").value<QModelIndex>();
+                            if (model->data(index, Model::NameRole).toString() != item->property("name").toString() ||
+                                item->property("boxState").toInt() != device.watchState(index))
+                                rowsAgree = false;
+                        }
+                        for (auto* child : item->childItems())
+                            agree(child);
+                    };
+                    if (view)
+                        agree(view);
+                    rowsAgree = rowsAgree && rowsSeen == 6 && device.watchState(measure) == Qt::Checked;
+                    // A zoom reaches rows the tree has already laid out: each is
+                    // Type's row high after a step in and after the reset.
+                    {
+                        auto* type = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Type");
+                        const auto rowsAreTypeRows = [&] {
+                            QList<QQuickItem*> rows;
+                            const std::function<void(QQuickItem*)> collect = [&](QQuickItem* item) {
+                                if (item->isVisible() && item->objectName() == QStringLiteral("endpointRow"))
+                                    rows.append(item);
+                                for (auto* child : item->childItems())
+                                    collect(child);
+                            };
+                            if (view)
+                                collect(view);
+                            const qreal row = type ? type->property("rowHeight").toReal() : -1;
+                            return !rows.isEmpty() && std::all_of(rows.begin(), rows.end(), [&](QQuickItem* item) {
+                                return qAbs(item->height() - row) < 0.5;
+                            });
+                        };
+                        app.zoom().zoomIn();
+                        wait(150);
+                        const bool zoomed = rowsAreTypeRows();
+                        app.zoom().reset();
+                        wait(150);
+                        rowsAgree = rowsAgree && zoomed && rowsAreTypeRows();
+                        std::printf("tree: rows follow a zoom=%d\n", zoomed);
+                    }
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree.png")));
+                    }
+                    // While it polls the boxes are off, and the line says why.
+                    device.startWatch();
+                    wait(300);
+                    pollingSaid = statusText() == QStringLiteral("Stop polling first") && !undo->isVisible();
+                    pollingSaid = !toggle(signalGroup) && pollingSaid && device.watchCount() == 4;
+                    if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                        const QFileInfo file(path);
+                        window.grabWindow().save(
+                            file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree-polling.png")));
+                    }
+                    device.stopWatch();
+                    timer.restart();
+                    while (device.watchActive() && timer.elapsed() < 5000)
+                        wait(50);
+                    device.clearWatch();
+                    wait(50);
+                }
+                std::printf("tree: closed=%d group watched=%d all, some, none=%d undo=%d every Field and none=%d "
+                            "rows show their node's box=%d off while polling=%d\n",
+                            treeClosed, groupWatched, groupStates, undone, allAndNone, rowsAgree, pollingSaid);
+            }
             // Disconnect with a read in flight, then Connect again. The session may
             // only recover with the same device: it has to come back where it was.
             const auto watchEndpoint = [&](const QString& name) {
@@ -1342,9 +1490,33 @@ int main(int argc, char** argv)
             while (!connection.ready() && timer.elapsed() < 15000)
                 wait(50);
             const bool reconnected = connection.ready() && !connection.recoveryRequired();
+            // The boxes answer again on the new connection: an empty answer
+            // while it was settling is not kept.
+            bool boxesBack = false;
+            {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> signalsGroup =
+                    [&](const QModelIndex& parent) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::NameRole).toString() ==
+                            QStringLiteral("signals"))
+                            return index;
+                        if (const auto child = signalsGroup(index); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                timer.restart();
+                while (!boxesBack && timer.elapsed() < 5000) {
+                    boxesBack = device.watchState(signalsGroup({})) >= 0;
+                    if (!boxesBack)
+                        wait(50);
+                }
+            }
             std::printf("disconnect with a read in flight: watching=%d read handed off=%d recovery required=%d, another target "
-                        "named the device to reconnect=%d; connect again: reconnected=%d %s\n", watching, polling,
-                        interrupted, namesRecovery, reconnected, qPrintable(connection.lastError()));
+                        "named the device to reconnect=%d; connect again: reconnected=%d boxes back=%d %s\n", watching, polling,
+                        interrupted, namesRecovery, reconnected, boxesBack, qPrintable(connection.lastError()));
             device.stopWatch();
             timer.restart();
             while (device.watchActive() && timer.elapsed() < 5000)
@@ -1364,8 +1536,9 @@ int main(int argc, char** argv)
                                     history.recent().isEmpty();
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
-            return connected && settingsOpen && inputReaches && watching && polling && namesRecovery &&
-                   reconnected && closed && remembered;
+            return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
+                   undone && allAndNone && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
+                   remembered;
         }
         if (connectionCheck) {
             unsigned passed = 0, failed = 0;
@@ -1474,11 +1647,14 @@ int main(int argc, char** argv)
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
+                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Transfers"),
+                QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
-                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
+                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"),
+                QStringLiteral("&Zoom"), QStringLiteral("Zoom &in\tCtrl++"), QStringLiteral("Zoom &out\tCtrl+-"),
+                QStringLiteral("&Reset zoom (100 %)\tCtrl+0"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
                 QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
@@ -1486,6 +1662,48 @@ int main(int argc, char** argv)
             if (menus != expectedMenus)
                 std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
             expect(menus == expectedMenus, "every menu title and item reads as written");
+            // The application palette is Theme's own colours, read from the
+            // singleton, so dock title bars and floating docks match the panels.
+            {
+                auto* theme = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Theme");
+                const auto palette = QGuiApplication::palette();
+                expect(theme && palette.color(QPalette::Window) == theme->property("surfaceTitleBar").value<QColor>() &&
+                           palette.color(QPalette::Highlight) == theme->property("stateSelected").value<QColor>() &&
+                           palette.color(QPalette::Text) == theme->property("textPrimary").value<QColor>(),
+                       "the application palette carries Theme's roles");
+            }
+            // View > Zoom: text and frames scale together, the percentage shows
+            // in the status bar while it is not 100 %, and Reset comes back.
+            {
+                auto& zoom = app.zoom();
+                auto* connect = findItem(QStringLiteral("connectButton"));
+                auto* zoomLink = findItem(QStringLiteral("statusZoom"));
+                const qreal before = connect ? connect->height() : 0;
+                const qreal bodyBefore = zoom.body();
+                // A tree row already laid out follows the zoom (the views relay out).
+                auto* type = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Type");
+                bool rowSeen = false;
+                const auto rowFollows = [&] {
+                    auto* row = findVisibleItem(QStringLiteral("endpointRow"));
+                    rowSeen = rowSeen || row;
+                    return !row || (type && qAbs(row->height() - type->property("rowHeight").toReal()) < 0.5);
+                };
+                zoom.zoomIn();
+                wait(100);
+                const bool grew = zoom.percent() == 110 && connect && connect->height() > before &&
+                                  zoom.body() > bodyBefore && zoomLink && zoomLink->isVisible() && rowFollows();
+                zoom.zoomOut();
+                zoom.zoomOut();
+                wait(100);
+                const bool shrank = zoom.percent() == 90 && connect && connect->height() < before && rowFollows();
+                std::printf("zoom: a tree row %s\n", rowSeen ? "followed" : "was not on screen");
+                zoom.reset();
+                wait(100);
+                const bool back = zoom.percent() == 100 && connect && qFuzzyCompare(connect->height(), before) &&
+                                  zoomLink && !zoomLink->isVisible();
+                std::printf("zoom: grew=%d shrank=%d back=%d (control %.0f px at 100 %%)\n", grew, shrank, back, before);
+                expect(grew && shrank && back, "View > Zoom scales the controls and comes back to 100 %");
+            }
             // Every action is reachable from the keyboard and named for a screen reader.
             auto* errorsLink = findItem(QStringLiteral("statusErrors"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));

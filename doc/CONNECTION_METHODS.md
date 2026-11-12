@@ -242,8 +242,9 @@ the three new Qt headers join the list that portable modules must not contain.
   uses it directly.
 - `DeviceTransport` is not touched in this step; step 3 adds `open()` and the
   capabilities with defaults.
-- **Qt 6.4 floor:** `QChronoTimer` (6.8) is not available, so the code keeps
-  `QTimer::singleShot` with a context object.
+- **Timers:** the code keeps `QTimer::singleShot` with a context object; on the
+  Qt 6.12 floor `QChronoTimer` is available, and moving to it is a modernization
+  step, not a requirement.
 
 **Serial later.** The code shows five differences, and the serial step adds
 `Link::transferTimeMs()`, a "ReadMany required" discovery and a COBS framer:

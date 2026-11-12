@@ -11,15 +11,15 @@ Rectangle {
     required property QtObject provider
     objectName: "pollingChip"
     implicitWidth: pollRow.implicitWidth + 16
-    implicitHeight: Type.chipHeight
-    radius: Type.chipHeight / 2
+    implicitHeight: Type.controlHeight
+    radius: Type.controlHeight / 2
     color: Theme.infoContainer
     RowLayout {
         id: pollRow
         anchors.centerIn: parent
-        spacing: 8
+        spacing: Type.padding
         Label {
-            text: qsTr("Polling %1 · %2 ms").arg(chip.provider.watchCount).arg(chip.provider.watchIntervalMs)
+            text: qsTr("Polling %L1 · %L2 ms").arg(chip.provider.watchCount).arg(chip.provider.watchIntervalMs)
             color: Theme.info
         }
         LinkButton {

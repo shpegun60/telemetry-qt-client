@@ -7,7 +7,7 @@ Flickable {
     objectName: "trendDockScroll"
     clip: true
     contentWidth: width
-    contentHeight: Math.max(height, 300)
+    contentHeight: Math.max(height, 200)
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
     TrendPanel {

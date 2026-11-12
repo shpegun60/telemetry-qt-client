@@ -1,20 +1,19 @@
 # Telemetry Client: the universal Qt client over the Telemetry SDK and UX
-# libraries. Open this file in Qt Creator with a Qt 6.4+ desktop kit and Run.
-cmake_minimum_required(VERSION 3.21)
+# libraries. Open this file in Qt Creator with a Qt 6.12 LTS desktop kit and Run.
+cmake_minimum_required(VERSION 3.25)
 project(TelemetryQtClient VERSION 0.1.0 LANGUAGES CXX)
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
-# KDDockWidgets links Qt's private targets. Qt 6.10 ships them as packages of
-# their own, and one not found here, at the top, makes every executable warn
-# "GuiPrivate ... mentioned as a dependency ... but not declared". Qt 6.4 has
-# no such packages and defines the targets itself, hence optional.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui Network Qml Quick QuickControls2)
+# KDDockWidgets links Qt's private targets, which Qt ships as packages of their
+# own; one not found here, at the top, makes every executable warn "GuiPrivate
+# ... mentioned as a dependency ... but not declared".
 # Their "tied to this specific Qt module build version" warning is expected:
 # KDDockWidgets is built statically, in this build, against this same Qt. It
 # stays a normal variable here, so KDDockWidgets' own find in its subdirectory
 # sees it. The cost: a private module that telemetry-sdk or telemetry-ux starts
 # using later is not announced either.
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 QUIET OPTIONAL_COMPONENTS GuiPrivate QuickPrivate)
+find_package(Qt6 6.12 REQUIRED COMPONENTS GuiPrivate QuickPrivate)
 
 option(TELEMETRY_CLIENT_EMULATED_DEVICE
     "Build the emulated device into the client (it appears in the device list)" ON)
@@ -27,7 +26,7 @@ include(cmake/BuildPathLength.cmake)
 include(cmake/TelemetryDeps.cmake)
 include(cmake/KDDockWidgets.cmake)
 
-qt_standard_project_setup(REQUIRES 6.4)
+qt_standard_project_setup(REQUIRES 6.12)
 # The program, its checks and the windowless device land side by side.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 

@@ -22,6 +22,10 @@ ApplicationWindow {
          : connection.deviceName.length > 0 ? qsTr("%1 — Telemetry Client").arg(connection.deviceName)
          : activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText) : qsTr("Telemetry Client")
     color: Theme.surfaceWindow
+    // The zoom (View > Zoom in, Zoom out, Reset zoom): the window's font, which
+    // every control inherits, and the type scale's body, which every size follows.
+    font.pointSize: uiZoom.body
+    Binding { target: Type; property: "body"; value: uiZoom.body }
     property bool restartLayoutRestored: false
     property bool layoutReady: false
     palette.window: Theme.surfaceWindow
@@ -51,12 +55,14 @@ ApplicationWindow {
     }
 
     header: ToolBar {
+        topPadding: Type.tight
+        bottomPadding: Type.tight
         background: Rectangle { color: Theme.surfaceBar }
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 12
-            spacing: 8
+            anchors.leftMargin: Type.groupSpacing
+            anchors.rightMargin: Type.groupSpacing
+            spacing: Type.padding
             ConnectionSelector {
                 id: selector
                 controller: connectionController
@@ -126,6 +132,7 @@ ApplicationWindow {
             { name: qsTr("Trend"), dock: trendDock },
             { name: qsTr("Details"), dock: endpointDock },
             { name: qsTr("Device files"), dock: filesDock },
+            { name: qsTr("Transfers"), dock: transfersDock },
             { name: qsTr("Viewer"), dock: viewerDock }
         ]
         advancedPanels: [
@@ -136,6 +143,7 @@ ApplicationWindow {
         ]
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
         onFindRequested: window.findEndpoint()
+        zoom: uiZoom
         onResetLayoutRequested: window.resetLayout()
         onMethodWindowRequested: window.showMethodWindow()
         onDeviceMenuOpening: downloadsExist = window.downloadsExist()
@@ -148,12 +156,17 @@ ApplicationWindow {
     Shortcut { sequence: "F5"; enabled: connection.ready && device.watchCount > 0 && !device.watchActive; onActivated: device.refreshWatch() }
     Shortcut { sequence: "Ctrl+F5"; enabled: connection.ready && device.watchCount > 0; onActivated: window.togglePolling() }
     Shortcut { sequence: "Ctrl+K"; onActivated: window.findEndpoint() }
+    // Every key the platform binds to zooming: Ctrl++ and Ctrl+= among them.
+    Shortcut { sequences: [StandardKey.ZoomIn]; onActivated: uiZoom.zoomIn() }
+    Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: uiZoom.zoomOut() }
+    Shortcut { sequence: "Ctrl+0"; onActivated: uiZoom.reset() }
 
     footer: StatusBar {
         controller: connectionController
         session: connection
         provider: device
         errorCount: window.errorCount
+        zoom: uiZoom
         onLogRequested: window.showDock(logDock)
     }
 
@@ -182,7 +195,7 @@ ApplicationWindow {
         deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
-        onWriteStarted: window.showPanelByName("files")
+        onWriteStarted: window.showPanelByName("transfers")
         viewerFor: function(localFile) {
             const row = openFiles.rowOf(localFile)
             return row >= 0 ? viewerPages.itemAt(row) : null
@@ -218,7 +231,7 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device }
+                EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device; framed: false; openOnLoad: false }
             }
         }
         KDDW.DockWidget {
@@ -240,7 +253,7 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointPanel { anchors.fill: parent; provider: device }
+                EndpointPanel { anchors.fill: parent; provider: device; framed: false }
             }
         }
         KDDW.DockWidget {
@@ -265,6 +278,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
                     EndpointTreePanel {
+                        framed: false
+                        openOnLoad: false
                         SplitView.preferredWidth: 240
                         SplitView.preferredHeight: 230
                         SplitView.minimumWidth: 220
@@ -323,9 +338,29 @@ ApplicationWindow {
                     anchors.fill: parent
                     files: deviceFiles
                     transfers: fileTransfers
+                    // Transfers have a dock of their own.
+                    transfersShown: false
                     onDownloadRequested: function(selection) { window.downloadFiles(selection) }
                     onOpenRequested: function(file) { window.openDeviceFile(file) }
                     onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
+                    onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
+                }
+            }
+        }
+        // Downloads and writes with their progress and outcome: at the bottom
+        // beside the Log, opened by a Download or a Write, closed only by hand.
+        KDDW.DockWidget {
+            id: transfersDock
+            uniqueName: "telemetry.transfers"
+            title: qsTr("Transfers")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(300, 120)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                DeviceTransfersPanel {
+                    anchors.fill: parent
+                    fill: true
+                    transfers: fileTransfers
                     onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                 }
             }
@@ -382,10 +417,10 @@ ApplicationWindow {
                                     id: closeTab
                                     objectName: "viewerTabClose"
                                     anchors.right: parent.right
-                                    anchors.rightMargin: 4
+                                    anchors.rightMargin: Type.tight
                                     anchors.verticalCenter: parent.verticalCenter
-                                    implicitWidth: 24
-                                    implicitHeight: 24
+                                    implicitWidth: Math.round(Type.controlHeight * 0.75)
+                                    implicitHeight: Math.round(Type.controlHeight * 0.75)
                                     flat: true
                                     focusPolicy: Qt.NoFocus
                                     opacity: viewerTab.checked || viewerTab.hovered || hovered ? 1 : 0
@@ -475,19 +510,24 @@ ApplicationWindow {
             docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, watchDock, Qt.size(260, 700))
             docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(520, 420))
             docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(520, 300))
+            // The device's files under its tree, as an IDE's explorer keeps
+            // its sections: never hidden behind Details.
+            docks.addDockWidget(filesDock, KDDW.KDDockWidgets.Location_OnBottom, treeDock, Qt.size(260, 340))
             watchDock.addDockWidgetAsTab(viewerDock)
             watchDock.setAsCurrentTab()
             viewerDock.close()
-            endpointDock.addDockWidgetAsTab(filesDock)
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
-            endpointDock.addDockWidgetAsTab(logDock)
+            // Transfers and the Log share a strip under the Watchlist.
+            docks.addDockWidget(transfersDock, KDDW.KDDockWidgets.Location_OnBottom, watchDock, Qt.size(600, 180))
+            transfersDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
             compareDock.close()
             exampleDock.close()
             logDock.close()
+            transfersDock.close()
             Qt.callLater(function() {
                 layout.saveToFile(defaultFile)
                 if (savedLayoutExists) {
@@ -1024,9 +1064,10 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         onAccepted: {
             const local = fileTransfers.localFileOf(selectedFile)
-            if (pending && local.length > 0) {
-                fileTransfers.download(pending.path, pending.fileIndex, pending.size, local)
+            if (pending && local.length > 0 && fileTransfers.download(pending.path, pending.fileIndex,
+                                                                     pending.size, local) >= 0) {
                 window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
+                window.showPanelByName("transfers")
             }
             pending = null
         }
@@ -1038,12 +1079,16 @@ ApplicationWindow {
         title: qsTr("Download %n device files into a folder", "", pending.length)
         onAccepted: {
             const folder = fileTransfers.localFileOf(selectedFolder)
+            let queued = 0
             for (let i = 0; i < pending.length; ++i) {
                 const local = fileTransfers.localPathFor(folder, pending[i].path)
-                if (local.length > 0)
-                    fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local)
+                if (local.length > 0
+                        && fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local) >= 0)
+                    ++queued
             }
             window.chosenDownloadFolder = selectedFolder
+            if (queued > 0)
+                window.showPanelByName("transfers")
             pending = []
         }
         onRejected: pending = []
@@ -1064,7 +1109,7 @@ ApplicationWindow {
     function showPanelByName(name) {
         const docksByName = { batch: batchDock, compare: compareDock, own: exampleDock, log: logDock,
                               tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock,
-                              files: filesDock }
+                              files: filesDock, transfers: transfersDock }
         if (!docksByName[name])
             return false
         showDock(docksByName[name])

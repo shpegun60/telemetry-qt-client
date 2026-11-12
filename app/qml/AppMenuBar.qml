@@ -32,6 +32,8 @@ MenuBar {
     signal panelToggled(var dock, var item)
     signal findRequested()
     signal resetLayoutRequested()
+    // View > Zoom in, Zoom out, Reset zoom: the program's Zoom.
+    property QtObject zoom: null
     signal methodWindowRequested()
     signal deviceFolderRequested()
     // The Device menu is opening: the host says whether anything was downloaded.
@@ -219,6 +221,24 @@ MenuBar {
         MenuSeparator {}
         MenuItem { text: qsTr("&Find endpoint\tCtrl+K"); onTriggered: bar.findRequested() }
         MenuItem { text: qsTr("&Reset layout"); onTriggered: bar.resetLayoutRequested() }
+        Menu {
+            title: qsTr("&Zoom")
+            MenuItem {
+                text: qsTr("Zoom &in\tCtrl++")
+                enabled: !!bar.zoom && bar.zoom.canZoomIn
+                onTriggered: bar.zoom.zoomIn()
+            }
+            MenuItem {
+                text: qsTr("Zoom &out\tCtrl+-")
+                enabled: !!bar.zoom && bar.zoom.canZoomOut
+                onTriggered: bar.zoom.zoomOut()
+            }
+            MenuItem {
+                text: qsTr("&Reset zoom (%L1 %)\tCtrl+0").arg(bar.zoom ? bar.zoom.percent : 100)
+                enabled: !!bar.zoom && bar.zoom.percent !== 100
+                onTriggered: bar.zoom.reset()
+            }
+        }
     }
     Menu {
         title: qsTr("&Device")

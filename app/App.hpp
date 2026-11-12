@@ -22,6 +22,7 @@
 #include <QtCore/QVariantMap>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuick/QQuickWindow>
+#include <iterator>
 #include <memory>
 #include <vector>
 
@@ -57,6 +58,43 @@ private:
     QVariantMap last_;
 };
 
+// The window's zoom (View > Zoom in, Zoom out, Reset zoom), kept in the
+// program's settings: a percentage of the default type size, in an IDE's steps.
+// The type scale's body is the default body times the zoom, and every row,
+// control and room derives from it (Telemetry.UX Type), so text and frames
+// scale together. The default body is the system font x 10/9, at least 10 pt:
+// 13.3 px at 96 dpi, as an IDE's.
+class Zoom final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(int percent READ percent NOTIFY changed)
+    Q_PROPERTY(qreal body READ body NOTIFY changed)
+    Q_PROPERTY(bool canZoomIn READ canZoomIn NOTIFY changed)
+    Q_PROPERTY(bool canZoomOut READ canZoomOut NOTIFY changed)
+public:
+    // Below 80 % the caption falls under 9.5 px (the designer).
+    static constexpr int steps[] = {80, 90, 100, 110, 125, 150, 175, 200};
+    // Empty file: the program's own settings.
+    explicit Zoom(const QString& settingsFile = {}, QObject* parent = nullptr);
+    ~Zoom() override;
+    static qreal defaultBody();
+    int percent() const { return percent_; }
+    qreal body() const { return defaultBody() * percent_ / 100.0; }
+    bool canZoomIn() const { return percent_ < steps[std::size(steps) - 1]; }
+    bool canZoomOut() const { return percent_ > steps[0]; }
+    Q_INVOKABLE void zoomIn();
+    Q_INVOKABLE void zoomOut();
+    Q_INVOKABLE void reset();
+    // The application font at the zoom: before the first window, every item
+    // starts at it; the window binds the rest (Main.qml).
+    void apply() const;
+Q_SIGNALS:
+    void changed();
+private:
+    void set(int percent);
+    std::unique_ptr<QSettings> store_;
+    int percent_ = 100;
+};
+
 struct Options {
     // A connection to select at start instead of the last one: a method id and
     // its settings. Selecting never connects; connectAtStart does.
@@ -89,6 +127,8 @@ public:
     telemetry::ux::QtConnectionBinding& binding() { return binding_; }
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
     ConnectionHistory& history() { return history_; }
+    Zoom& zoom() { return zoom_; }
+    QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
@@ -112,6 +152,7 @@ private:
     // The files open in the Viewer, each with its content.
     telemetry::ux::OpenFiles openFiles_;
     ConnectionHistory history_;
+    Zoom zoom_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;
     unsigned warnings_ = 0;

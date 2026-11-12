@@ -1,4 +1,5 @@
-// Telemetry's own compact tab style, for the local docking experiment.
+// Telemetry's own compact tab style: one control-high row, caption type, the
+// current tab in DemiBold with a 2 px accent underline (WINDOW_LAYOUT.md).
 import QtQuick
 import Telemetry.UX
 import QtQuick.Templates as T
@@ -6,10 +7,14 @@ import QtQuick.Templates as T
 T.TabButton {
     id: tab
     // As wide as the text and the paddings (a close button's room included),
-    // up to 240 px: a name is cut only when there is no room.
-    implicitWidth: Math.min(240, Math.max(110, label.implicitWidth + leftPadding + rightPadding))
-    implicitHeight: 40
-    padding: 8
+    // from 3 to 10 control heights: a name is cut only when there is no room.
+    implicitWidth: Math.min(Type.controlHeight * 10,
+                            Math.max(Type.controlHeight * 3, label.implicitWidth + leftPadding + rightPadding))
+    implicitHeight: Type.controlHeight
+    leftPadding: Type.groupSpacing
+    rightPadding: Type.groupSpacing
+    topPadding: 0
+    bottomPadding: 0
     font.pointSize: Type.caption
     font.weight: checked ? Font.DemiBold : Font.Normal
     contentItem: Text {
@@ -29,7 +34,7 @@ T.TabButton {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            height: 3
+            height: 2
             color: Theme.accent
             visible: tab.checked
         }
