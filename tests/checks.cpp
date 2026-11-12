@@ -289,7 +289,7 @@ int main(int argc, char** argv)
         if (watch)
             return runWatchlistCheck(connection, device, window, host, devicePort);
         if (lifecycle)
-            return runPeerLifecycle(connection, app.binding(), device, window, host, devicePort,
+            return runPeerLifecycle(connection, app.binding(), device, app.deviceFiles(), window, host, devicePort,
                                     arguments.value(QStringLiteral("lifecycle-control")), batchLifecycle);
         if (smoke)
             return runEmulatorSmoke(connection, device, host, devicePort);
@@ -355,6 +355,27 @@ int main(int argc, char** argv)
                        item->property("rowCount").toLongLong() ==
                            (1048592 + item->property("bytesPerRow").toInt() - 1) / item->property("bytesPerRow").toInt();
             });
+            // The descriptor opens in its own view: a tree whose first row is Fields.
+            open("/telemetry/descriptor.bin");
+            const bool descriptorView = awaitItem("descriptorTree", [](QQuickItem* item) {
+                return item->property("rows").toInt() >= 1;
+            });
+            std::printf("descriptor: its own view=%d\n", descriptorView);
+            // With --screenshot, the descriptor's view and its bytes with their regions.
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && descriptorView) {
+                const QFileInfo file(path);
+                wait(200);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-descriptor.png")));
+                if (auto* hexButton = findVisibleItem(QStringLiteral("fileViewerMode_hex"))) {
+                    QMetaObject::invokeMethod(hexButton, "clicked");
+                    wait(150);
+                    if (auto* grid = findVisibleItem(QStringLiteral("fileViewerHex")))
+                        QMetaObject::invokeMethod(grid, "moveTo", Q_ARG(qint64, 17), Q_ARG(bool, false));
+                    wait(150);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-descriptor-hex.png")));
+                }
+            }
+            call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
             // With --screenshot, the Viewer for the designer's review: the hex
@@ -470,8 +491,8 @@ int main(int argc, char** argv)
             // Back to its own name, so the next run starts where this one did.
             if (emulated)
                 emulated->setProperty("deviceName", QStringLiteral("Emulated device"));
-            return listed && identified && named && table && hex && twoTabs && downloaded && closeButtons && closedRight &&
-                   followed;
+            return listed && identified && named && table && hex && descriptorView && twoTabs && downloaded &&
+                   closeButtons && closedRight && followed;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the

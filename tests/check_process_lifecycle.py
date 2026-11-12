@@ -327,19 +327,26 @@ class Proxy:
             self.command_request, self.held_command = request_frame, frame
             self.entry(number, direction, 'held-before-termination', frame)
             return  # No byte of this reply reaches the client before termination.
-        if number == 2 and header['requestId'] == parsed(self.retained_read)['requestId']:
+        # The first fresh Config read after reconnecting gets the old session's
+        # reply in front of it, carrying the fresh request's ID: the client
+        # must refuse it by its session alone. The ID is the fresh one rather
+        # than the old one because the client's IDs also number its Resource
+        # requests (the files list, the device's identity), so the old ID may
+        # never come round again.
+        if (number == 2 and not self.injected and self.retained_read is not None and
+                header['operation'] == 4 and header['endpoint'] == 65536):
             old = parsed(self.retained_read)
-            demand(not self.injected and header['operation'] == 4 and
-                   header['endpoint'] == 65536, 'Stale injection must target the fresh Config read')
+            stale_read = self.retained_read[:12] + frame[12:16] + self.retained_read[16:]
+            stale = parsed(stale_read)
             for field in ('operation', 'endpoint', 'requestId', 'payloadBytes', 'expectedResponseBytes'):
-                demand(old[field] == header[field], 'Stale/fresh identity mismatch: ' + field)
-            demand(old['session'] != header['session'] and
+                demand(stale[field] == header[field], 'Stale/fresh identity mismatch: ' + field)
+            demand(old['session'] != header['session'] and stale['session'] == old['session'] and
                    struct.unpack('<f?I', self.retained_read[32:]) == (4.25, True, 100) and
                    struct.unpack('<f?I', frame[32:]) == (1.0, True, 100),
                    'Only the old session may carry Gain 4.25; fresh device must have Gain 1')
-            self.entry(number, direction, 'injected-stale', self.retained_read)
+            self.entry(number, direction, 'injected-stale', stale_read)
             self.entry(number, direction, 'injected-stale', self.held_command)
-            connection['down'].sendall(self.retained_read + self.held_command)
+            connection['down'].sendall(stale_read + self.held_command)
             self.injected += 1
         self.entry(number, direction, 'forwarded', frame)
         connection['down'].sendall(frame)
