@@ -628,6 +628,48 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("values: opens folded=%d more row=%d shows more=%d\n", valuesFolded, moreRow, moreShown);
+            const auto shotAs = [&](const char* suffix) {
+                if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                    const QFileInfo file(path);
+                    wait(250);
+                    window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1String(suffix)));
+                }
+            };
+            // The device's read-many record: what it allows, bound to the connected descriptor.
+            open("/telemetry/read-many.bin");
+            const bool capabilityShown = awaitItem("capabilityView", [](QQuickItem* item) {
+                auto* decoded = item->property("decoded").value<QObject*>();
+                return decoded && decoded->property("kind").toString() == QStringLiteral("Read many") &&
+                       decoded->property("binding").toString() == QStringLiteral("connected") &&
+                       decoded->property("fields").toList().size() == 5;
+            });
+            if (capabilityShown)
+                shotAs("-capability.png");
+            call(root, "closeViewerTab", app.openFiles().rowOf(
+                QDir(call(root, "deviceFolder").toString()).filePath(QStringLiteral("telemetry/read-many.bin"))));
+            std::printf("capability: read-many shown=%d\n", capabilityShown);
+            // A JSON file: the top level in the file's order, a member opened.
+            bool jsonShown = false, jsonOpened = false;
+            {
+                QTemporaryDir jsonFolder;
+                const auto jsonPath = QDir(jsonFolder.path()).filePath(QStringLiteral("settings.json"));
+                QFile jsonFile(jsonPath);
+                if (jsonFolder.isValid() && jsonFile.open(QIODevice::WriteOnly)) {
+                    jsonFile.write("{\n  \"zeta\": true,\n  \"device\": {\"name\": \"Bench A\", \"limits\": [1, 2.50, 3],"
+                                   " \"note\": null}\n}\n");
+                    jsonFile.close();
+                    call(root, "openLocalFile", jsonPath);
+                    jsonShown = awaitItem("jsonTree", [](QQuickItem* item) { return item->property("rows").toInt() == 2; });
+                    if (auto* tree = jsonShown ? findVisibleItem(QStringLiteral("jsonTree")) : nullptr) {
+                        jsonShown = rowName(tree, 0) == QStringLiteral("zeta") && rowName(tree, 1) == QStringLiteral("device");
+                        jsonOpened = expandNamed(tree, QStringLiteral("device")) && tree->property("rows").toInt() == 5 &&
+                                     expandNamed(tree, QStringLiteral("limits")) && tree->property("rows").toInt() == 8;
+                        shotAs("-json.png");
+                    }
+                    call(root, "closeViewerTab", app.openFiles().rowOf(QFileInfo(jsonPath).absoluteFilePath()));
+                }
+            }
+            std::printf("json: file order=%d members made when opened=%d\n", jsonShown, jsonOpened);
             call(root, "closeViewerTab", 2);
             auto* tabs = findItem(QStringLiteral("viewerTabs"));
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
@@ -768,7 +810,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && moreRow && moreShown &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && moreRow && moreShown && capabilityShown && jsonShown && jsonOpened &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
