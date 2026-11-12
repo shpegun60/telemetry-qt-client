@@ -12,10 +12,12 @@ Rectangle {
     required property QtObject session
     required property QtObject provider
     property int errorCount: 0
+    // The program's Zoom: its percentage shows here while it is not 100 %.
+    property QtObject zoom: null
     signal logRequested()
 
-    // A 24 px target for the error count, 2 px above and below.
-    implicitHeight: 28
+    // A row high: the error count's target with a little room.
+    implicitHeight: Type.rowHeight
     color: Theme.surfaceBar
 
     component StatusLabel: Label {
@@ -26,9 +28,9 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        spacing: 16
+        anchors.leftMargin: Type.groupSpacing
+        anchors.rightMargin: Type.groupSpacing
+        spacing: Type.groupSpacing
         StatusLabel {
             objectName: "statusLink"
             text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
@@ -40,6 +42,17 @@ Rectangle {
                   ? qsTr("%n watched · %1", "", bar.provider.watchCount).arg(bar.provider.watchStatus) : ""
             elide: Text.ElideRight
             Layout.fillWidth: true
+        }
+        LinkButton {
+            objectName: "statusZoom"
+            visible: !!bar.zoom && bar.zoom.percent !== 100
+            text: qsTr("%L1 %").arg(bar.zoom ? bar.zoom.percent : 100)
+            tint: Theme.textSecondary
+            font.pointSize: Type.caption
+            onClicked: bar.zoom.reset()
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.text: qsTr("Zoom %L1 % · Ctrl+0 resets").arg(bar.zoom ? bar.zoom.percent : 100)
+            Accessible.name: qsTr("Zoom %L1 %, reset to 100 %").arg(bar.zoom ? bar.zoom.percent : 100)
         }
         LinkButton {
             objectName: "statusErrors"

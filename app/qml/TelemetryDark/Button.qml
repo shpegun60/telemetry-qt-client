@@ -17,9 +17,10 @@ T.Button {
     implicitHeight: Math.max(implicitBackgroundHeight + topInset + bottomInset,
                              implicitContentHeight + topPadding + bottomPadding)
 
-    padding: 6
-    horizontalPadding: padding + 2
-    spacing: 6
+    // Compact, as an IDE's: as tall as a control, the text with a little room.
+    verticalPadding: Type.tight
+    horizontalPadding: Type.padding + Type.spacing
+    spacing: Type.spacing
 
     readonly property color labelColor: !control.enabled ? Theme.textDisabled
         : control.checked ? Theme.selectedForeground
@@ -27,8 +28,8 @@ T.Button {
         : control.flat && !control.down ? (control.visualFocus ? control.palette.highlight : control.palette.windowText)
         : control.palette.buttonText
 
-    icon.width: 24
-    icon.height: 24
+    icon.width: Type.iconSize
+    icon.height: Type.iconSize
     icon.color: labelColor
 
     contentItem: IconLabel {
@@ -43,8 +44,9 @@ T.Button {
     }
 
     background: Rectangle {
-        implicitWidth: 100
-        implicitHeight: 40
+        implicitWidth: Math.round(Type.controlHeight * 2.5)
+        implicitHeight: Type.controlHeight
+        radius: Type.radius
         visible: !control.flat || control.down || control.checked || control.highlighted
         color: !control.enabled ? Theme.surfaceDisabled
              : Color.blend(control.checked ? Theme.selectionFill

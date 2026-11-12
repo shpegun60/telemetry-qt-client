@@ -18,8 +18,8 @@ Basic.Button {
 
     objectName: "connectionSelector"
     implicitHeight: Type.controlHeight
-    leftPadding: 10
-    rightPadding: 10
+    leftPadding: Type.groupSpacing
+    rightPadding: Type.groupSpacing
     focusPolicy: Qt.StrongFocus
     text: controller.linkBusy ? controller.activeText : controller.recoveryPending ? controller.recoveryText
         : controller.selectionText
@@ -30,7 +30,7 @@ Basic.Button {
             open(selector.visualFocus ? "first" : "")
     }
     contentItem: RowLayout {
-        spacing: 6
+        spacing: Type.spacing
         Label {
             objectName: "selectionText"
             text: selector.text
@@ -109,7 +109,7 @@ Basic.Button {
         objectName: "connectionPanel"
         y: selector.height + 4
         width: 480
-        padding: 12
+        padding: Type.groupSpacing
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         onOpened: {
@@ -118,7 +118,7 @@ Basic.Button {
         }
         background: Rectangle { color: Theme.surface; border.color: Theme.outline; radius: 8 }
         contentItem: ColumnLayout {
-            spacing: 4
+            spacing: Type.tight
             Label {
                 visible: selector.controller.recentShown.length > 0
                 text: qsTr("Recent")
@@ -139,7 +139,7 @@ Basic.Button {
                              || selector.controller.isLastAttempt(modelData.method, modelData.settings)
                     Layout.fillWidth: true
                     contentItem: RowLayout {
-                        spacing: 8
+                        spacing: Type.padding
                         Label {
                             text: selector.controller.methodById(recentRow.modelData.method).title
                             color: recentRow.enabled ? Theme.textMuted : Theme.textDisabled
@@ -179,7 +179,7 @@ Basic.Button {
                 Layout.topMargin: selector.controller.recentShown.length > 0 ? 8 : 0
             }
             RowLayout {
-                spacing: 12
+                spacing: Type.groupSpacing
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 2
@@ -218,7 +218,7 @@ Basic.Button {
                     }
                 }
                 ColumnLayout {
-                    spacing: 8
+                    spacing: Type.padding
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     Label {

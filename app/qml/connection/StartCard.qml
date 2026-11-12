@@ -38,7 +38,7 @@ Rectangle {
         enabled: !card.controller.linkBusy && !card.controller.recoveryPending
         highlighted: started && !card.controller.linkBusy && card.controller.failure.length > 0
         contentItem: RowLayout {
-            spacing: 12
+            spacing: Type.groupSpacing
             Label {
                 text: startRow.caption
                 color: startRow.highlighted ? Theme.selectedForeground
@@ -61,18 +61,18 @@ Rectangle {
     ColumnLayout {
         anchors.centerIn: parent
         width: Math.min(parent.width - 48, 480)
-        spacing: 4
+        spacing: Type.tight
         Label {
             text: qsTr("Connect to a device")
             font.pointSize: Type.heading
             font.weight: Type.headingWeight
             color: Theme.textPrimary
-            Layout.bottomMargin: 8
+            Layout.bottomMargin: Type.padding
         }
         Label {
             objectName: "startFailure"
             Layout.fillWidth: true
-            Layout.bottomMargin: 8
+            Layout.bottomMargin: Type.padding
             visible: card.controller.failure.length > 0
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
@@ -93,7 +93,7 @@ Rectangle {
             highlighted: true
             enabled: !card.controller.linkBusy
             Layout.fillWidth: true
-            Layout.bottomMargin: 10
+            Layout.bottomMargin: Type.groupSpacing
             text: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
             onClicked: activated()
             onActivated: card.controller.retry()

@@ -23,14 +23,14 @@ Rectangle {
 
     objectName: "connectionChip"
     implicitWidth: chipRow.implicitWidth + 20
-    implicitHeight: Type.chipHeight
-    radius: Type.chipHeight / 2
+    implicitHeight: Type.controlHeight
+    radius: Type.controlHeight / 2
     color: chip.session.ready ? Theme.successContainer : controller.recoveryPending ? Theme.warningContainer
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
         id: chipRow
         anchors.centerIn: parent
-        spacing: 8
+        spacing: Type.padding
         Label {
             id: connectionStateLabel
             objectName: "connectionState"

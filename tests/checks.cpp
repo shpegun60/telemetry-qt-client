@@ -908,6 +908,18 @@ int main(int argc, char** argv)
                                        transfers.localPathFor(downloads.path(), path)) >= 0)
                     ++queued;
             }
+            // Transfers in a dock of their own (WINDOW_LAYOUT.md, slice 1): it
+            // opens with the rows, and Device files keeps only its list.
+            call(root, "showPanelByName", QStringLiteral("transfers"));
+            wait(150);
+            auto* transfersList = findVisibleItem(QStringLiteral("deviceFilesTransfers"));
+            auto* filesTransfers = findItem(QStringLiteral("deviceFilesTransfersPanel"));
+            const bool transfersDocked = transfersList && transfersList->property("count").toInt() >= queued &&
+                                         filesTransfers && !filesTransfers->property("visible").toBool();
+            if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
+                const QFileInfo file(path);
+                window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-transfers.png")));
+            }
             timer.restart();
             while (transfers.activeCount() > 0 && timer.elapsed() < 60000)
                 wait(50);
@@ -921,8 +933,8 @@ int main(int argc, char** argv)
                                     transfers.activeCount() == 0 && captured &&
                                     QFile::exists(downloads.filePath(QStringLiteral("logs/events.csv"))) &&
                                     QFile::exists(downloads.filePath(QStringLiteral("readme.txt")));
-            std::printf("download: queued=%d saved capture=%d all=%d (%s)\n", queued, captured, downloaded,
-                        qPrintable(taken.join(QLatin1Char(' '))));
+            std::printf("download: queued=%d saved capture=%d all=%d transfers docked=%d (%s)\n", queued, captured,
+                        downloaded, transfersDocked, qPrintable(taken.join(QLatin1Char(' '))));
             // The tab menu's closes: to the right of the first leaves one tab,
             // and every tab carries its own close button.
             const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr;
@@ -1063,7 +1075,7 @@ int main(int argc, char** argv)
                     const auto result = transfers.data(transfers.index(rowNow()), Transfers::ResultRole).toString();
                     std::printf("write: %s\n", qPrintable(result));
                     if (shots) {
-                        call(root, "showPanelByName", QStringLiteral("files"));
+                        call(root, "showPanelByName", QStringLiteral("transfers"));
                         shotWrite(QStringLiteral("-write-done.png"));
                     }
                     content->setProperty("editing", false);
@@ -1245,7 +1257,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
+                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
@@ -1439,9 +1451,33 @@ int main(int argc, char** argv)
             while (!connection.ready() && timer.elapsed() < 15000)
                 wait(50);
             const bool reconnected = connection.ready() && !connection.recoveryRequired();
+            // The boxes answer again on the new connection: an empty answer
+            // while it was settling is not kept.
+            bool boxesBack = false;
+            {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> signalsGroup =
+                    [&](const QModelIndex& parent) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::NameRole).toString() ==
+                            QStringLiteral("signals"))
+                            return index;
+                        if (const auto child = signalsGroup(index); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                timer.restart();
+                while (!boxesBack && timer.elapsed() < 5000) {
+                    boxesBack = device.watchState(signalsGroup({})) >= 0;
+                    if (!boxesBack)
+                        wait(50);
+                }
+            }
             std::printf("disconnect with a read in flight: watching=%d read handed off=%d recovery required=%d, another target "
-                        "named the device to reconnect=%d; connect again: reconnected=%d %s\n", watching, polling,
-                        interrupted, namesRecovery, reconnected, qPrintable(connection.lastError()));
+                        "named the device to reconnect=%d; connect again: reconnected=%d boxes back=%d %s\n", watching, polling,
+                        interrupted, namesRecovery, reconnected, boxesBack, qPrintable(connection.lastError()));
             device.stopWatch();
             timer.restart();
             while (device.watchActive() && timer.elapsed() < 5000)
@@ -1462,7 +1498,7 @@ int main(int argc, char** argv)
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
             return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
-                   undone && allAndNone && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && closed &&
+                   undone && allAndNone && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
                    remembered;
         }
         if (connectionCheck) {
@@ -1572,11 +1608,14 @@ int main(int argc, char** argv)
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Viewer"),
+                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Transfers"),
+                QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
-                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"), QStringLiteral("&Device"),
+                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"),
+                QStringLiteral("&Zoom"), QStringLiteral("Zoom &in\tCtrl++"), QStringLiteral("Zoom &out\tCtrl+-"),
+                QStringLiteral("&Reset zoom (100 %)\tCtrl+0"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
                 QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
@@ -1584,6 +1623,29 @@ int main(int argc, char** argv)
             if (menus != expectedMenus)
                 std::printf("menus: %s\n", qPrintable(menus.join(QStringLiteral(" | "))));
             expect(menus == expectedMenus, "every menu title and item reads as written");
+            // View > Zoom: text and frames scale together, the percentage shows
+            // in the status bar while it is not 100 %, and Reset comes back.
+            {
+                auto& zoom = app.zoom();
+                auto* connect = findItem(QStringLiteral("connectButton"));
+                auto* zoomLink = findItem(QStringLiteral("statusZoom"));
+                const qreal before = connect ? connect->height() : 0;
+                const qreal bodyBefore = zoom.body();
+                zoom.zoomIn();
+                wait(100);
+                const bool grew = zoom.percent() == 110 && connect && connect->height() > before &&
+                                  zoom.body() > bodyBefore && zoomLink && zoomLink->isVisible();
+                zoom.zoomOut();
+                zoom.zoomOut();
+                wait(100);
+                const bool shrank = zoom.percent() == 90 && connect && connect->height() < before;
+                zoom.reset();
+                wait(100);
+                const bool back = zoom.percent() == 100 && connect && qFuzzyCompare(connect->height(), before) &&
+                                  zoomLink && !zoomLink->isVisible();
+                std::printf("zoom: grew=%d shrank=%d back=%d (control %.0f px at 100 %%)\n", grew, shrank, back, before);
+                expect(grew && shrank && back, "View > Zoom scales the controls and comes back to 100 %");
+            }
             // Every action is reachable from the keyboard and named for a screen reader.
             auto* errorsLink = findItem(QStringLiteral("statusErrors"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));

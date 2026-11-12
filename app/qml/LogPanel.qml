@@ -13,7 +13,7 @@ Rectangle {
     color: Theme.surfaceWindow
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Type.padding
         RowLayout {
             Label {
                 text: qsTr("%n event(s), newest first", "", panel.model.count)
@@ -35,7 +35,7 @@ Rectangle {
                 required property string text
                 required property bool problem
                 width: ListView.view.width
-                spacing: 10
+                spacing: Type.groupSpacing
                 Label { text: entry.time; color: Theme.textMuted; font.family: Type.fixedFamily }
                 Label {
                     text: entry.text

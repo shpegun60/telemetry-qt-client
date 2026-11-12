@@ -11,8 +11,8 @@ Basic.Button {
     property bool primary: false
     property string tone: primary ? "primary" : "neutral"
     implicitHeight: Type.controlHeight
-    leftPadding: 14
-    rightPadding: 14
+    leftPadding: Type.padding + Type.spacing
+    rightPadding: Type.padding + Type.spacing
     contentItem: Label {
         text: control.text
         font.weight: control.tone === "primary" ? Type.headingWeight : Type.bodyWeight
@@ -22,7 +22,7 @@ Basic.Button {
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        radius: 6
+        radius: Type.radius
         color: !control.enabled ? Theme.surfaceDisabled
              : control.tone === "primary" ? (control.down ? Theme.accentPressed : Theme.accent)
              : control.tone === "warning" ? (control.down ? Qt.lighter(Theme.warningContainer, 1.4) : Theme.warningContainer)
@@ -35,7 +35,7 @@ Basic.Button {
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3
-            radius: 9
+            radius: 6
             color: "transparent"
             border.width: 2
             border.color: Theme.focusRing

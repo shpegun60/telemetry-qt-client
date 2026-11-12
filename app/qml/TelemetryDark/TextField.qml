@@ -10,10 +10,15 @@ Basic.TextField {
     placeholderTextColor: Theme.textMuted
     selectionColor: Theme.stateSelected
     selectedTextColor: Theme.selectedForeground
+    // A control high: the text with a little room, never Basic's 6 px.
+    topPadding: Type.tight
+    bottomPadding: Type.tight
+    leftPadding: Type.padding
+    rightPadding: Type.padding
     background: Rectangle {
-        implicitWidth: 200
-        implicitHeight: 32
-        radius: 4
+        implicitWidth: Math.round(Type.controlHeight * 7)
+        implicitHeight: Type.controlHeight
+        radius: Type.radius
         color: control.enabled ? Theme.surfaceWindow : Theme.surfaceDisabled
         border.width: control.activeFocus ? 2 : 1
         border.color: control.activeFocus ? Theme.focusRing : Theme.outline

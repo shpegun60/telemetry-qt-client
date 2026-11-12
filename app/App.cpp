@@ -3,6 +3,7 @@
 
 #include <kddockwidgets/Config.h>
 #include <kddockwidgets/qtquick/Platform.h>
+#include <kddockwidgets/qtquick/ViewFactory.h>
 
 #include <QtCore/QDir>
 #include <QtCore/QEvent>
@@ -16,6 +17,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QFont>
+#include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QtQml/QQmlContext>
@@ -57,7 +59,9 @@ QString defaultLayoutFile()
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     if (directory.isEmpty() || !QDir().mkpath(directory))
         return {};
-    return QDir(directory).filePath(QStringLiteral("layout.json"));
+    // Named for the arrangement it saves: a layout saved before the docks moved
+    // (WINDOW_LAYOUT.md, slice 1) is not read back, so the new default shows.
+    return QDir(directory).filePath(QStringLiteral("layout-2.json"));
 }
 } // namespace
 
@@ -173,6 +177,73 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
     Q_EMIT changed();
 }
 
+namespace {
+const QString zoomKey = QStringLiteral("view/zoom");
+
+// KDDockWidgets' views, with the title bar and the tab bar replaced by the
+// program's own, which follow the zoom (DockTitleBar.qml, DockTabBar.qml).
+class DockViews final : public KDDockWidgets::QtQuick::ViewFactory {
+public:
+    QUrl titleBarFilename() const override { return QUrl(QStringLiteral("qrc:/DockTitleBar.qml")); }
+    QUrl tabbarFilename() const override { return QUrl(QStringLiteral("qrc:/DockTabBar.qml")); }
+};
+} // namespace
+
+Zoom::Zoom(const QString& settingsFile, QObject* parent)
+    : QObject(parent),
+      store_(settingsFile.isEmpty() ? std::make_unique<QSettings>()
+                                    : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
+{
+    // Only a step is taken back; anything else is the default.
+    const int saved = store_->value(zoomKey, 100).toInt();
+    if (std::find(std::begin(steps), std::end(steps), saved) != std::end(steps))
+        percent_ = saved;
+}
+
+Zoom::~Zoom() = default;
+
+qreal Zoom::defaultBody()
+{
+    const qreal system = QFontDatabase::systemFont(QFontDatabase::GeneralFont).pointSizeF();
+    return std::max<qreal>(10.0, (system > 0 ? system : 9.0) * 10.0 / 9.0);
+}
+
+void Zoom::zoomIn()
+{
+    const auto* next = std::upper_bound(std::begin(steps), std::end(steps), percent_);
+    if (next != std::end(steps))
+        set(*next);
+}
+
+void Zoom::zoomOut()
+{
+    const auto* at = std::lower_bound(std::begin(steps), std::end(steps), percent_);
+    if (at != std::begin(steps))
+        set(*(at - 1));
+}
+
+void Zoom::reset()
+{
+    set(100);
+}
+
+void Zoom::apply() const
+{
+    QFont font = QGuiApplication::font();
+    font.setPointSizeF(body());
+    QGuiApplication::setFont(font);
+}
+
+void Zoom::set(int percent)
+{
+    if (percent == percent_)
+        return;
+    percent_ = percent;
+    store_->setValue(zoomKey, percent_);
+    apply();
+    Q_EMIT changed();
+}
+
 void prepareApplication()
 {
     // The library's C++ QML types (the Viewer's hex grid).
@@ -208,21 +279,32 @@ void prepareApplication()
     for (const auto& entry : entries)
         palette.setColor(entry.role, QColor(QString::fromLatin1(entry.value)));
     QGuiApplication::setPalette(palette);
-    // The type scale's base (Telemetry.UX Type): a 16 px body - Windows' 9 pt
-    // system font becomes 12 pt - and a larger system font stays larger. Set
-    // before the first window, since Qt.application.font does not notify.
+    // The type scale's base (Telemetry.UX Type) at no zoom: Windows' 9 pt system
+    // font becomes 10 pt, a 13.3 px body as an IDE's, and a larger system font
+    // stays larger. The App applies its saved zoom before the first window,
+    // since Qt.application.font does not notify.
     QFont font = QGuiApplication::font();
-    const qreal system = font.pointSizeF() > 0 ? font.pointSizeF() : 9.0;
-    font.setPointSizeF(std::max<qreal>(12.0, system * 4.0 / 3.0));
+    font.setPointSizeF(Zoom::defaultBody());
     QGuiApplication::setFont(font);
     // Docking is built into the program: no QML import path or library path.
     KDDockWidgets::initFrontend(KDDockWidgets::FrontendType::QtQuick);
+    // A dock group's title merges into its tab row, with the buttons on the
+    // tabs: one row where there were two (WINDOW_LAYOUT.md, slice 1). A dock
+    // on its own keeps its title bar.
+    auto& config = KDDockWidgets::Config::self();
+    config.setFlags(config.flags() | KDDockWidgets::Config::Flag_HideTitleBarWhenTabsVisible |
+                    KDDockWidgets::Config::Flag_ShowButtonsOnTabBarIfTitleBarHidden |
+                    KDDockWidgets::Config::Flag_AllowSwitchingTabsViaMenu);
+    // The program's own dock title bar, which follows the zoom.
+    config.setViewFactory(new DockViews());
 }
 
 App::App(const Options& options)
-    : options_(options), binding_(&connection_), history_(options.settingsFile),
+    : options_(options), binding_(&connection_), history_(options.settingsFile), zoom_(options.settingsFile),
       methods_(makeConnectionMethods(connection_))
 {
+    // Every item starts at the saved zoom; the window binds the rest.
+    zoom_.apply();
     QStringList known;
     for (const auto& method : methods_)
         known.append(method->id());
@@ -268,6 +350,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("deviceFilesRoot"), filesRoot);
     context->setContextProperty(QStringLiteral("deviceFilesFallbackRoot"), filesFallbackRoot);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
+    context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
     QList<QObject*> methods;
     for (const auto& method : methods_)
         methods.append(method.get());

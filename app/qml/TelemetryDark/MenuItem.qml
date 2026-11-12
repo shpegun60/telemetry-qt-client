@@ -34,8 +34,8 @@ T.MenuItem {
                              implicitContentHeight + topPadding + bottomPadding,
                              implicitIndicatorHeight + topPadding + bottomPadding)
 
-    padding: 6
-    spacing: 6
+    padding: Type.spacing
+    spacing: Type.spacing
     leftPadding: 12 + (control.checkColumn ? 20 : 0)
     rightPadding: 12 + (control.subMenu ? 20 : 0)
 

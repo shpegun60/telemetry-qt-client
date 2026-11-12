@@ -194,7 +194,7 @@ Item {
         standardButtons: Dialog.Ok | Dialog.Cancel
         ColumnLayout {
             width: parent.width
-            spacing: 8
+            spacing: Type.padding
             Label {
                 objectName: "writeToDeviceDifference"
                 Layout.fillWidth: true
