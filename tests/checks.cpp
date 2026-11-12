@@ -587,47 +587,42 @@ int main(int argc, char** argv)
             std::printf("values: asks for its descriptor=%d\n", asksForDescriptor);
             // An array longer than a step: 256 elements, then a "Show 256 more
             // of 600" row that brings the next ones; the tree opens folded.
-            bool valuesFolded = false, moreRow = false, moreShown = false;
+            bool valuesFolded = false, rangesShown = false, rangeOpened = false;
             {
                 QTemporaryDir wideFolder;
                 const auto wideValues = wideFolder.isValid() ? checks::writeWideValues(wideFolder.path()) : QString{};
                 if (!wideValues.isEmpty()) {
                     call(root, "openLocalFile", wideValues);
-                    auto* view = awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })
-                                     ? findVisibleItem(QStringLiteral("valuesView"))
+                    auto* tree = awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })
+                                     ? findVisibleItem(QStringLiteral("valuesTree"))
                                      : nullptr;
-                    auto* tree = view ? findVisibleItem(QStringLiteral("valuesTree")) : nullptr;
                     if (tree) {
                         wait(150);
                         valuesFolded = tree->property("rows").toInt() == 1 && rowDepth(tree, 0) == 0;
-                        // The group, then Counts: its first step and the "more" row after it.
+                        // The group, then Counts: three ranges, as Eclipse shows a long array.
                         if (expandNamed(tree, QStringLiteral("wide")) && expandNamed(tree, QStringLiteral("Counts"))) {
-                            moreRow = tree->property("rows").toInt() == 1 + 2 + 257 &&
-                                      rowName(tree, 258) == QStringLiteral("Show 256 more · 256 of 600 shown") &&
-                                      rowName(tree, 257) == QStringLiteral("[255]");
-                            // The "more" row in view, for the screenshot.
-                            QQmlExpression scroll(qmlContext(tree), tree, QStringLiteral("positionViewAtRow(259, TableView.Contain)"));
+                            rangesShown = tree->property("rows").toInt() == 1 + 2 + 3 &&
+                                          rowName(tree, 2) == QStringLiteral("[0 … 255]") &&
+                                          rowName(tree, 4) == QStringLiteral("[512 … 599]");
+                        }
+                        // A range opens like any row: its 256 elements.
+                        if (rangesShown && expandNamed(tree, QStringLiteral("[256 … 511]"))) {
+                            rangeOpened = tree->property("rows").toInt() == 1 + 2 + 3 + 256 &&
+                                          rowName(tree, 4) == QStringLiteral("[256]") &&
+                                          rowName(tree, 260) == QStringLiteral("[512 … 599]") && rowDepth(tree, 4) == 3;
+                            QQmlExpression scroll(qmlContext(tree), tree, QStringLiteral("positionViewAtRow(0, TableView.AlignTop)"));
                             scroll.evaluate();
                         }
-                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && moreRow) {
+                        if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && rangeOpened) {
                             const QFileInfo file(path);
                             wait(250);
-                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-more.png")));
-                        }
-                        if (moreRow) {
-                            QModelIndex more;
-                            QMetaObject::invokeMethod(tree, "index", Q_RETURN_ARG(QModelIndex, more), Q_ARG(int, 258), Q_ARG(int, 0));
-                            QMetaObject::invokeMethod(view, "showMore", Q_ARG(QVariant, QVariant::fromValue(more)));
-                            wait(150);
-                            moreShown = tree->property("rows").toInt() == 1 + 2 + 513 &&
-                                        rowName(tree, 514) == QStringLiteral("Show 88 more · 512 of 600 shown") &&
-                                        rowName(tree, 258) == QStringLiteral("[256]");
+                            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-values-ranges.png")));
                         }
                     }
                     call(root, "closeViewerTab", app.openFiles().rowOf(QFileInfo(wideValues).absoluteFilePath()));
                 }
             }
-            std::printf("values: opens folded=%d more row=%d shows more=%d\n", valuesFolded, moreRow, moreShown);
+            std::printf("values: opens folded=%d ranges=%d a range opened=%d\n", valuesFolded, rangesShown, rangeOpened);
             const auto shotAs = [&](const char* suffix) {
                 if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                     const QFileInfo file(path);
@@ -810,7 +805,7 @@ int main(int argc, char** argv)
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
-                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && moreRow && moreShown && capabilityShown && jsonShown && jsonOpened &&
+                   descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && closeButtons && closedRight && followed;
         }
