@@ -323,12 +323,13 @@ App::App(const Options& options)
     compare_ = binding_.createProvider();
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
-    applyThemePalette(engine_);
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
         warnings_ += unsigned(list.size());
         for (const auto& error : list)
             errors_.append(error.toString());
     });
+    // After the warnings hook, so a problem loading Theme is counted too.
+    applyThemePalette(engine_);
     if (options_.layoutFile.isEmpty())
         options_.layoutFile = defaultLayoutFile();
     auto* context = engine_.rootContext();

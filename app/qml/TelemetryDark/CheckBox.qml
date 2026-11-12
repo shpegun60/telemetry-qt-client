@@ -27,13 +27,13 @@ T.CheckBox {
         color: control.down ? control.palette.light : control.palette.base
         border.width: control.visualFocus ? 2 : 1
         border.color: control.visualFocus ? control.palette.highlight : control.palette.mid
-        ColorImage {
+        // The tick is drawn, as RowCheckBox's is, not taken from Qt's own images.
+        Text {
             anchors.centerIn: parent
-            width: Math.round(parent.width * 0.75)
-            height: width
-            fillMode: Image.PreserveAspectFit
+            text: "✓"
+            font.pixelSize: Math.round(parent.width * 0.85)
+            font.bold: true
             color: control.palette.text
-            source: "qrc:/qt-project.org/imports/QtQuick/Controls/Basic/images/check.png"
             visible: control.checkState === Qt.Checked
         }
         Rectangle {

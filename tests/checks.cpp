@@ -33,6 +33,7 @@
 #include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <cstdio>
+#include <algorithm>
 #include <functional>
 
 namespace {
@@ -946,7 +947,9 @@ int main(int argc, char** argv)
                         downloaded, transfersDocked, qPrintable(taken.join(QLatin1Char(' '))));
             // The tab menu's closes: to the right of the first leaves one tab,
             // and every tab carries its own close button.
-            const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr;
+            // Every Viewer tab, and the Watchlist/Viewer dock group (no title bar), close by a cross.
+            const bool closeButtons = findVisibleItem(QStringLiteral("viewerTabClose")) != nullptr &&
+                                      findVisibleItem(QStringLiteral("dockTabClose")) != nullptr;
             call(root, "closeViewerTabsRightOf", 0);
             const bool closedRight = tabs && tabs->property("count").toInt() == 1;
             std::printf("tabs: close buttons=%d closed to the right=%d\n", closeButtons, closedRight);
@@ -1378,6 +1381,33 @@ int main(int argc, char** argv)
                     if (view)
                         agree(view);
                     rowsAgree = rowsAgree && rowsSeen == 6 && device.watchState(measure) == Qt::Checked;
+                    // A zoom reaches rows the tree has already laid out: each is
+                    // Type's row high after a step in and after the reset.
+                    {
+                        auto* type = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Type");
+                        const auto rowsAreTypeRows = [&] {
+                            QList<QQuickItem*> rows;
+                            const std::function<void(QQuickItem*)> collect = [&](QQuickItem* item) {
+                                if (item->isVisible() && item->objectName() == QStringLiteral("endpointRow"))
+                                    rows.append(item);
+                                for (auto* child : item->childItems())
+                                    collect(child);
+                            };
+                            if (view)
+                                collect(view);
+                            const qreal row = type ? type->property("rowHeight").toReal() : -1;
+                            return !rows.isEmpty() && std::all_of(rows.begin(), rows.end(), [&](QQuickItem* item) {
+                                return qAbs(item->height() - row) < 0.5;
+                            });
+                        };
+                        app.zoom().zoomIn();
+                        wait(150);
+                        const bool zoomed = rowsAreTypeRows();
+                        app.zoom().reset();
+                        wait(150);
+                        rowsAgree = rowsAgree && zoomed && rowsAreTypeRows();
+                        std::printf("tree: rows follow a zoom=%d\n", zoomed);
+                    }
                     if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                         const QFileInfo file(path);
                         window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree.png")));
@@ -1650,14 +1680,23 @@ int main(int argc, char** argv)
                 auto* zoomLink = findItem(QStringLiteral("statusZoom"));
                 const qreal before = connect ? connect->height() : 0;
                 const qreal bodyBefore = zoom.body();
+                // A tree row already laid out follows the zoom (the views relay out).
+                auto* type = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Type");
+                bool rowSeen = false;
+                const auto rowFollows = [&] {
+                    auto* row = findVisibleItem(QStringLiteral("endpointRow"));
+                    rowSeen = rowSeen || row;
+                    return !row || (type && qAbs(row->height() - type->property("rowHeight").toReal()) < 0.5);
+                };
                 zoom.zoomIn();
                 wait(100);
                 const bool grew = zoom.percent() == 110 && connect && connect->height() > before &&
-                                  zoom.body() > bodyBefore && zoomLink && zoomLink->isVisible();
+                                  zoom.body() > bodyBefore && zoomLink && zoomLink->isVisible() && rowFollows();
                 zoom.zoomOut();
                 zoom.zoomOut();
                 wait(100);
-                const bool shrank = zoom.percent() == 90 && connect && connect->height() < before;
+                const bool shrank = zoom.percent() == 90 && connect && connect->height() < before && rowFollows();
+                std::printf("zoom: a tree row %s\n", rowSeen ? "followed" : "was not on screen");
                 zoom.reset();
                 wait(100);
                 const bool back = zoom.percent() == 100 && connect && qFuzzyCompare(connect->height(), before) &&
