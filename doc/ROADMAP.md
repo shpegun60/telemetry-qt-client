@@ -76,20 +76,32 @@ also remains a separate slice.
 
 ## Next execution order (owner, 13 November 2026)
 
-Items 1–3 below are implemented in the Qt Creator setup slice. A fresh Debug
-build fetched the pinned libraries without sibling-source overrides; Qt Creator
-20.0.2 with Qt 6.12.0 / MinGW 15.1 built and ran the client, connected its
-emulated device and read Voltage = 230. The architect checked the generated
-groups and the designer inspected the actual IDE tree. Regular builds exclude
-checks; the `verify` preset opts in. The local full run passed 38/39 groups;
-the palette group affected by simultaneous manual focus changes then passed all
-37 checks in isolation, without changing its assertions. These are local
-results, not client CI or hardware qualification.
+Items 1–3 below are implemented in the Qt Creator setup slice, completed on
+14 November. A fresh Debug configuration in Qt Creator 20.0.2 used the standard
+**Desktop Qt 6.12.0** kit, MinGW 15.1 and Ninja. It built and ran the client,
+connected its emulated device and read Voltage = 230. The custom Telemetry kit
+was removed. Qt's installer registration on this machine selected MinGW 13.1
+for its 15.1-built Qt package; the existing standard kit was repaired with
+Qt's official sdktool, preserving its identity and other kits. The optional
+[repair instructions](../cmake/QtCreator.md) explain this installation issue.
 
-One Creator session became unresponsive during repeated UI automation; its
-cause is unconfirmed. The owner closed it. A clean restart completed Build/Run
-and the read above while Creator remained responsive. No accessibility or code
-model feature was disabled to hide that observation. Items 4–5 remain next.
+SDK, UX and KDDockWidgets sources now live in pinned `third-party/` submodules,
+outside build directories. No sibling-source override was used. The project
+proposes short build paths through `CMakeLists.txt.shared`; it does not create
+kits or set machine-specific tools. Application, dependency and generated
+groups are visible in Creator. Regular builds exclude checks; use
+`TELEMETRY_CLIENT_BUILD_CHECKS=ON` in a separate verification build.
+
+The local standalone Release run passed 40/40 groups, including the strengthened
+38-check native palette test; CTest passed 10/10. The newly added dependency
+preparation group passed its seven contracts separately. The combined runner
+now contains 41 groups; a complete 41-group run is not claimed for this slice.
+These are local results, not client CI or hardware qualification.
+
+An earlier Creator session became unresponsive during repeated UI automation;
+its cause is unconfirmed. The clean standard-kit Build/Run above remained
+responsive. No accessibility or code model feature was disabled. Items 4–5
+remain next.
 
 1. **Make the Qt Creator journey reproducible.** Open the root CMake project with
    the Qt 6.12 desktop kit, configure a short Debug build, build and run the real
@@ -102,11 +114,12 @@ model feature was disabled to hide that observation. Items 4–5 remain next.
    checks and generated targets without moving or duplicating source files.
    Verify the resulting tree in Qt Creator, including QML resource files. This
    is project organization, not a QML-module migration or a global IDE preference.
-3. **Keep SDK and UX independent.** A client-only checkout must build by fetching
-   a qualified pair into its own build tree. Explicit local-source overrides
-   remain available for joint development. Do not copy either library into the
-   application's source or require an unexplained sibling directory. Consider
-   submodules only if a later workflow actually requires nested editable checkouts.
+3. **Keep SDK and UX independent.** Following the owner's request for stable,
+   editable `third-party/` sources, a client-only checkout initializes the
+   qualified Git submodules there. Build cleanup must never remove library
+   sources or edits. Explicit local-source overrides remain available for joint
+   development. Existing checkouts are preserved; mismatched revisions require
+   an explicit user update, and no sibling directory is implicitly selected.
 4. **Resume the multi-series historical Trend.** Preserve the existing exact
    stored values, gaps, project ownership and offline behavior. Add bounded
    simultaneous curves, stable colors, visibility controls and exact per-series

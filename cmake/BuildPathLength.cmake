@@ -36,8 +36,8 @@ if(CMAKE_HOST_WIN32)
             "and on Windows the compiler cannot open a path longer than 259 characters, so the "
             "build would fail with \"opening dependency file ...: No such file or directory\".\n"
             "Choose a build directory of at most ${_client_budget} characters. "
-            "The project's Desktop Debug/Release CMake presets use short directories "
-            "build/qt612-debug and build/qt612-release inside this folder. "
+            "Use a short directory such as build/qt612-debug for a normal Debug build "
+            "or build/verify for checks. "
             "For an existing Qt Creator configuration: Projects > Build > Build directory. "
             "Use a fresh short directory when changing the Qt kit or compiler; "
             "an old CMake cache keeps its original toolchain.")

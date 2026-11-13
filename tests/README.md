@@ -2,7 +2,9 @@
 
 `python tests/run_all.py --build <build dir> --output-dir <dir>` runs every check
 below against a build and prints one line per check. The build must include the
-checks (`TELEMETRY_CLIENT_BUILD_CHECKS=ON`, enabled by the `verify` preset).
+checks (`-DTELEMETRY_CLIENT_BUILD_CHECKS=ON` in a separate verification build).
+The optional [CLI preset template](../cmake/README.md) also provides a `verify`
+configuration for an already configured command-line toolchain.
 
 - **Output:** goes to a fresh directory outside the enclosing source workspace
   (the parent of this repository), as required by the process runners. For

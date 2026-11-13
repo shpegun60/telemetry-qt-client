@@ -4,7 +4,7 @@
     python tests/run_all.py --build <build dir> --output-dir <dir outside the repository>
 
 The build directory must hold telemetry-qt-client-checks and
-telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON, the verify preset). Every
+telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON). Every
 check starts its own disposable emulated device; nothing contacts real hardware.
 On a machine without a display, set QT_QPA_PLATFORM=offscreen.
 Exit code 0 only when every check passed.
@@ -25,6 +25,19 @@ def program(build: Path, name: str) -> Path:
         if candidate.is_file():
             return candidate
     sys.exit(f'{name} not found in {build}')
+
+
+def configured_tool(build: Path, key: str, fallback: str) -> str:
+    """Reuse the build's tools even when Qt Creator did not put them on PATH."""
+    try:
+        lines = (build / 'CMakeCache.txt').read_text(encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return fallback
+    for line in lines:
+        name, separator, value = line.partition('=')
+        if separator and name.partition(':')[0] == key:
+            return value if value and value != 'NOTFOUND' and not value.endswith('-NOTFOUND') else fallback
+    return fallback
 
 
 def output_text(output: bytes) -> str:
@@ -81,10 +94,16 @@ def main() -> int:
     output.mkdir(parents=True)
     checks = program(arguments.build, 'telemetry-qt-client-checks')
     device = program(arguments.build, 'telemetry-demo-device')
+    cmake = configured_tool(arguments.build, 'CMAKE_COMMAND', 'cmake')
+    git = configured_tool(arguments.build, 'GIT_EXECUTABLE', 'git')
     python = sys.executable
     layout = output / 'layout.json'
     results = [
         run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
+        run('Emulated device model validation', [device, '--self-test']),
+        run('Dependency preparation: pinned sources and preserved local library work',
+            [python, HERE / 'check_dependencies.py', '--cmake', cmake, '--git', git,
+             '--output-dir', output / 'dependencies']),
         run('Build paths: no object deeper than the Windows guard records',
             [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Native diagnostics: failed QML incubation is rejected even at Info severity',

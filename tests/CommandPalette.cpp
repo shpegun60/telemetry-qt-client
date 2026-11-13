@@ -6,6 +6,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
+#include <QtCore/QMetaMethod>
 #include <QtCore/QPointer>
 #include <QtCore/QThread>
 #include <QtCore/qscopeguard.h>
@@ -17,6 +18,7 @@
 #include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtTest/QSignalSpy>
 #include <cstdio>
 #include <functional>
 
@@ -320,12 +322,80 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(await([&] { return !provider.watchActive() && label(QStringLiteral("pollWatch")).contains(QStringLiteral("Start")); }),
           "stopping updates the same result back to Start without reopening");
     dismiss();
-    check(open(window) && query(QStringLiteral("allow changes")) && resultCount() == 1 && send(Qt::Key_Return) &&
-          await([&] { return !opened() && provider.allowMutations(); }),
+    auto* allowAction = root->findChild<QObject*>(QStringLiteral("commandAllowChanges"));
+    const auto triggeredSignal = allowAction ? allowAction->metaObject()->indexOfSignal("triggered(QObject*)") : -1;
+    if (!check(allowAction && triggeredSignal >= 0,
+               "the shared checkable Action exposes its public triggered signal")) return false;
+    QSignalSpy allowTriggered(allowAction, allowAction->metaObject()->method(triggeredSignal));
+    unsigned allowTransitions = 0;
+    bool lastAllowed = provider.allowMutations();
+    const auto allowConnection = QObject::connect(&provider, &telemetry::ux::DynamicConfiguratorProvider::stateChanged,
+        &window, [&] {
+            const bool allowed = provider.allowMutations();
+            if (allowed != lastAllowed) {
+                lastAllowed = allowed;
+                ++allowTransitions;
+            }
+        });
+    const auto allowCleanup = qScopeGuard([&] { QObject::disconnect(allowConnection); });
+    const auto allowDiagnostic = [&](const char* stage) {
+        auto* edit = search();
+        auto* focused = window.activeFocusItem();
+        std::printf("palette diagnostic: stage=%s opened=%d activating=%d query=\"%s\" key=\"%s\" "
+                    "results=%d available=%d enabled=%d checked=%d allowed=%d providerBusy=%d "
+                    "sessionReady=%d sessionBusy=%d recorderBusy=%d searchFocus=%d "
+                    "focusWindow=%p hostWindow=%p activeFocus=\"%s\" triggered=%lld transitions=%u\n",
+                    stage, opened(), palette->property("activating").toBool(),
+                    qPrintable(palette->property("query").toString()),
+                    qPrintable(palette->property("currentKey").toString()), resultCount(),
+                    palette->property("currentAvailable").toBool(), allowAction->property("enabled").toBool(),
+                    allowAction->property("checked").toBool(), provider.allowMutations(), provider.busy(),
+                    app.connection().ready(), app.connection().busy(), app.watchRecording().busy(),
+                    edit && edit->hasActiveFocus(), static_cast<void*>(QGuiApplication::focusWindow()),
+                    static_cast<void*>(&window), qPrintable(focused ? focused->objectName() : QString()),
+                    static_cast<long long>(allowTriggered.count()), allowTransitions);
+        std::fflush(stdout);
+    };
+    const auto acceptAllowChanges = [&](bool allowedBefore) {
+        if (!open(window)) {
+            allowDiagnostic("open");
+            return false;
+        }
+        if (!query(QStringLiteral("allow changes"))) {
+            allowDiagnostic("query");
+            return false;
+        }
+        // Query text can settle before the palette's deferred identity sync.
+        // Do not send Enter until the actual shared Action is selected and
+        // agrees with the authoritative provider; never retry an activation.
+        if (!await([&] {
+                return allowTriggered.isValid() && opened() && search() && search()->hasActiveFocus() &&
+                    resultCount() == 1 && palette->property("currentKey").toString() == QStringLiteral("allowChanges") &&
+                    palette->property("currentAvailable").toBool() && allowAction->property("enabled").toBool() &&
+                    provider.allowMutations() == allowedBefore &&
+                    allowAction->property("checked").toBool() == provider.allowMutations();
+            })) {
+            allowDiagnostic(allowedBefore ? "precondition-lock" : "precondition-unlock");
+            return false;
+        }
+        const auto triggeredBefore = allowTriggered.count();
+        const auto transitionsBefore = allowTransitions;
+        if (!send(Qt::Key_Return)) {
+            allowDiagnostic("send-enter");
+            return false;
+        }
+        const bool accepted = await([&] {
+            return !opened() && !palette->property("activating").toBool() &&
+                allowTriggered.count() == triggeredBefore + 1 && allowTransitions == transitionsBefore + 1 &&
+                provider.allowMutations() == !allowedBefore &&
+                allowAction->property("checked").toBool() == provider.allowMutations();
+        });
+        if (!accepted) allowDiagnostic(allowedBefore ? "completion-lock" : "completion-unlock");
+        return accepted;
+    };
+    check(acceptAllowChanges(false),
           "a checkable command updates the authoritative Allow changes state");
-    check(open(window) && query(QStringLiteral("allow changes")) &&
-          expression(palette, QStringLiteral("filteredEntries[0].action.checked")).toBool() && send(Qt::Key_Return) &&
-          await([&] { return !opened() && !provider.allowMutations(); }),
+    check(acceptAllowChanges(true),
           "reopening reflects the checked action and a second explicit acceptance locks it again");
     check(peer->property("writes").toULongLong() == 0 && peer->property("commands").toULongLong() == 0 &&
           peer->property("services").toULongLong() == 0,

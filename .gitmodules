@@ -1,0 +1,12 @@
+[submodule "telemetry-sdk"]
+	path = third-party/telemetry-sdk
+	url = https://github.com/shpegun60/telemetry-sdk.git
+[submodule "telemetry-ux"]
+	path = third-party/telemetry-ux
+	url = https://github.com/shpegun60/telemetry-ux.git
+[submodule "KDDockWidgets"]
+	path = third-party/KDDockWidgets
+	url = https://github.com/KDAB/KDDockWidgets.git
+[submodule "COBS"]
+	path = third-party/COBS
+	url = https://github.com/shpegun60/cobs.git

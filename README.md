@@ -16,10 +16,11 @@ this is:
 1. Install a **Qt 6.12 desktop kit**. For the Windows MinGW build, use the
    matching **MinGW 15.1.0 64-bit** compiler, **CMake** and **Ninja** from the Qt
    installer. Include **Qt Graphs**, **Qt Quick 3D**, **Qt Shader Tools**,
-   **Qt Quick Timeline**, and **Qt SQL with the SQLite driver**. Install Git and
+   **Qt Quick Timeline**, **Qt Task Tree** (used by Qt's bundled QML asset
+   tooling), and **Qt SQL with the SQLite driver**. Install Git and
    make it available to Qt Creator. The first configuration needs internet access.
 2. In Qt Creator, **Open Project** → this folder's root `CMakeLists.txt`.
-   Choose the **Desktop Debug** (`debug`) preset and the Qt 6.12 MinGW kit.
+   Select the installed **Qt 6.12 MinGW kit** and its **Debug** configuration.
    Before configuring, check **Projects → Build & Run**: Qt version **6.12**,
    C/C++ compiler **MinGW 15.1.0**, and CMake generator **Ninja**. A kit's name
    alone does not establish those settings; a kit left from Qt 6.10 or using
@@ -28,14 +29,18 @@ this is:
    A kit is reusable: configure the matching Qt/compiler/CMake combination once
    and use it for any compatible project. No Telemetry-specific kit is required.
 
-   Keep the preset's short build directory, **`build/qt612-debug`**. Qt Creator's
-   long kit-named default can exceed Windows compiler path limits in this
-   workspace. The preset supplies the build directory, not a machine-specific
-   Qt installation path; the selected kit supplies Qt and the compiler.
+   The project's shared settings propose **`build/qt612-Debug`** inside this
+   checkout (and `qt612-Release` for Release). Creator may show the unexpanded
+   `%{BuildConfig:Name}` in the setup wizard; it expands when configuring.
+   This keeps Windows compiler paths short. Existing user settings are retained;
+   choose a new, short build directory when migrating an older setup. The kit
+   supplies Qt, the compiler and Ninja; no terminal environment or
+   project-specific kit is required. See [Qt Creator setup](cmake/QtCreator.md)
+   if an installer-managed Qt 6.12 kit still selects MinGW 13.1.
 3. Configure and build, then choose **`telemetry-qt-client`** as the Run
    configuration and press **Run**. The regular Debug and Release builds leave
    check executables off. Only this client checkout is needed: CMake fetches
-   pinned SDK, UX and KDDockWidgets sources into the build's `_deps/` directory.
+   pinned SDK, UX and KDDockWidgets submodules in `third-party/` if missing.
    The SDK and UX remain independent libraries; no sibling checkout, Python,
    Node.js or separate code-generation step is needed to build the program.
 
@@ -172,12 +177,13 @@ One CMake project, in subdirectories:
 | `app/methods/` | The connection methods: the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device |
+| `third-party/` | Permanent, versioned SDK, UX, KDDockWidgets and optional COBS source checkouts; see [dependency development](third-party/README.md) |
 | `cmake/` | The libraries (`TelemetryDeps.cmake`), the docking (`KDDockWidgets.cmake`) and the Windows build-path check (`BuildPathLength.cmake`) |
 | `doc/` | The window design; the connection methods and how to add one |
 
 ### Editing the program in Qt Creator
 
-The Projects view groups the application under **Application**, downloaded
+The Projects view groups the application under **Application**, dependency
 libraries under **Dependencies**, and opt-in verification programs under
 **Checks**. Expand **Application / Window / telemetry_qt_client_app** for its
 **C++** and **QML** source groups, organized by Workspace, Project and files,
@@ -192,25 +198,34 @@ embedded as resources, so a source change needs a rebuild. To add a C++ file,
 list it in `client_app_sources` in `app/CMakeLists.txt`; add a window QML file
 to `client_ui_qml`. Connection methods have their own source/resource lists
 in the same file. CMake then updates the IDE tree and the executable resources.
-Library source changes should be made in their independent checkouts and
-connected with the explicit overrides below.
+Library sources are editable under `third-party/`, with independent Git histories.
+Create a branch in the relevant submodule before changing it; commit the library
+first, then update its recorded revision in the client. Existing independent
+checkouts can still be connected with the explicit overrides below.
 
 Options:
 
 - `TELEMETRY_CLIENT_EMULATED_DEVICE` (ON) — build the emulated device in. OFF
   leaves no device code in the program, and the device list has no entry for it.
 - `TELEMETRY_CLIENT_BUILD_CHECKS` (OFF) — the checks and the windowless device;
-  the `verify` preset enables them in a separate build.
-- `TELEMETRY_SDK_GIT_TAG`, `TELEMETRY_UX_GIT_TAG` — the pinned library revisions
-  fetched by default. Explicit cache values override those defaults.
+  enable it in a separate verification build.
 - `FETCHCONTENT_SOURCE_DIR_TELEMETRYSDK`, `FETCHCONTENT_SOURCE_DIR_TELEMETRYUX` —
-  build against local checkouts instead (when changing a library too).
+  use different explicit local checkouts instead of the submodules.
 - `FETCHCONTENT_SOURCE_DIR_KDDOCKWIDGETS` — a local KDDockWidgets source.
+- `COBS_ROOT` — an explicit COBS checkout for the SDK's optional Serial component.
+  The current TCP/emulated-device client does not build Serial or require COBS.
 
-The tracked presets are `debug`, `release` and `verify`; none contains an
-absolute Qt path or assumes SDK/UX folders beside this checkout. Dependency
-sources live in `build/<preset-directory>/_deps/`, and their binary outputs in
-the shorter `sdk/`, `ux/` and `kdd/` directories within the same build.
+The default Creator workflow uses the installed kit. There is no automatically
+imported preset that requires a compiler in the system `PATH` before selecting
+that kit. An optional [CLI preset example](cmake/README.md) is available for
+already configured command-line tool environments. Dependency sources live in
+`third-party/`, outside all build directories. Their binary
+outputs live in the short `sdk/`, `ux/` and `kdd/` directories inside each build.
+Cleaning a build therefore leaves library sources and edits intact. Git submodule
+revisions are the default pins. Remove old `TELEMETRY_*_GIT_TAG` cache entries
+when switching to this layout: a conflicting cached revision stops configuration
+and leaves the library checkout unchanged. Explicit source-directory overrides
+remain available for library development.
 
 From a Windows PowerShell terminal, select the same Qt-provided tools as the
 Creator kit. The paths below are **examples** for an installation in `C:/Qt`;
@@ -221,50 +236,53 @@ on `PATH` so CMake does not mix toolchains:
 $qtRoot = 'C:/Qt/6.12.0/mingw_64'
 $qtTools = 'C:/Qt/Tools'
 $cmake = "$qtTools/CMake_64/bin/cmake.exe"
-$env:PATH = "$qtRoot/bin;$qtTools/mingw1510_64/bin;$qtTools/Ninja;$env:PATH"
-& $cmake --preset debug "-DCMAKE_PREFIX_PATH=$qtRoot" `
+$env:PATH = "$qtRoot/bin;$qtTools/mingw1510_64/bin;$qtTools/Ninja;$qtTools/CMake_64/bin;$env:PATH"
+& $cmake -S . -B build/qt612-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug `
+  "-DCMAKE_PREFIX_PATH=$qtRoot" `
   "-DCMAKE_CXX_COMPILER=$qtTools/mingw1510_64/bin/g++.exe"
-& $cmake --build --preset debug
+& $cmake --build build/qt612-debug --target telemetry-qt-client
 & './build/qt612-debug/telemetry-qt-client.exe'
 ```
 
-Use `release` instead of `debug` for an optimized build. On other platforms,
+Use `-DCMAKE_BUILD_TYPE=Release` with a different build directory for an
+optimized build. On other platforms,
 select the supported Qt 6.12 desktop toolchain and pass its prefix when Qt is
 not already discoverable by CMake.
 
-When changing either library, opt into its local checkout explicitly. For
-example, after setting up the tools above, use a separate build so the normal
-pinned build remains available. These paths are examples; no particular sibling
-layout is required:
+To develop against a different library checkout instead of `third-party/`,
+set explicit paths. For example, after setting up the tools above, use a
+separate build so the normal build remains available. These paths are examples;
+no particular sibling layout is required:
 
 ```powershell
-& $cmake --preset debug -B build/local-debug `
+& $cmake -S . -B build/local-debug -G Ninja -DCMAKE_BUILD_TYPE=Debug `
   "-DCMAKE_PREFIX_PATH=$qtRoot" `
   '-DFETCHCONTENT_SOURCE_DIR_TELEMETRYSDK=C:/src/telemetry-sdk' `
   '-DFETCHCONTENT_SOURCE_DIR_TELEMETRYUX=C:/src/telemetry-ux'
 & $cmake --build build/local-debug --target telemetry-qt-client
 ```
 
-The library checkouts stay separate projects. Their uncommitted changes are
-used only when that local-source override is set. Updated default pinned SHAs
-do not replace values already in a cache, and a preset does not clear old
-source overrides. Use a new short build directory when returning to the
-documented defaults.
+Each library retains its own Git history. Local edits in the chosen source
+directory are used by the build, including edits in the default `third-party/`
+checkouts. CMake preserves them. Existing source overrides remain in a build's
+cache; use a new short build directory when returning to the documented defaults.
 
 ## Checks
 
-The normal app build does not require Python or Qt Test. For checks, choose the
-**Verification** (`verify`) preset, which enables the check executables and
-requires Qt Test from the same kit. With the terminal tools above:
+The normal app build does not require Python or Qt Test. For checks, enable
+`TELEMETRY_CLIENT_BUILD_CHECKS` in a separate build. This requires Qt Test from
+the same kit. With the terminal tools above:
 
 ```powershell
-& $cmake --preset verify "-DCMAKE_PREFIX_PATH=$qtRoot"
-& $cmake --build --preset verify
-& "$qtTools/CMake_64/bin/ctest.exe" --preset verify
+& $cmake -S . -B build/verify -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DTELEMETRY_CLIENT_BUILD_CHECKS=ON "-DCMAKE_PREFIX_PATH=$qtRoot"
+& $cmake --build build/verify
+& "$qtTools/CMake_64/bin/ctest.exe" --test-dir build/verify --output-on-failure
 ```
 
-CTest runs the CMake-registered subset, including the storage and native history
-checks. The full suite also drives window, TCP and process-lifecycle journeys.
+CTest runs ten registered tests, including the emulated-device model, storage
+and native history checks. The full suite has forty-one groups and also drives
+window, TCP and process-lifecycle journeys.
 It requires **Python 3.11 or newer**, using only its standard library:
 
 ```powershell
@@ -280,6 +298,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
 | Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
+| Dependency initialization, version pins and preservation of staged/unstaged library edits | `python tests/check_dependencies.py --output-dir <new dir outside the source checkout>` |
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |

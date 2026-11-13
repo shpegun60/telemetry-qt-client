@@ -18,7 +18,7 @@
     {
       "name": "debug",
       "displayName": "Desktop Debug",
-      "description": "Build the client with debugging information using the selected Qt 6.12 desktop kit.",
+      "description": "Build the client with debugging information using a configured Qt 6.12 command-line toolchain.",
       "inherits": "desktop",
       "binaryDir": "${sourceDir}/build/qt612-debug",
       "cacheVariables": {
@@ -28,7 +28,7 @@
     {
       "name": "release",
       "displayName": "Desktop Release",
-      "description": "Build the client with optimizations using the selected Qt 6.12 desktop kit.",
+      "description": "Build the client with optimizations using a configured Qt 6.12 command-line toolchain.",
       "inherits": "desktop",
       "binaryDir": "${sourceDir}/build/qt612-release",
       "cacheVariables": {

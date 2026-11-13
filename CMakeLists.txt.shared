@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE QtCreatorProject>
+<!-- Project-local build directories; the selected kit supplies all tools. MIT. -->
+<qtcreator>
+ <data>
+  <variable>ProjectExplorer.Project.PluginSettings</variable>
+  <valuemap type="QVariantMap">
+   <valuemap type="QVariantMap" key="ProjectExplorer.Project.Environment">
+    <valuelist type="QVariantList" key="UserItems">
+     <value type="QString">QTC_DEFAULT_BUILD_DIRECTORY_TEMPLATE=./build/qt612-%{BuildConfig:Name}</value>
+    </valuelist>
+   </valuemap>
+  </valuemap>
+ </data>
+ <data>
+  <variable>Version</variable>
+  <value type="int">22</value>
+ </data>
+</qtcreator>
