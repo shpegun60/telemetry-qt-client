@@ -1,8 +1,8 @@
 // Telemetry's own compact tab style: one control-high row, caption type, the
-// current tab in DemiBold with a 2 px accent underline (WINDOW_LAYOUT.md). A
-// document's tab (`documentTab`, the Viewer's files) has no fill and no frame:
-// its accent line alone marks the current one, so the files read apart from
-// the dock's tabs above them.
+// current tab in DemiBold. A dock's current tab is marked by its fill; a
+// document's tab (`documentTab`, the Viewer's files) has no fill and no frame,
+// its current one marked by a 2 px accent line - the one accent line on the
+// screen, so the files read apart from the dock's tabs above them.
 import QtQuick
 import Telemetry.UX
 import QtQuick.Templates as T
@@ -41,7 +41,7 @@ T.TabButton {
             anchors.bottom: parent.bottom
             height: 2
             color: Theme.accent
-            visible: tab.checked
+            visible: tab.checked && tab.documentTab
         }
     }
 }
