@@ -1,0 +1,78 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "desktop",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "TELEMETRY_CLIENT_EMULATED_DEVICE": true,
+        "TELEMETRY_CLIENT_BUILD_CHECKS": false
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Desktop Debug",
+      "description": "Build the client with debugging information using the selected Qt 6.12 desktop kit.",
+      "inherits": "desktop",
+      "binaryDir": "${sourceDir}/build/qt612-debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Desktop Release",
+      "description": "Build the client with optimizations using the selected Qt 6.12 desktop kit.",
+      "inherits": "desktop",
+      "binaryDir": "${sourceDir}/build/qt612-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "verify",
+      "displayName": "Verification",
+      "description": "Build the client and all check executables. tests/run_all.py runs the full journey suite.",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/verify",
+      "cacheVariables": {
+        "TELEMETRY_CLIENT_BUILD_CHECKS": true
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug",
+      "targets": ["telemetry-qt-client"]
+    },
+    {
+      "name": "release",
+      "configurePreset": "release",
+      "targets": ["telemetry-qt-client"]
+    },
+    {
+      "name": "verify",
+      "configurePreset": "verify"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "verify",
+      "description": "Run the CMake-registered checks. tests/run_all.py includes the additional full-window journeys.",
+      "configurePreset": "verify",
+      "output": {
+        "outputOnFailure": true
+      },
+      "execution": {
+        "noTestsAction": "error"
+      }
+    }
+  ]
+}

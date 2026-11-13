@@ -35,10 +35,11 @@ if(CMAKE_HOST_WIN32)
             "The build writes files more than ${_client_deepest_length} characters below it, "
             "and on Windows the compiler cannot open a path longer than 259 characters, so the "
             "build would fail with \"opening dependency file ...: No such file or directory\".\n"
-            "Choose a build directory of at most ${_client_budget} characters, for example "
-            "build/Debug inside this folder. In Qt Creator: Projects > Build > Build directory; "
-            "for every new project: Preferences > Build & Run > Default Build Properties > "
-            "Default build directory, ./build/%{BuildConfig:Name} in place of the default, "
-            "which carries the kit's long name.")
+            "Choose a build directory of at most ${_client_budget} characters. "
+            "The project's Desktop Debug/Release CMake presets use short directories "
+            "build/qt612-debug and build/qt612-release inside this folder. "
+            "For an existing Qt Creator configuration: Projects > Build > Build directory. "
+            "Use a fresh short directory when changing the Qt kit or compiler; "
+            "an old CMake cache keeps its original toolchain.")
     endif()
 endif()

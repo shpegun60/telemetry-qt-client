@@ -94,3 +94,12 @@ target_link_libraries(telemetry-history-content-checks PRIVATE
 qt_import_qml_plugins(telemetry-history-content-checks)
 add_test(NAME history-content COMMAND telemetry-history-content-checks
     "${CMAKE_CURRENT_BINARY_DIR}/history-content")
+
+set_target_properties(
+    telemetry-qt-client-checks
+    telemetry-project-state-checks telemetry-project-import-checks
+    telemetry-recording-store-checks telemetry-recording-history-checks
+    telemetry-watch-recording-checks telemetry-native-warnings-checks
+    telemetry-history-view-checks telemetry-history-plot-checks
+    telemetry-history-content-checks
+    PROPERTIES FOLDER "Checks")

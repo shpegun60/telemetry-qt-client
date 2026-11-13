@@ -6,3 +6,4 @@ build/
 CMakeLists.txt.user*
 __pycache__/
 .qtcreator/
+CMakeUserPresets.json

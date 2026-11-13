@@ -4,7 +4,7 @@
     python tests/run_all.py --build <build dir> --output-dir <dir outside the repository>
 
 The build directory must hold telemetry-qt-client-checks and
-telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON, the default). Every
+telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON, the verify preset). Every
 check starts its own disposable emulated device; nothing contacts real hardware.
 On a machine without a display, set QT_QPA_PLATFORM=offscreen.
 Exit code 0 only when every check passed.

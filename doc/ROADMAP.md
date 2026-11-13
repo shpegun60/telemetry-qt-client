@@ -74,6 +74,54 @@ export, Grafana and automatic retention are not implemented. Normal reopening
 does not reconnect, resume Watch or replay a mutation. Layout A's editor area
 also remains a separate slice.
 
+## Next execution order (owner, 13 November 2026)
+
+Items 1–3 below are implemented in the Qt Creator setup slice. A fresh Debug
+build fetched the pinned libraries without sibling-source overrides; Qt Creator
+20.0.2 with Qt 6.12.0 / MinGW 15.1 built and ran the client, connected its
+emulated device and read Voltage = 230. The architect checked the generated
+groups and the designer inspected the actual IDE tree. Regular builds exclude
+checks; the `verify` preset opts in. The local full run passed 38/39 groups;
+the palette group affected by simultaneous manual focus changes then passed all
+37 checks in isolation, without changing its assertions. These are local
+results, not client CI or hardware qualification.
+
+One Creator session became unresponsive during repeated UI automation; its
+cause is unconfirmed. The owner closed it. A clean restart completed Build/Run
+and the read above while Creator remained responsive. No accessibility or code
+model feature was disabled to hide that observation. Items 4–5 remain next.
+
+1. **Make the Qt Creator journey reproducible.** Open the root CMake project with
+   the Qt 6.12 desktop kit, configure a short Debug build, build and run the real
+   client, connect its emulated device and read values. Check incremental rebuilds
+   and navigation to application C++ and QML. Keep the app's Run target clear;
+   verification executables belong to a separate opt-in configuration. Record
+   actual kit/compiler/module failures rather than treating a prior terminal
+   build as proof of this journey.
+2. **Tidy the CMake project view.** Group application, library dependencies,
+   checks and generated targets without moving or duplicating source files.
+   Verify the resulting tree in Qt Creator, including QML resource files. This
+   is project organization, not a QML-module migration or a global IDE preference.
+3. **Keep SDK and UX independent.** A client-only checkout must build by fetching
+   a qualified pair into its own build tree. Explicit local-source overrides
+   remain available for joint development. Do not copy either library into the
+   application's source or require an unexplained sibling directory. Consider
+   submodules only if a later workflow actually requires nested editable checkouts.
+4. **Resume the multi-series historical Trend.** Preserve the existing exact
+   stored values, gaps, project ownership and offline behavior. Add bounded
+   simultaneous curves, stable colors, visibility controls and exact per-series
+   cursor readouts; keep a shared time axis and state the Y-scale behavior.
+5. **Add lazy Device-tree previews.** Show type information immediately from the
+   descriptor. Poll only demanded visible/expanded Fields slowly, with a global
+   request budget through the existing session FIFO; foreground work and Watch
+   keep priority. Copy a structure once and expand its members locally. Search,
+   model data access, Commands and Services must never execute device operations.
+   Cache entries carry session/schema identity, age and stale status; collapse,
+   hiding and disconnect stop future demand while accepted work drains normally.
+
+The architect, designer and consumer review these slices. Each has its own
+acceptance evidence; this list does not mark unfinished work as implemented.
+
 ## Decisions taken (owner, 11 November 2026)
 
 - **Libraries and a program.** The two libraries stay libraries. A third repository

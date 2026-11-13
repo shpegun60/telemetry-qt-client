@@ -6,9 +6,12 @@
 # pinned revisions or the checkouts it was told to use.
 include(FetchContent)
 
-# Release tags once the libraries publish them; until then, their main branches.
-set(TELEMETRY_SDK_GIT_TAG "main" CACHE STRING "telemetry-sdk tag or commit")
-set(TELEMETRY_UX_GIT_TAG "main" CACHE STRING "telemetry-ux tag or commit")
+# The qualified pair for this client. Explicit cache values and local-source
+# overrides remain available when developing either library.
+set(TELEMETRY_SDK_GIT_TAG "d2f4aa7f22ee0c0ad138b7d3bffc19683384ef2d" CACHE STRING
+    "telemetry-sdk tag or commit")
+set(TELEMETRY_UX_GIT_TAG "bb1e0edd57954f4df47444b93a6b954abf86dc4a" CACHE STRING
+    "telemetry-ux tag or commit")
 
 # What the client needs from each library. Defaults only: a value already in the
 # cache (set by the user) is kept.

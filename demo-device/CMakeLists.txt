@@ -1,9 +1,12 @@
 # The emulated device: a library the client builds in (it appears in the device
 # list), and a windowless executable only for checks that need the device in a
 # separate process. The user never starts either directly.
-add_library(telemetry_demo_device STATIC
+set(demo_device_sources
     Device.cpp Device.hpp ConfigStore.cpp ConfigStore.hpp
     DeviceServer.cpp DeviceServer.hpp DemoDevice.cpp DemoDevice.hpp)
+add_library(telemetry_demo_device STATIC ${demo_device_sources})
+set_target_properties(telemetry_demo_device PROPERTIES FOLDER "Application/Emulated device")
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "C++" FILES ${demo_device_sources})
 target_include_directories(telemetry_demo_device PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_demo_device PUBLIC cxx_std_20)
 target_link_libraries(telemetry_demo_device PUBLIC Qt6::Core Qt6::Network
@@ -15,6 +18,7 @@ endif()
 
 if(TELEMETRY_CLIENT_BUILD_CHECKS)
     qt_add_executable(telemetry-demo-device main.cpp)
+    set_target_properties(telemetry-demo-device PROPERTIES FOLDER "Checks")
     target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
     target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
     add_test(NAME demo-device-model COMMAND telemetry-demo-device --self-test)
