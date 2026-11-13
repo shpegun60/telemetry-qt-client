@@ -611,7 +611,23 @@ The typed Log and Problems models, their panels and transfer ids are in use.
 Transfers still reads DeviceFileTransfers directly; no speculative Jobs model
 was added. Native tests cover keyboard activation, disabled commands, opening
 every registered view, files-only connections and QML warnings. Saved
-perspectives and a command palette are separate subsequent slices.
+perspectives are implemented by the host's `WorkspaceState`: Measure, Files and
+Diagnose reuse all twelve static docks and keep independent saved placements.
+Ctrl+1..3 and View's Perspective actions share the same commands. Reset affects
+the current perspective only. The selected perspective is an application
+preference scoped to the layout file; it is not a project or connection profile.
+
+Layout files are published with checked `QSaveFile` writes. A switch saves the
+outgoing arrangement first and keeps an in-memory rollback while restoring its
+target; failure leaves the previous perspective selected and raises one current
+Workspace warning. Startup restores saved window geometry. Switching and Reset
+keep the current geometry where the target panels' minimum size permits it.
+The existing Viewer still pauses/resumes a user-enabled Live view with its
+visibility; perspective switching adds no mutation or new client.
+
+The command palette, public UX registries and layout A's per-document editor
+area remain separate slices. These perspectives arrange the existing Viewer;
+they do not create a dock for every open file.
 
 1. **`Commands`, one action registry in UX.**
    - It borrows Qt Creator's ActionManager contexts and VS Code's `when` clauses.
@@ -640,7 +656,10 @@ perspectives and a command palette are separate subsequent slices.
 
    Plugins are host code linked statically, never loaded at run time, with a version macro on the API. An example host in `examples/` shows all three.
 
-**Not yet established:** the QtQuick dock-widget factory hook in KDDockWidgets 2.5.1, which perspectives need to create a dock named in a layout.
+**Factory boundary:** these perspectives need no dock factory because all their
+static docks exist before restoration. A future layout with independently
+created document docks must establish its missing-dock factory and file-lifetime
+contract separately.
 
 **Sources:**
 - [Qt Creator ActionManager](https://doc.qt.io/qtcreator-extending/core-actionmanager.html)

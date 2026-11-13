@@ -9,11 +9,13 @@ QtObject {
     required property QtObject session
     required property QtObject provider
     required property QtObject zoom
+    required property QtObject workspace
     property bool layoutReady: false
     signal openFileRequested()
     signal findRequested()
     signal problemsRequested()
     signal resetLayoutRequested()
+    signal perspectiveRequested(string key)
 
     readonly property Action connectAction: Action {
         objectName: "commandConnect"
@@ -63,10 +65,47 @@ QtObject {
     }
     readonly property Action resetLayoutAction: Action {
         objectName: "commandResetLayout"
-        text: qsTr("&Reset layout")
+        text: qsTr("&Reset perspective")
         enabled: commands.layoutReady
         onTriggered: commands.resetLayoutRequested()
     }
+    readonly property Action measureAction: Action {
+        objectName: "commandMeasure"
+        text: qsTr("&Measure")
+        shortcut: "Ctrl+1"
+        checkable: true
+        checked: commands.workspace.currentKey === "measure"
+        enabled: commands.workspace.ready
+        onTriggered: {
+            commands.perspectiveRequested("measure")
+            checked = Qt.binding(function() { return commands.workspace.currentKey === "measure" })
+        }
+    }
+    readonly property Action filesAction: Action {
+        objectName: "commandFiles"
+        text: qsTr("&Files")
+        shortcut: "Ctrl+2"
+        checkable: true
+        checked: commands.workspace.currentKey === "files"
+        enabled: commands.workspace.ready
+        onTriggered: {
+            commands.perspectiveRequested("files")
+            checked = Qt.binding(function() { return commands.workspace.currentKey === "files" })
+        }
+    }
+    readonly property Action diagnoseAction: Action {
+        objectName: "commandDiagnose"
+        text: qsTr("&Diagnose")
+        shortcut: "Ctrl+3"
+        checkable: true
+        checked: commands.workspace.currentKey === "diagnose"
+        enabled: commands.workspace.ready
+        onTriggered: {
+            commands.perspectiveRequested("diagnose")
+            checked = Qt.binding(function() { return commands.workspace.currentKey === "diagnose" })
+        }
+    }
+
     readonly property Action zoomInAction: Action {
         objectName: "commandZoomIn"
         text: qsTr("Zoom &in")

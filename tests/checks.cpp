@@ -7,6 +7,7 @@
 #include "Watchlist.hpp"
 #include "WideValues.hpp"
 #include "FilesOnly.hpp"
+#include "Perspectives.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -339,6 +340,15 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         expect(captureMenu(zoomMenu, path.dir().filePath(path.completeBaseName() + QStringLiteral("-zoom-menu.png"))),
                "capture the native Action-based Zoom submenu");
         if (zoomMenu) QMetaObject::invokeMethod(zoomMenu, "close");
+        auto* measure = root->findChild<QObject*>(QStringLiteral("perspective_measure"));
+        auto* perspectiveMenu = measure ? measure->property("menu").value<QObject*>() : nullptr;
+        if (viewMenu && !viewMenu->property("opened").toBool()) QMetaObject::invokeMethod(viewMenu, "open");
+        wait(100);
+        if (perspectiveMenu) QMetaObject::invokeMethod(perspectiveMenu, "open");
+        wait(100);
+        expect(captureMenu(perspectiveMenu, path.dir().filePath(path.completeBaseName() + QStringLiteral("-perspectives-menu.png"))),
+               "capture the exclusive native perspective menu and its shortcut labels");
+        if (perspectiveMenu) QMetaObject::invokeMethod(perspectiveMenu, "close");
         if (viewMenu) QMetaObject::invokeMethod(viewMenu, "close");
     }
     std::printf("workspace: %u passed, %u failed\n", passed, failed);
@@ -625,6 +635,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("batch-test"), QStringLiteral("Check ordered Mixed Batch and independent operation results against a disposable emulator")});
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
     arguments.addOption({QStringLiteral("layout-file"), QStringLiteral("Layout checks: save and restore the layout in this file"), QStringLiteral("path")});
+    arguments.addOption({QStringLiteral("settings-file"), QStringLiteral("Checks: isolated settings reused across restart processes"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("prepare-layout"), QStringLiteral("Layout check: move docks away from the default, save, exit")});
     arguments.addOption({QStringLiteral("expect-layout"), QStringLiteral("Layout check: the restored layout must be 'restored' or 'default'"), QStringLiteral("which")});
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
@@ -633,6 +644,9 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
+    arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
+    arguments.addOption({QStringLiteral("expect-perspective"), QStringLiteral("Restart check: restore the saved Files perspective"), QStringLiteral("key")});
+    arguments.addOption({QStringLiteral("expect-perspective-fallback"), QStringLiteral("Restart check: a damaged Files layout falls back with one warning"), QStringLiteral("key")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
     arguments.addOption({QStringLiteral("zoom"), QStringLiteral("Start at this View > Zoom step, in percent (80..200)"), QStringLiteral("percent")});
@@ -651,15 +665,22 @@ int main(int argc, char** argv)
     const bool bottomCheck = arguments.isSet(QStringLiteral("bottom-panel-check"));
     const bool filesOnlyCheck = arguments.isSet(QStringLiteral("files-only-check"));
     const bool workspaceCheck = arguments.isSet(QStringLiteral("workspace-check"));
+    const bool perspectivesCheck = arguments.isSet(QStringLiteral("perspectives-check"));
+    const auto expectedPerspective = arguments.value(QStringLiteral("expect-perspective"));
+    const auto fallbackPerspective = arguments.value(QStringLiteral("expect-perspective-fallback"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
-                      int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck);
+                      int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck) +
+                      int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty());
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
-        (!expected.isEmpty() && expected != QStringLiteral("restored") && expected != QStringLiteral("default"))) {
+        (!expected.isEmpty() && expected != QStringLiteral("restored") && expected != QStringLiteral("default")) ||
+        (!expectedPerspective.isEmpty() && expectedPerspective != QStringLiteral("files")) ||
+        (!fallbackPerspective.isEmpty() && fallbackPerspective != QStringLiteral("files"))) {
         std::fprintf(stderr, "Choose exactly one check; --expect-no-batch needs --batch-test, a lifecycle check "
-                             "needs --lifecycle-control, --expect-layout takes 'restored' or 'default'\n");
+                             "needs --lifecycle-control, --expect-layout takes 'restored' or 'default', "
+                             "--expect-perspective takes 'files'\n");
         return 2;
     }
     bool portOk = false;
@@ -680,7 +701,8 @@ int main(int argc, char** argv)
         ? arguments.value(QStringLiteral("layout-file"))
         : temporary.filePath(QStringLiteral("layout.json"));
     options.saveLayoutOnClose = false;
-    options.settingsFile = temporary.filePath(QStringLiteral("settings.ini"));
+    options.settingsFile = arguments.isSet(QStringLiteral("settings-file"))
+        ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
     if (connectionCheck) {
         // A history from an earlier run: a TCP device at a documentation address
         // (never contacted) and a method this build does not have.
@@ -734,6 +756,12 @@ int main(int argc, char** argv)
             return runFilesOnlyCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (workspaceCheck)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (perspectivesCheck)
+            return runPerspectivesCheck(app, window, temporary.path(), options.settingsFile, arguments.value(QStringLiteral("screenshot")));
+        if (!expectedPerspective.isEmpty())
+            return expectPerspective(app, window, expectedPerspective);
+        if (!fallbackPerspective.isEmpty())
+            return expectPerspective(app, window, fallbackPerspective, true);
         if (batch || batchLifecycle) {
             QVariant shown;
             QMetaObject::invokeMethod(root, "showPanelByName", Q_RETURN_ARG(QVariant, shown),
@@ -2253,7 +2281,8 @@ int main(int argc, char** argv)
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
-                QStringLiteral("&Find endpoint"), QStringLiteral("&Reset layout"),
+                QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
+                QStringLiteral("&Find endpoint"), QStringLiteral("&Reset perspective"),
                 QStringLiteral("&Zoom"), QStringLiteral("Zoom &in"), QStringLiteral("Zoom &out"),
                 QStringLiteral("&Reset zoom (100 %)"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now"), QStringLiteral("&Start polling"),

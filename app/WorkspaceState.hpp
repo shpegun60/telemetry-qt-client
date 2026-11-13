@@ -1,0 +1,58 @@
+// The host's three saved dock arrangements, using the existing dock objects. MIT.
+#ifndef TELEMETRY_CLIENT_WORKSPACE_STATE_HPP
+#define TELEMETRY_CLIENT_WORKSPACE_STATE_HPP
+#pragma once
+
+#include <QtCore/QObject>
+#include <QtCore/QByteArray>
+#include <QtCore/QSet>
+#include <QtCore/QString>
+
+namespace telemetry_client {
+class WorkspaceState final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString currentKey READ currentKey NOTIFY stateChanged)
+    Q_PROPERTY(bool ready READ ready NOTIFY stateChanged)
+    Q_PROPERTY(bool restored READ restored NOTIFY stateChanged)
+    Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+public:
+    WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, QObject* parent = nullptr);
+    QString currentKey() const { return current_; }
+    bool ready() const { return ready_; }
+    bool restored() const { return restored_; }
+    QString error() const { return error_; }
+    static bool knownKey(const QString& key);
+    QString savedPath(const QString& key) const;
+    QString defaultPath(const QString& key) const;
+
+    // Called once after constructing each default from the same static docks.
+    Q_INVOKABLE bool saveDefault(const QString& key);
+    Q_INVOKABLE bool restoreDefault(const QString& key);
+    Q_INVOKABLE bool initialize();
+    Q_INVOKABLE bool hasSaved(const QString& key) const;
+    Q_INVOKABLE bool switchTo(const QString& key);
+    Q_INVOKABLE bool resetCurrent();
+    // Before dock close; an early close preserves the previous saved layout.
+    Q_INVOKABLE bool save();
+Q_SIGNALS:
+    void stateChanged();
+private:
+    QByteArray capture(QString& why);
+    bool preflight(const QByteArray& bytes, QString& why) const;
+    bool read(const QString& path, QByteArray& bytes, QString& why) const;
+    static bool store(const QString& path, const QByteArray& bytes, QString& why);
+    static bool restore(const QByteArray& bytes, bool preserveWindow);
+    bool persist(const QString& key, QString& why) const;
+    bool finish(bool result, const QString& why = {});
+    QString failure(bool saving, const QString& key, const QString& path, const QString& why) const;
+    QString rollback(const QByteArray& bytes, const QString& why) const;
+    QString preferredKey() const;
+
+    QString saved_, defaults_, settings_, settingsKey_;
+    QString current_ = QStringLiteral("measure"), error_, hostName_;
+    QSet<QString> dockNames_;
+    int version_ = 0;
+    bool ready_ = false, restored_ = false, busy_ = false;
+};
+} // namespace telemetry_client
+#endif

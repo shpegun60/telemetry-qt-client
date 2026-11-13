@@ -395,6 +395,8 @@ App::App(const Options& options)
     applyThemePalette(engine_);
     if (options_.layoutFile.isEmpty())
         options_.layoutFile = defaultLayoutFile();
+    workspace_ = std::make_unique<WorkspaceState>(options_.layoutFile,
+        temporary_.isValid() ? temporary_.filePath(QStringLiteral("default.json")) : QString(), options_.settingsFile);
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
@@ -436,11 +438,7 @@ App::App(const Options& options)
                                        : QVariantMap{{QStringLiteral("method"), options_.startMethod},
                                                      {QStringLiteral("settings"), options_.startSettings}});
     context->setContextProperty(QStringLiteral("connectAtStart"), options_.connectAtStart);
-    context->setContextProperty(QStringLiteral("defaultFile"),
-                                temporary_.isValid() ? temporary_.filePath(QStringLiteral("default.json")) : QString());
-    context->setContextProperty(QStringLiteral("savedFile"), options_.layoutFile);
-    context->setContextProperty(QStringLiteral("savedLayoutExists"),
-                                !options_.layoutFile.isEmpty() && QFile::exists(options_.layoutFile));
+    context->setContextProperty(QStringLiteral("workspaceState"), workspace_.get());
 }
 
 App::~App()

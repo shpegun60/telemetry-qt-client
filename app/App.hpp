@@ -16,6 +16,7 @@
 #include <integration/qt/ConnectionSession.hpp>
 
 #include "methods/Methods.hpp"
+#include "WorkspaceState.hpp"
 
 #include <QtCore/QSettings>
 #include <QtCore/QStringList>
@@ -130,6 +131,7 @@ public:
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
+    WorkspaceState& workspaceState() { return *workspace_; }
     QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
@@ -170,6 +172,7 @@ private:
     QStringList errors_;
     std::unique_ptr<QObject> closeFilter_;
     std::unique_ptr<QObject> dockingMinimum_;
+    std::unique_ptr<WorkspaceState> workspace_;
     QQmlApplicationEngine engine_;
 };
 

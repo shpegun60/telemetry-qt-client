@@ -26,8 +26,9 @@ ApplicationWindow {
     // every control inherits, and the type scale's body, which every size follows.
     font.pointSize: uiZoom.body
     Binding { target: Type; property: "body"; value: uiZoom.body }
-    property bool restartLayoutRestored: false
-    property bool layoutReady: false
+    readonly property bool restartLayoutRestored: workspaceState.restored
+    readonly property bool layoutReady: workspaceState.ready
+    readonly property string currentPerspective: workspaceState.currentKey
     palette.window: Theme.surfaceWindow
     palette.windowText: Theme.textPrimary
     palette.base: Theme.surface
@@ -79,6 +80,8 @@ ApplicationWindow {
         provider: device
         zoom: uiZoom
         layoutReady: window.layoutReady
+        workspace: workspaceState
+        onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
         onProblemsRequested: window.showProblems()
@@ -633,17 +636,32 @@ ApplicationWindow {
             transfersDock.close()
             problemsDock.close()
             Qt.callLater(function() {
-                layout.saveToFile(defaultFile)
-                if (savedLayoutExists) {
-                    restartLayoutRestored = layout.restoreFromFile(savedFile)
-                    if (!restartLayoutRestored)
-                        layout.restoreFromFile(defaultFile)
-                }
-                layoutReady = true
+                if (!workspaceState.saveDefault("measure"))
+                    return
+                // Files: the explorer and the existing Viewer, without empty
+                // telemetry panels taking its working area.
+                treeDock.close()
+                trendDock.close()
+                endpointDock.close()
+                watchDock.close()
+                window.showDock(filesDock)
+                window.showDock(viewerDock)
+                if (!workspaceState.saveDefault("files") || !workspaceState.restoreDefault("measure"))
+                    return
+                // Diagnose: history and current problems in a readable strip.
+                trendDock.close()
+                filesDock.close()
+                docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(300, 500))
+                docks.addDockWidget(problemsDock, KDDW.KDDockWidgets.Location_OnBottom, null,
+                                    Qt.size(docks.width, Math.round(docks.height * 0.30)))
+                problemsDock.addDockWidgetAsTab(transfersDock)
+                problemsDock.addDockWidgetAsTab(logDock)
+                window.showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
+                if (workspaceState.saveDefault("diagnose"))
+                    workspaceState.initialize()
             })
         }
     }
-    KDDW.LayoutSaver { id: layout }
 
     // The connection method's own window, made when first opened.
     Loader { id: methodWindow }
@@ -697,20 +715,33 @@ ApplicationWindow {
     }
 
     function saveLayoutBeforeClose() {
-        // Keep the previous layout if the window closes before it was restored.
-        if (!layoutReady)
-            return true
-        return layout.saveToFile(savedFile)
+        return workspaceState.save()
+    }
+    function switchPerspective(key) {
+        const first = !workspaceState.hasSaved(key)
+        if (!workspaceState.switchTo(key))
+            return false
+        // A saved Diagnose layout keeps the tab its owner chose. Only its
+        // first/default placement chooses current problems over history.
+        if (key === "diagnose" && first)
+            showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
+        return true
     }
     function resetLayout() {
-        if (!layoutReady)
+        if (!workspaceState.resetCurrent())
             return false
-        // The default layout places docks; it does not change the window size.
-        const w = window.width, h = window.height
-        const ok = layout.restoreFromFile(defaultFile)
-        window.width = w
-        window.height = h
-        return ok
+        if (workspaceState.currentKey === "diagnose")
+            showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
+        return true
+    }
+    Connections {
+        target: workspaceState
+        function onStateChanged() {
+            if (workspaceState.error.length > 0)
+                window.problemsModel.raise("workspace.layout", 1, qsTr("Workspace"), workspaceState.error)
+            else
+                window.problemsModel.resolve("workspace.layout")
+        }
     }
     function showDock(dock) {
         return workspaceViews.showDock(dock)
@@ -746,6 +777,8 @@ ApplicationWindow {
                 window.openDeviceFile(deviceFiles.fileAt(identity))
             else
                 showDock(filesDock)
+        } else if (key === "workspace.layout") {
+            showDock(logDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
         }

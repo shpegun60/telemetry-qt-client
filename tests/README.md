@@ -34,6 +34,11 @@ with mouse and key events.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
   and closes through Disconnect. The same native window must emit no QML warning.
+- `check_perspectives.py` drives the native perspective checks, then starts a
+  separate process with the same isolated settings and layout files to verify
+  restoration. The views keep the same session, providers, pending requests,
+  unsaved file and Field draft. Failure controls exercise save refusal and
+  corrupt layouts; checkmarks must still match the view that remains selected.
 
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,

@@ -82,6 +82,8 @@ def main() -> int:
         run('Files-only: missing/malformed Descriptor keeps List and Read connected',
             [checks, '--files-only-check']),
         run('Workspace: shared Actions and all named Views', [checks, '--workspace-check']),
+        run('Perspectives: independent saved arrangements, failures and restart',
+            [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),

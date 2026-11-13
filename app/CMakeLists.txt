@@ -13,7 +13,7 @@ if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     list(APPEND client_methods_qml methods/emulated/EmulatedDeviceWindow.qml)
 endif()
 
-add_library(telemetry_qt_client_app STATIC App.cpp App.hpp ${client_methods_sources})
+add_library(telemetry_qt_client_app STATIC App.cpp App.hpp WorkspaceState.cpp WorkspaceState.hpp ${client_methods_sources})
 qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
     qml/Main.qml qml/WorkspaceViews.qml qml/WorkspaceActions.qml qml/AppMenuBar.qml qml/AboutDialog.qml qml/TrendContent.qml qml/DockTitleBar.qml qml/DockTabBar.qml
     qml/StatusBar.qml qml/StatusProblems.qml qml/LogPanel.qml qml/ProblemsPanel.qml qml/PollingChip.qml qml/WriteToDevice.qml qml/RenameDevice.qml

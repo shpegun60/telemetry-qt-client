@@ -7,6 +7,7 @@ import QtQuick.Controls.impl
 import QtQuick.Templates as T
 import QtQuick.Window
 import QtQuick.Controls.Basic as Basic
+import Telemetry.UX
 
 T.Menu {
     id: control
@@ -48,8 +49,8 @@ T.Menu {
     background: Rectangle {
         implicitWidth: 200
         implicitHeight: 40
-        color: control.palette.window
-        border.color: control.palette.dark
+        color: Theme.surfaceWindow
+        border.color: Theme.outlineVariant
     }
 
     T.Overlay.modal: Rectangle {

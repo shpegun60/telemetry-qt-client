@@ -51,10 +51,19 @@ device.
   **Changes allowed** switch: writes, Commands and Services stay off until you
   allow them. Nothing connects by itself: at start the last successful connection
   is only selected.
-- **Docks:** Device tree on the left; the Watchlist in the centre; Trend and the
+- **Docks in Measure:** Device tree on the left; the Watchlist in the centre; Trend and the
   Details of the selected endpoint on the right. Drag, tab, float or close them;
-  **View** reopens them; **View → Reset layout** returns to the default. The layout
-  is saved when the window closes.
+  **View** reopens them.
+- **View → Perspectives:** **Measure** (Ctrl+1), **Files** (Ctrl+2) and **Diagnose**
+  (Ctrl+3) keep separate dock arrangements. Files gives the Viewer more room;
+  Diagnose opens history and current problems below the work area. Moving or
+  floating a panel in one does not rearrange the others. **Reset perspective**
+  restores only the current arrangement. Closing the window saves it, and the
+  next launch restores the last chosen perspective. Switching keeps the same
+  connection, watched Fields, drafts and open files; nothing connects by itself.
+  The window can grow if the target arrangement needs a larger minimum size.
+  A failed save or restore leaves the prior perspective selected and reports a
+  warning in Problems. The Log keeps its details.
 - **Files-only connection:** if Resource works but the Telemetry descriptor is
   absent or invalid, the connection stays open for Device files. The header says
   **Files only**; its Details link explains the limitation. List and Read remain
@@ -161,6 +170,7 @@ to a directory outside this folder.
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
+| Independent perspectives, drafts and pending requests across switches, failed saves/restores, and the chosen view after a separate-process restart | `python tests/check_perspectives.py --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Ordered Mixed Batch, and refusal on devices without it | `python tests/check_batch.py …` (same arguments) |

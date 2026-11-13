@@ -212,6 +212,12 @@ MenuBar {
             }
         }
         MenuSeparator {}
+        Menu {
+            title: qsTr("&Perspectives")
+            MenuItem { objectName: "perspective_measure"; action: bar.commands.measureAction }
+            MenuItem { objectName: "perspective_files"; action: bar.commands.filesAction }
+            MenuItem { objectName: "perspective_diagnose"; action: bar.commands.diagnoseAction }
+        }
         MenuItem { objectName: "menuFindEndpoint"; action: bar.commands.findAction }
         MenuItem { objectName: "menuResetLayout"; action: bar.commands.resetLayoutAction }
         Menu {
