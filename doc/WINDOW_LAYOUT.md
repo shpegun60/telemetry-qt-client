@@ -470,6 +470,30 @@ Left for later, in this order:
     the active one.
 11. **The status bar:** "Select an endpoint" goes; nothing shows when idle.
 
+### The window polish and its review (13 November 2026)
+
+Done: items 5 to 11 of the list above - sizes that never break, the dialogs'
+words, nothing in the status bar when idle, the Transfers bar fixed and its
+rows a row high, Values and Descriptor on one caption line, Values with Start
+/ Stop and Every and a change marked by a line along the row's edge in the
+info colour, one accent line on the screen (the current file tab's: a dock's
+tab is its fill, a chosen segment the selection's quiet fill), Properties
+beside its row even when the row had scrolled away, the Device files titles
+on an opaque strip.
+
+Waiting:
+1. **The Watchlist's words in the status bar:** "4 watched · not started",
+   "4 watched · last read 10:04:00", not "ReadMany; not started" and
+   "ReadMany complete - 4 Fields".
+2. **Download's chord:** Ctrl+S downloads while Device files has the keys and
+   saves in the Viewer; Download gets no chord, or one of its own.
+3. **No-break spaces still missing** in "about 5 s left" and in the
+   interval steps ("0.5 s").
+4. **Continuous in Values** waits 200 ms between reads; in the Watchlist it
+   waits none. One word, two meanings - to settle with the designer.
+5. **Tests:** Properties above its row and for a row scrolled away; the
+   Values change mark; `documentTab`.
+
 ### Project files (P-1): the designer's layout (12 November 2026)
 
 - **One Files panel, two sections:** Project and Device, as VS Code's Explorer

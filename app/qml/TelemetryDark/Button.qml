@@ -1,8 +1,9 @@
 // Telemetry's button: the Basic button, except a checked one - a segment of a
-// mode switch, a toggle - which is filled with the selection colour and
-// labelled in the selected foreground (4.71:1), so the chosen segment reads
-// as chosen, never as disabled; and a disabled one, filled and labelled in
-// the disabled colours, so it never looks as if it could be pressed.
+// mode switch, a toggle - which takes the selection's quiet fill, labelled in
+// the selected foreground, so the chosen segment reads as chosen, never as
+// disabled, and the accent stays the primary action's and the current file
+// tab's alone; and a disabled one, filled and labelled in the disabled
+// colours, so it never looks as if it could be pressed.
 // A highlighted button, and the accepting one of a dialog - the action named
 // by its verb - carry the accent. The dialog's is `accented`, not
 // `highlighted`: a button box sets `highlighted` false on its buttons after
@@ -56,7 +57,7 @@ T.Button {
         visible: !control.flat || control.down || control.checked || control.accented
         color: !control.enabled ? Theme.surfaceDisabled
              : control.accented ? (control.down ? Theme.accentPressed : Theme.accent)
-             : Color.blend(control.checked ? Theme.selectionFill : control.palette.button,
+             : Color.blend(control.checked ? Theme.stateSelected : control.palette.button,
                            control.palette.mid, control.down ? 0.5 : 0.0)
         border.color: control.visualFocus ? control.palette.highlight : control.palette.windowText
         border.width: control.visualFocus ? 2 : 0
