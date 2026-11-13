@@ -27,6 +27,16 @@ target_compile_features(telemetry-project-import-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-import-checks PRIVATE Qt6::Core)
 add_test(NAME project-import COMMAND telemetry-project-import-checks)
 
+# A recording has one worker-owned SQLite connection. These checks exercise
+# exact samples, transaction failures and bounded backpressure without a GUI.
+find_package(Qt6 6.12 REQUIRED COMPONENTS Sql)
+qt_add_executable(telemetry-recording-store-checks RecordingStoreCheck.cpp
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+target_include_directories(telemetry-recording-store-checks PRIVATE ../app)
+target_compile_features(telemetry-recording-store-checks PRIVATE cxx_std_20)
+target_link_libraries(telemetry-recording-store-checks PRIVATE Qt6::Core Qt6::Sql)
+add_test(NAME recording-store COMMAND telemetry-recording-store-checks)
+
 # A separate process deliberately emits failed-incubation info messages. The
 # window checks must reject the same diagnostics without rejecting normal info.
 qt_add_executable(telemetry-native-warnings-checks NativeWarningsInfoCheck.cpp NativeWarnings.hpp)

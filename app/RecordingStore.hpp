@@ -1,0 +1,109 @@
+// Client-owned exact Watch recording with bounded asynchronous storage. MIT.
+#ifndef TELEMETRY_CLIENT_RECORDING_STORE_HPP
+#define TELEMETRY_CLIENT_RECORDING_STORE_HPP
+#pragma once
+
+#include <QtCore/QByteArray>
+#include <QtCore/QObject>
+#include <QtCore/QString>
+#include <QtCore/QVector>
+#include <array>
+#include <memory>
+
+class QThread;
+
+namespace telemetry_client {
+// These values are the recording format, NOT casts of SDK enum ordinals.
+enum class RecordedScalar : quint8 { Boolean = 1, U8, S8, U16, S16, U32, S32, U64, S64, F32, F64 };
+enum class FrameDisposition : quint8 { Applied = 1, Failed, Drained };
+enum class RecordedOperation : quint8 { FieldRead = 1, ReadMany };
+struct RecordedField {
+    quint32 id = 0;
+    QString group, name;
+    RecordedScalar scalar = RecordedScalar::U8;
+    bool enumeration = false;
+};
+struct RecordedSession {
+    qint64 key = 0;
+    QString nativeSession, admission;
+    QByteArray fingerprint;
+    qint64 utcMs = 0, monotonicNs = 0;
+    QVector<RecordedField> fields;
+};
+struct RecordedRow {
+    quint32 field = 0;
+    qint32 status = 0;
+    qint32 valueStatus = 0; // native value validation, separate from per-item status
+    quint8 width = 0; // 0 means no value. Otherwise exactly the declared scalar width.
+    std::array<quint8, 8> raw{}; // canonical little-endian wire bytes, never a double
+};
+struct RecordedFrame {
+    qint64 sequence = 0, session = 0, cycle = 0, portion = 0;
+    qint64 startedNs = 0, completedNs = 0, utcMs = 0;
+    qint32 status = 0, dispatch = 0, endpointStatus = 0, codec = 0, valueStatus = 0;
+    RecordedOperation operation = RecordedOperation::ReadMany;
+    FrameDisposition disposition = FrameDisposition::Applied;
+    quint8 count = 0;
+    std::array<RecordedRow, 32> rows{};
+};
+struct RecordingContext {
+    QString projectRoot; // frozen checked canonical project root, not a ProjectState pointer
+    QString relativeDatabase; // devices/<safe source token>/recordings/<safe name>.sqlite
+    QString runId, sourceId, sourceConfidence;
+    qint64 startedUtcMs = 0, monotonicOriginNs = 0;
+    RecordedSession initialSession;
+};
+struct RecordingLimits {
+    qsizetype queuedItems = 128;
+    qint64 queuedBytes = 4 * 1024 * 1024;
+};
+
+// Owner-thread API. The worker alone creates/uses/removes its SQL connection.
+// One bounded ordinary queue, one reserved terminal-frame slot and an independent
+// terminal-event/stop flag. No event per frame and no borrowed device/GUI objects.
+class RecordingStore final : public QObject {
+    Q_OBJECT
+public:
+    enum class State { Idle, Starting, Recording, Draining, Finished, Failed };
+    enum class Submission { Refused, Queued, RetainedAtCapacity };
+    Q_ENUM(State)
+    Q_ENUM(Submission)
+    struct Progress {
+        State state = State::Idle;
+        qint64 accepted = 0, committed = 0;
+        qint64 lastAccepted = 0, lastCommitted = 0;
+        qint64 failedFrom = 0, failedThrough = 0;
+        qsizetype queuedItems = 0;
+        qint64 queuedBytes = 0;
+        QString error, sqlErrorCode, databasePath;
+    };
+    explicit RecordingStore(QObject* parent = nullptr);
+    ~RecordingStore() override;
+    bool start(RecordingContext context, RecordingLimits limits = {});
+    // Call before starting work in the new admission. False means it was NOT queued.
+    bool beginSession(RecordedSession session);
+    // Every well-formed frame submitted while Recording is retained, including ONE
+    // frame at capacity. RetainedAtCapacity stops further admission and drains with
+    // a visible backpressure error. The caller must stop the next poll immediately.
+    // A Refused result never means accepted/durable; do not hide it from the user.
+    Submission submit(RecordedFrame frame);
+    // Call only AFTER accepted device work has drained and its terminal frame was
+    // submitted. This reserves the end/gap event independently of a full queue.
+    bool stop(QString reason = QStringLiteral("stopped"));
+    Progress progress() const;
+    // True only for Recording with ordinary room for another maximum-size frame.
+    bool hasCapacity() const;
+Q_SIGNALS:
+    void changed();
+    void ready(); // database/schema/initial session committed, not merely thread started
+    void finished(); // all accepted frames committed or explicitly reported failed
+private:
+    struct Shared;
+    void worker(const std::shared_ptr<Shared>& state, RecordingContext context);
+    void notify(const std::shared_ptr<Shared>& state);
+    void deliver(const std::shared_ptr<Shared>& state);
+    std::shared_ptr<Shared> state_;
+    QThread* thread_ = nullptr;
+};
+} // namespace telemetry_client
+#endif

@@ -105,6 +105,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-project-state-checks')]),
         run('Project import: asynchronous copy, cancellation and shutdown',
             [program(arguments.build, 'telemetry-project-import-checks')]),
+        run('Recording storage: exact samples, bounded backpressure and transactions',
+            [program(arguments.build, 'telemetry-recording-store-checks')]),
         run('Project window: files, settings, import, saved state and switching', [checks, '--project-check']),
         run('Project presentation: saved watch names, local documents and admission',
             [checks, '--project-presentation-check']),

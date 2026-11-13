@@ -14,6 +14,11 @@ checks (`TELEMETRY_CLIENT_BUILD_CHECKS`, on by default).
 The README's table lists what each check covers. This page gives the detail of the
 device's own checks.
 
+`telemetry-recording-store-checks` uses Qt Core/Sql without a window or device.
+It checks exact raw values, independent numeric statuses, transaction failures,
+bounded backpressure and project-owned paths. See
+[Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
+
 ## Window checks
 
 `telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)
