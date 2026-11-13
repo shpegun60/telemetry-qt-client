@@ -59,12 +59,15 @@ def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--build', type=Path, required=True, help='The CMake build directory')
-    parser.add_argument('--output-dir', type=Path, required=True, help='Where checks write; outside the repository')
+    parser.add_argument('--output-dir', type=Path, required=True, help='New directory for results; outside the source workspace')
     arguments = parser.parse_args()
     output = arguments.output_dir.resolve()
-    if HERE.parent in output.parents or output == HERE.parent:
-        sys.exit('The output directory must be outside the repository')
-    output.mkdir(parents=True, exist_ok=True)
+    workspace = HERE.parent.parent
+    if workspace in output.parents or output == workspace:
+        sys.exit('The output directory must be outside the source workspace')
+    if output.exists() or arguments.output_dir.is_symlink():
+        sys.exit('The output directory must be new and not a symlink')
+    output.mkdir(parents=True)
     checks = program(arguments.build, 'telemetry-qt-client-checks')
     device = program(arguments.build, 'telemetry-demo-device')
     python = sys.executable
@@ -74,6 +77,8 @@ def main() -> int:
         run('Build paths: no object deeper than the Windows guard records',
             [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
+        run('Bottom panel: Problems, Log filtering and captured export, one connection-failure report',
+            [checks, '--bottom-panel-check']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),

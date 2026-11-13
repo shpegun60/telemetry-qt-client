@@ -50,7 +50,7 @@ ApplicationWindow {
         methods: connectionMethods
         initialSelection: startSelection
         connectInitially: connectAtStart
-        onLogged: function(text, problem) { window.logEvent(text, problem) }
+        onLogged: function(text, problem) { window.logEvent(text, problem, qsTr("Connection")) }
         onReleased: if (methodWindow.status === Loader.Ready) methodWindow.item.close()
     }
 
@@ -135,6 +135,7 @@ ApplicationWindow {
             { name: qsTr("Trend"), dock: trendDock },
             { name: qsTr("Details"), dock: endpointDock },
             { name: qsTr("Device files"), dock: filesDock },
+            { name: qsTr("Problems"), dock: problemsDock },
             { name: qsTr("Transfers"), dock: transfersDock },
             { name: qsTr("Viewer"), dock: viewerDock }
         ]
@@ -159,6 +160,7 @@ ApplicationWindow {
     Shortcut { sequence: "F5"; enabled: connection.ready && device.watchCount > 0 && !device.watchActive; onActivated: device.refreshWatch() }
     Shortcut { sequence: "Ctrl+F5"; enabled: connection.ready && device.watchCount > 0; onActivated: window.togglePolling() }
     Shortcut { sequence: "Ctrl+K"; onActivated: window.findEndpoint() }
+    Shortcut { sequence: "Ctrl+Shift+M"; onActivated: window.showProblems() }
     // Every key the platform binds to zooming: Ctrl++ and Ctrl+= among them.
     Shortcut { sequences: [StandardKey.ZoomIn]; onActivated: uiZoom.zoomIn() }
     Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: uiZoom.zoomOut() }
@@ -168,9 +170,11 @@ ApplicationWindow {
         controller: connectionController
         session: connection
         provider: device
-        errorCount: window.errorCount
+        problems: window.problemsModel
+        transfers: fileTransfers
         zoom: uiZoom
-        onLogRequested: window.showDock(logDock)
+        onProblemsRequested: window.showProblems()
+        onTransfersRequested: window.showDock(transfersDock)
     }
 
     AboutDialog {
@@ -330,10 +334,12 @@ ApplicationWindow {
             title: qsTr("Log")
             LogPanel {
                 anchors.fill: parent
-                model: eventLog
-                onCleared: {
-                    eventLog.clear()
-                    window.errorCount = 0
+                log: eventLog
+                shown: eventLogShown
+                onSaveRequested: function(capturedText, title) {
+                    saveLogDialog.capturedText = capturedText
+                    saveLogDialog.title = title
+                    saveLogDialog.open()
                 }
             }
         }
@@ -356,6 +362,23 @@ ApplicationWindow {
                     onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
                     onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                 }
+            }
+        }
+        // What is wrong now, errors first (the designer's spec): at the bottom
+        // with Transfers and the Log, shown by the status bar's counts or
+        // Ctrl+Shift+M, never by itself.
+        KDDW.DockWidget {
+            id: problemsDock
+            uniqueName: "telemetry.problems"
+            title: window.problemsModel.count > 0 ? qsTr("Problems %L1").arg(window.problemsModel.count) : qsTr("Problems")
+            ProblemsPanel {
+                id: problemsPanel
+                property var kddockwidgets_min_size: Qt.size(300, 120)
+                anchors.fill: parent
+                problems: window.problemsModel
+                fixFor: window.problemFix
+                onGoToRequested: function(key) { window.goToProblem(key) }
+                onFixRequested: function(key) { window.fixProblem(key) }
             }
         }
         // Downloads and writes with their progress and outcome: at the bottom
@@ -531,15 +554,19 @@ ApplicationWindow {
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
-            // Transfers and the Log share a strip under the Watchlist.
-            docks.addDockWidget(transfersDock, KDDW.KDDockWidgets.Location_OnBottom, watchDock, Qt.size(600, 180))
-            transfersDock.addDockWidgetAsTab(logDock)
+            // Problems, Transfers and the Log share a strip under the
+            // Watchlist, Transfers in front; "bottom" is only where they start.
+            docks.addDockWidget(problemsDock, KDDW.KDDockWidgets.Location_OnBottom, watchDock, Qt.size(600, 160))
+            problemsDock.addDockWidgetAsTab(transfersDock)
+            problemsDock.addDockWidgetAsTab(logDock)
+            transfersDock.setAsCurrentTab()
             endpointDock.setAsCurrentTab()
             batchDock.close()
             compareDock.close()
             exampleDock.close()
             logDock.close()
             transfersDock.close()
+            problemsDock.close()
             Qt.callLater(function() {
                 layout.saveToFile(defaultFile)
                 if (savedLayoutExists) {
@@ -579,16 +606,14 @@ ApplicationWindow {
         item.checked = Qt.binding(function() { return dock.isOpen })
     }
 
-    // The Log: connection events and operation results, newest first, bounded.
-    property int errorCount: 0
+    // The Log (App's LogModel): connection events and operation results,
+    // newest first, bounded; a problem is an error there. What is wrong now
+    // is Problems', which the status bar counts.
+    readonly property var problemsModel: sessionProblems
+    readonly property int errorCount: window.problemsModel.errorCount
     property var lastOutcomes: ({})
-    ListModel { id: eventLog }
-    function logEvent(text, problem) {
-        eventLog.insert(0, { time: Qt.formatTime(new Date(), "hh:mm:ss"), text: text, problem: problem })
-        while (eventLog.count > 500)
-            eventLog.remove(eventLog.count - 1)
-        if (problem)
-            ++errorCount
+    function logEvent(text, problem, source) {
+        eventLog.append(problem ? 2 : 0, source || "", text)
     }
     Connections {
         target: device
@@ -600,7 +625,7 @@ ApplicationWindow {
                 const text = outcomes[kind]
                 if (text && text.length > 0 && text !== window.lastOutcomes[kind]) {
                     const problem = /fail|refus|unknown|error|reject|invalid|timeout/i.test(text)
-                    window.logEvent(qsTr("%1: %2").arg(kinds[kind]).arg(text), problem)
+                    window.logEvent(text, problem, kinds[kind])
                 }
             }
             window.lastOutcomes = outcomes
@@ -626,6 +651,95 @@ ApplicationWindow {
     function showDock(dock) {
         dock.show()
         dock.setAsCurrentTab()
+    }
+
+    // Problems: shown where it is docked, its list given the keyboard.
+    function showProblems() {
+        showDock(problemsDock)
+        // Dock activation restores its previous focus on the next turn.
+        // Choose the Problems list after that restoration has completed.
+        Qt.callLater(function() { if (problemsDock.isOpen) problemsPanel.focusList() })
+    }
+    // What a problem offers to fix it, by its key.
+    function problemFix(key) {
+        if (key === "session.connection")
+            return connectionController.recoveryPending ? qsTr("Reconnect") : ""
+        if (key.startsWith("transfer:")) {
+            // Invokable row lookups have no notifier; follow the model's changes.
+            const revision = window.transferRevision
+            return transferRowOf(key.substring(9)) >= 0 ? qsTr("Retry") : ""
+        }
+        return ""
+    }
+    // Go to the thing a problem is about.
+    function goToProblem(key) {
+        if (key === "session.connection") {
+            connectButton.forceActiveFocus()
+        } else if (key === "session.limitation") {
+            showDock(filesDock)
+        } else if (key === "session.identity") {
+            const identity = deviceFiles.indexOfPath("/telemetry/identity.bin")
+            if (identity.valid)
+                window.openDeviceFile(deviceFiles.fileAt(identity))
+            else
+                showDock(filesDock)
+        } else if (key.startsWith("transfer:")) {
+            showDock(transfersDock)
+        }
+    }
+    function fixProblem(key) {
+        if (key === "session.connection") {
+            connectionController.retry()
+        } else if (key.startsWith("transfer:")) {
+            const row = transferRowOf(key.substring(9))
+            if (row >= 0 && fileTransfers.retry(row))
+                showDock(transfersDock)
+        }
+    }
+    // A stable job id, independent of row removal and shared destination paths.
+    property int transferRevision: 0
+    function transferRowOf(id) {
+        const row = fileTransfers.rowOfId(id)
+        return row >= 0 && fileTransfers.stateAt(row) === 4 ? row : -1
+    }
+    // Transfers' adapter: a failed transfer is an error until it is done
+    // again well, or its row is cleared.
+    Connections {
+        target: fileTransfers
+        function onFinished(row, state, result) {
+            const id = fileTransfers.idAt(row)
+            if (id.length === 0)
+                return
+            const local = fileTransfers.localFileAt(row)
+            const key = "transfer:" + id
+            if (state === 4)
+                window.problemsModel.raise(key, 2, qsTr("Transfers"),
+                               qsTr("%1: %2").arg(local.substring(local.lastIndexOf("/") + 1)).arg(result))
+            else if (state === 2 || state === 6)
+                window.problemsModel.resolve(key)
+        }
+        function onDataChanged() { ++window.transferRevision }
+        function onRowsInserted() { ++window.transferRevision }
+        function onRowsRemoved() {
+            ++window.transferRevision
+            const keys = window.problemsModel.keys("transfer:")
+            for (const key of keys)
+                if (fileTransfers.rowOfId(key.substring(9)) < 0)
+                    window.problemsModel.resolve(key)
+        }
+    }
+    FileDialog {
+        id: saveLogDialog
+        objectName: "saveLogDialog"
+        property string capturedText: ""
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("Text files (*.txt)"), qsTr("All files (*)")]
+        defaultSuffix: "txt"
+        onAccepted: {
+            const why = eventLog.saveText(fileTransfers.localFileOf(selectedFile), capturedText)
+            if (why.length > 0)
+                window.logEvent(why, true, qsTr("Log"))
+        }
     }
     // Ctrl+K: the Device tree comes forward with its search focused.
     function findEndpoint() {
@@ -1115,13 +1229,13 @@ ApplicationWindow {
     function select(id, settings) { return connectionController.select(id, settings) }
     function menuTexts() { return window.menuBar.texts() }
     function newestLogEntry() {
-        return eventLog.count > 0 ? eventLog.get(0).text : ""
+        return eventLog.newest()
     }
     // Open a panel by its role.
     function showPanelByName(name) {
         const docksByName = { batch: batchDock, compare: compareDock, own: exampleDock, log: logDock,
                               tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock,
-                              files: filesDock, transfers: transfersDock }
+                              files: filesDock, transfers: transfersDock, problems: problemsDock }
         if (!docksByName[name])
             return false
         showDock(docksByName[name])

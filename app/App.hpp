@@ -6,10 +6,12 @@
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
+#include <Telemetry/UX/EventLog.hpp>
 #include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
+#include <Telemetry/UX/SessionProblems.hpp>
 #include <Telemetry/UX/TrendHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
@@ -132,6 +134,8 @@ public:
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
+    telemetry::ux::LogModel& eventLog() { return log_; }
+    telemetry::ux::ProblemsModel& problems() { return problems_; }
     // The method with this id, or null when the build has none.
     ConnectionMethod* method(const QString& id) const;
     unsigned warnings() const { return warnings_; }
@@ -151,6 +155,13 @@ private:
     telemetry::ux::DeviceFileTransfers transfers_{&connection_};
     // The files open in the Viewer, each with its content.
     telemetry::ux::OpenFiles openFiles_;
+    // The Log - every event, newest first - as the Log dock shows it, and
+    // Problems - what is wrong now - which tells the Log of each new one.
+    telemetry::ux::LogModel log_;
+    telemetry::ux::LogFilterModel logShown_{&log_};
+    telemetry::ux::ProblemsModel problems_{&log_};
+    // The connection's problems: dropped, files only, identity.
+    telemetry::ux::SessionProblems sessionProblems_{&connection_, &problems_};
     ConnectionHistory history_;
     Zoom zoom_;
     // The ways of reaching a device; they refer to the connection above.

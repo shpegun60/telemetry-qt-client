@@ -24,8 +24,11 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
+#include <QtCore/QUrl>
 #include <QtGui/QColor>
+#include <QtGui/QClipboard>
 #include <QtGui/QFont>
+#include <QtGui/QFontMetricsF>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QtGui/QImage>
@@ -177,6 +180,267 @@ bool layoutMatches(QObject* root, const QString& expected)
            !s["treeFloating"].toBool() && s["trend"].toBool() && !s["trendFloating"].toBool() &&
            s["endpoint"].toBool() && s["watch"].toBool();
 }
+// These checks invoke QML actions and send key events against the real window.
+// They do not claim physical mouse/docking coverage or a real device.
+bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder, const QString& screenshot)
+{
+    using telemetry::ux::Severity;
+    auto* root = app.root();
+    auto& log = app.eventLog();
+    auto& problems = app.problems();
+    unsigned passed = 0, failed = 0;
+    const auto shot = [&](QQuickWindow* target, const QString& suffix) {
+        if (screenshot.isEmpty())
+            return true;
+        const QFileInfo file(screenshot);
+        wait(150);
+        return target && target->grabWindow().save(file.dir().filePath(file.completeBaseName() + suffix));
+    };
+    window.resize(1280, 720);
+    const auto expect = [&](bool ok, const char* what) {
+        std::printf("bottom %s: %s\n", ok ? "PASS" : "FAIL", what);
+        (ok ? passed : failed)++;
+    };
+    auto* counts = findItem(QStringLiteral("statusProblems"));
+    expect(counts && counts->property("problems").value<QObject*>() == &problems,
+           "status bar binds the App's one Problems model");
+    auto* problemDock = dock(root, QStringLiteral("telemetry.problems"));
+    expect(problemDock && !problemDock->property("isOpen").toBool(), "Problems stays closed at start");
+    expect(call(root, "showPanelByName", QStringLiteral("problems")).toBool() &&
+           problemDock && problemDock->property("isOpen").toBool(),
+           "the named Problems panel route opens its dock");
+    if (problemDock) QMetaObject::invokeMethod(problemDock, "close");
+    problems.raise(QStringLiteral("test.warning"), Severity::Warning, QStringLiteral("Test"),
+                   QStringLiteral("One warning"));
+    problems.raise(QStringLiteral("test.error"), Severity::Error, QStringLiteral("Test"),
+                   QStringLiteral("One error"));
+    wait(100);
+    expect(counts && counts->property("errors").toInt() == 1 && counts->property("warnings").toInt() == 1 &&
+           problemDock && !problemDock->property("isOpen").toBool(),
+           "counts update without raising a dock");
+    QMetaObject::invokeMethod(counts, "clicked");
+    wait(100);
+    auto* problemPanel = findItem(QStringLiteral("problemsPanel"));
+    auto* problemList = findItem(QStringLiteral("problemsList"));
+    expect(problemDock && problemDock->property("isOpen").toBool() && problemPanel &&
+           problemPanel->property("problems").value<QObject*>() == &problems && problemList &&
+           problemList->hasFocus(), "status action raises Problems and chooses its keyboard focus target");
+    if (problemList) {
+        problemList->setProperty("currentIndex", 0);
+        QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
+        QGuiApplication::sendEvent(&window, &down);
+    }
+    expect(problemList && problemList->property("currentIndex").toInt() == 1,
+           "a Down key delivered to the window navigates the Problems list");
+    if (!screenshot.isEmpty())
+        expect(shot(&window, QStringLiteral("-problems-1280.png")), "Problems screenshot at 1280 by 720");
+    if (problemList) {
+        problemList->setProperty("currentIndex", 0);
+        QKeyEvent menuKey(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
+        QGuiApplication::sendEvent(&window, &menuKey);
+    }
+    wait(30);
+    auto* problemMenu = root->findChild<QObject*>(QStringLiteral("problemsMenu"));
+    auto* problemCopy = root->findChild<QObject*>(QStringLiteral("problemCopy"));
+    const bool problemMenuOpened = problemMenu && problemMenu->property("visible").toBool();
+    problems.resolve(QStringLiteral("test.error"));
+    if (problemCopy) QMetaObject::invokeMethod(problemCopy, "triggered");
+    expect(problemMenuOpened && QGuiApplication::clipboard()->text().contains(QStringLiteral("One error")) &&
+           !QGuiApplication::clipboard()->text().contains(QStringLiteral("One warning")),
+           "context Copy keeps its targeted Problem after that row is resolved");
+    if (problemMenu) QMetaObject::invokeMethod(problemMenu, "close");
+    problems.resolve(QStringLiteral("test.warning"));
+    wait(100);
+    expect(counts && counts->property("errors").toInt() == 0 && counts->property("warnings").toInt() == 0 &&
+           (findItem(QStringLiteral("problemsEmpty")) && findItem(QStringLiteral("problemsEmpty"))->isVisible()), "resolved problems disappear and counts return to zero");
+
+    call(root, "showPanelByName", QStringLiteral("log"));
+    wait(150);
+    auto* logPanel = findItem(QStringLiteral("logPanel"));
+    auto* list = findItem(QStringLiteral("logView"));
+    auto* filter = findItem(QStringLiteral("logFilter"));
+    log.clear();
+    log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("First retained event"));
+    log.append(Severity::Warning, QStringLiteral("Test"), QStringLiteral("Second event"));
+    wait(100);
+    if (list)
+        list->setProperty("currentIndex", 1);
+    log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("New event"));
+    wait(100);
+    expect(list && list->property("currentIndex").toInt() == 2,
+           "new events preserve the current event rather than moving the cursor twice");
+    if (list) {
+        list->forceActiveFocus();
+        QKeyEvent menuKey(QEvent::KeyPress, Qt::Key_Menu, Qt::NoModifier);
+        QGuiApplication::sendEvent(&window, &menuKey);
+    }
+    wait(30);
+    auto* logMenu = root->findChild<QObject*>(QStringLiteral("logMenu"));
+    auto* logCopy = root->findChild<QObject*>(QStringLiteral("logContextCopy"));
+    const bool logMenuOpened = logMenu && logMenu->property("visible").toBool();
+    log.clear();
+    log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("A replacement event"));
+    if (logCopy) QMetaObject::invokeMethod(logCopy, "triggered");
+    expect(logMenuOpened && QGuiApplication::clipboard()->text().contains(QStringLiteral("First retained event")) &&
+           !QGuiApplication::clipboard()->text().contains(QStringLiteral("replacement")),
+           "context Copy keeps its targeted Log event after the live model replaces it");
+    if (logMenu) QMetaObject::invokeMethod(logMenu, "close");
+    log.clear();
+    log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("First retained event"));
+    log.append(Severity::Warning, QStringLiteral("Test"), QStringLiteral("Second event"));
+    log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("New event"));
+    wait(30);
+    if (list) {
+        list->forceActiveFocus();
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_F, Qt::ControlModifier);
+        QGuiApplication::sendEvent(&window, &press);
+    }
+    expect(filter && filter->hasFocus(), "Ctrl+F from Log chooses its filter as the keyboard focus target");
+    if (filter) {
+        filter->setProperty("text", QStringLiteral("retained"));
+        QMetaObject::invokeMethod(filter, "textEdited");
+    }
+    wait(100);
+    expect(list && list->property("count").toInt() == 1, "filter selects the intended event");
+    const auto severityFits = [&] {
+        auto* combo = findItem(QStringLiteral("logSeverity"));
+        auto* text = combo ? qobject_cast<QQuickItem*>(combo->property("contentItem").value<QObject*>()) : nullptr;
+        const auto shown = combo ? combo->property("displayText").toString() : QString{};
+        return combo && text && !shown.isEmpty() &&
+            text->width() - text->property("leftPadding").toReal() - text->property("rightPadding").toReal() + 1 >=
+                QFontMetricsF(combo->property("font").value<QFont>()).horizontalAdvance(shown);
+    };
+    expect(severityFits(), "the selected Log severity is visible beside the filter");
+    if (!screenshot.isEmpty())
+        expect(shot(&window, QStringLiteral("-log-1280.png")), "Log screenshot at 1280 by 720");
+    auto* logDock = dock(root, QStringLiteral("telemetry.log"));
+    if (logDock) logDock->setProperty("isFloating", true);
+    wait(150);
+    if (logPanel && logPanel->window()) logPanel->window()->resize(320, 240);
+    wait(100);
+    expect(logPanel && logPanel->width() < 360 && severityFits(),
+           "the Log level stays readable in a compact floating dock");
+    if (!screenshot.isEmpty())
+        expect(shot(logPanel ? logPanel->window() : nullptr, QStringLiteral("-log-compact.png")),
+               "compact Log screenshot");
+    if (logDock) logDock->setProperty("isFloating", false);
+    wait(100);
+    // Snapshot when Save is invoked. A native dialog may stay open while new
+    // events arrive; the exported words must still be those offered at Save.
+    if (logPanel)
+        QMetaObject::invokeMethod(logPanel, "save");
+    wait(100);
+    auto* saveDialog = root->findChild<QObject*>(QStringLiteral("saveLogDialog"));
+    const auto captured = saveDialog ? saveDialog->property("capturedText").toString() : QString{};
+    log.append(Severity::Error, QStringLiteral("Test"), QStringLiteral("A newer retained event"));
+    const auto target = folder + QStringLiteral("/saved-log.txt");
+    if (saveDialog) {
+        saveDialog->setProperty("selectedFile", QUrl::fromLocalFile(target));
+        QMetaObject::invokeMethod(saveDialog, "accepted");
+        QMetaObject::invokeMethod(saveDialog, "reject");
+    }
+    wait(100);
+    QFile saved(target);
+    expect(!captured.isEmpty() && captured.contains(QStringLiteral("First retained event")) &&
+           !captured.contains(QStringLiteral("Second event")) && saved.open(QIODevice::ReadOnly | QIODevice::Text) &&
+           QString::fromUtf8(saved.readAll()) == captured,
+           "Save writes captured filtered events even after new events arrive");
+    // A repeated session failure is reported by its single SessionProblems
+    // adapter, not once there and once again by ConnectionController.
+    log.clear();
+    auto* method = app.method(QStringLiteral("emulated"));
+    call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+    auto* connect = findItem(QStringLiteral("connectButton"));
+    if (connect)
+        QMetaObject::invokeMethod(connect, "clicked");
+    QElapsedTimer deadline;
+    deadline.start();
+    while (!app.connection().ready() && deadline.elapsed() < 15000)
+        wait(20);
+    expect(app.connection().ready(), "the disposable built-in device connects");
+    deadline.restart();
+    while ((!app.deviceFiles().available() || app.deviceFiles().loading()) && deadline.elapsed() < 15000)
+        wait(20);
+    // Two failed jobs may name the same host path. Retry must identify the
+    // selected job, not whichever row last used that destination.
+    auto& transfers = app.fileTransfers();
+    const auto blocker = folder + QStringLiteral("/blocked");
+    { QFile file(blocker); if (file.open(QIODevice::WriteOnly)) file.write("not a directory"); }
+    const auto destination = blocker + QStringLiteral("/download.txt");
+    const auto readme = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/readme.txt")));
+    const auto events = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/logs/events.csv")));
+    const auto queue = [&](const QVariantMap& file) {
+        return transfers.download(file.value(QStringLiteral("path")).toString(),
+                                  file.value(QStringLiteral("fileIndex")).toInt(),
+                                  file.value(QStringLiteral("size")).toULongLong(), destination);
+    };
+    const int first = readme.isEmpty() ? -1 : queue(readme);
+    const int second = events.isEmpty() ? -1 : queue(events);
+    const auto firstKey = QStringLiteral("transfer:") + transfers.idAt(first);
+    const auto secondKey = QStringLiteral("transfer:") + transfers.idAt(second);
+    expect(first >= 0 && second >= 0 && firstKey != secondKey && problems.has(firstKey) && problems.has(secondKey),
+           "failed jobs sharing one host path have separate stable Problems keys");
+    QFile::remove(blocker);
+    QDir().mkpath(blocker);
+    call(root, "fixProblem", firstKey);
+    deadline.restart();
+    while (transfers.activeCount() > 0 && deadline.elapsed() < 15000)
+        wait(20);
+    expect(transfers.stateAt(first) == 2 && transfers.stateAt(second) == 4 &&
+           !problems.has(firstKey) && problems.has(secondKey),
+           "Retry resolves the selected job and leaves the other same-path job untouched");
+    transfers.clearFinished();
+    expect(!problems.has(secondKey), "clearing a failed job resolves its own Problem");
+    log.clear();
+    if (method)
+        method->close();
+    deadline.restart();
+    while (!problems.has(QStringLiteral("session.connection")) && deadline.elapsed() < 15000)
+        wait(20);
+    expect(problems.has(QStringLiteral("session.connection")) && log.errorCount() == 1,
+           "a dropped connection is one current Problem and one error in Log");
+    // A failed link may still require recovery: Disconnect cannot erase that
+    // fact. Reconnect to the same device, then a healthy explicit disconnect.
+    call(root, "fixProblem", QStringLiteral("session.connection"));
+    deadline.restart();
+    while (!app.connection().ready() && deadline.elapsed() < 15000)
+        wait(20);
+    expect(app.connection().ready() && !problems.has(QStringLiteral("session.connection")),
+           "successful reconnect resolves the connection problem");
+    // Admission precedes the identity file's own Resource exchange. Closing
+    // while that exchange is handed off may still require recovery; the
+    // following check specifically covers an idle, healthy disconnect.
+    deadline.restart();
+    while ((app.connection().busy() ||
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Reading) &&
+           deadline.elapsed() < 15000)
+        wait(20);
+    expect(app.connection().ready() && !app.connection().busy() &&
+           app.connection().identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading,
+           "healthy disconnect waits for the admitted connection's identity exchange to settle");
+    app.connection().disconnect();
+    wait(100);
+    expect(!problems.has(QStringLiteral("session.connection")), "healthy explicit disconnect leaves no session problem");
+    if (!screenshot.isEmpty()) {
+        window.resize(1600, 900);
+        problems.raise(QStringLiteral("test.preview"), Severity::Warning, QStringLiteral("Transfers"),
+                       QStringLiteral("capture.bin could not be saved. Check the destination folder, then retry."));
+        call(root, "showProblems");
+        expect(shot(&window, QStringLiteral("-problems-1600.png")), "Problems screenshot at 1600 by 900");
+        if (problemDock) problemDock->setProperty("isFloating", true);
+        wait(150);
+        if (problemPanel && problemPanel->window()) {
+            problemPanel->window()->resize(320, 240);
+            expect(shot(problemPanel->window(), QStringLiteral("-problems-compact.png")),
+                   "compact Problems screenshot");
+        }
+        problems.resolve(QStringLiteral("test.preview"));
+        if (problemDock) problemDock->setProperty("isFloating", false);
+        call(root, "showPanelByName", QStringLiteral("log"));
+    }
+    std::printf("bottom panel: %u passed, %u failed\n", passed, failed);
+    return failed == 0;
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -202,6 +466,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
+    arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
     arguments.addOption({QStringLiteral("zoom"), QStringLiteral("Start at this View > Zoom step, in percent (80..200)"), QStringLiteral("percent")});
@@ -217,9 +482,10 @@ int main(int argc, char** argv)
     const bool demoCheck = arguments.isSet(QStringLiteral("demo-device-check"));
     const bool connectionCheck = arguments.isSet(QStringLiteral("connection-check"));
     const bool filesCheck = arguments.isSet(QStringLiteral("files-check"));
+    const bool bottomCheck = arguments.isSet(QStringLiteral("bottom-panel-check"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
-                      int(filesCheck);
+                      int(filesCheck) + int(bottomCheck);
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -294,6 +560,8 @@ int main(int argc, char** argv)
     const std::function<bool()> check = [&]() -> bool {
         // Batch is a developer panel, closed in the default layout: open it as a
         // user would (View > Advanced > Batch) before driving it.
+        if (bottomCheck)
+            return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (batch || batchLifecycle) {
             QVariant shown;
             QMetaObject::invokeMethod(root, "showPanelByName", Q_RETURN_ARG(QVariant, shown),
@@ -351,6 +619,34 @@ int main(int argc, char** argv)
             const bool named = QFileInfo(firstFolder).isDir() &&
                                firstFolder.endsWith(QStringLiteral("/Device files/Emulated device [%1]").arg(id));
             std::printf("identity: known=%d named=%d (%s)\n", identified, named, qPrintable(firstFolder));
+            // A known unreadable file is selectable, but Enter and the row's
+            // double-click route must not start an impossible Read or a tab.
+            call(root, "showPanelByName", QStringLiteral("files"));
+            wait(150);
+            auto* filePanel = findItem(QStringLiteral("deviceFilesPane"));
+            auto* fileTree = findItem(QStringLiteral("deviceFilesTree"));
+            auto* fileSelection = fileTree
+                ? qvariant_cast<QItemSelectionModel*>(fileTree->property("selectionModel")) : nullptr;
+            const auto unreadable = files.indexOfPath(QStringLiteral("/telemetry/session.bin"));
+            auto* filesMethod = app.method(QStringLiteral("emulated"));
+            auto* ownDevice = filesMethod ? filesMethod->property("device").value<QObject*>() : nullptr;
+            const auto requestsBefore = ownDevice ? ownDevice->property("requests").toULongLong() : 0;
+            const int transfersBefore = transfers.rowCount(), tabsBefore = app.openFiles().count();
+            if (fileSelection && unreadable.isValid()) {
+                fileSelection->setCurrentIndex(unreadable, QItemSelectionModel::NoUpdate);
+                files.selectOnly(unreadable);
+                fileTree->forceActiveFocus();
+                QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+                QGuiApplication::sendEvent(&window, &enter);
+                if (filePanel)
+                    call(filePanel, "openIndex", QVariant::fromValue(unreadable));
+            }
+            wait(100);
+            const bool unreadableRefused = unreadable.isValid() && ownDevice && filePanel && fileSelection &&
+                transfers.rowCount() == transfersBefore && app.openFiles().count() == tabsBefore &&
+                ownDevice->property("requests").toULongLong() == requestsBefore;
+            files.clearSelection();
+            std::printf("unreadable: Enter and row-open create no requests, tabs or transfers=%d\n", unreadableRefused);
             const auto open = [&](const char* path) {
                 call(root, "openDeviceFile", files.fileAt(files.indexOfPath(QString::fromLatin1(path))));
             };
@@ -1381,7 +1677,7 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
-            return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
+            return listed && identified && named && unreadableRefused && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere &&
@@ -1775,7 +2071,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Transfers"),
+                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Problems"), QStringLiteral("Transfers"),
                 QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
@@ -1833,17 +2129,13 @@ int main(int argc, char** argv)
                 expect(grew && shrank && back, "View > Zoom scales the controls and comes back to 100 %");
             }
             // Every action is reachable from the keyboard and named for a screen reader.
-            auto* errorsLink = findItem(QStringLiteral("statusErrors"));
+            auto* problemsLink = findItem(QStringLiteral("statusProblems"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));
-            {
-                const auto errorsText = errorsLink ? errorsLink->property("text").toString() : QString();
-                const bool none = errorsText == QStringLiteral("No errors");
-                expect(errorsLink && (none ? !errorsLink->property("font").value<QFont>().underline()
-                                           : errorsText.endsWith(QStringLiteral(" errors")) ||
-                                                 errorsText == QStringLiteral("1 error")),
-                       "the errors item reads No errors, muted, until there is one");
-            }
-            expect(errorsLink && errorsLink->property("focusPolicy").toInt() == Qt::StrongFocus &&
+            expect(problemsLink && problemsLink->property("errors").toInt() == 0 &&
+                   problemsLink->property("warnings").toInt() == 0 &&
+                   problemsLink->property("words").toString() == QStringLiteral("No problems"),
+                   "Problems counts read zero until a current problem appears");
+            expect(problemsLink && problemsLink->property("focusPolicy").toInt() == Qt::StrongFocus &&
                    selectorItem && !selectorItem->property("text").toString().isEmpty(),
                    "links take keyboard focus; the selector has a name");
             // Labels and problems from the method itself.

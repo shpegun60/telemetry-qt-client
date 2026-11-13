@@ -97,9 +97,11 @@ be opened later.
 
 **Values as a live table.** The values codec shows `values.bin` as a table - Path,
 Type, Value - with Refresh and Live: Live reads the file again every N milliseconds,
-so the table updates in place. Unlike the Watchlist, which polls chosen Fields one
-by one, one read of `values.bin` is a coherent snapshot of every Field at one
-moment. In files-only mode there is no descriptor, so the view says so and offers
+so the table updates in place. `values.bin` reads the Fields through the Resource
+file API; different portions may observe different moments. A coherent
+multi-field snapshot requires an explicit device-side snapshot policy or an
+application-defined aggregate Field. In files-only mode there is no descriptor,
+so the view says so and offers
 hex, or a descriptor from disk.
 
 The codecs for the system formats live in the SDK without Qt, so the Qt program,
@@ -229,8 +231,9 @@ Files are downloaded for two uses, and both decide how:
     subfolders there.
   - The last folder used is remembered.
 - **Files that cannot be read** are skipped, and the skip is stated in words.
-- **Partial files:** a download writes `name.part` and renames it only when it is
-  complete. A cancelled download never leaves a truncated file under the real name.
+- **Partial files:** a download uses `QSaveFile` and commits its temporary file
+  only when complete. A cancelled download never replaces the destination with
+  a truncated file.
 - **Order:** transfers run one at a time on the shared session, and the rest wait.
   The Watchlist keeps polling between the pieces of a transfer.
 
@@ -389,17 +392,18 @@ Each change is a glyph plus a word, and colour only repeats it.
 
 It holds no dock code and is driven by the host and its provider, like the other
 panels:
-- **`FileListModel`** (C++): the virtual folders and their totals, with the roles
-  `name`, `path`, `isFolder`, `size`, `sizeText`, `readable`, `writable`,
-  `format`, `statStatus` and `marked`, plus a proxy for sorting and filtering.
+- **`DeviceFilesModel`** (C++): the virtual folders and their totals, size,
+  format and access roles, with file selection kept by device path. The panel
+  controls the current row and visible Shift range; the model owns which files
+  are selected.
 - **`DeviceFilesPanel.qml`:** the toolbar, the tree, the action row and the transfers.
-- **`TransferQueue`** (C++): one read in flight, read in pieces, `.part` then
-  rename, cancel, and the rate.
-- **`ViewerRegistry`** (C++ and QML): maps a format to its codec and a viewer
-  component. A host can register its own. The format is found as in
+- **`DeviceFileTransfers`** (C++): one transfer in flight, chunked through the
+  session, atomic local download through `QSaveFile`, cancellation and progress.
+- **`OpenFiles` and the content codecs** (C++ and QML): map a format to its codec
+  and viewer. A host can register its own. The format is found as in
   [Formats and codecs](#formats-and-codecs).
-- **The viewers:** `TableViewer`, `TextViewer`, `HexViewer` (with a lazy model for
-  large files) and `DescriptorViewer`, plus `ViewerTabs.qml`.
+- **The viewers:** `FileViewer` selects `TablePane`, `TextPane`, `HexPane`,
+  `DescriptorView` and the other codec views. The host owns document tabs.
 
 ### telemetry-qt-client
 

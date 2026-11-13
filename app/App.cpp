@@ -357,6 +357,9 @@ App::App(const Options& options)
         return QStringList{filesRoot, filesFallbackRoot};
     });
     context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
+    context->setContextProperty(QStringLiteral("eventLog"), &log_);
+    context->setContextProperty(QStringLiteral("eventLogShown"), &logShown_);
+    context->setContextProperty(QStringLiteral("sessionProblems"), &problems_);
     context->setContextProperty(QStringLiteral("deviceFilesRoot"), filesRoot);
     context->setContextProperty(QStringLiteral("deviceFilesFallbackRoot"), filesFallbackRoot);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);

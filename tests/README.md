@@ -4,7 +4,9 @@
 below against a build and prints one line per check. The build must include the
 checks (`TELEMETRY_CLIENT_BUILD_CHECKS`, on by default).
 
-- **Output:** goes to a directory outside the repository.
+- **Output:** goes to a fresh directory outside the enclosing source workspace
+  (the parent of this repository), as required by the process runners. For
+  example, use a new directory under the user's artifacts directory.
 - **Devices:** each check starts its own disposable emulated device, and nothing
   contacts real hardware.
 - **No display:** on a machine without one, set `QT_QPA_PLATFORM=offscreen`.
@@ -22,6 +24,14 @@ with mouse and key events.
 - The Python drivers `check_watchlist.py`, `check_batch.py` and
   `check_process_lifecycle.py` start the windowless device, then this executable
   against it.
+- `--bottom-panel-check` drives the actual Problems and Log panels: current
+  problem counts, navigation from the status bar, filtered export captured before
+  later log updates, one report of a dropped connection and the selected log row
+  retained when a new event arrives. It uses isolated settings and localhost.
+
+These are programmatic window and process checks. They complement interactive
+inspection; they do not establish human usability, multi-monitor/DPI behaviour,
+screen-reader behaviour or physical transport timing.
 
 ## The device's TCP boundaries: `check_tcp.py`
 
@@ -34,7 +44,7 @@ python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --outp
 ```
 
 **Running it:**
-- The output directory must be new and outside the repository. An existing path is
+- The output directory must be new and outside the enclosing source workspace. An existing path is
   refused before the device starts.
 - The runner starts its own device offscreen on a free localhost port.
 - Socket calls have two-second timeouts, readiness eight seconds, and the device

@@ -181,7 +181,9 @@ QtObject {
                 controller.logged(qsTr("Connected to %1").arg(target), false)
             }
             else if (state === "connecting") controller.logged(qsTr("Connecting to %1").arg(target), false)
-            else if (state === "failed") controller.logged(qsTr("Connection failed: %1").arg(controller.session.lastError), true)
+            // SessionProblems reports session failures once, as a current problem
+            // and a Log entry. Method.open() refusals above remain this controller's.
+            else if (state === "failed") { /* reported by SessionProblems */ }
             else controller.logged(qsTr("Disconnected"), false)
         }
     }

@@ -68,7 +68,7 @@ device.
     (`TCP 192.168.1.10 port 5577`). If the program's
     folder cannot be written (an installed copy), they go to the user's local
     data folder instead. **Device → Show downloaded files** opens it.
-  - **Download…** saves the marked files, or the current one, byte for byte:
+  - **Download…** saves the selected readable files, or the current one, byte for byte:
     one file through a save dialog, several into a chosen folder under their
     device paths. It starts in the device's folder.
   - **Open** reads the file into the device's folder and shows it in the
@@ -92,8 +92,10 @@ device.
     files: a log, a settings table, a 1 MiB capture and a note. Its id is derived
     from this computer; its name can be changed in **Device → Emulated device
     settings…** and reaches the client on the next connection.
-- **Status bar:** the connection, the Watchlist's last result and an error count;
-  clicking the count opens the **Log**.
+- **Status bar:** the connection, the Watchlist's last result, running transfers
+  and the current error/warning counts. Click progress to open **Transfers**, or
+  the counts to open **Problems**. **Log** keeps event history, with filtering,
+  Copy, Save as and Clear; clearing history does not dismiss current problems.
 
 The design and its next steps: [doc/WINDOW_DESIGN.md](doc/WINDOW_DESIGN.md).
 
@@ -123,8 +125,21 @@ Options:
 From a terminal:
 
 ```powershell
-cmake -S . -B ../telemetry-qt-client-build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.10.1/mingw_64
+cmake -S . -B ../telemetry-qt-client-build -G Ninja -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64
 cmake --build ../telemetry-qt-client-build
+```
+
+When changing the libraries alongside this program, point the same project at
+both sibling checkouts. Without these options, CMake fetches the published
+revisions, which do not include uncommitted local library changes:
+
+```powershell
+$telemetryWorkspace = (Resolve-Path ..).Path
+cmake -S . -B ../.build/client-612 -G Ninja `
+  -DCMAKE_PREFIX_PATH=C:/Qt/6.12.0/mingw_64 `
+  "-DFETCHCONTENT_SOURCE_DIR_TELEMETRYSDK=$telemetryWorkspace/telemetry-sdk" `
+  "-DFETCHCONTENT_SOURCE_DIR_TELEMETRYUX=$telemetryWorkspace/telemetry-ux"
+cmake --build ../.build/client-612
 ```
 
 ## Checks

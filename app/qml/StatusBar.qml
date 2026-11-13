@@ -1,5 +1,7 @@
-// The status bar: the connection, the Watchlist's last result, the error count
-// (which opens the Log) and the provider's status. MIT.
+// The status bar: the connection and the Watchlist's last result on the
+// left; on the right a running transfer's progress (which shows Transfers),
+// the Problems counts (which show Problems), the zoom and the provider's
+// status. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -11,10 +13,13 @@ Rectangle {
     required property QtObject controller
     required property QtObject session
     required property QtObject provider
-    property int errorCount: 0
+    // telemetry::ux::ProblemsModel and DeviceFileTransfers.
+    required property var problems
+    property var transfers: null
     // The program's Zoom: its percentage shows here while it is not 100 %.
     property QtObject zoom: null
-    signal logRequested()
+    signal problemsRequested()
+    signal transfersRequested()
 
     // A row high: the error count's target with a little room.
     implicitHeight: Type.rowHeight
@@ -44,6 +49,42 @@ Rectangle {
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
+        // While a transfer runs: what and how far, with a line along its
+        // foot; a click shows Transfers. A failure does not stay here - it
+        // becomes a Problem.
+        LinkButton {
+            id: transferProgress
+            objectName: "statusTransfers"
+            visible: !!bar.transfers && bar.transfers.activeCount > 0
+            Layout.maximumWidth: 220
+            text: bar.transfers ? bar.transfers.summary : ""
+            tint: Theme.textSecondary
+            font.underline: false
+            font.pointSize: Type.caption
+            // The file's name elided in its middle, so both ends still say.
+            contentItem: Label {
+                text: transferProgress.text
+                font: transferProgress.font
+                color: transferProgress.tint
+                elide: Text.ElideMiddle
+                verticalAlignment: Text.AlignVCenter
+            }
+            onClicked: bar.transfersRequested()
+            ToolTip.visible: hovered || visualFocus
+            ToolTip.text: qsTr("Show Transfers")
+            ProgressLine {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                progress: bar.transfers ? bar.transfers.summaryProgress : -1
+                running: transferProgress.visible
+                description: transferProgress.text
+            }
+        }
+        StatusProblems {
+            problems: bar.problems
+            onClicked: bar.problemsRequested()
+        }
         LinkButton {
             objectName: "statusZoom"
             visible: !!bar.zoom && bar.zoom.percent !== 100
@@ -54,18 +95,6 @@ Rectangle {
             ToolTip.visible: hovered || visualFocus
             ToolTip.text: qsTr("Zoom %L1 % · Ctrl+0 resets").arg(bar.zoom ? bar.zoom.percent : 100)
             Accessible.name: qsTr("Zoom %L1 %, reset to 100 %").arg(bar.zoom ? bar.zoom.percent : 100)
-        }
-        LinkButton {
-            objectName: "statusErrors"
-            // A muted "No errors" until there is one; then a link to the Log.
-            text: bar.errorCount === 0 ? qsTr("No errors")
-                : bar.errorCount === 1 ? qsTr("1 error") : qsTr("%L1 errors").arg(bar.errorCount)
-            tint: bar.errorCount > 0 ? Theme.error : Theme.textMuted
-            font.underline: bar.errorCount > 0
-            font.pointSize: Type.caption
-            onClicked: bar.logRequested()
-            ToolTip.visible: hovered || visualFocus
-            ToolTip.text: qsTr("Open the Log")
         }
         StatusLabel {
             visible: bar.session.ready
