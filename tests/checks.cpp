@@ -24,6 +24,7 @@
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
 #include <QtGui/QColor>
+#include <QtGui/QFont>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QtGui/QImage>
@@ -857,6 +858,13 @@ int main(int argc, char** argv)
                 const auto shot = [&](const char* suffix) {
                     wait(150);
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1String(suffix)));
+                    // A menu opens in a window of its own, which the main
+                    // window's picture misses: each shown one is saved beside it.
+                    int popup = 0;
+                    for (auto* other : QGuiApplication::topLevelWindows())
+                        if (auto* quick = qobject_cast<QQuickWindow*>(other); quick && quick != &window && quick->isVisible())
+                            quick->grabWindow().save(file.dir().filePath(
+                                file.completeBaseName() + QStringLiteral("-popup%1-").arg(++popup) + QLatin1String(suffix)));
                 };
                 if (auto* grid = findVisibleItem(QStringLiteral("fileViewerHex"))) {
                     QMetaObject::invokeMethod(grid, "selectRange", Q_ARG(qint64, 8), Q_ARG(qint64, 8));
@@ -979,7 +987,7 @@ int main(int argc, char** argv)
             // so its row moves); settings.csv, which the device keeps. With
             // --screenshot the question, the finished row and both dialogs.
             bool writeAsked = false, written = false, conflicted = false, stoppedPartWay = false, kept = false,
-                 identityHeld = false;
+                 identityHeld = false, accentOnAccept = true;
             {
                 using Transfers = telemetry::ux::DeviceFileTransfers;
                 const auto shotWrite = [&](const QString& suffix) {
@@ -1044,6 +1052,24 @@ int main(int argc, char** argv)
                     const bool asked = question && question->property("visible").toBool();
                     if (shots && asked)
                         shotWrite(QStringLiteral("-write-question.png"));
+                    // The accepting button carries the accent; Cancel does not.
+                    if (asked) {
+                        QQuickItem* accept = nullptr;
+                        QQuickItem* cancel = nullptr;
+                        const std::function<void(QQuickItem*)> scan = [&](QQuickItem* item) {
+                            const auto text = item->property("text").toString();
+                            if (item->property("accented").isValid() && text == QStringLiteral("Write to the device"))
+                                accept = item;
+                            if (item->property("accented").isValid() && text == QStringLiteral("Cancel"))
+                                cancel = item;
+                            for (auto* child : item->childItems())
+                                scan(child);
+                        };
+                        if (auto* footer = question->property("footer").value<QQuickItem*>())
+                            scan(footer);
+                        accentOnAccept = accentOnAccept && accept && cancel && accept->property("accented").toBool() &&
+                                         !cancel->property("accented").toBool();
+                    }
                     if (!asked)
                         return {false, {}};
                     const auto localFile = content->property("localFile").toString();
@@ -1144,8 +1170,8 @@ int main(int argc, char** argv)
                 }
                 call(root, "closeAllViewerTabs");
             }
-            std::printf("write: asked=%d written=%d conflict=%d stopped part way=%d kept=%d identity held=%d\n",
-                        writeAsked, written, conflicted, stoppedPartWay, kept, identityHeld);
+            std::printf("write: asked=%d accent on Write=%d written=%d conflict=%d stopped part way=%d kept=%d identity held=%d\n",
+                        writeAsked, accentOnAccept, written, conflicted, stoppedPartWay, kept, identityHeld);
             // Renamed from the program: Device > Rename the device… - off while
             // Read-only - a name the identity cannot hold refused as it is
             // typed, then the name, the device's answer read back and the
@@ -1286,7 +1312,7 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
+                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the
@@ -1500,6 +1526,10 @@ int main(int argc, char** argv)
                 // with Reconnect as its primary button.
                 auto* heading = findItem(QStringLiteral("startHeading"));
                 auto* reconnect = findItem(QStringLiteral("startReconnect"));
+                auto* chipWords = findItem(QStringLiteral("connectionState"));
+                auto* chipSign = findItem(QStringLiteral("connectionWarning"));
+                namesRecovery = namesRecovery && chipWords && chipSign && chipSign->isVisible() &&
+                                chipWords->property("text").toString() == QStringLiteral("Connection dropped");
                 namesRecovery = namesRecovery && heading && reconnect && reconnect->isVisible() &&
                                 heading->property("text").toString() == QStringLiteral("Connection dropped") &&
                                 reconnect->property("text").toString() == QStringLiteral("Reconnect") &&
@@ -1732,6 +1762,14 @@ int main(int argc, char** argv)
             // Every action is reachable from the keyboard and named for a screen reader.
             auto* errorsLink = findItem(QStringLiteral("statusErrors"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));
+            {
+                const auto errorsText = errorsLink ? errorsLink->property("text").toString() : QString();
+                const bool none = errorsText == QStringLiteral("No errors");
+                expect(errorsLink && (none ? !errorsLink->property("font").value<QFont>().underline()
+                                           : errorsText.endsWith(QStringLiteral(" errors")) ||
+                                                 errorsText == QStringLiteral("1 error")),
+                       "the errors item reads No errors, muted, until there is one");
+            }
             expect(errorsLink && errorsLink->property("focusPolicy").toInt() == Qt::StrongFocus &&
                    selectorItem && !selectorItem->property("text").toString().isEmpty(),
                    "links take keyboard focus; the selector has a name");

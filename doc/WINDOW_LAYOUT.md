@@ -394,6 +394,7 @@ The designer and the architect agreed.
 
 **The designer's views:**
 - Three views, in this order: Problems, Transfers, Log. None opens by itself. Eclipse's Progress, VS Code's Problems and Visual Studio's Error List are the models.
+- **"Bottom" is only where they start** (the owner, 13 November 2026). Each is an ordinary dock like every other panel: dragged to any side, tabbed with any group, floated onto another screen; the layout is kept across restarts and View › Reset layout brings the default back. A status-bar count raises its view wherever it is docked, and each perspective (Ctrl+1..3) keeps its own placement.
 - **The status bar:**
   - a progress item while transfers run, which opens Transfers;
   - the Problems count, ⊗ errors and ⚠ warnings, replacing "errors N";
@@ -437,17 +438,20 @@ tree's line while not connected, the chevrons in one column, Trend's list off
 while nothing is watched.
 
 Left for later, in this order:
-1. **The Watchlist's status line in the client, problems only.** It is hidden
-   there today because the status bar says the same; the status bar elides a
-   long advice. Needs the providers to say which status is a problem (a kind
-   beside `watchStatus`), not a guess from the words.
-2. **Advice in the menu's own names:** "This device can't read several Fields
-   at once. Choose ⋯ › Read each Field with FieldRead, or reconnect with TRM1
-   discovery." The words live in the UX Watchlist and the SDK's inspector, and
-   the tests that read them.
+1. **The Watchlist's status line in the client, problems only.** Done for the
+   one problem that needed it: while the device cannot read with ReadMany and
+   FieldRead is not chosen, the advice shows under the toolbar in the warning
+   colour even in the client, which hides the routine status. Every other
+   problem waits for the providers to say which status is one (a kind beside
+   `watchStatus`), not a guess from the words.
+2. **Advice in the menu's own names:** done - "This device can't read several
+   Fields at once: choose Read each Field with FieldRead in the Watchlist's
+   menu, or reconnect with TRM1 discovery." In words, not "⋯ ›": a glyph from a
+   fallback font made the line taller than the layout had measured it, and the
+   last line was cut.
 3. **The interval while polling:** applied live where the provider can.
-4. **Menus checked on screen:** a window grab misses menus in windows of their
-   own; the checks capture the screen for them.
+4. **Menus checked on screen:** done for the Device files checks - each menu
+   open in a window of its own is saved beside the window's picture.
 5. **Values:** a change marked by a 2 px accent bar or the info colour for one
    cycle, since a green dot means OK in the Watchlist; the Value title
    right-aligned over its numbers; Live / Hold become the Watchlist's Start /

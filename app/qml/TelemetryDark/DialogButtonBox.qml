@@ -26,7 +26,6 @@ T.DialogButtonBox {
         boundsBehavior: Flickable.StopAtBounds
         snapMode: ListView.SnapToItem
     }
-    background: Rectangle {
-        color: control.palette.window
-    }
+    // Nothing of its own: the dialog's surface, hairline and corners show.
+    background: Item {}
 }
