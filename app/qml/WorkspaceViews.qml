@@ -7,6 +7,14 @@ QtObject {
     required property var entries
     readonly property var panels: entries.filter(entry => !entry.advanced)
     readonly property var advancedPanels: entries.filter(entry => entry.advanced)
+    // Showing a panel from the palette is idempotent; View's check marks still
+    // toggle it. Both routes use the dock objects in this one registry.
+    readonly property var catalog: entries.map(entry => ({
+        key: "panel." + entry.key,
+        category: qsTr("Panel"),
+        title: entry.name,
+        viewKey: entry.key
+    }))
 
     function entry(key) {
         return entries.find(candidate => candidate.key === key) || null

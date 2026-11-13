@@ -28,6 +28,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPalette>
 #include <QtQml/QQmlContext>
+#include <QtQuick/QQuickItem>
 #include <QtQuickControls2/QQuickStyle>
 
 #include <algorithm>
@@ -45,6 +46,25 @@ static_assert(int(Transfers::Outcome::Checked) == 1 && int(Transfers::Outcome::N
               int(Transfers::Outcome::Partial) == 8 && int(Transfers::Outcome::Failed) == 9);
 
 namespace telemetry_client {
+void PaletteFocus::capture()
+{
+    window_ = qobject_cast<QQuickWindow*>(QGuiApplication::focusWindow());
+    item_ = window_ ? window_->activeFocusItem() : nullptr;
+}
+
+void PaletteFocus::restore()
+{
+    const auto window = window_;
+    const auto item = item_;
+    window_.clear();
+    item_.clear();
+    if (!window || !window->isVisible())
+        return;
+    window->requestActivate();
+    if (window && item && item->isVisible() && item->window() == window)
+        item->forceActiveFocus(Qt::PopupFocusReason);
+}
+
 namespace {
 // Save before KDDockWidgets closes the docks; QML onClosing may be too late.
 class LayoutCloseFilter final : public QObject {
@@ -439,6 +459,7 @@ App::App(const Options& options)
                                                      {QStringLiteral("settings"), options_.startSettings}});
     context->setContextProperty(QStringLiteral("connectAtStart"), options_.connectAtStart);
     context->setContextProperty(QStringLiteral("workspaceState"), workspace_.get());
+    context->setContextProperty(QStringLiteral("paletteFocus"), &paletteFocus_);
 }
 
 App::~App()

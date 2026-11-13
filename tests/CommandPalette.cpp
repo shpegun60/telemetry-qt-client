@@ -1,0 +1,341 @@
+// Search and invoke the existing host commands through the real keyboard. MIT.
+#include "CommandPalette.hpp"
+#include "App.hpp"
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFileInfo>
+#include <QtCore/QDir>
+#include <QtCore/QPointer>
+#include <QtCore/QThread>
+#include <QtCore/qscopeguard.h>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
+#include <QtGui/QKeySequence>
+#include <QtGui/QMouseEvent>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <cstdio>
+#include <functional>
+
+namespace {
+void settle(int milliseconds = 60)
+{
+    QElapsedTimer time;
+    time.start();
+    while (time.elapsed() < milliseconds) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+}
+bool await(const std::function<bool()>& done)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < 15000) settle(1);
+    return done();
+}
+QQuickItem* find(QQuickItem* item, const QString& name)
+{
+    if (!item || !item->isVisible()) return nullptr;
+    if (item->objectName() == name) return item;
+    for (auto* child : item->childItems())
+        if (auto* found = find(child, name)) return found;
+    return nullptr;
+}
+QQuickItem* item(const QString& name)
+{
+    for (auto* window : QGuiApplication::allWindows())
+        if (auto* quick = qobject_cast<QQuickWindow*>(window))
+            if (auto* found = find(quick->contentItem(), name)) return found;
+    return nullptr;
+}
+QVariant qml(QObject* object, const char* method, const QVariant& value = {}, const QVariant& second = {})
+{
+    QVariant result;
+    if (second.isValid()) QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, value), Q_ARG(QVariant, second));
+    else if (value.isValid()) QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, value));
+    else QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result));
+    return result;
+}
+QVariant expression(QObject* object, const QString& source)
+{
+    QQmlExpression code(qmlContext(object), object, source);
+    return code.evaluate();
+}
+void key(QQuickWindow& window, int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier,
+         const QString& text = {})
+{
+    QKeyEvent press(QEvent::KeyPress, code, modifiers, text);
+    QKeyEvent release(QEvent::KeyRelease, code, modifiers, text);
+    QGuiApplication::sendEvent(&window, &press);
+    QGuiApplication::sendEvent(&window, &release);
+    settle();
+}
+bool focus(QQuickWindow& window)
+{
+    window.requestActivate();
+    if (!await([&] { return QGuiApplication::focusWindow() == &window; })) return false;
+    window.contentItem()->forceActiveFocus();
+    settle();
+    return true;
+}
+bool click(QQuickItem* target)
+{
+    if (!target || !target->window() || !target->isVisible() || target->width() <= 0 || target->height() <= 0) return false;
+    auto* window = target->window();
+    const auto scene = target->mapToScene(QPointF(target->width() / 2, target->height() / 2));
+    const auto global = window->mapToGlobal(scene);
+    QMouseEvent press(QEvent::MouseButtonPress, scene, scene, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, scene, scene, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QGuiApplication::sendEvent(window, &press);
+    QGuiApplication::sendEvent(window, &release);
+    settle();
+    return true;
+}
+QObject* dock(QObject* root, const QString& name)
+{
+    for (auto* candidate : root->findChildren<QObject*>())
+        if (candidate->property("uniqueName").toString() == name) return candidate;
+    return nullptr;
+}
+QQuickItem* dockView(QObject* object)
+{
+    const auto actual = object ? object->property("dockWidget").value<QObject*>() : nullptr;
+    return qobject_cast<QQuickItem*>(actual ? actual : object);
+}
+QModelIndex endpoint(QAbstractItemModel* model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row < model->rowCount(parent); ++row) {
+        const auto index = model->index(row, 0, parent);
+        if (model->data(index, telemetry::ux::EndpointModel::IsEndpointRole).toBool() &&
+            model->data(index, telemetry::ux::EndpointModel::NameRole).toString() == name) return index;
+        if (const auto found = endpoint(model, name, index); found.isValid()) return found;
+    }
+    return {};
+}
+} // namespace
+
+bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, const QString& screenshot)
+{
+    unsigned checks = 0, failures = 0;
+    const auto check = [&](bool result, const char* description) {
+        ++checks;
+        if (!result) ++failures;
+        std::printf("palette %s: %s\n", result ? "PASS" : "FAIL", description);
+        std::fflush(stdout);
+        return result;
+    };
+    auto* root = app.root();
+    auto* palette = root->findChild<QObject*>(QStringLiteral("commandPalette"));
+    if (!check(palette && await([&] { return app.workspaceState().ready(); }),
+               "one palette uses the initialized host workspace")) return false;
+    const auto opened = [&] { return palette->property("opened").toBool(); };
+    const auto search = [&] { return item(QStringLiteral("commandPaletteSearch")); };
+    const auto resultCount = [&] { return palette->property("resultCount").toInt(); };
+    const auto send = [&](int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+        auto* edit = search();
+        if (!edit || !edit->window()) return false;
+        key(*edit->window(), code, modifiers);
+        return true;
+    };
+    const auto open = [&](QQuickWindow& origin) {
+        if (!focus(origin)) return false;
+        key(origin, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+        return await([&] { return opened() && search() && search()->hasActiveFocus(); });
+    };
+    const auto query = [&](const QString& value) {
+        auto* edit = search();
+        if (!edit || !edit->window()) return false;
+        edit->forceActiveFocus();
+        auto* host = edit->window();
+        key(*host, Qt::Key_A, Qt::ControlModifier);
+        key(*host, Qt::Key_Backspace);
+        for (const auto character : value) key(*host, 0, Qt::NoModifier, QString(character));
+        return await([&] { return palette->property("query").toString() == value; });
+    };
+    const auto dismiss = [&] { return send(Qt::Key_Escape) && await([&] { return !opened(); }); };
+    const auto row = [&](const QString& name) { return item(QStringLiteral("commandPaletteRow_") + name); };
+    const auto label = [&](const QString& name) {
+        auto* text = item(QStringLiteral("commandPaletteLabel_") + name);
+        return text ? text->property("text").toString() : QString();
+    };
+    const auto shot = [&](const QString& suffix) {
+        if (screenshot.isEmpty()) return true;
+        const QFileInfo path(screenshot);
+        auto* edit = search();
+        return edit && edit->window() && edit->window()->grabWindow().save(
+            path.dir().filePath(path.completeBaseName() + suffix + QStringLiteral(".png")));
+    };
+    window.resize(1024, 640);
+    if (!check(open(window), "Ctrl+Shift+P opens search and gives it keyboard focus")) return false;
+    check(resultCount() == 27 && search() && search()->hasActiveFocus(),
+          "the catalog contains the fifteen existing commands and twelve panel routes");
+    check(expression(palette, QStringLiteral("filteredEntries[currentIndex].key")).toString() == QStringLiteral("find"),
+          "opening selects Find endpoint as the initial safe host action");
+    check(shot(QStringLiteral("-palette-compact")), "capture the actual compact palette when requested");
+    query(QStringLiteral("open file"));
+    auto* shortcutLabel = item(QStringLiteral("commandPaletteShortcut_openFile"));
+    const auto openShortcut = shortcutLabel ? shortcutLabel->property("text").toString() : QString();
+    bool numericShortcut = false;
+    openShortcut.toInt(&numericShortcut);
+    check(resultCount() == 1 && !openShortcut.isEmpty() && !numericShortcut &&
+          openShortcut == QKeySequence(QKeySequence::Open).toString(QKeySequence::NativeText),
+          "the StandardKey.Open shortcut is shown as a native key sequence rather than its integer value");
+    query(QStringLiteral("perspective"));
+    send(Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    check(opened() && root->findChildren<QObject*>(QStringLiteral("commandPalette")).size() == 1 && search() && search()->hasActiveFocus() &&
+          palette->property("query").toString() == QStringLiteral("perspective"),
+          "repeating the opener reuses one palette, retains the query and refocuses search");
+    check(query(QStringLiteral("no-such-telemetry-command")) && resultCount() == 0 &&
+          item(QStringLiteral("commandPaletteEmpty")), "an unmatched typed query shows the empty state");
+    send(Qt::Key_Return);
+    check(opened() && resultCount() == 0 && !app.connection().ready() && !app.connection().connecting(),
+          "Enter with no result performs no connection or command");
+    check(shot(QStringLiteral("-palette-empty")), "capture the actual empty result when requested");
+    query(QStringLiteral("perspective"));
+    const auto beforeArrow = palette->property("currentIndex").toInt();
+    send(Qt::Key_Down);
+    const auto afterArrow = palette->property("currentIndex").toInt();
+    send(Qt::Key_Up);
+    check(resultCount() == 4 && beforeArrow != afterArrow && palette->property("currentIndex").toInt() == beforeArrow &&
+          app.workspaceState().currentKey() == QStringLiteral("measure") && !app.connection().connecting(),
+          "arrows move the filtered selection without invoking a perspective or connection");
+    dismiss();
+    focus(window);
+    QPointer<QQuickItem> previousFocus = window.activeFocusItem();
+    key(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    check(await(opened) && dismiss() && previousFocus && window.activeFocusItem() == previousFocus,
+          "Escape returns focus to the item that opened the palette");
+
+    app.zoom().reset();
+    int zoomChanges = 0;
+    const auto zoomConnection = QObject::connect(&app.zoom(), &telemetry_client::Zoom::changed, &window, [&] { ++zoomChanges; });
+    const auto zoomCleanup = qScopeGuard([&] { QObject::disconnect(zoomConnection); });
+    check(open(window) && query(QStringLiteral("zoom in")) && resultCount() == 1 && send(Qt::Key_Return) &&
+          await([&] { return !opened() && app.zoom().percent() == 110; }) && zoomChanges == 1,
+          "one Enter invokes the shared Zoom in Action exactly once");
+    check(open(window) && query(QStringLiteral("zoom out")) && resultCount() == 1 && click(row(QStringLiteral("zoomOut"))) &&
+          await([&] { return !opened() && app.zoom().percent() == 100; }) && zoomChanges == 2,
+          "one enabled result click invokes the shared Zoom out Action exactly once");
+    const auto originalPerspective = app.workspaceState().currentKey();
+    int transitions = 0;
+    QString last = originalPerspective;
+    const auto perspectiveConnection = QObject::connect(&app.workspaceState(), &telemetry_client::WorkspaceState::stateChanged,
+        &window, [&] { if (last != app.workspaceState().currentKey()) { last = app.workspaceState().currentKey(); ++transitions; } });
+    const auto perspectiveCleanup = qScopeGuard([&] { QObject::disconnect(perspectiveConnection); });
+    check(open(window) && query(QStringLiteral("diagnose")) && resultCount() == 1 && send(Qt::Key_Return) &&
+          await([&] { return !opened() && app.workspaceState().currentKey() == QStringLiteral("diagnose"); }) && transitions == 1,
+          "the filtered perspective invokes its existing Action exactly once");
+    auto* tree = dock(root, QStringLiteral("telemetry.tree"));
+    if (!check(tree != nullptr, "the catalog reuses the registered Device tree dock")) return false;
+    QMetaObject::invokeMethod(tree, "close");
+    check(open(window) && query(QStringLiteral("device tree")) && resultCount() == 1 && send(Qt::Key_Return) &&
+          await([&] { return !opened() && tree->property("isOpen").toBool(); }),
+          "a panel entry shows the existing dock through the View registry");
+    tree->setProperty("isFloating", true);
+    settle();
+    auto* floating = dockView(tree);
+    auto* floatingWindow = floating ? floating->window() : nullptr;
+    const bool floatingFocused = floatingWindow && floatingWindow != &window && focus(*floatingWindow);
+    QPointer<QQuickItem> floatingFocus = floatingFocused ? floatingWindow->activeFocusItem() : nullptr;
+    if (floatingFocused) key(*floatingWindow, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
+    check(floatingFocused && await([&] { return opened() && search() && search()->hasActiveFocus(); }),
+          "Ctrl+Shift+P also opens search from an active floating dock");
+    check(dismiss() && floatingFocus && await([&] {
+              return QGuiApplication::focusWindow() == floatingWindow && floatingWindow->activeFocusItem() == floatingFocus;
+          }), "Escape restores focus to the floating dock that opened search");
+    tree->setProperty("isFloating", false);
+    app.workspaceState().switchTo(QStringLiteral("measure"));
+    app.zoom().reset();
+
+    // A disposable localhost device gives request/mutation counters. The
+    // palette is never allowed to mutate merely because its results changed.
+    auto* controller = root->findChild<QObject*>(QStringLiteral("connectionController"));
+    qml(controller, "select", QStringLiteral("emulated"), QVariantMap{});
+    qml(controller, "connectSelected");
+    auto* method = app.method(QStringLiteral("emulated"));
+    auto* peer = method ? method->property("device").value<QObject*>() : nullptr;
+    if (!check(peer && await([&] { return app.connection().ready() && !app.connection().busy() &&
+               app.connection().identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading &&
+               !app.deviceFiles().loading(); }), "the disposable peer finishes discovery before counter checks")) return false;
+    auto& provider = app.device();
+    provider.clearWatch();
+    app.workspaceState().switchTo(QStringLiteral("files"));
+    const auto beforeDisabled = peer->property("requests").toULongLong();
+    check(open(window) && query(QStringLiteral("read all now")) && resultCount() == 1 &&
+          !expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool(),
+          "a disabled command stays discoverable and reflects its actual Action state");
+    const bool disabledClick = click(row(QStringLiteral("readWatch")));
+    send(Qt::Key_Return);
+    check(disabledClick && opened() && !provider.watchActive() && peer->property("requests").toULongLong() == beforeDisabled,
+          "click and Enter on a disabled result send no request");
+    const auto added = provider.addWatchMany({QVariant::fromValue(endpoint(provider.endpoints(), QStringLiteral("Counter")))});
+    check(added.value(QStringLiteral("added")).toInt() == 1 &&
+          await([&] { return expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool() &&
+              palette->property("currentKey").toString() == QStringLiteral("readWatch"); }),
+          "a result becomes enabled from the shared provider while the palette remains open");
+    send(Qt::Key_F5);
+    send(Qt::Key_1, Qt::ControlModifier);
+    check(opened() && app.workspaceState().currentKey() == QStringLiteral("files") &&
+          peer->property("requests").toULongLong() == beforeDisabled,
+          "F5 and Ctrl+1 in search do not leak into underlying polling or perspective actions");
+    provider.clearWatch();
+    check(await([&] { return !expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool(); }) &&
+          send(Qt::Key_Return) && opened() && peer->property("requests").toULongLong() == beforeDisabled,
+          "execution rechecks enabled after the selected command becomes disabled");
+    provider.addWatchMany({QVariant::fromValue(endpoint(provider.endpoints(), QStringLiteral("Counter")))});
+    check(await([&] { return expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool() &&
+              palette->property("currentKey").toString() == QStringLiteral("readWatch"); }) &&
+          send(Qt::Key_Return) && await([&] { return !opened() && !app.connection().busy() &&
+              peer->property("requests").toULongLong() == beforeDisabled + 1; }),
+          "an explicit enabled Read all now runs once through the existing session");
+    check(open(window) && query(QStringLiteral("device")) && resultCount() > 1,
+          "a broad category query exposes multiple available and unavailable commands");
+    for (int move = 0; move < resultCount() && palette->property("currentKey").toString() != QStringLiteral("readWatch"); ++move)
+        send(Qt::Key_Down);
+    check(palette->property("currentKey").toString() == QStringLiteral("readWatch"),
+          "keyboard navigation selects Read all now by its stable identity among other commands");
+    const auto beforeBroad = peer->property("requests").toULongLong();
+    provider.clearWatch();
+    settle();
+    check(palette->property("currentKey").toString() == QStringLiteral("readWatch") &&
+          !expression(palette, QStringLiteral("entryFor('readWatch').action.enabled")).toBool(),
+          "disabling a selected result retains its identity instead of retargeting another command");
+    send(Qt::Key_Return);
+    check(opened() && app.connection().ready() && peer->property("requests").toULongLong() == beforeBroad,
+          "Enter on that disabled broad-query selection sends nothing and does not disconnect");
+    dismiss();
+    provider.addWatchMany({QVariant::fromValue(endpoint(provider.endpoints(), QStringLiteral("Counter")))});
+    provider.setWatchIntervalMs(60000);
+    check(open(window) && query(QStringLiteral("polling")) && resultCount() == 1 &&
+          label(QStringLiteral("pollWatch")).contains(QStringLiteral("Start")), "polling initially exposes the live Start action text");
+    provider.startWatch();
+    check(await([&] { return provider.watchActive() && label(QStringLiteral("pollWatch")).contains(QStringLiteral("Stop")); }),
+          "a running watch updates the already displayed action to Stop");
+    provider.stopWatch();
+    check(await([&] { return !provider.watchActive() && label(QStringLiteral("pollWatch")).contains(QStringLiteral("Start")); }),
+          "stopping updates the same result back to Start without reopening");
+    dismiss();
+    check(open(window) && query(QStringLiteral("allow changes")) && resultCount() == 1 && send(Qt::Key_Return) &&
+          await([&] { return !opened() && provider.allowMutations(); }),
+          "a checkable command updates the authoritative Allow changes state");
+    check(open(window) && query(QStringLiteral("allow changes")) &&
+          expression(palette, QStringLiteral("filteredEntries[0].action.checked")).toBool() && send(Qt::Key_Return) &&
+          await([&] { return !opened() && !provider.allowMutations(); }),
+          "reopening reflects the checked action and a second explicit acceptance locks it again");
+    check(peer->property("writes").toULongLong() == 0 && peer->property("commands").toULongLong() == 0 &&
+          peer->property("services").toULongLong() == 0,
+          "search, selection and host commands have performed no device mutation");
+    app.connection().disconnect();
+    check(open(window) && window.close() && await([&] {
+              return !window.isVisible() && !palette->property("visible").toBool();
+          }), "closing the host while search is open leaves no orphan palette");
+    window.show();
+    settle();
+    std::printf("palette: %u checks, %u failed\n", checks, failures);
+    return failures == 0;
+}

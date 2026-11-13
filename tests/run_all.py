@@ -11,6 +11,7 @@ Exit code 0 only when every check passed.
 """
 import argparse
 import json
+import locale
 import subprocess
 import sys
 import time
@@ -26,15 +27,25 @@ def program(build: Path, name: str) -> Path:
     sys.exit(f'{name} not found in {build}')
 
 
+def output_text(output: bytes) -> str:
+    # Nested Python runners use UTF-8, while native printf on Windows can
+    # still use the system code page even with PYTHONUTF8 set on this runner.
+    try:
+        return output.decode('utf-8')
+    except UnicodeDecodeError:
+        return output.decode(locale.getencoding(), errors='replace')
+
+
 def run(title: str, command: list, timeout: int = 600) -> bool:
     started = time.monotonic()
     result = subprocess.run([str(part) for part in command], stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, timeout=timeout)
-    tail = result.stdout.strip().splitlines()[-1:] if result.stdout.strip() else ['']
+                            stderr=subprocess.STDOUT, timeout=timeout)
+    output = output_text(result.stdout)
+    tail = output.strip().splitlines()[-1:] if output.strip() else ['']
     verdict = 'PASS' if result.returncode == 0 else f'FAIL ({result.returncode})'
     print(f'{verdict:10} {title} [{time.monotonic() - started:.1f} s] {tail[0][:160]}', flush=True)
     if result.returncode != 0:
-        print(result.stdout[-4000:], flush=True)
+        print(output[-4000:], flush=True)
     return result.returncode == 0
 
 
@@ -82,6 +93,8 @@ def main() -> int:
         run('Files-only: missing/malformed Descriptor keeps List and Read connected',
             [checks, '--files-only-check']),
         run('Workspace: shared Actions and all named Views', [checks, '--workspace-check']),
+        run('Command palette: real keys, live Actions, disabled execution and floating-window focus',
+            [checks, '--command-palette-check']),
         run('Perspectives: independent saved arrangements, failures and restart',
             [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',

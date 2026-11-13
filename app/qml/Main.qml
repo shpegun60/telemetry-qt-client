@@ -88,6 +88,21 @@ ApplicationWindow {
         onResetLayoutRequested: window.resetLayout()
     }
 
+    Action {
+        id: commandPaletteAction
+        objectName: "commandPaletteAction"
+        text: qsTr("Command &palette…")
+        shortcut: "Ctrl+Shift+P"
+        onTriggered: commandPalette.show()
+    }
+
+    CommandPalette {
+        id: commandPalette
+        commands: workspaceActions
+        views: workspaceViews
+        hostWindow: window
+    }
+
     header: ToolBar {
         topPadding: Type.tight
         bottomPadding: Type.tight
@@ -149,6 +164,7 @@ ApplicationWindow {
         session: connection
         provider: device
         commands: workspaceActions
+        paletteAction: commandPaletteAction
         viewer: window.frontViewer
         fileCount: openFiles.count
         writeBlocked: deviceWriter.blocked(window.frontViewer)
@@ -1042,6 +1058,7 @@ ApplicationWindow {
     // Quitting with edits not saved asks first.
     property bool quitting: false
     onClosing: function(close) {
+        commandPalette.dismiss()
         if (window.quitting)
             return
         const names = openFiles.modifiedNames()

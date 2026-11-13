@@ -13,6 +13,7 @@ MenuBar {
     required property QtObject session
     required property QtObject provider
     required property QtObject commands
+    required property Action paletteAction
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -218,6 +219,7 @@ MenuBar {
             MenuItem { objectName: "perspective_files"; action: bar.commands.filesAction }
             MenuItem { objectName: "perspective_diagnose"; action: bar.commands.diagnoseAction }
         }
+        MenuItem { objectName: "menuCommandPalette"; action: bar.paletteAction }
         MenuItem { objectName: "menuFindEndpoint"; action: bar.commands.findAction }
         MenuItem { objectName: "menuResetLayout"; action: bar.commands.resetLayoutAction }
         Menu {

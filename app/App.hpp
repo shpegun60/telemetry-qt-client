@@ -19,6 +19,7 @@
 #include "WorkspaceState.hpp"
 
 #include <QtCore/QSettings>
+#include <QtCore/QPointer>
 #include <QtCore/QStringList>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QVariantList>
@@ -30,6 +31,19 @@
 #include <vector>
 
 namespace telemetry_client {
+// The palette may be opened from a floating dock, outside the main QML window.
+// Remember that actual keyboard origin without extending either object's life.
+class PaletteFocus final : public QObject {
+    Q_OBJECT
+public:
+    using QObject::QObject;
+    Q_INVOKABLE void capture();
+    Q_INVOKABLE void restore();
+private:
+    QPointer<QQuickWindow> window_;
+    QPointer<QQuickItem> item_;
+};
+
 // Successful connections, kept in the program's settings. `recent`: up to 8
 // entries {method, settings, label, time} this build can use, newest first, one
 // per method and label; entries of methods this build lacks are kept besides.
@@ -173,6 +187,7 @@ private:
     std::unique_ptr<QObject> closeFilter_;
     std::unique_ptr<QObject> dockingMinimum_;
     std::unique_ptr<WorkspaceState> workspace_;
+    PaletteFocus paletteFocus_;
     QQmlApplicationEngine engine_;
 };
 

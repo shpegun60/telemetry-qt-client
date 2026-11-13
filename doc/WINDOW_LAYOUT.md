@@ -625,9 +625,20 @@ keep the current geometry where the target panels' minimum size permits it.
 The existing Viewer still pauses/resumes a user-enabled Live view with its
 visibility; perspective switching adds no mutation or new client.
 
-The command palette, public UX registries and layout A's per-document editor
-area remain separate slices. These perspectives arrange the existing Viewer;
-they do not create a dock for every open file.
+The host's command palette (Ctrl+Shift+P, also in View) searches the existing
+window Actions and named panels. Its rows borrow the same Action objects as
+menus and buttons, including their current text, checked and enabled states.
+Unavailable commands remain discoverable with a reason. Panel activation goes
+through `WorkspaceViews.show()` and never toggles an already open panel closed.
+Filtering and moving the selection perform no operation. Activation closes the
+palette before dispatch and rechecks the current Action state.
+
+This small host-only catalog uses a filtered projection of its existing QML
+objects. It adds no public registry or native model just to represent 27 rows.
+The public UX registries and layout A's per-document editor area remain separate
+slices. These perspectives arrange the existing Viewer; they do not create a
+dock for every open file. Contextual Viewer editing commands remain with their
+views; the palette does not yet replace those commands.
 
 1. **`Commands`, one action registry in UX.**
    - It borrows Qt Creator's ActionManager contexts and VS Code's `when` clauses.

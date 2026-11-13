@@ -69,6 +69,11 @@ device.
   **Files only**; its Details link explains the limitation. List and Read remain
   available, while endpoint reads, polling and mutations stay off. **Disconnect**
   closes this connection too.
+- **View → Command palette…** (Ctrl+Shift+P) finds window commands and panels by
+  name. Type a few words, use Up/Down and Enter, or click a result. Escape closes
+  it. Unavailable commands stay visible with an explanation. Panel results open
+  the existing panel; they do not close it when it is already open. Searching
+  does not connect, read or execute anything. **Ctrl+K** still finds endpoints.
 - **Watchlist:** like Live Expressions, with writing — one row per Field, values
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at

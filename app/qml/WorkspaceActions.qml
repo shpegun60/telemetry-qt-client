@@ -17,6 +17,43 @@ QtObject {
     signal resetLayoutRequested()
     signal perspectiveRequested(string key)
 
+    // A palette borrows these same Actions. Keep their enabled, checked and
+    // translated text on the Action, rather than copying a command's state.
+    readonly property var entries: [
+        { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
+        { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
+        { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
+        { key: "connect", category: qsTr("Device"), action: connectAction,
+          reason: connectAction.enabled ? "" : controller.linkBusy
+                  ? qsTr("A connection is already active or opening.") : controller.selectionProblem },
+        { key: "disconnect", category: qsTr("Device"), action: disconnectAction,
+          reason: disconnectAction.enabled ? "" : qsTr("No device connection is open.") },
+        { key: "readWatch", category: qsTr("Device"), action: readWatchAction,
+          reason: readWatchAction.enabled ? "" : !session.ready
+                  ? qsTr("Telemetry is not available on the current connection.") : provider.watchCount === 0
+                  ? qsTr("Add a field to Watchlist first.") : qsTr("Wait for the current Watchlist cycle to finish.") },
+        { key: "pollWatch", category: qsTr("Device"), action: pollWatchAction,
+          reason: pollWatchAction.enabled ? "" : !session.ready
+                  ? qsTr("Telemetry is not available on the current connection.") : qsTr("Add a field to Watchlist first.") },
+        { key: "resetLayout", category: qsTr("Perspective"), action: resetLayoutAction,
+          reason: resetLayoutAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
+        { key: "measure", category: qsTr("Perspective"), action: measureAction,
+          reason: measureAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
+        { key: "files", category: qsTr("Perspective"), action: filesAction,
+          reason: filesAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
+        { key: "diagnose", category: qsTr("Perspective"), action: diagnoseAction,
+          reason: diagnoseAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
+        { key: "zoomIn", category: qsTr("Workspace"), action: zoomInAction,
+          reason: zoomInAction.enabled ? "" : qsTr("The maximum zoom level is already selected.") },
+        { key: "zoomOut", category: qsTr("Workspace"), action: zoomOutAction,
+          reason: zoomOutAction.enabled ? "" : qsTr("The minimum zoom level is already selected.") },
+        { key: "resetZoom", category: qsTr("Workspace"), action: resetZoomAction,
+          reason: resetZoomAction.enabled ? "" : qsTr("The zoom is already 100%.") },
+        { key: "allowChanges", category: qsTr("Device"), action: allowChangesAction,
+          reason: allowChangesAction.enabled ? "" : !session.ready
+                  ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
+    ]
+
     readonly property Action connectAction: Action {
         objectName: "commandConnect"
         text: commands.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")

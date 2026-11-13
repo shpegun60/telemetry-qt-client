@@ -31,6 +31,12 @@ with mouse and key events.
 - `--workspace-check` exercises the shared Actions through real menu and key
   events, checks that disabled polling sends no requests, and opens each named
   dock through the same registry used by View. Checkmarks must follow Reset.
+- `--command-palette-check` opens the host palette with actual Ctrl+Shift+P
+  presses and drives its query, arrows, Enter, Escape and result clicks. It
+  checks disabled commands, changing action state, single execution, focus
+  restoration and opening from a floating dock. Filtering and selection must
+  not send requests or execute mutations. An optional `--screenshot` also
+  captures the compact palette and its empty search result.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
   and closes through Disconnect. The same native window must emit no QML warning.

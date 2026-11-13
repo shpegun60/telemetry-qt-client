@@ -3,8 +3,8 @@
 Where Telemetry goes next, across its three repositories, and in which order.
 Planned on 11 November 2026 from a review of the libraries, the program and other
 tools, and corrected by the owner's decisions of the same day. A status here is as of
-the document's last edit; once a slice has a pull request, the pull request is the
-record.
+the document's last edit. Completed slices are recorded by their commits and
+maintained checks; links to earlier pull requests remain as history.
 
 The repositories:
 
@@ -71,7 +71,9 @@ the [connection methods](CONNECTION_METHODS.md).
 
 Order: close what is open, then make the libraries simpler to use (that removes code
 rather than adding it), then the measurement-first interface, then less maintenance.
-Each stage is a few small pull requests.
+Each stage is a few small, tested changes. The owner's current workflow is to
+review with the architect, designer and consumer, run the relevant local checks,
+then commit and push to `main` directly. Remote CI continues in the background.
 
 1. **Finish what is open.** Merge the Watchlist table, the tree actions, writing while
    polling and writing from a row. Remove the Static provider from the GUIs.
@@ -109,7 +111,7 @@ Each stage is a few small pull requests.
 
 ## Slices
 
-One reviewable change each, normally one pull request.
+One reviewable change each. The pull-request links below describe earlier work.
 
 | ID | Slice | Where | Depends on | Status |
 | --- | --- | --- | --- | --- |
