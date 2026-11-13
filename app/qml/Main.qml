@@ -18,9 +18,9 @@ ApplicationWindow {
     minimumHeight: 600
     visible: true
     // The device's own name when it gives one, else where the program connected.
-    title: !connection.ready ? qsTr("Telemetry Client")
-         : connection.deviceName.length > 0 ? qsTr("%1 — Telemetry Client").arg(connection.deviceName)
-         : activeText.length > 0 ? qsTr("%1 — Telemetry Client").arg(activeText) : qsTr("Telemetry Client")
+    readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText
+    title: connection.filesOnly ? qsTr("%1 (files only) — Telemetry Client").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device"))
+         : connection.ready && deviceTitle.length > 0 ? qsTr("%1 — Telemetry Client").arg(deviceTitle) : qsTr("Telemetry Client")
     color: Theme.surfaceWindow
     // The zoom (View > Zoom in, Zoom out, Reset zoom): the window's font, which
     // every control inherits, and the type scale's body, which every size follows.
@@ -54,6 +54,37 @@ ApplicationWindow {
         onReleased: if (methodWindow.status === Loader.Ready) methodWindow.item.close()
     }
 
+    WorkspaceViews {
+        id: workspaceViews
+        entries: [
+            { key: "tree", name: qsTr("Device tree"), dock: treeDock },
+            { key: "watch", name: qsTr("Watchlist"), dock: watchDock },
+            { key: "trend", name: qsTr("Trend"), dock: trendDock },
+            { key: "details", name: qsTr("Details"), dock: endpointDock },
+            { key: "files", name: qsTr("Device files"), dock: filesDock },
+            { key: "problems", name: qsTr("Problems"), dock: problemsDock },
+            { key: "transfers", name: qsTr("Transfers"), dock: transfersDock },
+            { key: "viewer", name: qsTr("Viewer"), dock: viewerDock },
+            { key: "batch", name: qsTr("Batch"), dock: batchDock, advanced: true },
+            { key: "compare", name: qsTr("Compare endpoint"), dock: compareDock, advanced: true },
+            { key: "own", name: qsTr("Your own panel"), dock: exampleDock, advanced: true },
+            { key: "log", name: qsTr("Log"), dock: logDock, advanced: true }
+        ]
+    }
+
+    WorkspaceActions {
+        id: workspaceActions
+        controller: connectionController
+        session: connection
+        provider: device
+        zoom: uiZoom
+        layoutReady: window.layoutReady
+        onOpenFileRequested: window.chooseFileToOpen()
+        onFindRequested: window.findEndpoint()
+        onProblemsRequested: window.showProblems()
+        onResetLayoutRequested: window.resetLayout()
+    }
+
     header: ToolBar {
         topPadding: Type.tight
         bottomPadding: Type.tight
@@ -75,23 +106,17 @@ ApplicationWindow {
                 // is the one accent on screen.
                 primary: !connectionController.linkBusy
                          && !(connectionController.recoveryPending && device.watchCount === 0)
-                text: connection.connecting ? qsTr("Cancel") : connection.ready ? qsTr("Disconnect")
+                action: connectionController.linkBusy ? workspaceActions.disconnectAction : workspaceActions.connectAction
+                text: connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
                     : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
-                enabled: connectionController.linkBusy || connectionController.recoveryPending
-                         || connectionController.selectionProblem.length === 0
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
                 ToolTip.text: connectionController.recoveryExplanation
-                onClicked: {
-                    if (connectionController.recoveryPending)
-                        connectionController.retry()
-                    else
-                        connectionController.connectOrDisconnect()
-                }
             }
             ConnectionChip {
                 controller: connectionController
                 session: connection
                 panelOpen: selector.panelOpen
+                onDetailsRequested: workspaceActions.problemsAction.trigger()
             }
             PollingChip { provider: device; visible: device.watchActive }
             ToolSeparator {}
@@ -106,10 +131,9 @@ ApplicationWindow {
             Item { Layout.fillWidth: true }
             HeaderButton {
                 objectName: "allowChanges"
+                action: workspaceActions.allowChangesAction
                 text: device.allowMutations ? qsTr("Changes allowed · Lock") : qsTr("Read-only")
                 tone: device.allowMutations ? "warning" : "neutral"
-                enabled: connection.ready && !device.busy
-                onClicked: device.allowMutations = !device.allowMutations
                 ToolTip.visible: hovered
                 ToolTip.text: device.allowMutations ? qsTr("Writes, Commands and Services are allowed. Click to lock.")
                                                     : qsTr("Click to allow writes, Commands and Services on this device.")
@@ -121,6 +145,7 @@ ApplicationWindow {
         controller: connectionController
         session: connection
         provider: device
+        commands: workspaceActions
         viewer: window.frontViewer
         fileCount: openFiles.count
         writeBlocked: deviceWriter.blocked(window.frontViewer)
@@ -129,42 +154,15 @@ ApplicationWindow {
         onRenameRequested: renameDevice.open()
         onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
         onCloseAllRequested: window.closeAllViewerTabs()
-        panels: [
-            { name: qsTr("Device tree"), dock: treeDock },
-            { name: qsTr("Watchlist"), dock: watchDock },
-            { name: qsTr("Trend"), dock: trendDock },
-            { name: qsTr("Details"), dock: endpointDock },
-            { name: qsTr("Device files"), dock: filesDock },
-            { name: qsTr("Problems"), dock: problemsDock },
-            { name: qsTr("Transfers"), dock: transfersDock },
-            { name: qsTr("Viewer"), dock: viewerDock }
-        ]
-        advancedPanels: [
-            { name: qsTr("Batch"), dock: batchDock },
-            { name: qsTr("Compare endpoint"), dock: compareDock },
-            { name: qsTr("Your own panel"), dock: exampleDock },
-            { name: qsTr("Log"), dock: logDock }
-        ]
+        panels: workspaceViews.panels
+        advancedPanels: workspaceViews.advancedPanels
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
-        onFindRequested: window.findEndpoint()
-        zoom: uiZoom
-        onResetLayoutRequested: window.resetLayout()
         onMethodWindowRequested: window.showMethodWindow()
         onDeviceMenuOpening: downloadsExist = window.downloadsExist()
         onDeviceFolderRequested: window.showDeviceFolder()
-        onPollingToggled: window.togglePolling()
         onAboutRequested: about.open()
-        onOpenFileRequested: window.chooseFileToOpen()
         onExitRequested: window.close()
     }
-    Shortcut { sequence: "F5"; enabled: connection.ready && device.watchCount > 0 && !device.watchActive; onActivated: device.refreshWatch() }
-    Shortcut { sequence: "Ctrl+F5"; enabled: connection.ready && device.watchCount > 0; onActivated: window.togglePolling() }
-    Shortcut { sequence: "Ctrl+K"; onActivated: window.findEndpoint() }
-    Shortcut { sequence: "Ctrl+Shift+M"; onActivated: window.showProblems() }
-    // Every key the platform binds to zooming: Ctrl++ and Ctrl+= among them.
-    Shortcut { sequences: [StandardKey.ZoomIn]; onActivated: uiZoom.zoomIn() }
-    Shortcut { sequences: [StandardKey.ZoomOut]; onActivated: uiZoom.zoomOut() }
-    Shortcut { sequence: "Ctrl+0"; onActivated: uiZoom.reset() }
 
     footer: StatusBar {
         controller: connectionController
@@ -173,7 +171,7 @@ ApplicationWindow {
         problems: window.problemsModel
         transfers: fileTransfers
         zoom: uiZoom
-        onProblemsRequested: window.showProblems()
+        onProblemsRequested: workspaceActions.problemsAction.trigger()
         onTransfersRequested: window.showDock(transfersDock)
     }
 
@@ -216,12 +214,13 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: watchDock
             uniqueName: "telemetry.watch"
-            title: qsTr("Watchlist")
+            title: workspaceViews.titleFor("watch")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(400, 240)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
                 WatchlistPanel {
+                    visible: !connection.filesOnly
                     anchors.fill: parent
                     provider: device
                     expanded: true
@@ -234,47 +233,112 @@ ApplicationWindow {
                     anchors.fill: parent
                     controller: connectionController
                     session: connection
-                    visible: !connection.ready && device.watchCount === 0
+                    visible: !connection.ready && !connection.filesOnly && device.watchCount === 0
+                }
+                ColumnLayout {
+                    objectName: "filesOnlyCard"
+                    anchors.centerIn: parent
+                    width: Math.min(parent.width - 2 * Type.groupSpacing, 480)
+                    visible: connection.filesOnly
+                    spacing: Type.padding
+                    Label {
+                        text: qsTr("Telemetry is unavailable")
+                        font.pointSize: Type.heading
+                        font.weight: Type.headingWeight
+                        color: Theme.textPrimary
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    Label {
+                        objectName: "filesOnlyReason"
+                        text: connection.limitationText
+                        color: Theme.textSecondary
+                        textFormat: Text.PlainText
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
+                    }
+                    LinkButton {
+                        objectName: "filesOnlyOpenFiles"
+                        tint: Theme.accent
+                        text: qsTr("Open device files")
+                        onClicked: window.showPanelByName("files")
+                    }
+                    LinkButton {
+                        objectName: "filesOnlyDetails"
+                        tint: Theme.textSecondary
+                        text: qsTr("Show details in Problems")
+                        onClicked: workspaceActions.problemsAction.trigger()
+                    }
                 }
             }
         }
         KDDW.DockWidget {
             id: treeDock
             uniqueName: "telemetry.tree"
-            title: qsTr("Device tree")
+            title: workspaceViews.titleFor("tree")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointTreePanel { id: treePanel; anchors.fill: parent; provider: device; framed: false; openOnLoad: false }
+                EndpointTreePanel { id: treePanel; anchors.fill: parent; visible: !connection.filesOnly; provider: device; framed: false; openOnLoad: false }
+                Label {
+                    objectName: "filesOnlyTreeHint"
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Type.groupSpacing
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: connection.filesOnly
+                    text: qsTr("Telemetry is unavailable on this device.")
+                    color: Theme.textSecondary
+                }
             }
         }
         KDDW.DockWidget {
             id: trendDock
             uniqueName: "telemetry.trend"
-            title: qsTr("Trend")
+            title: workspaceViews.titleFor("trend")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(320, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                Loader { anchors.fill: parent; source: "qrc:/TrendContent.qml" }
+                Loader { anchors.fill: parent; visible: !connection.filesOnly; source: "qrc:/TrendContent.qml" }
+                Label {
+                    objectName: "filesOnlyTrendHint"
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Type.groupSpacing
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: connection.filesOnly
+                    text: qsTr("Telemetry is unavailable on this device.")
+                    color: Theme.textSecondary
+                }
             }
         }
         KDDW.DockWidget {
             id: endpointDock
             uniqueName: "telemetry.endpoint"
-            title: qsTr("Details")
+            title: workspaceViews.titleFor("details")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointPanel { anchors.fill: parent; provider: device; framed: false }
+                EndpointPanel { anchors.fill: parent; visible: !connection.filesOnly; provider: device; framed: false }
+                Label {
+                    objectName: "filesOnlyDetailsHint"
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Type.groupSpacing
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: connection.filesOnly
+                    text: qsTr("Telemetry is unavailable on this device.")
+                    color: Theme.textSecondary
+                }
             }
         }
         KDDW.DockWidget {
             id: batchDock
             uniqueName: "telemetry.batch"
-            title: qsTr("Batch")
+            title: workspaceViews.titleFor("batch")
             Rectangle {
                 anchors.fill: parent
                 color: Theme.surfaceWindow
@@ -284,7 +348,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: compareDock
             uniqueName: "telemetry.compare"
-            title: qsTr("Compare endpoint")
+            title: workspaceViews.titleFor("compare")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(560, 300)
                 anchors.fill: parent
@@ -314,7 +378,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: exampleDock
             uniqueName: "example.own"
-            title: qsTr("Your own panel")
+            title: workspaceViews.titleFor("own")
             Rectangle {
                 anchors.fill: parent
                 color: Theme.surface
@@ -331,7 +395,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: logDock
             uniqueName: "telemetry.log"
-            title: qsTr("Log")
+            title: workspaceViews.titleFor("log")
             LogPanel {
                 anchors.fill: parent
                 log: eventLog
@@ -346,7 +410,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: filesDock
             uniqueName: "telemetry.files"
-            title: qsTr("Device files")
+            title: workspaceViews.titleFor("files")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(300, 220)
                 anchors.fill: parent
@@ -370,7 +434,8 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: problemsDock
             uniqueName: "telemetry.problems"
-            title: window.problemsModel.count > 0 ? qsTr("Problems %L1").arg(window.problemsModel.count) : qsTr("Problems")
+            title: window.problemsModel.count > 0 ? qsTr("%1 %L2").arg(workspaceViews.titleFor("problems")).arg(window.problemsModel.count)
+                                                 : workspaceViews.titleFor("problems")
             ProblemsPanel {
                 id: problemsPanel
                 property var kddockwidgets_min_size: Qt.size(300, 120)
@@ -386,7 +451,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: transfersDock
             uniqueName: "telemetry.transfers"
-            title: qsTr("Transfers")
+            title: workspaceViews.titleFor("transfers")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(300, 120)
                 anchors.fill: parent
@@ -404,7 +469,7 @@ ApplicationWindow {
         KDDW.DockWidget {
             id: viewerDock
             uniqueName: "telemetry.viewer"
-            title: qsTr("Viewer")
+            title: workspaceViews.titleFor("viewer")
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(360, 240)
                 anchors.fill: parent
@@ -597,8 +662,7 @@ ApplicationWindow {
     }
 
     function togglePolling() {
-        if (device.watchActive) device.stopWatch()
-        else device.startWatch()
+        workspaceActions.pollWatchAction.trigger()
     }
     function togglePanel(dock, item) {
         if (dock.isOpen) dock.close()
@@ -649,8 +713,7 @@ ApplicationWindow {
         return ok
     }
     function showDock(dock) {
-        dock.show()
-        dock.setAsCurrentTab()
+        return workspaceViews.showDock(dock)
     }
 
     // Problems: shown where it is docked, its list given the keyboard.
@@ -1155,10 +1218,6 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         onAccepted: window.openLocalFile(fileTransfers.localFileOf(selectedFile))
     }
-    Shortcut {
-        sequence: "Ctrl+O"
-        onActivated: window.chooseFileToOpen()
-    }
     FileDialog {
         id: saveAsDialog
         property string pending: ""
@@ -1233,13 +1292,7 @@ ApplicationWindow {
     }
     // Open a panel by its role.
     function showPanelByName(name) {
-        const docksByName = { batch: batchDock, compare: compareDock, own: exampleDock, log: logDock,
-                              tree: treeDock, watch: watchDock, trend: trendDock, details: endpointDock,
-                              files: filesDock, transfers: transfersDock, problems: problemsDock }
-        if (!docksByName[name])
-            return false
-        showDock(docksByName[name])
-        return docksByName[name].isOpen
+        return workspaceViews.show(name)
     }
     // Layout checks: a state that differs from the default in every saved
     // aspect, so restoring nothing cannot pass.

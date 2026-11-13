@@ -25,7 +25,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SKIP_LINE = re.compile(r'^\s*(import\b|//|\*)')
-IDENTIFIER_PROPERTY = re.compile(r'(objectName|uniqueName|sequence|font\.family|source)\s*:\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')')
+IDENTIFIER_PROPERTY = re.compile(r'(objectName|uniqueName|sequence|shortcut|font\.family|source)\s*:\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')')
+VIEW_TITLE_LOOKUP = re.compile(r'workspaceViews\.titleFor\(\s*(?:"[a-z][a-z0-9-]*"|\'[a-z][a-z0-9-]*\')\s*\)')
 VISIBLE_PROPERTY = re.compile(r'^\s*(text|title|placeholderText|ToolTip\.text|Accessible\.name|caption|detail|description)\s*:')
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|`((?:[^`\\]|\\.)*)`')
 QSTR_CALL = re.compile(r'qsTr\(\s*(?P<arg>"(?:[^"\\]|\\.)*")\s*(?P<next>[,)])')
@@ -41,6 +42,9 @@ def words(literal: str) -> bool:
 def check_line(line: str):
     """Yield a problem for each literal that should be, or is wrongly, in qsTr."""
     code = IDENTIFIER_PROPERTY.sub('', line)
+    # The registry translates each visible name once; this argument is its
+    # stable lookup key, not a second occurrence of the displayed title.
+    code = VIEW_TITLE_LOOKUP.sub('', code)
     # Every qsTr( must be followed by exactly one literal and then , or ).
     calls = list(QSTR_CALL.finditer(code))
     if len(calls) != len(QSTR_ANY.findall(code)):
@@ -77,9 +81,11 @@ def main() -> int:
 def self_test() -> None:
     """The cases that once slipped through, and ordinary ones that must pass."""
     bad = ['text: "yes"', 'text: x ? "yes" : "no"', 'title: qsTr("&%1…qsTr(").arg(a) : ")"',
-           'text: qsTr("Found " + n)', 'text: qsTr(name)', "text: 'Hello'", 'foo("Open file")']
+           'text: qsTr("Found " + n)', 'text: qsTr(name)', "text: 'Hello'", 'foo("Open file")',
+           'title: "Watchlist"', 'title: workspaceViews.titleFor("tree") + " untranslated"']
     good = ['text: qsTr("yes")', 'text: x ? qsTr("&Stop") : qsTr("&Start")', 'objectName: "Startcard"',
-            'state === "ready"', 'text: qsTr("%n day(s)", "", n)', 'color: "#ffffff"', 'key: "recent:" + index']
+            'state === "ready"', 'text: qsTr("%n day(s)", "", n)', 'color: "#ffffff"', 'key: "recent:" + index',
+            'title: workspaceViews.titleFor("tree")', 'shortcut: "Ctrl+K"']
     for line in bad:
         assert list(check_line(line)), f'should fail: {line}'
     for line in good:

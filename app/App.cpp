@@ -4,6 +4,10 @@
 #include <kddockwidgets/Config.h>
 #include <kddockwidgets/qtquick/Platform.h>
 #include <kddockwidgets/qtquick/ViewFactory.h>
+#include <kddockwidgets/qtquick/views/View.h>
+#include <kddockwidgets/core/DockRegistry.h>
+#include <kddockwidgets/core/Layout.h>
+#include <kddockwidgets/core/MainWindow.h>
 
 #include <QtCore/QDir>
 #include <QtCore/QEvent>
@@ -15,6 +19,9 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QSettings>
+#include <QtCore/QPointer>
+#include <QtCore/QTimer>
+#include <QtCore/QtMath>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
@@ -52,6 +59,58 @@ public:
         }
         return false;
     }
+};
+
+// An anchored QtQuick DockingArea does not propagate its changing minimum
+// to the host QWindow. Below that minimum KDDW keeps the previous splitter
+// geometry, so the host must clamp its own window instead of clipping docks.
+class DockingMinimum final : public QObject {
+public:
+    DockingMinimum(QQuickWindow* window, KDDockWidgets::QtQuick::View* area)
+        : window_(window), area_(area), baseline_(window->minimumSize())
+    {
+        QObject::connect(area, &KDDockWidgets::QtQuick::View::geometryUpdated, this, [this] { schedule(); });
+        QObject::connect(area, &QQuickItem::widthChanged, this, [this] { schedule(); });
+        QObject::connect(area, &QQuickItem::heightChanged, this, [this] { schedule(); });
+        QObject::connect(window, &QWindow::widthChanged, this, [this] { schedule(); });
+        QObject::connect(window, &QWindow::heightChanged, this, [this] { schedule(); });
+        for (const auto* name : {"header", "footer", "menuBar"}) {
+            if (auto* item = qobject_cast<QQuickItem*>(window->property(name).value<QObject*>())) {
+                QObject::connect(item, &QQuickItem::implicitWidthChanged, this, [this] { schedule(); });
+                QObject::connect(item, &QQuickItem::heightChanged, this, [this] { schedule(); });
+            }
+        }
+        schedule();
+    }
+
+private:
+    void schedule()
+    {
+        if (pending_) return;
+        pending_ = true;
+        QTimer::singleShot(0, this, [this] {
+            pending_ = false;
+            if (!window_ || !area_) return;
+            // Layout minima cover only the docking content; header, menu and
+            // status bar take the rest of the window's current height.
+            const auto chrome = QSize(qMax(0, qCeil(window_->width() - area_->QQuickItem::width())),
+                                      qMax(0, qCeil(window_->height() - area_->QQuickItem::height())));
+            auto required = baseline_.expandedTo(area_->minSize() + chrome);
+            for (const auto* name : {"header", "footer", "menuBar"}) {
+                if (auto* item = qobject_cast<QQuickItem*>(window_->property(name).value<QObject*>()))
+                    required.setWidth(qMax(required.width(), qCeil(item->implicitWidth())));
+            }
+            window_->setMinimumSize(required);
+            // Window managers constrain interactive resizing; QWindow::resize
+            // may still request less, as native hosts and checks can do.
+            const auto size = window_->size().expandedTo(required);
+            if (size != window_->size()) window_->resize(size);
+        });
+    }
+    QPointer<QQuickWindow> window_;
+    QPointer<KDDockWidgets::QtQuick::View> area_;
+    QSize baseline_;
+    bool pending_ = false;
 };
 
 QString defaultLayoutFile()
@@ -283,6 +342,10 @@ void applyThemePalette(QQmlEngine& engine)
 
 void prepareApplication()
 {
+    // The host owns the session; QML uses its stable enum names for words,
+    // never numeric codes or parsing the SDK's diagnostic sentences.
+    qmlRegisterUncreatableType<telemetry::integration::qt::ConnectionSession>(
+        "Telemetry.Client", 1, 0, "ConnectionSession", QStringLiteral("The application owns its connection"));
     // The library's C++ QML types (the Viewer's hex grid).
     telemetry::ux::registerQmlTypes();
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
@@ -394,6 +457,11 @@ bool App::load()
     engine_.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine_.rootObjects().size() != 1)
         return false;
+    if (auto* main = KDDockWidgets::DockRegistry::self()->mainWindowByName(QStringLiteral("telemetry-qt-client"))) {
+        if (auto* area = qobject_cast<KDDockWidgets::QtQuick::View*>(
+                KDDockWidgets::QtQuick::asQQuickItem(main->layout()->view())))
+            dockingMinimum_ = std::make_unique<DockingMinimum>(window(), area);
+    }
     if (options_.saveLayoutOnClose && !options_.layoutFile.isEmpty()) {
         closeFilter_ = std::make_unique<LayoutCloseFilter>();
         root()->installEventFilter(closeFilter_.get());

@@ -13,19 +13,20 @@ Rectangle {
     required property QtObject session
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
+    signal detailsRequested()
     readonly property string deviceName: chip.session.deviceName
     readonly property string deviceId: chip.session.deviceId
     // The unit's ID, which people paste: on hover and for screen readers.
     readonly property string idText: chip.deviceId.length > 0 ? qsTr("ID %1").arg(chip.deviceId) : ""
     Accessible.role: Accessible.StaticText
     Accessible.name: connectionStateLabel.text
-    Accessible.description: chip.session.ready ? chip.idText : ""
+    Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
     implicitWidth: chipRow.implicitWidth + 20
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
-    color: chip.session.ready ? Theme.successContainer : controller.recoveryPending ? Theme.warningContainer
+    color: chip.session.filesOnly ? Theme.warningContainer : chip.session.ready ? Theme.successContainer : controller.recoveryPending ? Theme.warningContainer
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
         id: chipRow
@@ -34,7 +35,7 @@ Rectangle {
         // A dropped connection carries the warning sign beside its words.
         ToolIcon {
             objectName: "connectionWarning"
-            visible: chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting
+            visible: chip.session.filesOnly || (chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting)
             name: "warning"
             color: Theme.warning
             Layout.preferredWidth: Type.iconSize
@@ -45,7 +46,8 @@ Rectangle {
             id: connectionStateLabel
             objectName: "connectionState"
             // The device's own name, from its identity file, once it has said it.
-            text: chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
+            text: chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
+                : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
                                                                    : qsTr("Connected"))
                 : chip.session.connecting ? qsTr("Connecting…")
                 : chip.controller.recoveryPending ? qsTr("Connection dropped")
@@ -53,11 +55,18 @@ Rectangle {
                     ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
                 : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem
                 : qsTr("Not connected")
-            color: chip.session.ready ? Theme.success : chip.controller.recoveryPending ? Theme.warning
+            color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.controller.recoveryPending ? Theme.warning
                  : chip.controller.failure.length > 0 ? Theme.error : Theme.textSecondary
             elide: Text.ElideRight
             Layout.maximumWidth: 420
             textFormat: Text.PlainText
+        }
+        LinkButton {
+            objectName: "connectionDetails"
+            visible: chip.session.filesOnly
+            text: qsTr("Details")
+            tint: Theme.warning
+            onClicked: chip.detailsRequested()
         }
         LinkButton {
             objectName: "retryLink"
@@ -69,9 +78,10 @@ Rectangle {
             ToolTip.text: chip.controller.failure
         }
     }
-    ToolTip.visible: chipArea.containsMouse && (controller.failure.length > 0 || controller.recoveryPending
+    ToolTip.visible: chipArea.containsMouse && (chip.session.filesOnly || controller.failure.length > 0 || controller.recoveryPending
                                                 || (chip.session.ready && chip.idText.length > 0))
-    ToolTip.text: controller.recoveryPending ? controller.recoveryExplanation
+    ToolTip.text: chip.session.filesOnly ? chip.session.limitationText
+                : controller.recoveryPending ? controller.recoveryExplanation
                 : controller.failure.length > 0 ? controller.failure : chip.idText
     MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
 }

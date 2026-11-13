@@ -6,6 +6,7 @@
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
 #include "WideValues.hpp"
+#include "FilesOnly.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -21,6 +22,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QMap>
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
@@ -37,6 +39,7 @@
 #include <QtQml/QQmlComponent>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
+#include <QtQml/QJSValue>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <cstdio>
@@ -179,6 +182,167 @@ bool layoutMatches(QObject* root, const QString& expected)
     return !s["restored"].toBool() && !s["compare"].toBool() && s["tree"].toBool() &&
            !s["treeFloating"].toBool() && s["trend"].toBool() && !s["trendFloating"].toBool() &&
            s["endpoint"].toBool() && s["watch"].toBool();
+}
+
+QObject* panelMenuItem(QObject* root, const QString& key)
+{
+    auto* bar = root->property("menuBar").value<QObject*>();
+    if (!bar) return nullptr;
+    QQmlContext context(QQmlEngine::contextForObject(bar));
+    context.setContextProperty(QStringLiteral("wantedPanelItem"), QStringLiteral("viewPanel_") + key);
+    QQmlExpression expression(&context, bar, QStringLiteral(R"JS((function() {
+        function scan(menu) {
+            for (let i = 0; i < menu.count; ++i) {
+                const item = menu.itemAt(i)
+                if (item && item.objectName === wantedPanelItem) return item
+                if (item && item.subMenu) { const found = scan(item.subMenu); if (found) return found }
+            }
+            return null
+        }
+        for (let i = 0; i < count; ++i) { const found = scan(menuAt(i)); if (found) return found }
+        return null
+    })())JS"));
+    return expression.evaluate().value<QObject*>();
+}
+
+bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QString& screenshot)
+{
+    window.resize(1280, 720);
+    auto* root = app.root();
+    auto* views = root->findChild<QObject*>(QStringLiteral("workspaceViews"));
+    auto* actions = root->findChild<QObject*>(QStringLiteral("workspaceActions"));
+    unsigned passed = 0, failed = 0;
+    const auto expect = [&](bool ok, const char* message) {
+        std::printf("workspace %s: %s\n", ok ? "PASS" : "FAIL", message);
+        (ok ? passed : failed)++;
+    };
+    expect(views && actions, "one Views and Actions registry belongs to the window");
+    if (!views || !actions) return false;
+    const QMap<QString, QString> names{
+        {QStringLiteral("tree"), QStringLiteral("telemetry.tree")},
+        {QStringLiteral("watch"), QStringLiteral("telemetry.watch")},
+        {QStringLiteral("trend"), QStringLiteral("telemetry.trend")},
+        {QStringLiteral("details"), QStringLiteral("telemetry.endpoint")},
+        {QStringLiteral("files"), QStringLiteral("telemetry.files")},
+        {QStringLiteral("problems"), QStringLiteral("telemetry.problems")},
+        {QStringLiteral("transfers"), QStringLiteral("telemetry.transfers")},
+        {QStringLiteral("viewer"), QStringLiteral("telemetry.viewer")},
+        {QStringLiteral("batch"), QStringLiteral("telemetry.batch")},
+        {QStringLiteral("compare"), QStringLiteral("telemetry.compare")},
+        {QStringLiteral("own"), QStringLiteral("example.own")},
+        {QStringLiteral("log"), QStringLiteral("telemetry.log")}};
+    QVariant keys = call(views, "keys");
+    if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
+    expect(keys.toList().size() == names.size(), "the registry exposes the twelve existing stable panel keys");
+    for (auto i = names.cbegin(); i != names.cend(); ++i) {
+        auto* panel = dock(root, i.value());
+        auto* item = panelMenuItem(root, i.key());
+        const bool opened = call(root, "showPanelByName", i.key()).toBool();
+        wait(20);
+        const bool checked = item && item->property("checked").toBool();
+        if (panel) QMetaObject::invokeMethod(panel, "close");
+        wait(20);
+        const bool closed = panel && !panel->property("isOpen").toBool() && item && !item->property("checked").toBool();
+        expect(panel && opened && checked && closed, qPrintable(QStringLiteral("named panel and menu stay in sync: ") + i.key()));
+    }
+    expect(!call(root, "showPanelByName", QStringLiteral("unknown-view")).toBool(), "an unknown panel is refused");
+    call(root, "resetLayout");
+    wait(150);
+    bool resetChecks = true;
+    for (auto i = names.cbegin(); i != names.cend(); ++i) {
+        auto* panel = dock(root, i.value());
+        auto* item = panelMenuItem(root, i.key());
+        resetChecks = resetChecks && panel && item &&
+            panel->property("isOpen").toBool() == item->property("checked").toBool();
+    }
+    expect(resetChecks, "every View checkmark follows a layout reset");
+    const int fullMinimum = window.minimumWidth();
+    window.resize(900, 600);
+    wait(150);
+    bool boundedDocks = fullMinimum > 900 && window.width() >= fullMinimum;
+    for (const auto& key : {QStringLiteral("tree"), QStringLiteral("watch"), QStringLiteral("trend"), QStringLiteral("details"), QStringLiteral("files")}) {
+        auto* item = qobject_cast<QQuickItem*>(dock(root, names.value(key)));
+        const auto rect = item ? item->mapRectToScene(QRectF(0, 0, item->width(), item->height())) : QRectF{};
+        boundedDocks = boundedDocks && item && rect.left() >= 0 && rect.right() <= window.width() + 1;
+    }
+    expect(boundedDocks, "the host enforces the live docking minimum rather than clipping a narrow layout");
+    window.resize(1280, 720);
+    for (const auto& key : {QStringLiteral("tree"), QStringLiteral("files"), QStringLiteral("trend"), QStringLiteral("details")}) {
+        if (auto* item = dock(root, names.value(key))) QMetaObject::invokeMethod(item, "close");
+    }
+    wait(150);
+    expect(window.minimumWidth() < fullMinimum && window.width() == 1280,
+           "closing columns relaxes the host minimum without shrinking a valid window");
+    call(root, "resetLayout");
+    wait(150);
+    expect(window.minimumWidth() >= fullMinimum, "layout reset publishes its docking minimum again");
+    auto* problemsDock = dock(root, QStringLiteral("telemetry.problems"));
+    if (problemsDock) QMetaObject::invokeMethod(problemsDock, "close");
+    window.contentItem()->forceActiveFocus();
+    QKeyEvent showProblems(QEvent::KeyPress, Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+    QGuiApplication::sendEvent(&window, &showProblems);
+    wait(100);
+    expect(problemsDock && problemsDock->property("isOpen").toBool(),
+           "the standalone Problems Action owns its window shortcut");
+    auto* zoomIn = root->findChild<QObject*>(QStringLiteral("commandZoomIn"));
+    auto* menuZoom = root->findChild<QObject*>(QStringLiteral("menuZoomIn"));
+    auto* connect = root->findChild<QObject*>(QStringLiteral("connectButton"));
+    auto* menuConnect = root->findChild<QObject*>(QStringLiteral("menuConnect"));
+    expect(zoomIn && menuZoom && menuZoom->property("action").value<QObject*>() == zoomIn &&
+           connect && menuConnect && connect->property("action").value<QObject*>() == menuConnect->property("action").value<QObject*>(),
+           "menus and toolbar borrow the same Action objects");
+    app.zoom().reset();
+    int changes = 0;
+    const auto changed = QObject::connect(&app.zoom(), &telemetry_client::Zoom::changed, &window, [&] { ++changes; });
+    const bool clicked = menuZoom && QMetaObject::invokeMethod(menuZoom, "click");
+    wait(50);
+    expect(clicked && app.zoom().percent() == 110 && changes == 1, "a menu click executes its shared command exactly once");
+    window.contentItem()->forceActiveFocus();
+    QKeyEvent plus(QEvent::KeyPress, Qt::Key_Plus, Qt::ControlModifier, QStringLiteral("+"));
+    QGuiApplication::sendEvent(&window, &plus);
+    wait(50);
+    expect(app.zoom().percent() == 125 && changes == 2, "the shortcut executes once without a duplicate handler");
+    auto* resetZoom = root->findChild<QObject*>(QStringLiteral("commandResetZoom"));
+    if (resetZoom) QMetaObject::invokeMethod(resetZoom, "trigger");
+    wait(50);
+    expect(app.zoom().percent() == 100 && changes == 3, "the shared Reset action returns to the normal scale");
+    QObject::disconnect(changed);
+    auto* read = root->findChild<QObject*>(QStringLiteral("commandReadWatch"));
+    auto* poll = root->findChild<QObject*>(QStringLiteral("commandPollWatch"));
+    const auto beforeLog = app.eventLog().count();
+    if (read) QMetaObject::invokeMethod(read, "trigger");
+    if (poll) QMetaObject::invokeMethod(poll, "trigger");
+    QKeyEvent f5(QEvent::KeyPress, Qt::Key_F5, Qt::NoModifier);
+    QGuiApplication::sendEvent(&window, &f5);
+    wait(50);
+    expect(read && poll && !read->property("enabled").toBool() && !poll->property("enabled").toBool() &&
+           !app.connection().ready() && !app.connection().connecting() && !app.device().watchActive() &&
+           app.eventLog().count() == beforeLog,
+           "disabled polling actions and shortcuts perform no work");
+    if (!screenshot.isEmpty()) {
+        const QFileInfo path(screenshot);
+        const auto captureMenu = [](QObject* menu, const QString& file) {
+            auto* content = menu ? qobject_cast<QQuickItem*>(menu->property("contentItem").value<QObject*>()) : nullptr;
+            auto* popupWindow = content ? content->window() : nullptr;
+            return menu && menu->property("opened").toBool() && popupWindow && popupWindow->isVisible() &&
+                popupWindow->grabWindow().save(file);
+        };
+        auto* find = root->findChild<QObject*>(QStringLiteral("menuFindEndpoint"));
+        auto* viewMenu = find ? find->property("menu").value<QObject*>() : nullptr;
+        if (viewMenu) QMetaObject::invokeMethod(viewMenu, "open");
+        wait(100);
+        expect(captureMenu(viewMenu, path.dir().filePath(path.completeBaseName() + QStringLiteral("-view-menu.png"))),
+               "capture the native View menu and shared shortcut labels");
+        auto* zoomMenu = menuZoom ? menuZoom->property("menu").value<QObject*>() : nullptr;
+        if (zoomMenu) QMetaObject::invokeMethod(zoomMenu, "open");
+        wait(100);
+        expect(captureMenu(zoomMenu, path.dir().filePath(path.completeBaseName() + QStringLiteral("-zoom-menu.png"))),
+               "capture the native Action-based Zoom submenu");
+        if (zoomMenu) QMetaObject::invokeMethod(zoomMenu, "close");
+        if (viewMenu) QMetaObject::invokeMethod(viewMenu, "close");
+    }
+    std::printf("workspace: %u passed, %u failed\n", passed, failed);
+    return failed == 0;
 }
 // These checks invoke QML actions and send key events against the real window.
 // They do not claim physical mouse/docking coverage or a real device.
@@ -352,7 +516,7 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     call(root, "select", QStringLiteral("emulated"), QVariantMap{});
     auto* connect = findItem(QStringLiteral("connectButton"));
     if (connect)
-        QMetaObject::invokeMethod(connect, "clicked");
+        QMetaObject::invokeMethod(connect, "click");
     QElapsedTimer deadline;
     deadline.start();
     while (!app.connection().ready() && deadline.elapsed() < 15000)
@@ -467,6 +631,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
+    arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
+    arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
     arguments.addOption({QStringLiteral("screenshot"), QStringLiteral("Save the program window before exiting"), QStringLiteral("file")});
     arguments.addOption({QStringLiteral("zoom"), QStringLiteral("Start at this View > Zoom step, in percent (80..200)"), QStringLiteral("percent")});
@@ -483,9 +649,11 @@ int main(int argc, char** argv)
     const bool connectionCheck = arguments.isSet(QStringLiteral("connection-check"));
     const bool filesCheck = arguments.isSet(QStringLiteral("files-check"));
     const bool bottomCheck = arguments.isSet(QStringLiteral("bottom-panel-check"));
+    const bool filesOnlyCheck = arguments.isSet(QStringLiteral("files-only-check"));
+    const bool workspaceCheck = arguments.isSet(QStringLiteral("workspace-check"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
-                      int(filesCheck) + int(bottomCheck);
+                      int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck);
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -562,6 +730,10 @@ int main(int argc, char** argv)
         // user would (View > Advanced > Batch) before driving it.
         if (bottomCheck)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (filesOnlyCheck)
+            return runFilesOnlyCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (workspaceCheck)
+            return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (batch || batchLifecycle) {
             QVariant shown;
             QMetaObject::invokeMethod(root, "showPanelByName", Q_RETURN_ARG(QVariant, shown),
@@ -2028,9 +2200,14 @@ int main(int argc, char** argv)
             }
             expect(root->property("selectionProblem").toString() == QStringLiteral("Enter a host") &&
                    connectButton && !connectButton->isEnabled(), "a missing host named, Connect off");
-            // A paste arrives as one edit.
-            QKeyEvent paste(QEvent::KeyPress, 0, Qt::NoModifier, QStringLiteral("198.51.100.7:6000"));
+            // Deliver the ordinary keyboard paste to the focused Host field.
+            // A key-0 event carrying a long string is not a platform paste.
+            if (hostField) hostField->forceActiveFocus();
+            QGuiApplication::clipboard()->setText(QStringLiteral("198.51.100.7:6000"));
+            QKeyEvent paste(QEvent::KeyPress, Qt::Key_V, Qt::ControlModifier);
             QGuiApplication::sendEvent(&window, &paste);
+            QKeyEvent pasteReleased(QEvent::KeyRelease, Qt::Key_V, Qt::ControlModifier);
+            QGuiApplication::sendEvent(&window, &pasteReleased);
             wait(50);
             expect(hostField && hostField->property("text").toString() == QStringLiteral("198.51.100.7") &&
                    portField && portField->property("text").toString() == QStringLiteral("6000") &&
@@ -2059,7 +2236,7 @@ int main(int argc, char** argv)
             const QStringList menus = call(root, "menuTexts").toStringList();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
-                QStringLiteral("&Open file…\tCtrl+O"), QStringLiteral("&Save\tCtrl+S"),
+                QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),
                 QStringLiteral("Save &as…\tCtrl+Shift+S"), QStringLiteral("&Reload\tCtrl+R"),
                 QStringLiteral("Clos&e\tCtrl+W"), QStringLiteral("Close o&thers"),
@@ -2076,10 +2253,10 @@ int main(int argc, char** argv)
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
                 QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
-                QStringLiteral("&Find endpoint\tCtrl+K"), QStringLiteral("&Reset layout"),
-                QStringLiteral("&Zoom"), QStringLiteral("Zoom &in\tCtrl++"), QStringLiteral("Zoom &out\tCtrl+-"),
-                QStringLiteral("&Reset zoom (100 %)\tCtrl+0"), QStringLiteral("&Device"),
-                QStringLiteral("&Read all now\tF5"), QStringLiteral("&Start polling\tCtrl+F5"),
+                QStringLiteral("&Find endpoint"), QStringLiteral("&Reset layout"),
+                QStringLiteral("&Zoom"), QStringLiteral("Zoom &in"), QStringLiteral("Zoom &out"),
+                QStringLiteral("&Reset zoom (100 %)"), QStringLiteral("&Device"),
+                QStringLiteral("&Read all now"), QStringLiteral("&Start polling"),
                 QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
                 QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};

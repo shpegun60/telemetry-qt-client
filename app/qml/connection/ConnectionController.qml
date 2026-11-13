@@ -4,9 +4,11 @@
 // description, settings form, label, problem, open, close); nothing here names
 // a particular one. Design: doc/CONNECTION_METHODS.md. MIT.
 import QtQuick
+import Telemetry.Client 1.0 as Client
 
 QtObject {
     id: controller
+    objectName: "connectionController"
 
     // The session that connects, Recent, and the methods of this build.
     required property QtObject session
@@ -16,7 +18,18 @@ QtObject {
     // connection), and whether to connect to it at once.
     property var initialSelection: ({})
     property bool connectInitially: false
-    readonly property bool linkBusy: session.ready || session.connecting
+    readonly property bool linkEstablished: session.ready || session.filesOnly
+    readonly property bool linkBusy: linkEstablished || session.connecting
+    readonly property string limitationLabel: {
+        switch (session.limitation) {
+        case Client.ConnectionSession.NoDescriptor: return qsTr("no descriptor")
+        case Client.ConnectionSession.DescriptorUnreadable: return qsTr("descriptor unreadable")
+        case Client.ConnectionSession.DescriptorSize: return qsTr("invalid descriptor size")
+        case Client.ConnectionSession.DescriptorRejected: return qsTr("descriptor rejected")
+        case Client.ConnectionSession.Capability: return qsTr("capability mismatch")
+        default: return qsTr("telemetry unavailable")
+        }
+    }
     property string selectedId: ""
     // Settings per method id, as last edited or chosen from Recent.
     property var drafts: ({})
@@ -43,7 +56,7 @@ QtObject {
     // session's own error otherwise.
     property string openFailure: ""
     readonly property string failure: openFailure.length > 0 ? openFailure : session.lastError
-    readonly property bool methodWindowOffered: session.ready && activeMethod !== null &&
+    readonly property bool methodWindowOffered: linkEstablished && activeMethod !== null &&
                                                 activeMethod.deviceWindow.toString().length > 0
     // Recent entries this build can use; the others stay stored, unseen.
     readonly property var recentShown: history.recent.filter(function(entry) {
@@ -166,19 +179,23 @@ QtObject {
     readonly property Connections stateWatch: Connections {
         target: controller.session
         function onStateChanged() {
-            const state = controller.session.ready ? "ready" : controller.session.connecting ? "connecting"
+            const state = controller.session.ready ? "ready" : controller.session.filesOnly ? "files-only"
+                        : controller.session.connecting ? "connecting"
                         : controller.session.lastError.length > 0 ? "failed" : "idle"
             if (state === controller.lastLinkState)
                 return
-            const wasBusy = controller.lastLinkState === "ready" || controller.lastLinkState === "connecting"
+            const wasBusy = controller.lastLinkState === "ready" || controller.lastLinkState === "files-only"
+                         || controller.lastLinkState === "connecting"
             controller.lastLinkState = state
             if (wasBusy && (state === "idle" || state === "failed"))
                 controller.release()
             const target = controller.activeText.length > 0 ? controller.activeText : qsTr("the device")
-            if (state === "ready") {
+            if (state === "ready" || state === "files-only") {
                 controller.openFailure = ""
                 controller.rememberActive()
-                controller.logged(qsTr("Connected to %1").arg(target), false)
+                controller.logged(state === "files-only"
+                    ? qsTr("Connected to %2. Telemetry is unavailable: %1").arg(controller.session.limitationText).arg(target)
+                    : qsTr("Connected to %1").arg(target), false)
             }
             else if (state === "connecting") controller.logged(qsTr("Connecting to %1").arg(target), false)
             // SessionProblems reports session failures once, as a current problem

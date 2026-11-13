@@ -55,11 +55,16 @@ device.
   Details of the selected endpoint on the right. Drag, tab, float or close them;
   **View** reopens them; **View → Reset layout** returns to the default. The layout
   is saved when the window closes.
+- **Files-only connection:** if Resource works but the Telemetry descriptor is
+  absent or invalid, the connection stays open for Device files. The header says
+  **Files only**; its Details link explains the limitation. List and Read remain
+  available, while endpoint reads, polling and mutations stay off. **Disconnect**
+  closes this connection too.
 - **Watchlist:** like Live Expressions, with writing — one row per Field, values
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
-- **Device files** (a tab beside Details; **View → Device files**): the device's
+- **Device files** (under the Device tree; **View → Device files**): the device's
   files as a tree of their paths, with size and access.
   - Files are kept beside the program, in `Device files\<device>\` under
     their device paths. A device that serves an identity file gets a folder named
@@ -154,6 +159,8 @@ to a directory outside this folder.
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
+| Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
+| Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Ordered Mixed Batch, and refusal on devices without it | `python tests/check_batch.py …` (same arguments) |

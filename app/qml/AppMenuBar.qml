@@ -12,6 +12,7 @@ MenuBar {
     required property QtObject controller
     required property QtObject session
     required property QtObject provider
+    required property QtObject commands
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -30,19 +31,13 @@ MenuBar {
     required property var panels
     required property var advancedPanels
     signal panelToggled(var dock, var item)
-    signal findRequested()
-    signal resetLayoutRequested()
-    // View > Zoom in, Zoom out, Reset zoom: the program's Zoom.
-    property QtObject zoom: null
     signal methodWindowRequested()
     signal deviceFolderRequested()
     // The Device menu is opening: the host says whether anything was downloaded.
     signal deviceMenuOpening()
     property bool downloadsExist: false
-    signal pollingToggled()
     signal aboutRequested()
     // File › Open file…: a downloaded file, or any, in the Viewer.
-    signal openFileRequested()
     signal exitRequested()
 
     // For telemetry-qt-client-checks: every menu title and item text, in order.
@@ -66,18 +61,14 @@ MenuBar {
     Menu {
         title: qsTr("&File")
         MenuItem {
-            text: bar.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")
-            enabled: !bar.controller.linkBusy
-                     && (bar.controller.recoveryPending || bar.controller.selectionProblem.length === 0)
-            onTriggered: bar.controller.recoveryPending ? bar.controller.retry()
-                                                              : bar.controller.connectSelected()
+            objectName: "menuConnect"
+            action: bar.commands.connectAction
         }
-        MenuItem { text: qsTr("&Disconnect"); enabled: bar.controller.linkBusy; onTriggered: bar.session.disconnect() }
+        MenuItem { objectName: "menuDisconnect"; action: bar.commands.disconnectAction }
         MenuSeparator {}
         MenuItem {
             objectName: "menuOpenFile"
-            text: qsTr("&Open file…\tCtrl+O")
-            onTriggered: bar.openFileRequested()
+            action: bar.commands.openFileAction
         }
         MenuItem {
             objectName: "menuSave"
@@ -199,6 +190,7 @@ MenuBar {
             model: bar.panels
             delegate: MenuItem {
                 required property var modelData
+                objectName: "viewPanel_" + modelData.key
                 text: modelData.name
                 checkable: true
                 checked: modelData.dock.isOpen
@@ -211,6 +203,7 @@ MenuBar {
                 model: bar.advancedPanels
                 delegate: MenuItem {
                     required property var modelData
+                    objectName: "viewPanel_" + modelData.key
                     text: modelData.name
                     checkable: true
                     checked: modelData.dock.isOpen
@@ -219,24 +212,21 @@ MenuBar {
             }
         }
         MenuSeparator {}
-        MenuItem { text: qsTr("&Find endpoint\tCtrl+K"); onTriggered: bar.findRequested() }
-        MenuItem { text: qsTr("&Reset layout"); onTriggered: bar.resetLayoutRequested() }
+        MenuItem { objectName: "menuFindEndpoint"; action: bar.commands.findAction }
+        MenuItem { objectName: "menuResetLayout"; action: bar.commands.resetLayoutAction }
         Menu {
             title: qsTr("&Zoom")
             MenuItem {
-                text: qsTr("Zoom &in\tCtrl++")
-                enabled: !!bar.zoom && bar.zoom.canZoomIn
-                onTriggered: bar.zoom.zoomIn()
+                objectName: "menuZoomIn"
+                action: bar.commands.zoomInAction
             }
             MenuItem {
-                text: qsTr("Zoom &out\tCtrl+-")
-                enabled: !!bar.zoom && bar.zoom.canZoomOut
-                onTriggered: bar.zoom.zoomOut()
+                objectName: "menuZoomOut"
+                action: bar.commands.zoomOutAction
             }
             MenuItem {
-                text: qsTr("&Reset zoom (%L1 %)\tCtrl+0").arg(bar.zoom ? bar.zoom.percent : 100)
-                enabled: !!bar.zoom && bar.zoom.percent !== 100
-                onTriggered: bar.zoom.reset()
+                objectName: "menuResetZoom"
+                action: bar.commands.resetZoomAction
             }
         }
     }
@@ -255,25 +245,17 @@ MenuBar {
         }
         MenuSeparator { visible: bar.controller.methodWindowOffered; height: visible ? implicitHeight : 0 }
         MenuItem {
-            text: qsTr("&Read all now\tF5")
-            enabled: bar.session.ready && bar.provider.watchCount > 0 && !bar.provider.watchActive
-            onTriggered: bar.provider.refreshWatch()
+            objectName: "menuReadWatch"
+            action: bar.commands.readWatchAction
         }
         MenuItem {
-            text: bar.provider.watchActive ? qsTr("&Stop polling\tCtrl+F5") : qsTr("&Start polling\tCtrl+F5")
-            enabled: bar.session.ready && bar.provider.watchCount > 0
-            onTriggered: bar.pollingToggled()
+            objectName: "menuPollWatch"
+            action: bar.commands.pollWatchAction
         }
         MenuSeparator {}
         MenuItem {
-            text: qsTr("&Allow changes and calls")
-            checkable: true
-            checked: bar.provider.allowMutations
-            enabled: bar.session.ready && !bar.provider.busy
-            onTriggered: {
-                bar.provider.allowMutations = checked
-                checked = Qt.binding(function() { return bar.provider.allowMutations })
-            }
+            objectName: "menuAllowChanges"
+            action: bar.commands.allowChangesAction
         }
         // The name in the device's identity file; the device must let itself
         // be renamed, and changes be allowed.

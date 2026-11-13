@@ -28,6 +28,12 @@ with mouse and key events.
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
   retained when a new event arrives. It uses isolated settings and localhost.
+- `--workspace-check` exercises the shared Actions through real menu and key
+  events, checks that disabled polling sends no requests, and opens each named
+  dock through the same registry used by View. Checkmarks must follow Reset.
+- `--files-only-check` starts disposable Resource peers with missing or malformed
+  descriptors. Each stays connected for List and Read, sends no Encoded request,
+  and closes through Disconnect. The same native window must emit no QML warning.
 
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,

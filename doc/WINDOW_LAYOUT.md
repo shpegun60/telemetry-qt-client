@@ -599,6 +599,20 @@ Waiting:
 
 These slices come after the Qt 6.12 move.
 
+**Implementation checkpoint, 13 November 2026.** The client now has an internal
+`WorkspaceViews` registry: one list supplies dock titles, View menu entries and
+named panel activation. The existing docks and their persistent ids remain in
+place; this is not yet a public UX extension API or a dynamic dock factory.
+`WorkspaceActions` shares the window's commands between menus, toolbar buttons
+and keyboard shortcuts. Contextual file-editor commands still belong to their
+views. The MenuItem style draws the Action's native shortcut text.
+
+The typed Log and Problems models, their panels and transfer ids are in use.
+Transfers still reads DeviceFileTransfers directly; no speculative Jobs model
+was added. Native tests cover keyboard activation, disabled commands, opening
+every registered view, files-only connections and QML warnings. Saved
+perspectives and a command palette are separate subsequent slices.
+
 1. **`Commands`, one action registry in UX.**
    - It borrows Qt Creator's ActionManager contexts and VS Code's `when` clauses.
    - Each panel registers Qt Quick `Action`s, and menus use `MenuItem { action: … }`. In 6.12 the MenuItem shows the shortcut, so "\tCtrl+O" and the separate `Shortcut`s go.

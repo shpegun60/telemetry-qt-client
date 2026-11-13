@@ -1,8 +1,5 @@
-// Telemetry's menu item: the text before a tab is the item, with its
-// mnemonic; the text after it is the shortcut, right-aligned and muted, as in
-// a desktop menu ("&Copy path\tAlt+Shift+C"). The item is wide enough for both,
-// so a menu never cuts either. A screen reader hears the item's name, and the
-// shortcut as its description.
+// Qt 6.12's menu label displays an Action's shortcut. Older file actions
+// still carry their shortcut after a tab, right-aligned and muted. MIT.
 import QtQuick
 import QtQuick.Controls.impl
 import QtQuick.Templates as T
@@ -26,7 +23,7 @@ T.MenuItem {
         return false
     }
     readonly property string label: tabAt < 0 ? text : text.substring(0, tabAt)
-    readonly property string shortcutText: tabAt < 0 ? "" : text.substring(tabAt + 1)
+    readonly property string shortcutText: !action && tabAt >= 0 ? text.substring(tabAt + 1) : ""
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding)
@@ -40,16 +37,22 @@ T.MenuItem {
     rightPadding: 12 + (control.subMenu ? 20 : 0)
 
     Accessible.name: label.replace(/&(?!&)/g, "")
-    Accessible.description: shortcutText
+    Binding {
+        target: control.Accessible
+        property: "description"
+        when: !control.action && control.tabAt >= 0
+        value: control.shortcutText
+    }
 
     contentItem: Item {
         implicitWidth: name.implicitWidth + (control.shortcutText.length > 0 ? 32 + keys.implicitWidth : 0)
         implicitHeight: Math.max(name.implicitHeight, keys.implicitHeight)
 
-        IconLabel {
+        MenuItemIconLabel {
             id: name
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
+            width: control.action ? parent.width : implicitWidth
             spacing: control.spacing
             mirrored: control.mirrored
             display: control.display
@@ -58,6 +61,7 @@ T.MenuItem {
             text: control.label
             font: control.font
             color: control.enabled ? Theme.textPrimary : Theme.textDisabled
+            menuItem: control
         }
         Text {
             id: keys

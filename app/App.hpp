@@ -169,6 +169,7 @@ private:
     unsigned warnings_ = 0;
     QStringList errors_;
     std::unique_ptr<QObject> closeFilter_;
+    std::unique_ptr<QObject> dockingMinimum_;
     QQmlApplicationEngine engine_;
 };
 

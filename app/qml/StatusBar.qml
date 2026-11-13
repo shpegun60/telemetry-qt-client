@@ -38,7 +38,8 @@ Rectangle {
         spacing: Type.groupSpacing
         StatusLabel {
             objectName: "statusLink"
-            text: bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
+            text: bar.session.filesOnly ? qsTr("%1 · files only").arg(bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
+                : bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
                 : bar.session.connecting ? qsTr("Connecting…")
                 : bar.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Not connected")
         }
