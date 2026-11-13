@@ -504,9 +504,14 @@ Waiting:
    waits none. One word, two meanings - to settle with the designer.
 5. **Tests:** Properties above its row and for a row scrolled away; the
    Values change mark; `documentTab`.
-6. **Icons by format in Device files - the next slice, before 7-9** (the
-   owner, 13 November 2026: "the main thing is icons by format, so it is
-   clear what the file is"): a
+6. **Done (13 November 2026), with 9:** icons by format in Device files (the
+   owner: "the main thing is icons by format, so it is clear what the file
+   is"; then "make them at once, beautifully, with the designer"). As built:
+   the designer's set in `ToolIcon`, `Theme.fileProgram` for the program's
+   own files, the Kind column from 360 px, and access as three letters at
+   every width - `s` for a file the device keeps across a restart (the
+   owner: "and how is a file that is saved shown?"). The lock is gone from
+   the rows; DEVICE_FILES.md has the whole. The plan as it was: a
    pictogram before each file's name for its format - table, text, binary -
    and a special one for a file a codec reads, and for the files the program
    itself uses (the descriptor, identity, session, the Values files). Painted
@@ -524,7 +529,7 @@ Waiting:
 8. **Show in folder once** (designer, 13 November 2026): Transfers repeats
    the underlined "Show in folder" on every saved row. Show it on the hovered
    or current row only, or once in the bar when every file went to one folder.
-9. **Access on every file, compactly - later, if at all** (the owner, 13
+9. **Done with 6.** Access on every file, compactly (the owner, 13
    November 2026; then: a file can also be written, so letters alone may not
    be clear - the format icons come first): letters
    as Linux writes them - `r-`, `rw`, `-w`, `--` - or another short mark, on

@@ -148,7 +148,22 @@ There are two docks.
   device registered it - `descriptor.bin` stays `descriptor.bin`. Nothing is
   renamed, hidden, translated or sorted into folders of the program's own; the
   tree is the device's paths split at `/`. A readable format name only ever
-  appears in the Format column, beside the name, never instead of it.
+  appears in the Kind column, beside the name, never instead of it.
+- **An icon says what each file is** (the designer's set, 13 November 2026),
+  16 px before its name, folders included so every name starts at one x:
+  - the program's own files have their own symbols in the one hue the list
+    spends, `Theme.fileProgram` (lavender): the descriptor a hierarchy, values
+    a gauge, identity a name tag, session two arrows, the read-many and batch
+    capability records a switch;
+  - the formats a view of the program opens are bare symbols in
+    `textSecondary`: CSV a table, text three lines, JSON a pair of braces;
+  - a file a host's codec takes by its path is a page with a rhombus
+    (`OpenFiles::codecForPath`, wired by `connectTelemetryDevice`), any other
+    file a plain page - Binary, opened in Hex.
+
+  Colour is never the only cue: each program file has a shape of its own, the
+  Kind word and a tooltip ("Descriptor. The program reads it to learn the
+  device's Fields, Commands and Services.").
 - **Folders** are virtual, built from the path segments. A folder row shows
   `n files · total size` in muted text.
 - **Selection chooses the files to download**, as in a file explorer (13
@@ -163,24 +178,31 @@ There are two docks.
     selected" on hover (and "(2 can't be read)" when some cannot). The pill
     wears the selection's own fill, quiet with it when the list lacks the
     keyboard, and becomes a capsule from two digits.
-  - A file the device does not let us read is dimmed and carries a lock in
-    the pill's column, so the reason shows without a pointer and not by
-    colour alone; the lock and the row say why on hover and to a screen reader
-    ("Can't be read from the device, so it can't be downloaded"). It can still
-    be selected by a click, its text then as legible as any selected row's;
-    Download skips it and says how many it skipped. Select all, a folder and
-    Space on a folder take readable files only.
+  - A file the device does not let us read is dimmed, and its access
+    letters (`-w-`, `---`) say why without a pointer and not by colour alone;
+    the row tells a screen reader ("Can't be read from the device, so it can't
+    be downloaded"). It can still be selected by a click, its text then as
+    legible as any selected row's; Download skips it and says how many it
+    skipped. Select all, a folder and Space on a folder take readable files
+    only.
 - **The current row** (the keyboard cursor) is framed while the list has the
   keyboard, a pixel inside the row so a selected neighbour never hides its
   edge; it is what Open acts on.
 - **Size** is right-aligned in tabular digits, from
   `QLocale::formattedDataSize(size, 1, DataSizeIecFormat)`. The exact byte count is
   in the tooltip.
-- **Access** is written as words (`read`, `read, write`, `write only`). Below 360 px
-  the column is hidden, and a file that cannot be read gets ` (write only)` after its
-  name. Colour never carries access on its own.
-- **Format** is an optional column from 480 px: `Descriptor`, `Table`, `Text` or
-  `Binary`. It names what Open will show.
+- **Access** is three letters at every width, in the fixed font, as `ls`
+  writes them: read, write, and `s` when the device keeps what is written
+  across a restart (its Savable flag; a file that can be written only). The
+  marks are `rws`, `rw-`, `-ws`, `-w-`, `r--`, `---`, and `···` until Stat
+  answers. Letters weigh more than dashes; on a file that cannot be read all
+  keep their weight, being the reason the row is dimmed. Each says itself in
+  words on hover ("Read and write. You can open, download and write it; what
+  is written is kept until the device restarts.") and to a screen reader, and
+  the column's header `rws` explains the letters.
+- **Kind** is a column from 360 px, where the access words were: what the icon
+  says in a word - Descriptor, Values, Identity, Session, Capability, JSON,
+  CSV, Text, Binary, or a host codec's name; a folder's file count.
 
 ### Downloading
 
@@ -294,8 +316,10 @@ again.
 | Enter on a column header | Sort; the sort direction is stated in words |
 
 **Accessible names:**
-- File: `descriptor.bin, 4.2 kibibytes, read only`, said as selected when it
-  is; one that cannot be read has the reason as its description.
+- File: `descriptor.bin, Descriptor, used by the program, 4.2 kibibytes, read
+  only`; `settings.csv, CSV, 146 bytes, read and write, kept across a
+  restart`. Said as selected when it is; one that cannot be read has the
+  reason as its description.
 - A folder with selected files has "3 of 6 files selected" as its description.
 - Folder: `logs, folder, 1 file`.
 - Transfer: `events.log, 75 percent`.
