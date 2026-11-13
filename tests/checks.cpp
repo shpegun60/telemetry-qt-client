@@ -17,6 +17,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QItemSelectionModel>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -853,6 +854,7 @@ int main(int argc, char** argv)
             const bool twoTabs = tabs && tabs->property("count").toInt() == 2;
             // With --screenshot, the Viewer for the designer's review: the hex
             // grid with a selection and its status, then with Find open.
+            bool propertiesBeside = true;
             if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                 const QFileInfo file(path);
                 const auto shot = [&](const char* suffix) {
@@ -900,6 +902,31 @@ int main(int argc, char** argv)
                     QMetaObject::invokeMethod(filesPane, "showProperties",
                                               Q_ARG(QVariant, QVariant::fromValue(files.indexOfPath(QStringLiteral("/data/capture.bin")))));
                     shot("-properties.png");
+                    // Beside the row it describes, never over it: capture.bin
+                    // is at the list's edge and is scrolled to first.
+                    {
+                        auto* properties = root->findChild<QObject*>(QStringLiteral("deviceFileProperties"));
+                        auto* popupParent = properties ? properties->property("parent").value<QQuickItem*>() : nullptr;
+                        QQuickItem* described = nullptr;
+                        const std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+                            if (item->objectName() == QLatin1String("deviceFileRow") && item->isVisible() &&
+                                item->property("name").toString() == QLatin1String("capture.bin"))
+                                described = item;
+                            for (auto* child : item->childItems())
+                                look(child);
+                        };
+                        look(filesTree);
+                        propertiesBeside = false;
+                        if (properties && popupParent && described) {
+                            const auto rowRect = described->mapRectToItem(
+                                popupParent, QRectF(0, 0, described->width(), described->height()));
+                            const QRectF popupRect(properties->property("x").toReal(), properties->property("y").toReal(),
+                                                   properties->property("width").toReal(),
+                                                   properties->property("height").toReal());
+                            propertiesBeside = popupRect.height() > 0 && !popupRect.intersects(rowRect.adjusted(0, 1, 0, -1));
+                        }
+                        std::printf("properties: beside its row=%d\n", propertiesBeside);
+                    }
                     QGuiApplication::sendEvent(&window, &escape);
                 }
                 if (auto* tabMenu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu"))) {
@@ -954,6 +981,26 @@ int main(int argc, char** argv)
             if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                 const QFileInfo file(path);
                 window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-transfers.png")));
+                // The same selection with the keyboard in the list and its
+                // cursor inside the run: the full fill and the framed row.
+                auto* tree = findVisibleItem(QStringLiteral("deviceFilesTree"));
+                auto* treeSelection =
+                    tree ? qvariant_cast<QItemSelectionModel*>(tree->property("selectionModel")) : nullptr;
+                if (treeSelection && !selection.isEmpty()) {
+                    const auto inside = selection.value(selection.size() / 2).toMap().value(QStringLiteral("path"));
+                    treeSelection->setCurrentIndex(files.indexOfPath(inside.toString()), QItemSelectionModel::NoUpdate);
+                    tree->forceActiveFocus();
+                    wait(150);
+                    window.grabWindow().save(
+                        file.dir().filePath(file.completeBaseName() + QStringLiteral("-selection-focused.png")));
+                    // And without the keyboard, which goes to the Device
+                    // tree's search: the quieter fill.
+                    if (auto* search = findVisibleItem(QStringLiteral("endpointSearch")))
+                        search->forceActiveFocus();
+                    wait(150);
+                    window.grabWindow().save(
+                        file.dir().filePath(file.completeBaseName() + QStringLiteral("-selection-unfocused.png")));
+                }
             }
             timer.restart();
             while (transfers.activeCount() > 0 && timer.elapsed() < 60000)
@@ -1312,7 +1359,8 @@ int main(int argc, char** argv)
             return listed && identified && named && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
-                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere;
+                   downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere &&
+                   propertiesBeside;
         }
         if (demoCheck) {
             // The first-run path, as the user takes it: the start card lists the

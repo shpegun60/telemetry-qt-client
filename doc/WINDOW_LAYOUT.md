@@ -385,10 +385,21 @@ The designer and the architect agreed.
 - The context menu acts on the selection.
 
 **The model:**
-- The selection lives in `DeviceFilesModel`, keyed by path, so it survives Refresh. A folder's key is its path plus "/".
+- The selection lives in `DeviceFilesModel`, keyed by path, so it survives Refresh.
 - New API: `selectedCount`, `selectedBytes`, `selectedPaths`, `select`, `selectOnly`, `toggleSelected`, `selectIndexes`, `selectAll`, `clearSelection` and `selectedFiles`, with the role `isSelected`.
 - The marks go. `markAll` and `selection()` stay one release as wrappers.
 - An Open's Transfers row leaves by itself when it ends, unless it ends with a note.
+
+**As built (13 November 2026), after the designer's and the architect's reviews:**
+- **Files only, no folder key.** The plan's "a folder's key is its path plus /" was weighed against the designer's rule that a folder row never takes the selection fill; the architect agreed the simpler form has no defect. A folder stands for its files: clicking it selects its readable files, Space on it takes them all away when all are selected and selects them otherwise, and it shows how many of its files are selected in a pill (`selectedInside`, with `readableInside` for "(2 can't be read)").
+- **Readability apart from selection.** Any file can be selected by a click; Select all, a folder and Space on a folder take readable files only. `selectedReadable` is what Download takes, and Download says what it skips.
+- **One announcement per gesture.** Each call emits `dataChanged` for the rows whose state moved and their folders, and one `selectionChanged`.
+- **The anchor is a path**, resolved to a row at Shift time; hidden or gone, the range starts from the current row. A Shift range is the rows shown: an unfolded folder adds nothing, a folded one its readable files.
+- **The view's own selection stays off** (`TableView.SelectionDisabled`): it takes Ctrl+click for itself. One tap handler reads the keys held from its own point.
+- **The look:** `Theme.stateSelectedInactive` (#1d404b) while the list does not have the keyboard, the folder's pill quiet with it; the current row's frame inset a pixel; a file that cannot be read dimmed, with a lock in the pill's column and the reason on hover and as its accessible description; Properties placed from its own laid-out size, never over its row.
+- **The menu's hidden items are disabled too**, each enabled only for its own kind: the arrow keys reach a hidden item and Enter would run it.
+- **The Open row leaves** right after `finished()`, found again by a job id that is never reused - not by its row or its address, which a `finished()` handler that clears the list and starts another Open would hand to the new job.
+- **Not covered by a test:** an unreadable file in the library's tests (its device has none; the client's demo device has one, `session.bin`).
 
 ### The bottom panel: Problems, Transfers, Log
 
@@ -493,6 +504,35 @@ Waiting:
    waits none. One word, two meanings - to settle with the designer.
 5. **Tests:** Properties above its row and for a row scrolled away; the
    Values change mark; `documentTab`.
+6. **Icons by format in Device files - the next slice, before 7-9** (the
+   owner, 13 November 2026: "the main thing is icons by format, so it is
+   clear what the file is"): a
+   pictogram before each file's name for its format - table, text, binary -
+   and a special one for a file a codec reads, and for the files the program
+   itself uses (the descriptor, identity, session, the Values files). Painted
+   with `ToolIcon`, as the other pictograms are, so a host needs no SVG
+   plugin; the designer draws the set and says how a used file differs from
+   one a codec merely reads. The same set settles the unreadable file's
+   lock (kept for now, the owner, 13 November 2026): elsewhere a lock means
+   read-only, the opposite; a crossed-out eye is the alternative.
+7. **One file's download keeps its device folder too** (the owner, 13
+   November 2026): several files land under their device paths in the chosen
+   folder, and an Open's copy under its path in the device's folder; one file
+   offers its name alone in the device's folder. The save dialog could open
+   in that file's own device subfolder (`logs/` for `/logs/events.csv`), made
+   when missing.
+8. **Show in folder once** (designer, 13 November 2026): Transfers repeats
+   the underlined "Show in folder" on every saved row. Show it on the hovered
+   or current row only, or once in the bar when every file went to one folder.
+9. **Access on every file, compactly - later, if at all** (the owner, 13
+   November 2026; then: a file can also be written, so letters alone may not
+   be clear - the format icons come first): letters
+   as Linux writes them - `r-`, `rw`, `-w`, `--` - or another short mark, on
+   every row. Today the Access column says it in words ("read, write") and
+   hides below 360 px, leaving only the dimmed row and the lock; a column of
+   two letters fits a narrow dock. To decide with the designer together with
+   the format icons (6): the letters' column, their tooltip in words, and
+   whether the lock stays once `--` says the same.
 
 ### Project files (P-1): the designer's layout (12 November 2026)
 
