@@ -136,7 +136,7 @@ There are two docks.
   ▾ [ ] logs                 1 file · 128 KiB
       [ ] events.log         128.0 KiB     read
  ─────────────────────────────────────────────────────
-  2 selected · 4.3 KiB        [Open]  [Download 2 files…]
+  2 files selected · 4.3 KiB  [Open]  [Download 2 files…]
  ── Transfers ─────────────────────────────────────────
   events.log  ███████░░░░  96 / 128 KiB · 42 KiB/s  Cancel
   2 more waiting                               Cancel all
@@ -152,12 +152,27 @@ There are two docks.
 - **Folders** are virtual, built from the path segments. A folder row shows
   `n files · total size` in muted text.
 - **Selection chooses the files to download**, as in a file explorer (13
-  November 2026, in place of check boxes): a selected row is highlighted. A
-  folder row stands for its files - selecting it selects them all, and a folder
-  with only some of them selected carries a thin line along its edge. The
-  selection is kept by path, so it survives Refresh.
+  November 2026, in place of check boxes). It holds files only and is kept by
+  path, so it survives Refresh; a file no longer listed leaves it.
+  - A selected file is highlighted: the full selection colour while the list
+    has the keyboard, a quieter one (`Theme.stateSelectedInactive`) while it
+    does not.
+  - A folder is never highlighted. It stands for its files: clicking it selects
+    the files below it the device lets us read, and a folder holding selected
+    files shows how many in a small pill beside its size, with "3 of 6 files
+    selected" on hover (and "(2 can't be read)" when some cannot). The pill
+    wears the selection's own fill, quiet with it when the list lacks the
+    keyboard, and becomes a capsule from two digits.
+  - A file the device does not let us read is dimmed and carries a lock in
+    the pill's column, so the reason shows without a pointer and not by
+    colour alone; the lock and the row say why on hover and to a screen reader
+    ("Can't be read from the device, so it can't be downloaded"). It can still
+    be selected by a click, its text then as legible as any selected row's;
+    Download skips it and says how many it skipped. Select all, a folder and
+    Space on a folder take readable files only.
 - **The current row** (the keyboard cursor) is framed while the list has the
-  keyboard; it is what Open acts on.
+  keyboard, a pixel inside the row so a selected neighbour never hides its
+  edge; it is what Open acts on.
 - **Size** is right-aligned in tabular digits, from
   `QLocale::formattedDataSize(size, 1, DataSizeIecFormat)`. The exact byte count is
   in the tooltip.
@@ -182,8 +197,10 @@ Files are downloaded for two uses, and both decide how:
   read them, and File › Open file… opens them again in these viewers without a
   device.
 
-- **What is downloaded:** Download acts on the selected files. With none
-  selected, it acts on the current file and says so: `Download events.log…`.
+- **What is downloaded:** Download acts on the selected files the device lets
+  us read, and says what it leaves out: `Download 3 files… (1 can't be read)`.
+  With none selected, it acts on the current file and says so:
+  `Download events.log…`.
 - **Where it goes:**
   - One file opens a save dialog with its name already filled in.
   - Several files open a folder picker, and the virtual folders become real
@@ -254,12 +271,13 @@ again.
 
 | Key | Action |
 |---|---|
-| Click, Ctrl+click, Shift+click | Select that row alone; add or remove it; select the rows from the anchor |
-| Up, Down | Move, the selection with it; with Shift extend it, with Ctrl move alone |
+| Click, Ctrl+click | Select that row alone; add it or take it away |
+| Shift+click, Ctrl+Shift+click | Select the rows shown from the anchor - the last row clicked or moved to alone, kept by path; with Ctrl, added to the rest. An unfolded folder in the range adds nothing (its rows speak for it), a folded one its readable files |
+| Up, Down, Home, End, Page Up, Page Down | Move, the selection with it; with Shift extend it from the anchor, with Ctrl move alone |
 | Left, Right | Fold or unfold a folder |
-| Space, Ctrl+Space | Add the current row to the selection, or remove it |
-| Ctrl+A / Esc (or Ctrl+Shift+A) | Select every file / select none |
-| Enter | Open the file, or toggle the folder |
+| Space, Ctrl+Space | Add the current row to the selection, or take it away; on a folder, its readable files - all of them taken away when all are selected |
+| Ctrl+A / Esc (or Ctrl+Shift+A) | Select every readable file / select none |
+| Enter | On a selected file, open every selected file (up to 16; with more, the current one); on any other file, open it; on a folder, fold or unfold it |
 | Ctrl+S | Download |
 | Ctrl+F, Esc | Focus the filter; Esc clears it and returns to the list |
 | Ctrl+R | Refresh (F5 already belongs to the Watchlist) |
@@ -276,7 +294,9 @@ again.
 | Enter on a column header | Sort; the sort direction is stated in words |
 
 **Accessible names:**
-- File: `descriptor.bin, 4.2 kibibytes, read only`, said as selected when it is.
+- File: `descriptor.bin, 4.2 kibibytes, read only`, said as selected when it
+  is; one that cannot be read has the reason as its description.
+- A folder with selected files has "3 of 6 files selected" as its description.
 - Folder: `logs, folder, 1 file`.
 - Transfer: `events.log, 75 percent`.
 
@@ -789,11 +809,20 @@ The owner asked for a context menu as in Windows Explorer instead of rows of
 buttons.
 - **Double-click or Enter opens** a file. Right-click, the Menu key and Shift+F10
   open the menu: **Open** (bold, first), Open with ▸ (the codec, Table, Text, Hex,
-  Another program), Download…, Copy path, Copy name, Add to the selection,
-  Properties. On a folder: Expand, Download folder…, Select all files in
-  folder, Copy path; on a selection of two or more: Download N selected
-  files…, Select none, Copy paths. A right click outside the selection selects
-  that row first, as in a file explorer.
+  Another program), Download…, Copy path, Copy name, Add to the selection or
+  Remove from the selection (a verb, never a check mark), Properties. On a
+  folder: Expand, Download folder…, Select the files in *logs*, Copy path; on a
+  selection of two or more: Download N selected files… (saying how many cannot
+  be read), Select none, Copy paths; on empty space: Refresh, Download all…,
+  Select all files. A right click on a file outside the selection selects that
+  file first, as in a file explorer; a folder's leaves the selection as it is.
+- **Properties** stands beside the row it describes, never over it: under the
+  row, or above it with its bottom 4 px over the row's top, placed from its own
+  size once it has laid out the file; a row cut by an edge or scrolled away is
+  brought to the middle of the list first.
+- **An Open's row in Transfers** leaves by itself once the file is shown - the
+  tab says it all - unless it ends with a note (the device's bytes not kept) or
+  fails.
 - **A Viewer tab** has a × and the menu Close, Close others, Close tabs to the
   right, Close all, Reload, Save as…, Copy path, Show in folder, Open in another
   program. The Viewer's `⋯` holds the same file actions and the view's options.
