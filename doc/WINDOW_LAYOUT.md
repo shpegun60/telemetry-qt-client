@@ -1,5 +1,30 @@
 # The window's layout against the IDEs
 
+## Current Measure arrangement, 13 November 2026
+
+The implemented default refines the study below without adding a dock for every
+document. Device tree and Files share the left stack; Trend and Viewer share the
+centre; Details is on the right. Watchlist and the diagnostic panels share one
+bottom stack. Existing saved layouts remain authoritative until an explicit reset.
+
+```text
++--Device tree | Files--+--Trend | Viewer-----+--Details-------+
+| endpoint navigation  | plot or open file   | selected input |
+| Project/Device files |                    | and result     |
+|                      +--Watchlist | Problems | Transfers | Log--+
++----------------------+----------------------------------------+
+```
+
+Explicit endpoint activation reveals Details. Changed or invalid input is kept
+until the user confirms Discard; Cancel is the initial/default action. Watch
+membership, file navigation and Compare retain independent presentation state.
+Neither a layout switch nor a Watch checkbox selects an endpoint or applies input.
+
+The measurements and alternative layouts below describe the earlier audit, not
+the current measured dimensions or a claim that every proposal is implemented.
+
+## Earlier design study
+
 The designer's audit for L-2 and T-1, 12 November 2026. It was asked for by the
 owner: "everything takes the whole screen and it is all inefficient", and "look
 at Eclipse and the other IDEs". Audited with the `qt-ui-design` skill.

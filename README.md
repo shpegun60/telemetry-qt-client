@@ -51,9 +51,17 @@ device.
   **Changes allowed** switch: writes, Commands and Services stay off until you
   allow them. Nothing connects by itself: at start the last successful connection
   is only selected.
-- **Docks in Measure:** Device tree on the left; the Watchlist in the centre; Trend and the
-  Details of the selected endpoint on the right. Drag, tab, float or close them;
-  **View** reopens them.
+- **Docks in Measure:** Device tree and Files share the left stack; Trend and
+  Viewer share the centre; Details is on the right. Watchlist, Problems,
+  Transfers and Log share one bottom stack. Drag, tab, float or close them;
+  **View** reopens them. Existing saved arrangements are retained; use
+  **Reset perspective** to adopt these defaults.
+- **Device tree and Details:** clicking an endpoint, pressing Enter or choosing
+  **Show details** reveals its editor. Reopening the current endpoint preserves
+  its input. Choosing another endpoint with changed or invalid input asks whether
+  to discard it; Cancel keeps the input and selection, and nothing is applied
+  automatically. Watch boxes and file tabs have independent selection. Compare
+  keeps its own editor and confirmation while sharing the same connection.
 - **View → Perspectives:** **Measure** (Ctrl+1), **Files** (Ctrl+2) and **Diagnose**
   (Ctrl+3) keep separate dock arrangements. Files gives the Viewer more room;
   Diagnose opens history and current problems below the work area. Moving or
@@ -86,7 +94,7 @@ device.
   write. **Project settings…** changes its display name without moving the folder.
   `--project <folder>` and `--create-project <folder>` provide the same startup
   choices. See [Projects](doc/PROJECTS.md) for the format and ownership rules.
-- **Files** (under the Device tree; **View → Files**): two independent sections,
+- **Files** (a tab beside Device tree; **View → Files**): two independent sections,
   **Project** for local files and **Device** for the remote file list.
   - Working files are kept in the chosen project, in `devices\<device>\` under
     their device paths. A device that serves an identity file gets a folder named
@@ -103,7 +111,7 @@ device.
     device paths. It starts in the device's folder.
   - **Open** reads the file into the device's folder and shows it in the
     **Viewer**. The latest read of each file stays there. The Viewer is a tab
-    beside the Watchlist with one tab per file. The file's tab appears at once
+    beside Trend with one tab per file. The file's tab appears at once
     and follows the read, with a Cancel button.
     - A CSV opens as a table, text as text, anything else as hex. A switch
       chooses between the views the file has.

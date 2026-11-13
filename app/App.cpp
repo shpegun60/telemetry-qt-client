@@ -420,6 +420,8 @@ App::App(const Options& options)
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
     compare_ = binding_.createProvider();
+    endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
+    compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
@@ -453,6 +455,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("compareDevice"), compare_);
+    context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
+    context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);

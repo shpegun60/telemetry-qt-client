@@ -114,6 +114,31 @@ ApplicationWindow {
         hostWindow: window
     }
 
+    EndpointDiscardDialog {
+        id: endpointDiscard
+        objectName: "endpointDiscardDialog"
+        coordinator: endpointSelection
+        sourcePanel: treePanel
+        hostWindow: window
+        panelTitle: workspaceViews.titleFor("details")
+    }
+    EndpointDiscardDialog {
+        id: compareEndpointDiscard
+        objectName: "compareEndpointDiscardDialog"
+        coordinator: compareEndpointSelection
+        sourcePanel: compareTreePanel
+        hostWindow: window
+        panelTitle: workspaceViews.titleFor("compare")
+    }
+    Connections {
+        target: endpointSelection
+        function onActivated() { window.showDock(endpointDock) }
+    }
+    Connections {
+        target: compareEndpointSelection
+        function onActivated() { window.showDock(compareDock) }
+    }
+
     header: ToolBar {
         topPadding: Type.tight
         bottomPadding: Type.tight
@@ -310,7 +335,15 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(230, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointTreePanel { id: treePanel; anchors.fill: parent; visible: !connection.filesOnly; provider: device; framed: false; openOnLoad: false }
+                EndpointTreePanel {
+                    id: treePanel
+                    anchors.fill: parent
+                    visible: !connection.filesOnly
+                    provider: device
+                    framed: false
+                    openOnLoad: false
+                    selectionHandler: function(index) { return endpointSelection.request(index) }
+                }
                 Label {
                     objectName: "filesOnlyTreeHint"
                     anchors.centerIn: parent
@@ -387,6 +420,8 @@ ApplicationWindow {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
                     EndpointTreePanel {
+                        id: compareTreePanel
+                        selectionHandler: function(index) { return compareEndpointSelection.request(index) }
                         framed: false
                         openOnLoad: false
                         SplitView.preferredWidth: 240
@@ -639,29 +674,28 @@ ApplicationWindow {
                 }
             }
         }
-        // Measurement first: the Watchlist takes the centre and the full height,
-        // the tree is on the left, Trend and the Details of the selection share
-        // the right column; developer tools open from View > Advanced.
+        // Measure: one Explorer stack, a central Trend/Viewer, Details on
+        // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
-            docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnLeft)
-            docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, watchDock, Qt.size(260, 700))
-            docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(520, 420))
-            docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(520, 300))
-            // The device's files under its tree, as an IDE's explorer keeps
-            // its sections: never hidden behind Details.
-            docks.addDockWidget(filesDock, KDDW.KDDockWidgets.Location_OnBottom, treeDock, Qt.size(260, 340))
-            watchDock.addDockWidgetAsTab(viewerDock)
-            watchDock.setAsCurrentTab()
+            docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnLeft)
+            // Split the work area vertically before adding its right column.
+            // The global left insertion then leaves the Explorer full height.
+            docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(700, 240))
+            docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, null, Qt.size(300, 700))
+            docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, trendDock, Qt.size(300, 500))
+            treeDock.addDockWidgetAsTab(filesDock)
+            treeDock.setAsCurrentTab()
+            trendDock.addDockWidgetAsTab(viewerDock)
+            trendDock.setAsCurrentTab()
             viewerDock.close()
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
-            // Problems, Transfers and the Log share a strip under the
-            // Watchlist, Transfers in front; "bottom" is only where they start.
-            docks.addDockWidget(problemsDock, KDDW.KDDockWidgets.Location_OnBottom, watchDock, Qt.size(600, 160))
-            problemsDock.addDockWidgetAsTab(transfersDock)
-            problemsDock.addDockWidgetAsTab(logDock)
-            transfersDock.setAsCurrentTab()
+            // These are tabs of Watchlist, not a second bottom row. Hidden
+            // tabs keep their places for explicit View/status activation.
+            watchDock.addDockWidgetAsTab(problemsDock)
+            watchDock.addDockWidgetAsTab(transfersDock)
+            watchDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
             compareDock.close()
@@ -669,28 +703,41 @@ ApplicationWindow {
             logDock.close()
             transfersDock.close()
             problemsDock.close()
+            watchDock.setAsCurrentTab()
             Qt.callLater(function() {
-                if (!workspaceState.saveDefault("measure"))
+                // InitialOption sizes are insertion preferences, not retained
+                // splitter widths. Size the final visible groups before capture.
+                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(300, 0), Qt.LeftEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.watch", Qt.size(0, Math.round(docks.height * 0.28)), Qt.TopEdge).height <= 0 ||
+                    !workspaceState.saveDefault("measure"))
                     return
-                // Files: the explorer and the existing Viewer, without empty
-                // telemetry panels taking its working area.
+                // Files: retain the Explorer's left tab group and the
+                // central Viewer, with no empty telemetry/bottom regions.
                 treeDock.close()
                 trendDock.close()
                 endpointDock.close()
                 watchDock.close()
                 window.showDock(filesDock)
                 window.showDock(viewerDock)
-                if (!workspaceState.saveDefault("files") || !workspaceState.restoreDefault("measure"))
+                if (workspaceState.sizeDefaultDock("telemetry.files", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
+                    !workspaceState.saveDefault("files") || !workspaceState.restoreDefault("measure"))
                     return
-                // Diagnose: history and current problems in a readable strip.
+                // Diagnose: move Watchlist out of Measure's bottom group
+                // before positioning Details beside it and history below all.
                 trendDock.close()
                 filesDock.close()
+                docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnRight, treeDock, Qt.size(700, 500))
                 docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, watchDock, Qt.size(300, 500))
                 docks.addDockWidget(problemsDock, KDDW.KDDockWidgets.Location_OnBottom, null,
                                     Qt.size(docks.width, Math.round(docks.height * 0.30)))
                 problemsDock.addDockWidgetAsTab(transfersDock)
                 problemsDock.addDockWidgetAsTab(logDock)
                 window.showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
+                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(300, 0), Qt.LeftEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.problems", Qt.size(0, Math.round(docks.height * 0.30)), Qt.TopEdge).height <= 0)
+                    return
                 if (workspaceState.saveDefault("diagnose") && workspaceState.initialize() && project.active)
                     window.restoreProject()
             })

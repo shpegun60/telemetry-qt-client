@@ -8,6 +8,7 @@
 #include <QtCore/QSet>
 #include <QtCore/QHash>
 #include <QtCore/QString>
+#include <QtCore/QSize>
 
 namespace telemetry_client {
 class WorkspaceState final : public QObject {
@@ -27,6 +28,9 @@ public:
     QString defaultPath(const QString& key) const;
 
     // Called once after constructing each default from the same static docks.
+    // Startup default construction only. Zero dimensions stay unchanged; the
+    // returned size is the actual result after the dock's minimum/maximum clamps.
+    Q_INVOKABLE QSize sizeDefaultDock(const QString& name, QSize requested, Qt::Edges resizeEdges);
     Q_INVOKABLE bool saveDefault(const QString& key);
     Q_INVOKABLE bool restoreDefault(const QString& key);
     Q_INVOKABLE bool initialize();

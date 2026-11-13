@@ -1,6 +1,8 @@
 // Saved views change placement, never session, providers, files or requests. MIT.
 #include "WorkspaceState.hpp"
 #include <kddockwidgets/LayoutSaver.h>
+#include <kddockwidgets/core/DockWidget.h>
+#include <QtCore/QPointer>
 
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QFile>
@@ -190,6 +192,29 @@ QString WorkspaceState::failure(bool saving, const QString& key, const QString& 
 QString WorkspaceState::rollback(const QByteArray& bytes, const QString& why) const
 {
     return restore(bytes, true) ? why : why + QLatin1Char('\n') + tr("The previous dock arrangement could not be restored. Reset this view to recover it.");
+}
+
+QSize WorkspaceState::sizeDefaultDock(const QString& name, QSize requested, Qt::Edges resizeEdges)
+{
+    if (busy_ || ready_ || requested.width() < 0 || requested.height() < 0) return {};
+    const auto horizontal = resizeEdges & (Qt::LeftEdge | Qt::RightEdge);
+    const auto vertical = resizeEdges & (Qt::TopEdge | Qt::BottomEdge);
+    if ((requested.width() > 0 && horizontal != Qt::LeftEdge && horizontal != Qt::RightEdge) ||
+        (requested.height() > 0 && vertical != Qt::TopEdge && vertical != Qt::BottomEdge)) return {};
+    QPointer<KDDockWidgets::Core::DockWidget> dock = KDDockWidgets::Core::DockWidget::byName(name);
+    if (!dock || !dock->mainWindow() || dock->isFloating()) return {};
+    const auto previous = dock->sizeInLayout();
+    const int width = requested.width() > 0 ? requested.width() - previous.width() : 0;
+    const int height = requested.height() > 0 ? requested.height() - previous.height() : 0;
+    busy_ = true;
+    QPointer<WorkspaceState> alive(this);
+    dock->resizeInLayout(horizontal == Qt::LeftEdge ? width : 0,
+                         vertical == Qt::TopEdge ? height : 0,
+                         horizontal == Qt::RightEdge ? width : 0,
+                         vertical == Qt::BottomEdge ? height : 0);
+    if (!alive) return {};
+    busy_ = false;
+    return dock ? dock->sizeInLayout() : QSize();
 }
 
 bool WorkspaceState::saveDefault(const QString& key)

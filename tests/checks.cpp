@@ -9,6 +9,8 @@
 #include "FilesOnly.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
+#include "EndpointSelectionUi.hpp"
+#include "EndpointSelectionCheck.hpp"
 #include "ProjectWorkflow.hpp"
 #include "ProjectPresentationCheck.hpp"
 #include "ProjectCloseCheck.hpp"
@@ -32,6 +34,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTimer>
+#include <QtCore/QThread>
 #include <QtCore/QUrl>
 #include <QtGui/QColor>
 #include <QtGui/QClipboard>
@@ -656,6 +659,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
+    arguments.addOption({QStringLiteral("endpoint-selection-check"), QStringLiteral("Check endpoint selection and discard ownership through one real TCP session and two providers")});
+    arguments.addOption({QStringLiteral("endpoint-selection-ui-check"), QStringLiteral("Check guarded endpoint activation through real menus, Cancel focus and independent panels")});
     arguments.addOption({QStringLiteral("project-check"), QStringLiteral("Check project folders, settings, imports, local documents and restoration in the real window")});
     arguments.addOption({QStringLiteral("project-presentation-check"), QStringLiteral("Check saved watch bindings and local files with a real TCP session")});
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
@@ -688,6 +693,8 @@ int main(int argc, char** argv)
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
                       int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
+                      int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
+                      int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
                       int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check")));
@@ -787,6 +794,10 @@ int main(int argc, char** argv)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (commandPaletteCheck)
             return runCommandPaletteCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("endpoint-selection-check")))
+            return runEndpointSelectionCheck();
+        if (arguments.isSet(QStringLiteral("endpoint-selection-ui-check")))
+            return runEndpointSelectionUiCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("project-check")))
             return runProjectWorkflowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("project-presentation-check")))
@@ -2502,7 +2513,19 @@ int main(int argc, char** argv)
             return failed == 0 && forms >= 1;
         }
         auto* tree = dock(root, QStringLiteral("telemetry.tree"));
-        auto* bar = titleBar(QStringLiteral("Device tree"));
+        // This check exercises the single-dock title bar. Measure now starts
+        // with Tree/Files tabs, whose shared tab strip intentionally hides it.
+        if (auto* files = dock(root, QStringLiteral("telemetry.files")))
+            QMetaObject::invokeMethod(files, "close");
+        QObject* bar = nullptr;
+        QElapsedTimer titleReady;
+        titleReady.start();
+        do {
+            QCoreApplication::processEvents();
+            bar = titleBar(QStringLiteral("Device tree"));
+            if (bar) break;
+            QThread::msleep(1);
+        } while (titleReady.elapsed() < 3000);
         auto* floatButton = bar ? qobject_cast<QQuickItem*>(bar->property("floatButton").value<QObject*>()) : nullptr;
         const bool floated = tree && click(floatButton) && tree->property("isFloating").toBool();
         auto* floatingBar = floated ? titleBar(QStringLiteral("Device tree")) : nullptr;

@@ -24,6 +24,9 @@ with mouse and key events.
 - The Python drivers `check_watchlist.py`, `check_batch.py` and
   `check_process_lifecycle.py` start the windowless device, then this executable
   against it.
+- The native endpoint-selection input checks use the public Qt Test module.
+  It is a test-only dependency; configuring with
+  `TELEMETRY_CLIENT_BUILD_CHECKS=OFF` does not require it.
 - `--bottom-panel-check` drives the actual Problems and Log panels: current
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
@@ -37,6 +40,13 @@ with mouse and key events.
   restoration and opening from a floating dock. Filtering and selection must
   not send requests or execute mutations. An optional `--screenshot` also
   captures the compact palette and its empty search result.
+- `--endpoint-selection-check` exercises two endpoint coordinators through one
+  real TCP session: draft preservation, explicit discard, busy refusal and stale
+  target invalidation, without mutations.
+- `--endpoint-selection-ui-check` drives the actual tree menu and confirmation,
+  including Return/Escape cancellation, focus from floating panels, independent
+  Compare input and suppression of background shortcuts. `--screenshot` captures
+  the real discard dialog.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
   and closes through Disconnect. The same native window must emit no QML warning.
