@@ -12,6 +12,10 @@ import "connection"
 
 ApplicationWindow {
     id: window
+    readonly property QtObject activeProject: project
+    readonly property QtObject localProjectFiles: projectFiles
+    readonly property QtObject remoteFiles: deviceFiles
+    readonly property QtObject transfersModel: fileTransfers
     width: 1360
     height: 860
     minimumWidth: 900
@@ -19,8 +23,9 @@ ApplicationWindow {
     visible: true
     // The device's own name when it gives one, else where the program connected.
     readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText
-    title: connection.filesOnly ? qsTr("%1 (files only) — Telemetry Client").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device"))
-         : connection.ready && deviceTitle.length > 0 ? qsTr("%1 — Telemetry Client").arg(deviceTitle) : qsTr("Telemetry Client")
+    readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
+    title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device")).arg(applicationTitle)
+         : connection.ready && deviceTitle.length > 0 ? qsTr("%1 — %2").arg(deviceTitle).arg(applicationTitle) : applicationTitle
     color: Theme.surfaceWindow
     // The zoom (View > Zoom in, Zoom out, Reset zoom): the window's font, which
     // every control inherits, and the type scale's body, which every size follows.
@@ -62,7 +67,7 @@ ApplicationWindow {
             { key: "watch", name: qsTr("Watchlist"), dock: watchDock },
             { key: "trend", name: qsTr("Trend"), dock: trendDock },
             { key: "details", name: qsTr("Details"), dock: endpointDock },
-            { key: "files", name: qsTr("Device files"), dock: filesDock },
+            { key: "files", name: qsTr("Files"), dock: filesDock },
             { key: "problems", name: qsTr("Problems"), dock: problemsDock },
             { key: "transfers", name: qsTr("Transfers"), dock: transfersDock },
             { key: "viewer", name: qsTr("Viewer"), dock: viewerDock },
@@ -81,6 +86,12 @@ ApplicationWindow {
         zoom: uiZoom
         layoutReady: window.layoutReady
         workspace: workspaceState
+        project: window.activeProject
+        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active
+        onNewProjectRequested: window.chooseProject(true)
+        onOpenProjectRequested: window.chooseProject(false)
+        onSaveProjectRequested: window.saveProject()
+        onProjectSettingsRequested: projectSettings.open()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
@@ -430,20 +441,27 @@ ApplicationWindow {
             id: filesDock
             uniqueName: "telemetry.files"
             title: workspaceViews.titleFor("files")
-            Rectangle {
+            FilesExplorer {
+                id: filesExplorer
                 property var kddockwidgets_min_size: Qt.size(300, 220)
                 anchors.fill: parent
-                color: Theme.surfaceWindow
-                DeviceFilesPanel {
-                    anchors.fill: parent
-                    files: deviceFiles
-                    transfers: fileTransfers
-                    // Transfers have a dock of their own.
-                    transfersShown: false
-                    onDownloadRequested: function(selection) { window.downloadFiles(selection) }
-                    onOpenRequested: function(file) { window.openDeviceFile(file) }
-                    onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
-                    onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
+                project: window.activeProject
+                projectFiles: window.localProjectFiles
+                deviceFiles: window.remoteFiles
+                transfers: window.transfersModel
+                importer: projectImport
+                deviceName: window.deviceTitle
+                newProjectAction: workspaceActions.newProjectAction
+                openProjectAction: workspaceActions.openProjectAction
+                settingsProjectAction: workspaceActions.projectSettingsAction
+                onDownloadRequested: function(selection) { window.downloadFiles(selection) }
+                onOpenRequested: function(file) { window.openDeviceFile(file) }
+                onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
+                onLocalFileRequested: function(localFile) { window.openLocalFile(localFile) }
+                onShowInFolderRequested: function(localPath) {
+                    if (localPath === project.rootPath)
+                        Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localPath))
+                    else window.showInFolder(localPath)
                 }
             }
         }
@@ -673,8 +691,8 @@ ApplicationWindow {
                 problemsDock.addDockWidgetAsTab(transfersDock)
                 problemsDock.addDockWidgetAsTab(logDock)
                 window.showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
-                if (workspaceState.saveDefault("diagnose"))
-                    workspaceState.initialize()
+                if (workspaceState.saveDefault("diagnose") && workspaceState.initialize() && project.active)
+                    window.restoreProject()
             })
         }
     }
@@ -759,6 +777,16 @@ ApplicationWindow {
                 window.problemsModel.resolve("workspace.layout")
         }
     }
+    Connections {
+        target: projectPresentation
+        function onChanged() {
+            const detail = projectPresentation.error.length > 0 ? projectPresentation.error
+                         : projectPresentation.unresolved.join("\n")
+            if (detail.length > 0)
+                window.problemsModel.raise("project.restore", 1, qsTr("Project"), detail)
+            else window.problemsModel.resolve("project.restore")
+        }
+    }
     function showDock(dock) {
         return workspaceViews.showDock(dock)
     }
@@ -793,7 +821,7 @@ ApplicationWindow {
                 window.openDeviceFile(deviceFiles.fileAt(identity))
             else
                 showDock(filesDock)
-        } else if (key === "workspace.layout") {
+        } else if (key === "workspace.layout" || key === "project.restore") {
             showDock(logDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
@@ -859,26 +887,173 @@ ApplicationWindow {
         treePanel.find()
     }
 
-    // Device files are kept locally, in "Device files" beside the program (App
-    // says where): a folder per device under its connection's label, the
-    // device's paths below it. Open keeps its copy there - the latest read of
-    // each file stays - and Download starts there until another place is chosen.
-    // The device's own folder: named from its identity file ("<name> [<id>]"),
-    // or from the connection when it has none; beside the program, else in the
-    // user's local data folder.
+    property bool projectChanging: false
+    property var afterProjectOpened: null
+    function projectProblem(message) {
+        projectError.message = message
+        projectError.open()
+    }
+    function requireProject(continuation) {
+        if (project.active) return true
+        afterProjectOpened = continuation
+        projectRequired.open()
+        return false
+    }
+    function chooseProject(creating) {
+        projectRequired.close()
+        projectFolderDialog.creating = creating
+        if (project.active)
+            projectFolderDialog.currentFolder = fileTransfers.urlOfLocalFile(project.rootPath)
+        projectFolderDialog.open()
+    }
+    function activateProject(folder, creating) {
+        if (projectChanging) return false
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            return false
+        }
+        const finish = function() {
+            // A modal edit decision can outlive the earlier idle check.
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy) {
+                window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+                return
+            }
+            if (project.active && !window.saveProject()) return
+            window.projectChanging = true
+            const opened = creating ? project.create(folder) : project.open(folder)
+            if (!opened) {
+                window.projectChanging = false
+                window.projectProblem(project.error)
+                return
+            }
+            // Transfers were drained and edits resolved before publishing the
+            // new storage root. A project change never reconnects or polls.
+            while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            window.deviceVersions = ({})
+            window.externalPending = ({})
+            window.chosenDownloadFolder = ""
+            Qt.callLater(window.restoreProject)
+        }
+        const names = openFiles.modifiedNames()
+        if (names.length > 0)
+            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
+                               function() { openFiles.discardAll() }, finish)
+        else finish()
+        return true
+    }
+    function saveProject() {
+        if (!project.active) return true
+        if (projectChanging || projectImport.active) return false
+        const state = Object.assign({}, project.state)
+        const viewModes = ({})
+        for (let i = 0; i < viewerPages.count; ++i) {
+            const view = viewerPages.itemAt(i)
+            if (!view || !view.content) continue
+            const relative = project.relativePath(view.content.localFile)
+            if (relative.length > 0)
+                viewModes[relative] = view.mode
+        }
+        const presentation = projectPresentation.capture(viewModes)
+        if (!presentation.watchlist || !presentation.openFiles) {
+            projectProblem(projectPresentation.error)
+            return false
+        }
+        Object.assign(state, presentation)
+        state.filesExplorer = filesExplorer.state()
+        state.currentPerspective = workspaceState.currentKey
+        if (!workspaceState.save()) {
+            projectProblem(workspaceState.error)
+            return false
+        }
+        if (!project.saveState(state)) {
+            projectProblem(project.error)
+            return false
+        }
+        return true
+    }
+    function restoreProject() {
+        if (!project.active) return
+        const state = project.state
+        filesExplorer.restoreState(state.filesExplorer)
+        if (!projectPresentation.restore(state))
+            projectProblem(projectPresentation.error)
+        else if (Array.isArray(state.openFiles)) {
+            for (const document of state.openFiles) {
+                const local = project.filePath(document.path)
+                if (local.length === 0) continue
+                const row = openFiles.rowOf(local)
+                if (row >= 0 && (document.viewMode === "hex" || document.viewMode === "text" || document.viewMode === "table")) {
+                    Qt.callLater(function() {
+                        const view = viewerPages.itemAt(openFiles.rowOf(local))
+                        if (view) view.mode = document.viewMode
+                    })
+                }
+            }
+        }
+        projectChanging = false
+        const continuation = afterProjectOpened
+        afterProjectOpened = null
+        if (continuation) Qt.callLater(continuation)
+    }
+    FolderDialog {
+        id: projectFolderDialog
+        objectName: "projectFolderDialog"
+        property bool creating: false
+        title: creating ? qsTr("Choose a folder for the new project") : qsTr("Open a project folder")
+        onAccepted: window.activateProject(fileTransfers.localFileOf(selectedFolder), creating)
+        onRejected: window.afterProjectOpened = null
+    }
+    Dialog {
+        id: projectRequired
+        objectName: "projectRequiredDialog"
+        title: qsTr("Keep files in a project")
+        width: Math.min(420, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        contentItem: Label { text: qsTr("Create or open a project to keep its files and working state together."); wrapMode: Text.Wrap }
+        footer: DialogButtonBox {
+            Button { text: qsTr("New project…"); onClicked: window.chooseProject(true) }
+            Button { text: qsTr("Open project…"); onClicked: window.chooseProject(false) }
+            Button { text: qsTr("Cancel"); onClicked: { window.afterProjectOpened = null; projectRequired.close() } }
+        }
+        onRejected: window.afterProjectOpened = null
+    }
+    Dialog {
+        id: projectError
+        objectName: "projectErrorDialog"
+        property string message: ""
+        title: qsTr("Project")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        standardButtons: Dialog.Ok
+        contentItem: Label { text: projectError.message; wrapMode: Text.Wrap }
+    }
+    ProjectSettings {
+        id: projectSettings
+        project: window.activeProject
+        presentation: projectPresentation
+        onNameAccepted: function(name) {
+            if (project.setName(name)) close()
+        }
+    }
+    // Device copies, byte references and conflict versions share the active
+    // project's device folder. There is no executable/app-data/temp fallback.
     function deviceFolder() {
+        if (!project.active) return ""
         const name = connectionController.activeFolderName
         const label = "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
-        const beside = fileTransfers.deviceFolder(deviceFilesRoot, label, openFiles)
-        return beside.length > 0 ? beside : fileTransfers.deviceFolder(deviceFilesFallbackRoot, label, openFiles)
+        const root = project.filePath("devices")
+        return root.length > 0 ? fileTransfers.deviceFolder(root, label, openFiles) : ""
     }
     // Whether anything was ever downloaded, beside the program or in the
     // fallback folder; nothing is made to find out.
     function downloadsExist() {
-        return fileTransfers.folderHasFiles(deviceFilesRoot) || fileTransfers.folderHasFiles(deviceFilesFallbackRoot)
+        return project.active && fileTransfers.folderHasFiles(project.deviceFilesRoot)
     }
     function showDeviceFolder() {
-        const all = fileTransfers.folderHasFiles(deviceFilesRoot) ? deviceFilesRoot : deviceFilesFallbackRoot
+        if (!project.active) return
+        const all = project.deviceFilesRoot
         const folder = connection.ready || connection.filesOnly ? deviceFolder() : all
         if (fileTransfers.makeFolder(folder))
             Qt.openUrlExternally(fileTransfers.urlOfLocalFile(folder))
@@ -891,6 +1066,15 @@ ApplicationWindow {
                                                           : fileTransfers.urlOfLocalFile(deviceFolder())
     }
     function downloadFiles(selection) {
+        if (!project.active) {
+            const paths = selection.map(function(file) { return file.path })
+            requireProject(function() {
+                const current = paths.map(function(path) { return deviceFiles.fileAt(deviceFiles.indexOfPath(path)) })
+                                     .filter(function(file) { return file.path !== undefined })
+                window.downloadFiles(current)
+            })
+            return
+        }
         const readable = selection.filter(function(file) { return !file.sizeKnown || file.readable })
         const start = downloadFolder()
         fileTransfers.makeFolder(fileTransfers.localFileOf(start))
@@ -915,6 +1099,10 @@ ApplicationWindow {
         openDeviceFileAs(file, "")
     }
     function openDeviceFileAs(file, view) {
+        if (!requireProject(function() {
+            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
+            if (current.path !== undefined) window.openDeviceFileAs(current, view)
+        })) return
         const local = fileTransfers.localPathFor(deviceFolder(), file.path)
         // Read again over a tab with edits not saved: asked first.
         const open = openFiles.rowOf(local)
@@ -1057,21 +1245,62 @@ ApplicationWindow {
     }
     // Quitting with edits not saved asks first.
     property bool quitting: false
-    onClosing: function(close) {
+    property bool closingAfterImport: false
+    Connections {
+        target: projectImport
+        function onFinished(localFile, error) {
+            if (window.closingAfterImport) {
+                window.closingAfterImport = false
+                Qt.callLater(window.close)
+                return
+            }
+            if (localFile.length > 0)
+                window.openLocalFile(localFile)
+            else if (error.length > 0)
+                window.projectProblem(error)
+        }
+    }
+    // Called by the native close filter before docking sees the Close event.
+    // Refusing a close must leave every dock and unsaved editor in place.
+    property bool closeDecisionPending: false
+    function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()
         if (window.quitting)
-            return
+            return true
+        if (projectChanging || closeDecisionPending || closingAfterImport) return false
+        if (projectImport.active) {
+            window.closingAfterImport = true
+            projectImport.cancel()
+            return false
+        }
+        const persist = function() {
+            return project.active ? window.saveProject() : !shouldSaveLayout || workspaceState.save()
+        }
         const names = openFiles.modifiedNames()
-        if (names.length === 0)
-            return
-        close.accepted = false
+        if (names.length === 0) {
+            if (!persist()) return false
+            window.quitting = true
+            return true
+        }
+        closeDecisionPending = true
         unsavedChanges.ask(names, function() { return openFiles.saveAll() }, function() { openFiles.discardAll() },
                            function() {
+                               window.closeDecisionPending = false
+                               if (!persist()) return
                                window.quitting = true
                                window.close()
                            })
+        return false
     }
-    UnsavedChangesDialog { id: unsavedChanges }
+    onClosing: function(close) {
+        // Normally the filter has already approved and saved. The fallback
+        // still refuses loss if a nonstandard host bypasses that filter.
+        if (!window.quitting) close.accepted = window.prepareWindowClose(false)
+    }
+    UnsavedChangesDialog {
+        id: unsavedChanges
+        onRejected: window.closeDecisionPending = false
+    }
     function currentViewer() {
         // count read here so a binding calling this follows the pages too.
         return openFiles.count > 0 && viewerPages.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
@@ -1246,19 +1475,22 @@ ApplicationWindow {
     // File › Open file…: any file, read in the Viewer with no connection
     // needed - first in the device folder, where downloads are.
     function chooseFileToOpen() {
-        // Opening the dialog makes no folder: it starts where downloads already are.
-        for (const root of [deviceFilesRoot, deviceFilesFallbackRoot]) {
-            if (fileTransfers.folderHasFiles(root)) {
-                openFileDialog.currentFolder = fileTransfers.urlOfLocalFile(root)
-                break
-            }
-        }
+        if (!requireProject(function() { window.chooseFileToOpen() })) return
+        openFileDialog.currentFolder = fileTransfers.urlOfLocalFile(project.rootPath)
         openFileDialog.open()
     }
     function openLocalFile(localFile) {
         if (localFile.length === 0)
             return -1
-        const row = openFiles.open(localFile)
+        if (!requireProject(function() { window.openLocalFile(localFile) })) return -1
+        if (project.relativePath(localFile).length === 0) {
+            if (!projectImport.start(localFile)) projectProblem(projectImport.error)
+            return -1
+        }
+        // Activating a file already open must focus its existing draft, never
+        // reload disk bytes over unsaved edits.
+        const existing = openFiles.rowOf(localFile)
+        const row = existing >= 0 ? existing : openFiles.open(localFile)
         showViewerTab(row)
         return row
     }

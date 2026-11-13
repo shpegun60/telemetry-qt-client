@@ -22,7 +22,6 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtCore/QtMath>
-#include <QtCore/QStandardPaths>
 #include <QtGui/QFont>
 #include <QtGui/QFontDatabase>
 #include <QtGui/QGuiApplication>
@@ -66,19 +65,27 @@ void PaletteFocus::restore()
 }
 
 namespace {
-// Save before KDDockWidgets closes the docks; QML onClosing may be too late.
+// Decide before KDDockWidgets closes any dock. QML onClosing is delivered only
+// after native event filters, so it is too late to cancel unsaved-file teardown.
 class LayoutCloseFilter final : public QObject {
 public:
+    explicit LayoutCloseFilter(bool saveLayout) : saveLayout_(saveLayout) {}
     bool eventFilter(QObject* watched, QEvent* event) override
     {
         if (event->type() == QEvent::Close) {
-            QVariant saved;
-            if (!QMetaObject::invokeMethod(watched, "saveLayoutBeforeClose", Q_RETURN_ARG(QVariant, saved)) ||
-                !saved.toBool())
-                qWarning("Could not save the Telemetry Client layout");
+            QVariant approved;
+            const bool invoked = QMetaObject::invokeMethod(watched, "prepareWindowClose", Q_RETURN_ARG(QVariant, approved),
+                                                          Q_ARG(QVariant, saveLayout_));
+            if (!invoked || !approved.toBool()) {
+                event->ignore();
+                if (!invoked) qWarning("Could not prepare the Telemetry Client close");
+                return true;
+            }
         }
         return false;
     }
+private:
+    bool saveLayout_;
 };
 
 // An anchored QtQuick DockingArea does not propagate its changing minimum
@@ -133,15 +140,6 @@ private:
     bool pending_ = false;
 };
 
-QString defaultLayoutFile()
-{
-    const auto directory = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
-    if (directory.isEmpty() || !QDir().mkpath(directory))
-        return {};
-    // Named for the arrangement it saves: a layout saved before the docks moved
-    // (WINDOW_LAYOUT.md, slice 1) is not read back, so the new default shows.
-    return QDir(directory).filePath(QStringLiteral("layout-2.json"));
-}
 } // namespace
 
 namespace {
@@ -167,10 +165,18 @@ QByteArray compact(const QJsonDocument& document)
 } // namespace
 
 ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* parent)
-    : QObject(parent),
-      store_(settingsFile.isEmpty() ? std::make_unique<QSettings>()
-                                    : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
+    : QObject(parent)
 {
+    setStorage(settingsFile);
+}
+
+void ConnectionHistory::setStorage(const QString& settingsFile)
+{
+    recent_.clear();
+    last_.clear();
+    store_.reset();
+    if (settingsFile.isEmpty()) { Q_EMIT changed(); return; }
+    store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
     const auto recent = QJsonDocument::fromJson(store_->value(recentKey).toByteArray());
     if (recent.isArray()) {
         for (const auto& entry : recent.array())
@@ -201,6 +207,7 @@ ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* paren
         last_ = {{QStringLiteral("method"), newest.value(QStringLiteral("method"))},
                  {QStringLiteral("settings"), newest.value(QStringLiteral("settings"))}};
     }
+    Q_EMIT changed();
 }
 
 ConnectionHistory::~ConnectionHistory() = default;
@@ -231,7 +238,7 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
     if (method.isEmpty())
         return;
     last_ = {{QStringLiteral("method"), method}, {QStringLiteral("settings"), settings}};
-    store_->setValue(lastKey, compact(QJsonDocument(QJsonObject::fromVariantMap(last_))));
+    if (store_) store_->setValue(lastKey, compact(QJsonDocument(QJsonObject::fromVariantMap(last_))));
     if (listed) {
         const auto key = identity(method, label);
         for (auto it = recent_.begin(); it != recent_.end();) {
@@ -250,9 +257,9 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
         QJsonArray stored;
         for (const auto& entry : recent_)
             stored.append(QJsonObject::fromVariantMap(entry.toMap()));
-        store_->setValue(recentKey, compact(QJsonDocument(stored)));
+        if (store_) store_->setValue(recentKey, compact(QJsonDocument(stored)));
     }
-    store_->sync();
+    if (store_) store_->sync();
     Q_EMIT changed();
 }
 
@@ -269,14 +276,23 @@ public:
 } // namespace
 
 Zoom::Zoom(const QString& settingsFile, QObject* parent)
-    : QObject(parent),
-      store_(settingsFile.isEmpty() ? std::make_unique<QSettings>()
-                                    : std::make_unique<QSettings>(settingsFile, QSettings::IniFormat))
+    : QObject(parent)
 {
+    setStorage(settingsFile);
+}
+
+void Zoom::setStorage(const QString& settingsFile)
+{
+    store_.reset();
+    if (!settingsFile.isEmpty())
+        store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
     // Only a step is taken back; anything else is the default.
-    const int saved = store_->value(zoomKey, 100).toInt();
+    percent_ = 100;
+    const int saved = store_ ? store_->value(zoomKey, 100).toInt() : 100;
     if (std::find(std::begin(steps), std::end(steps), saved) != std::end(steps))
         percent_ = saved;
+    apply();
+    Q_EMIT changed();
 }
 
 Zoom::~Zoom() = default;
@@ -318,7 +334,7 @@ void Zoom::set(int percent)
     if (percent == percent_)
         return;
     percent_ = percent;
-    store_->setValue(zoomKey, percent_);
+    if (store_) store_->setValue(zoomKey, percent_);
     apply();
     Q_EMIT changed();
 }
@@ -413,10 +429,26 @@ App::App(const Options& options)
     });
     // After the warnings hook, so a problem loading Theme is counted too.
     applyThemePalette(engine_);
-    if (options_.layoutFile.isEmpty())
-        options_.layoutFile = defaultLayoutFile();
+    if (!options_.projectFolder.isEmpty()) {
+        const bool opened = options_.createProject ? project_.create(options_.projectFolder)
+                                                  : project_.open(options_.projectFolder);
+        if (!opened) errors_.append(project_.error());
+    }
+    if (project_.active()) {
+        options_.layoutFile = project_.filePath(QStringLiteral(".telemetry/layout.json"));
+        options_.settingsFile = project_.filePath(QStringLiteral(".telemetry/ui.ini"));
+        // A project restores data/layout, not connection credentials/settings.
+        history_.setStorage({});
+        zoom_.setStorage(options_.settingsFile);
+    }
+    projectPath_ = project_.rootPath();
+    projectFiles_.setProjectRoot(projectPath_);
+    // No project: layouts and preferences stay in RAM. An explicit test/CLI
+    // layout path keeps its defaults beside that path, never in a temp folder.
+    const auto defaultsFile = options_.layoutFile.isEmpty() || project_.active() ? QString()
+        : options_.layoutFile + QStringLiteral(".defaults");
     workspace_ = std::make_unique<WorkspaceState>(options_.layoutFile,
-        temporary_.isValid() ? temporary_.filePath(QStringLiteral("default.json")) : QString(), options_.settingsFile);
+        defaultsFile, options_.settingsFile);
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
@@ -424,12 +456,6 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
-    // Device files are kept beside the program, so a copy of the program carries
-    // them; where its folder cannot be written (an installed copy), in the
-    // user's local data instead. Neither is made until a file is kept.
-    const auto filesRoot = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("Device files"));
-    const auto filesFallbackRoot = QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
-                                       .filePath(QStringLiteral("Device files"));
     // The Viewer reads the Telemetry formats (the descriptor, values.bin) with
     // their own views: values against the connected device's descriptor or one
     // downloaded into a device's folder, and read live through the connection.
@@ -438,15 +464,27 @@ App::App(const Options& options)
     // device's folder (.device-bytes); each copy is compared against them.
     transfers_.setKeepDeviceBytes(true);
     openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
-    telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [filesRoot, filesFallbackRoot] {
-        return QStringList{filesRoot, filesFallbackRoot};
+    telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [this] {
+        return project_.active() ? QStringList{project_.deviceFilesRoot()} : QStringList{};
     });
     context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
     context->setContextProperty(QStringLiteral("eventLog"), &log_);
     context->setContextProperty(QStringLiteral("eventLogShown"), &logShown_);
     context->setContextProperty(QStringLiteral("sessionProblems"), &problems_);
-    context->setContextProperty(QStringLiteral("deviceFilesRoot"), filesRoot);
-    context->setContextProperty(QStringLiteral("deviceFilesFallbackRoot"), filesFallbackRoot);
+    context->setContextProperty(QStringLiteral("project"), &project_);
+    context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);
+    context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
+    projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
+    context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
+    QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
+        if (projectPath_ == project_.rootPath()) return;
+        projectPath_ = project_.rootPath();
+        projectFiles_.setProjectRoot(projectPath_);
+        const auto settings = project_.filePath(QStringLiteral(".telemetry/ui.ini"));
+        history_.setStorage({});
+        zoom_.setStorage(settings);
+        (void)workspace_->setStorage(project_.filePath(QStringLiteral(".telemetry/layout.json")), settings);
+    });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
     QList<QObject*> methods;
@@ -471,7 +509,7 @@ App::~App()
 
 bool App::load()
 {
-    if (!device_ || !compare_ || !temporary_.isValid())
+    if (!device_ || !compare_ || (!options_.projectFolder.isEmpty() && !project_.active()))
         return false;
     engine_.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine_.rootObjects().size() != 1)
@@ -481,10 +519,10 @@ bool App::load()
                 KDDockWidgets::QtQuick::asQQuickItem(main->layout()->view())))
             dockingMinimum_ = std::make_unique<DockingMinimum>(window(), area);
     }
-    if (options_.saveLayoutOnClose && !options_.layoutFile.isEmpty()) {
-        closeFilter_ = std::make_unique<LayoutCloseFilter>();
-        root()->installEventFilter(closeFilter_.get());
-    }
+    // The lifecycle gate is needed even when no project was open at startup
+    // and in tests which disable automatic non-project layout persistence.
+    closeFilter_ = std::make_unique<LayoutCloseFilter>(options_.saveLayoutOnClose);
+    root()->installEventFilter(closeFilter_.get());
     return true;
 }
 

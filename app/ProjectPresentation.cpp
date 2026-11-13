@@ -1,0 +1,382 @@
+// Rebind project names to current metadata, without requests or another queue. MIT.
+#include "ProjectPresentation.hpp"
+#include "ProjectState.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/FileContent.hpp>
+#include <Telemetry/UX/WatchlistModel.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QSet>
+#include <QtCore/QTimer>
+
+namespace telemetry_client {
+namespace {
+namespace ux = telemetry::ux;
+const QString fieldsKey = QStringLiteral("fields");
+const QString intervalKey = QStringLiteral("intervalMs");
+const QString modeKey = QStringLiteral("mode");
+
+bool string(const QVariant& value) { return value.metaType().id() == QMetaType::QString; }
+bool map(const QVariant& value) { return value.metaType().id() == QMetaType::QVariantMap; }
+bool list(const QVariant& value) { return value.metaType().id() == QMetaType::QVariantList; }
+bool validMode(const QString& mode)
+{
+    return mode.isEmpty() || mode == QLatin1String("decoded") || mode == QLatin1String("table") ||
+           mode == QLatin1String("text") || mode == QLatin1String("hex");
+}
+QVariantMap defaults(int interval = 1000, bool individual = false)
+{
+    return {{QStringLiteral("version"), 1}, {fieldsKey, QVariantList{}}, {intervalKey, interval},
+            {modeKey, individual ? QStringLiteral("individual") : QStringLiteral("readMany")}};
+}
+struct Field {
+    QModelIndex index;
+    quint32 id;
+    QVariantMap binding;
+};
+QVector<Field> fields(ux::DynamicConfiguratorProvider& provider)
+{
+    QVector<Field> result;
+    auto* model = qobject_cast<ux::EndpointModel*>(provider.endpoints());
+    if (!model) return result;
+    QVector<QModelIndex> parents{QModelIndex{}};
+    while (!parents.isEmpty()) {
+        const auto parent = parents.takeLast();
+        for (int row = 0; row < model->rowCount(parent); ++row) {
+            const auto index = model->index(row, 0, parent);
+            const auto endpoint = model->endpoint(index);
+            if (endpoint.isEmpty()) {
+                if (model->rowCount(index)) parents.push_back(index);
+            } else if (endpoint.value(QStringLiteral("category")).toInt() == 1) {
+                result.push_back({index, endpoint.value(QStringLiteral("id")).toUInt(),
+                    {{QStringLiteral("group"), model->data(parent, ux::EndpointModel::NameRole)},
+                     {QStringLiteral("name"), endpoint.value(QStringLiteral("name"))}}});
+            }
+        }
+    }
+    return result;
+}
+QString label(const QVariantMap& binding)
+{
+    return binding.value(QStringLiteral("group")).toString() + QLatin1Char('/') +
+           binding.value(QStringLiteral("name")).toString();
+}
+} // namespace
+
+ProjectPresentation::ProjectPresentation(ProjectState* project, ux::DynamicConfiguratorProvider* provider,
+                                         ux::OpenFiles* files,
+                                         telemetry::integration::qt::ConnectionSession* session,
+                                         QObject* parent)
+    : QObject(parent), project_(project), provider_(provider), files_(files), session_(session)
+{
+    if (project) connect(project, &ProjectState::stateChanged, this, &ProjectPresentation::projectChanged);
+    if (provider) {
+        connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, &ProjectPresentation::rememberWatch);
+        auto* watch = provider->watchlist();
+        connect(watch, &QAbstractItemModel::rowsInserted, this, &ProjectPresentation::rememberWatch);
+        connect(watch, &QAbstractItemModel::rowsRemoved, this, &ProjectPresentation::rememberWatch);
+    }
+    if (session) {
+        connect(session, &telemetry::integration::qt::ConnectionSession::aboutToRetire, this, [this] {
+            ++generation_;
+            waitingAdmission_ = true;
+            restoreQueued_ = false;
+        });
+        connect(session, &telemetry::integration::qt::ConnectionSession::admissionChanged,
+                this, &ProjectPresentation::admitted);
+    }
+    projectChanged();
+    waitingAdmission_ = !session_ || !session_->ready();
+    rememberWatch();
+}
+
+bool ProjectPresentation::usable() const
+{
+    return project_ && project_->active() && project_->rootPath() == root_ && provider_ && files_ && session_;
+}
+
+void ProjectPresentation::projectChanged()
+{
+    const auto root = project_ && project_->active() ? project_->rootPath() : QString{};
+    if (root_ == root) return;
+    ++generation_;
+    restoreQueued_ = false;
+    root_ = root;
+    watch_ = defaults();
+    documents_.clear();
+    missingFields_.clear();
+    missingDocuments_.clear();
+    unresolved_.clear();
+    error_.clear();
+    interval_ = -1;
+    membership_ = 0;
+    Q_EMIT changed();
+}
+
+void ProjectPresentation::rememberWatch()
+{
+    if (changing_) return;
+    if (waitingAdmission_) { scheduleAdmission(); return; }
+    if (!usable() || !session_->ready() || !provider_->connected()) return;
+    auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    if (!watched || !provider_->endpoints()->rowCount()) return;
+    const auto interval = provider_->watchIntervalMs();
+    const auto individual = provider_->watchIndividual();
+    if (membership_ == watched->membership() && interval_ == interval && individual_ == individual) return;
+    const auto catalog = fields(*provider_);
+    QVariantList held;
+    for (int row = 0; row < watched->count(); ++row) {
+        const auto id = watched->id(row);
+        for (const auto& field : catalog)
+            if (field.id == id) { held.push_back(field.binding); break; }
+    }
+    for (const auto& missing : missingFields_) if (!held.contains(missing)) held.push_back(missing);
+    watch_ = defaults(interval, individual);
+    watch_[fieldsKey] = held;
+    membership_ = watched->membership();
+    interval_ = interval;
+    individual_ = individual;
+}
+
+bool ProjectPresentation::fail(const QString& error)
+{
+    error_ = error;
+    Q_EMIT changed();
+    return false;
+}
+
+QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
+{
+    if (changing_ || !usable()) return {};
+    rememberWatch();
+    QVariantList documents;
+    for (int row = 0; row < files_->count(); ++row) {
+        const auto index = files_->index(row);
+        const auto local = files_->data(index, ux::OpenFiles::LocalFileRole).toString();
+        const auto relative = project_->relativePath(local);
+        if (relative.isEmpty()) continue;
+        QString mode;
+        if (viewModes.contains(relative)) mode = viewModes.value(relative).toString();
+        else for (const auto& previous : documents_)
+            if (previous.toMap().value(QStringLiteral("path")) == relative) {
+                mode = previous.toMap().value(QStringLiteral("viewMode")).toString();
+                break;
+            }
+        if (!validMode(mode)) mode.clear();
+        documents.push_back(QVariantMap{{QStringLiteral("path"), relative},
+            {QStringLiteral("devicePath"), files_->data(index, ux::OpenFiles::DevicePathRole)},
+            {QStringLiteral("viewMode"), mode}});
+    }
+    for (const auto& missing : missingDocuments_) {
+        bool found = false;
+        for (const auto& document : documents)
+            found |= document.toMap().value(QStringLiteral("path")) == missing.toMap().value(QStringLiteral("path"));
+        if (!found) documents.push_back(missing);
+    }
+    documents_ = documents;
+    return {{QStringLiteral("watchlist"), watch_}, {QStringLiteral("openFiles"), documents_}};
+}
+
+bool ProjectPresentation::restore(const QVariantMap& saved)
+{
+    if (changing_) return false;
+    const QPointer<ProjectPresentation> alive(this);
+    changing_ = true;
+    auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
+    if (!usable()) return fail(tr("Open a project before restoring its workspace."));
+    if (provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
+        return fail(tr("Finish or stop the current operation before restoring the workspace."));
+    if (QJsonDocument(QJsonObject::fromVariantMap(saved)).toJson(QJsonDocument::Compact).size() > 1024 * 1024)
+        return fail(tr("The project workspace is too large."));
+    auto watch = defaults(provider_->watchIntervalMs(), provider_->watchIndividual());
+    if (saved.contains(QStringLiteral("watchlist"))) {
+        const auto value = saved.value(QStringLiteral("watchlist"));
+        if (!map(value)) return fail(tr("watchlist must be an object."));
+        watch = value.toMap();
+        bool ok = false;
+        const auto interval = watch.value(intervalKey).toInt(&ok);
+        const auto mode = watch.value(modeKey);
+        const auto numeric = QJsonValue::fromVariant(watch.value(intervalKey));
+        const auto version = QJsonValue::fromVariant(watch.value(QStringLiteral("version")));
+        if (!version.isDouble() || version.toDouble() != 1 || !numeric.isDouble() || !ok ||
+            watch.value(intervalKey).toDouble() != interval || interval < 0 || interval > 60000 ||
+            !string(mode) || (mode != QStringLiteral("individual") && mode != QStringLiteral("readMany")) ||
+            !list(watch.value(fieldsKey)) || watch.value(fieldsKey).toList().size() > provider_->watchLimit())
+            return fail(tr("The saved Watchlist has an invalid version, interval, mode or field count."));
+        QVariantList seen;
+        for (const auto& entry : watch.value(fieldsKey).toList()) {
+            const auto binding = entry.toMap();
+            if (!map(entry) || binding.size() != 2 || !string(binding.value(QStringLiteral("group"))) ||
+                !string(binding.value(QStringLiteral("name"))) || binding.value(QStringLiteral("name")).toString().isEmpty() ||
+                seen.contains(entry)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
+            seen.push_back(entry);
+        }
+    }
+    QVariantList documents;
+    QSet<QString> paths;
+    if (saved.contains(QStringLiteral("openFiles"))) {
+        if (!list(saved.value(QStringLiteral("openFiles")))) return fail(tr("openFiles must be an array."));
+        for (const auto& value : saved.value(QStringLiteral("openFiles")).toList()) {
+            const auto entry = value.toMap();
+            const auto relative = entry.value(QStringLiteral("path"));
+            const auto device = entry.value(QStringLiteral("devicePath"), QString{});
+            const auto mode = entry.value(QStringLiteral("viewMode"), QString{});
+            const auto local = string(relative) ? project_->filePath(relative.toString()) : QString{};
+            const auto normalized = project_->relativePath(local);
+            const auto pathKey =
+#ifdef Q_OS_WIN
+                local.toCaseFolded();
+#else
+                local;
+#endif
+            if (!map(value) || local.isEmpty() || normalized.isEmpty() || !string(device) || !string(mode) ||
+                !validMode(mode.toString()) || paths.contains(pathKey))
+                return fail(tr("An open document has an invalid or repeated project-relative path or view mode."));
+            paths.insert(pathKey);
+            documents.push_back(QVariantMap{{QStringLiteral("path"), normalized},
+                {QStringLiteral("devicePath"), device}, {QStringLiteral("viewMode"), mode}});
+        }
+    }
+    watch_ = watch;
+    documents_ = documents;
+    missingFields_.clear();
+    missingDocuments_.clear();
+    unresolved_.clear();
+    error_.clear();
+    const auto generation = generation_;
+    if (!restoreFiles() || !alive || generation_ != generation) return false;
+    if (session_->ready() && provider_->connected()) {
+        if (!applyWatch() || !alive) return false;
+        waitingAdmission_ = false;
+    } else {
+        waitingAdmission_ = true;
+        for (const auto& entry : watch_.value(fieldsKey).toList())
+            unresolved_.push_back(tr("%1: waiting for a device").arg(label(entry.toMap())));
+    }
+    if (!alive) return false;
+    Q_EMIT changed();
+    return true;
+}
+
+bool ProjectPresentation::restoreFiles()
+{
+    const QPointer<ProjectPresentation> alive(this);
+    const auto generation = generation_;
+    const auto documents = documents_;
+    for (const auto& entry : documents) {
+        const auto document = entry.toMap();
+        const auto relative = document.value(QStringLiteral("path")).toString();
+        const auto local = project_->filePath(relative);
+        if (local.isEmpty() || !QFileInfo(local).isFile()) {
+            missingDocuments_.push_back(entry);
+            unresolved_.push_back(tr("%1: local document is unavailable").arg(relative));
+            continue;
+        }
+        // Reopening an existing document would reload its local bytes. Leave
+        // every already-open editor, including its unsaved changes, untouched.
+        if (files_->rowOf(local) < 0) files_->open(local, document.value(QStringLiteral("devicePath")).toString());
+        if (!alive || !usable() || generation_ != generation) return false;
+    }
+    return true;
+}
+
+bool ProjectPresentation::forgetUnresolved()
+{
+    if (changing_ || !usable() || unavailableCount() == 0) return false;
+    const QPointer<ProjectPresentation> alive(this);
+    changing_ = true;
+    auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
+    auto held = watch_.value(fieldsKey).toList();
+    for (const auto& missing : missingFields_) held.removeAll(missing);
+    watch_[fieldsKey] = held;
+    for (const auto& missing : missingDocuments_) documents_.removeAll(missing);
+    missingFields_.clear();
+    missingDocuments_.clear();
+    unresolved_.clear();
+    if (waitingAdmission_)
+        for (const auto& entry : held)
+            unresolved_.push_back(tr("%1: waiting for a device").arg(label(entry.toMap())));
+    error_.clear();
+    Q_EMIT changed();
+    return true;
+}
+
+bool ProjectPresentation::applyWatch()
+{
+    if (!usable() || !session_->ready() || !provider_->connected()) return false;
+    if (provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
+        return fail(tr("The saved Watchlist is waiting for the current operation to finish."));
+    const auto catalog = fields(*provider_);
+    QVariantList indexes, missing;
+    QStringList problems;
+    for (const auto& entry : watch_.value(fieldsKey).toList()) {
+        const auto binding = entry.toMap();
+        const Field* match = nullptr;
+        int matches = 0;
+        for (const auto& field : catalog) if (field.binding == binding) { ++matches; match = &field; }
+        if (matches != 1 || provider_->watchState(match->index) < 0) {
+            missing.push_back(entry);
+            problems.push_back(tr("%1: field is missing, ambiguous or cannot be watched").arg(label(binding)));
+        } else indexes.push_back(QVariant::fromValue(match->index));
+    }
+    const auto generation = generation_;
+    const QPointer<ProjectPresentation> alive(this);
+    provider_->clearWatch();
+    if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
+    const auto added = provider_->addWatchMany(indexes);
+    if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
+    if (added.value(QStringLiteral("status")) != QStringLiteral("ok") || added.value(QStringLiteral("added")).toInt() != indexes.size())
+        return fail(tr("The Watchlist changed while restoring its saved bindings."));
+    provider_->setWatchIntervalMs(watch_.value(intervalKey).toInt());
+    if (!alive || !usable() || generation_ != generation) return false;
+    provider_->setWatchIndividual(watch_.value(modeKey) == QStringLiteral("individual"));
+    if (!alive || !usable() || generation_ != generation) return false;
+    missingFields_ = missing;
+    unresolved_ = problems;
+    for (const auto& entry : missingDocuments_)
+        unresolved_.push_back(tr("%1: local document is unavailable").arg(entry.toMap().value(QStringLiteral("path")).toString()));
+    auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    membership_ = watched ? watched->membership() : 0;
+    interval_ = provider_->watchIntervalMs();
+    individual_ = provider_->watchIndividual();
+    return true;
+}
+
+void ProjectPresentation::admitted()
+{
+    ++generation_;
+    waitingAdmission_ = true;
+    restoreQueued_ = false;
+    scheduleAdmission();
+}
+
+void ProjectPresentation::scheduleAdmission()
+{
+    if (changing_ || restoreQueued_ || !waitingAdmission_ || !usable() || !session_->ready() ||
+        !provider_->connected() || provider_->busy() || provider_->watchActive() ||
+        provider_->watchWriting() || provider_->batchPending()) return;
+    const auto generation = generation_;
+    restoreQueued_ = true;
+    // The Session's existing registry admits/rebuilds providers synchronously.
+    // Its publication must finish before adding local watch rows.
+    QTimer::singleShot(0, this, [this, generation] {
+        if (generation != generation_) return;
+        restoreQueued_ = false;
+        if (changing_ || !waitingAdmission_ || !usable() || !session_->ready()) return;
+        // A foreground request may have started in another admission receiver.
+        // Retain the desired names until its normal state notification retries.
+        if (provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending()) return;
+        changing_ = true;
+        const QPointer<ProjectPresentation> alive(this);
+        auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
+        error_.clear();
+        const bool applied = applyWatch();
+        if (alive && applied) waitingAdmission_ = false;
+        if (alive) Q_EMIT changed();
+    });
+}
+} // namespace telemetry_client

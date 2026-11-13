@@ -61,6 +61,11 @@ MenuBar {
 
     Menu {
         title: qsTr("&File")
+        MenuItem { objectName: "menuNewProject"; action: bar.commands.newProjectAction }
+        MenuItem { objectName: "menuOpenProject"; action: bar.commands.openProjectAction }
+        MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
+        MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
+        MenuSeparator {}
         MenuItem {
             objectName: "menuConnect"
             action: bar.commands.connectAction

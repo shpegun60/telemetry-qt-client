@@ -5,6 +5,19 @@ device's files, downloads them and opens each one in a viewer chosen by what the
 file is. The slices are F-1 to F-3 in the [roadmap](ROADMAP.md). This document holds
 the design. The SDK plan for F-1 is added below once the architect has settled it.
 
+## Current project storage (13 November 2026)
+
+The Files dock now has independent **Project** and **Device** sections. Viewer
+working files, device copies and reference bytes belong to an explicitly chosen
+project folder. Opening an outside local file imports a copy into that project;
+there is no implicit executable-directory, application-data or temporary-folder
+fallback. Saved local documents can be restored without downloading them again.
+Explicit Download/Save as exports still let the user choose another destination.
+See [Projects](PROJECTS.md) for New/Open, storage, restoration and limits.
+
+The dated design sections below retain their original proposals and checkpoints;
+in particular the 11 November folder policy is superseded by project storage.
+
 ## What the device gives today
 
 The device serves a flat Resource filesystem:
@@ -123,8 +136,8 @@ There are two docks.
 - It holds the opened files as document tabs, like an IDE's editor area.
 - It is created on the first Open and tabbed with the Watchlist in the centre,
   where tables have room.
-- Its position is kept in the saved layout. Its documents are not restored,
-  because they would have to be read again.
+- Its position is kept in the saved layout. A project's documents are restored
+  from their local copies; opening a project does not reread them from the device.
 
 ```
  Device files                                  [⇱][×]
@@ -683,6 +696,10 @@ F-1 is tested over real TCP against the demo device:
 - The link transport's trace golden still identical for traffic without files.
 
 ## Where the files go, and the device's identity (11 November 2026)
+
+The folder policy in this historical checkpoint is superseded by
+[project-owned storage](PROJECTS.md#where-things-live). The identity convention
+below still determines each device's subfolder inside `project/devices/`.
 
 The owner asked for files to stay beside the program, not in Documents, and for a
 device's folder to be named after the device rather than the connection.

@@ -23,9 +23,17 @@ int main(int argc, char** argv)
     const QCommandLineOption connectOption(QStringLiteral("connect"),
                                            QStringLiteral("Connect at start to the selected device"));
     const QCommandLineOption layoutOption(QStringLiteral("layout-file"),
-        QStringLiteral("Keep the window layout in this file instead of the user's settings"), QStringLiteral("path"));
-    arguments.addOptions({hostOption, portOption, connectOption, layoutOption});
+        QStringLiteral("Use this layout file when no project is selected"), QStringLiteral("path"));
+    const QCommandLineOption projectOption(QStringLiteral("project"),
+        QStringLiteral("Open this project folder"), QStringLiteral("folder"));
+    const QCommandLineOption createProjectOption(QStringLiteral("create-project"),
+        QStringLiteral("Create a project in this folder"), QStringLiteral("folder"));
+    arguments.addOptions({hostOption, portOption, connectOption, layoutOption, projectOption, createProjectOption});
     arguments.process(application);
+    if (arguments.isSet(projectOption) && arguments.isSet(createProjectOption)) {
+        std::fprintf(stderr, "Choose --project or --create-project, not both\n");
+        return 2;
+    }
     bool portOk = false;
     const auto port = arguments.value(portOption).toUInt(&portOk);
     if (!portOk || port == 0 || port > 65535) {
@@ -43,6 +51,8 @@ int main(int argc, char** argv)
     }
     options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
+    options.createProject = arguments.isSet(createProjectOption);
+    options.projectFolder = arguments.value(options.createProject ? createProjectOption : projectOption);
     telemetry_client::App app(options);
     if (!app.load()) {
         for (const auto& error : app.errors())

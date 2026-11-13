@@ -2,6 +2,7 @@
 #include "Perspectives.hpp"
 #include "App.hpp"
 #include "WorkspaceState.hpp"
+#include "NativeWarnings.hpp"
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
@@ -271,10 +272,19 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
     main.insert(QStringLiteral("options"), main.value(QStringLiteral("options")).toInt() ^ 1);
     mainWindows[0] = main;
     nativeRefusal.insert(QStringLiteral("mainWindows"), mainWindows);
-    check(put(target, QJsonDocument(nativeRefusal).toJson()) && !state.switchTo(QStringLiteral("diagnose")) &&
+    bool refusedNativeLayout = false;
+    unsigned nativeRefusalWarnings = 0;
+    {
+        telemetry_client::checks::ExpectedNativeWarningScope expected(
+            QStringLiteral("Refusing to restore MainWindow with different options ; expected={}, has={} 1 0"));
+        refusedNativeLayout = put(target, QJsonDocument(nativeRefusal).toJson()) &&
+            !state.switchTo(QStringLiteral("diagnose"));
+        nativeRefusalWarnings = expected.count();
+    }
+    check(refusedNativeLayout && nativeRefusalWarnings == 1 &&
           state.currentKey() == QStringLiteral("files") && exclusiveMenus(root, QStringLiteral("files")) &&
           window.geometry() == geometryBeforeFailure && floating(viewer) && untouched(),
-          "a native refusal after dock teardown rolls the previous arrangement and its live data back");
+          "one expected native refusal after dock teardown rolls the previous arrangement and its live data back");
     check(!targetBytes.isEmpty() && put(target, targetBytes) && state.switchTo(QStringLiteral("diagnose")) &&
           !app.problems().has(QStringLiteral("workspace.layout")), "repairing the target allows an explicit switch and clears its problem");
 

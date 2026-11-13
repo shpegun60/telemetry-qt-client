@@ -9,6 +9,10 @@
 #include "FilesOnly.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
+#include "ProjectWorkflow.hpp"
+#include "ProjectPresentationCheck.hpp"
+#include "ProjectCloseCheck.hpp"
+#include "NativeWarnings.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -41,6 +45,7 @@
 #include <QtQml/QQmlComponent>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
+#include <QtQml/QQmlIncubator>
 #include <QtQml/QJSValue>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
@@ -620,7 +625,11 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
 
 int main(int argc, char** argv)
 {
+    // Keep the last completed phase even if a native crash interrupts a check.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    telemetry_client::checks::NativeWarnings nativeWarnings;
     QGuiApplication application(argc, argv);
+    application.setQuitOnLastWindowClosed(false);
     application.setOrganizationName(QStringLiteral("Telemetry"));
     application.setApplicationName(QStringLiteral("Telemetry Client Checks"));
     QCommandLineParser arguments;
@@ -637,6 +646,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
     arguments.addOption({QStringLiteral("layout-file"), QStringLiteral("Layout checks: save and restore the layout in this file"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("settings-file"), QStringLiteral("Checks: isolated settings reused across restart processes"), QStringLiteral("path")});
+    arguments.addOption({QStringLiteral("project"), QStringLiteral("Checks: isolated project folder, created when missing"), QStringLiteral("folder")});
     arguments.addOption({QStringLiteral("prepare-layout"), QStringLiteral("Layout check: move docks away from the default, save, exit")});
     arguments.addOption({QStringLiteral("expect-layout"), QStringLiteral("Layout check: the restored layout must be 'restored' or 'default'"), QStringLiteral("which")});
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
@@ -646,6 +656,9 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
+    arguments.addOption({QStringLiteral("project-check"), QStringLiteral("Check project folders, settings, imports, local documents and restoration in the real window")});
+    arguments.addOption({QStringLiteral("project-presentation-check"), QStringLiteral("Check saved watch bindings and local files with a real TCP session")});
+    arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
     arguments.addOption({QStringLiteral("expect-perspective"), QStringLiteral("Restart check: restore the saved Files perspective"), QStringLiteral("key")});
     arguments.addOption({QStringLiteral("expect-perspective-fallback"), QStringLiteral("Restart check: a damaged Files layout falls back with one warning"), QStringLiteral("key")});
@@ -675,7 +688,9 @@ int main(int argc, char** argv)
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
                       int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
-                      int(commandPaletteCheck);
+                      int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
+                      int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
+                      int(arguments.isSet(QStringLiteral("project-close-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -707,6 +722,11 @@ int main(int argc, char** argv)
     options.saveLayoutOnClose = false;
     options.settingsFile = arguments.isSet(QStringLiteral("settings-file"))
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
+    if (arguments.isSet(QStringLiteral("project")) || filesCheck) {
+        options.projectFolder = arguments.isSet(QStringLiteral("project"))
+            ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project"));
+        options.createProject = !QFileInfo::exists(QDir(options.projectFolder).filePath(QStringLiteral(".telemetry/project.json")));
+    }
     if (connectionCheck) {
         // A history from an earlier run: a TCP device at a documentation address
         // (never contacted) and a method this build does not have.
@@ -732,7 +752,12 @@ int main(int argc, char** argv)
         stored.setValue(QStringLiteral("view/zoom"), zoom.toInt());
         stored.sync();
     }
-    telemetry_client::App app(options);
+    if (arguments.isSet(QStringLiteral("project-close-check"))) {
+        options.layoutFile.clear();
+        options.settingsFile.clear();
+    }
+    auto ownedApp = std::make_unique<telemetry_client::App>(options);
+    auto& app = *ownedApp;
     if (!temporary.isValid() || !app.load()) {
         for (const auto& error : app.errors())
             std::fprintf(stderr, "%s\n", qPrintable(error));
@@ -762,8 +787,17 @@ int main(int argc, char** argv)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (commandPaletteCheck)
             return runCommandPaletteCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("project-check")))
+            return runProjectWorkflowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("project-presentation-check")))
+            return runProjectPresentationCheck(temporary.path());
+        if (arguments.isSet(QStringLiteral("project-close-check")))
+            return runProjectCloseCheck(app, window, temporary.path());
         if (perspectivesCheck)
-            return runPerspectivesCheck(app, window, temporary.path(), options.settingsFile, arguments.value(QStringLiteral("screenshot")));
+            return runPerspectivesCheck(app, window,
+                app.project().active() ? app.project().documentsRoot() : temporary.path(),
+                app.project().active() ? app.project().filePath(QStringLiteral(".telemetry/ui.ini")) : options.settingsFile,
+                arguments.value(QStringLiteral("screenshot")));
         if (!expectedPerspective.isEmpty())
             return expectPerspective(app, window, expectedPerspective);
         if (!fallbackPerspective.isEmpty())
@@ -823,11 +857,13 @@ int main(int argc, char** argv)
                                     files.indexOfPath(QStringLiteral("/telemetry/identity.bin")).isValid();
             const auto firstFolder = call(root, "deviceFolder").toString();
             const bool named = QFileInfo(firstFolder).isDir() &&
-                               firstFolder.endsWith(QStringLiteral("/Device files/Emulated device [%1]").arg(id));
+                               firstFolder.endsWith(QStringLiteral("/devices/Emulated device [%1]").arg(id));
             std::printf("identity: known=%d named=%d (%s)\n", identified, named, qPrintable(firstFolder));
             // A known unreadable file is selectable, but Enter and the row's
             // double-click route must not start an impossible Read or a tab.
             call(root, "showPanelByName", QStringLiteral("files"));
+            if (auto* section = root->findChild<QObject*>(QStringLiteral("deviceFilesSection")))
+                section->setProperty("expanded", true);
             wait(150);
             auto* filePanel = findItem(QStringLiteral("deviceFilesPane"));
             auto* fileTree = findItem(QStringLiteral("deviceFilesTree"));
@@ -1054,6 +1090,55 @@ int main(int argc, char** argv)
             }
             std::printf("values: every read shown=%d paused when hidden=%d resumed=%d\n", everyReadShown, pausedHidden,
                         resumedShown);
+            // A decoded view is prepared BEFORE Loader clears its context.
+            // Normal menu dismissal still restores focus, but retiring views
+            // stop their own timers/Live and cannot focus the old tree.
+            bool retiredMode = false;
+            if (valuesLive && valuesView) {
+                QPointer<QQuickItem> oldView(findVisibleItem(QStringLiteral("valuesView")));
+                QPointer<QQuickItem> oldTree(findVisibleItem(QStringLiteral("valuesTree")));
+                QPointer<QObject> menu(oldView ? oldView->findChild<QObject*>(QStringLiteral("valuesMenu")) : nullptr);
+                QPointer<QQuickItem> viewer(findVisibleItem(QStringLiteral("fileViewer")));
+                if (oldView && oldTree && menu && viewer) {
+                    oldTree->forceActiveFocus();
+                    QMetaObject::invokeMethod(menu, "open");
+                    const bool openedNormally = awaitItem("valuesView", [&](QQuickItem*) { return menu && menu->property("visible").toBool(); });
+                    QMetaObject::invokeMethod(menu, "close");
+                    const bool focusedNormally = awaitItem("valuesTree", [&](QQuickItem*) {
+                        return menu && !menu->property("visible").toBool() && oldTree && oldTree->hasActiveFocus();
+                    });
+                    QMetaObject::invokeMethod(menu, "open");
+                    const bool openAtRetirement = awaitItem("valuesView", [&](QQuickItem*) { return menu && menu->property("visible").toBool(); });
+                    const auto originalMode = viewer->property("mode");
+                    const auto beforeRetirement = valuesLive->property("reads").toInt();
+                    oldView->setProperty("findText", QStringLiteral("Value")); // Pending Find timer, no wait.
+                    viewer->setProperty("mode", QStringLiteral("hex"));
+                    const bool preparedSynchronously = oldView && oldView->property("retiring").toBool() &&
+                        !valuesLive->property("running").toBool();
+                    const bool hexShown = awaitItem("fileViewerHex", [](QQuickItem*) { return true; });
+                    // Two minimum Live periods: no automatic new read may be
+                    // scheduled after unload; one accepted read may finish.
+                    wait(450);
+                    const bool stopped = !valuesLive->property("running").toBool() &&
+                        valuesLive->property("reads").toInt() <= beforeRetirement + 1 &&
+                        (!menu || !menu->property("visible").toBool()) &&
+                        (!oldTree || !oldTree->hasActiveFocus());
+                    viewer->setProperty("mode", originalMode);
+                    const bool decodedAgain = awaitItem("valuesTree", [](QQuickItem*) { return true; });
+                    auto* newView = findVisibleItem(QStringLiteral("valuesView"));
+                    retiredMode = openedNormally && focusedNormally && openAtRetirement && preparedSynchronously &&
+                        hexShown && stopped && decodedAgain && newView && (!oldView || newView != oldView) &&
+                        !newView->property("retiring").toBool() && !valuesLive->property("running").toBool();
+                    // Explicit Start restores the state expected by the
+                    // following live snapshot/visibility checks and captures.
+                    if (auto* start = findVisibleItem(QStringLiteral("valuesLive")))
+                        QMetaObject::invokeMethod(start, "clicked");
+                    retiredMode = retiredMode && awaitItem("valuesTree", [&](QQuickItem*) {
+                        return valuesLive->property("reads").toInt() > beforeRetirement + 1;
+                    });
+                }
+            }
+            std::printf("values: explicit mode retirement=%d\n", retiredMode);
             if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && valuesView) {
                 const QFileInfo file(path);
                 // Live, the groups open and one Field's members shown.
@@ -1107,7 +1192,7 @@ int main(int argc, char** argv)
             // of 600" row that brings the next ones; the tree opens folded.
             bool valuesFolded = false, rangesShown = false, rangeOpened = false;
             {
-                QTemporaryDir wideFolder;
+                QTemporaryDir wideFolder(app.project().documentsRoot() + QStringLiteral("/wide-XXXXXX"));
                 const auto wideValues = wideFolder.isValid() ? checks::writeWideValues(wideFolder.path()) : QString{};
                 if (!wideValues.isEmpty()) {
                     call(root, "openLocalFile", wideValues);
@@ -1164,7 +1249,7 @@ int main(int argc, char** argv)
             // A JSON file: the top level in the file's order, a member opened.
             bool jsonShown = false, jsonOpened = false;
             {
-                QTemporaryDir jsonFolder;
+                QTemporaryDir jsonFolder(app.project().documentsRoot() + QStringLiteral("/json-XXXXXX"));
                 const auto jsonPath = QDir(jsonFolder.path()).filePath(QStringLiteral("settings.json"));
                 QFile jsonFile(jsonPath);
                 if (jsonFolder.isValid() && jsonFile.open(QIODevice::WriteOnly)) {
@@ -1657,9 +1742,12 @@ int main(int argc, char** argv)
                     // run alike: a loopback write is too quick to catch by time.
                     // The finished rows are cleared under it, so its row moves.
                     QMetaObject::Connection stopper;
+                    // Also disconnect if the expected progress never arrives:
+                    // the callback borrows rowNow, localFile and stopper.
+                    QObject stopperContext;
                     if (way == Way::CancelMidway)
                         stopper = QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::progressed,
-                                                   &connection, [&] {
+                                                   &stopperContext, [&] {
                             const auto row = rowNow();
                             if (transfers.data(transfers.index(row), Transfers::StepRole).toInt() !=
                                     int(Transfers::Step::Write) ||
@@ -1852,7 +1940,7 @@ int main(int argc, char** argv)
                 wait(50);
             const auto secondFolder = call(root, "deviceFolder").toString();
             const bool followed = renamedOnDevice && reopened && connection.deviceName() == QStringLiteral("Bench 2") &&
-                                  secondFolder.endsWith(QStringLiteral("/Device files/Bench 2 [%1]").arg(id)) &&
+                                  secondFolder.endsWith(QStringLiteral("/devices/Bench 2 [%1]").arg(id)) &&
                                   QFileInfo(secondFolder).isDir() && !QFileInfo::exists(firstFolder) &&
                                   QFileInfo::exists(secondFolder + QStringLiteral("/logs/events.csv"));
             std::printf("renamed: on the device=%d folder followed=%d (%s)\n", renamedOnDevice, followed,
@@ -1885,7 +1973,7 @@ int main(int argc, char** argv)
             std::printf("values: Live waits for the device=%d\n", liveWaits);
             return listed && identified && named && unreadableRefused && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
-                   everyReadShown && pausedHidden && resumedShown && asksForDescriptor && liveWaits && twoTabs &&
+                   everyReadShown && pausedHidden && resumedShown && retiredMode && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere &&
                    propertiesBeside;
         }
@@ -2269,7 +2357,9 @@ int main(int argc, char** argv)
             // The menus read as written: every title and item, in order.
             const QStringList menus = call(root, "menuTexts").toStringList();
             const QStringList expectedMenus{
-                QStringLiteral("&File"), QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
+                QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
+                QStringLiteral("Save project &state"), QStringLiteral("Project &settings…"),
+                QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),
                 QStringLiteral("Save &as…\tCtrl+Shift+S"), QStringLiteral("&Reload\tCtrl+R"),
@@ -2282,7 +2372,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
                 QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Device files"), QStringLiteral("Problems"), QStringLiteral("Transfers"),
+                QStringLiteral("Details"), QStringLiteral("Files"), QStringLiteral("Problems"), QStringLiteral("Transfers"),
                 QStringLiteral("Viewer"),
                 QStringLiteral("&Advanced"),
                 QStringLiteral("Batch"),
@@ -2423,13 +2513,24 @@ int main(int argc, char** argv)
         return floated && docked;
     };
 
+    // Layout completion can precede the first exposed/polished frame. Deliver
+    // user input only after the window has actually rendered its item geometry.
+    bool firstFrame = false;
+    QObject firstFrameContext;
+    QObject::connect(&window, &QQuickWindow::frameSwapped, &firstFrameContext, [&] { firstFrame = true; });
+    window.update();
     QTimer timer;
     int attempts = 0;
     QObject::connect(&timer, &QTimer::timeout, &application, [&] {
-        if (!root->property("layoutReady").toBool() && ++attempts < 200)
+        const auto* content = window.contentItem();
+        const bool inputReady = root->property("layoutReady").toBool() && window.isExposed() && firstFrame &&
+                                content && content->width() > 0 && content->height() > 0;
+        if (!inputReady && ++attempts < 200)
             return;
         timer.stop();
-        const bool passed = check();
+        if (!inputReady)
+            std::fprintf(stderr, "Window did not expose a rendered layout before the input deadline.\n");
+        const bool passed = inputReady && check();
         QCoreApplication::processEvents();
         const bool captured = capture();
         connection.disconnect();
@@ -2440,5 +2541,27 @@ int main(int argc, char** argv)
         application.exit(passed && captured && app.warnings() == 0 ? 0 : 1);
     });
     timer.start(25);
-    return application.exec();
+    const int result = application.exec();
+    timer.stop();
+    // A finished check can leave a view delegate being incubated. Complete it
+    // while its engine and borrowed models still exist, rather than classifying
+    // Qt's engine-destruction warning as harmless. Never wait without a bound.
+    QElapsedTimer incubationDeadline;
+    incubationDeadline.start();
+    int incubating = 0;
+    do {
+        if (auto* controller = app.engine().incubationController())
+            controller->incubateFor(5);
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        auto* controller = app.engine().incubationController();
+        incubating = controller ? controller->incubatingObjectCount() : 0;
+    } while (incubating > 0 && incubationDeadline.elapsed() < 2000);
+    const bool incubationIdle = incubating == 0;
+    std::printf("QML incubation before teardown: %d pending, %s\n", incubating, incubationIdle ? "idle" : "FAILED");
+    const bool teardownQmlClean = app.warnings() == 0;
+    ownedApp.reset();
+    std::printf("Native Qt warnings: %u\n", nativeWarnings.count());
+    std::printf("Recorded platform geometry/size-hint limitations: %u\n", nativeWarnings.platformAdjustments());
+    std::printf("Scoped expected native warnings: %u\n", nativeWarnings.expectedWarnings());
+    return result == 0 && incubationIdle && teardownQmlClean && nativeWarnings.count() == 0 ? 0 : 1;
 }

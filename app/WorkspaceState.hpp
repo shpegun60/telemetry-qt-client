@@ -6,6 +6,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QByteArray>
 #include <QtCore/QSet>
+#include <QtCore/QHash>
 #include <QtCore/QString>
 
 namespace telemetry_client {
@@ -34,6 +35,9 @@ public:
     Q_INVOKABLE bool resetCurrent();
     // Before dock close; an early close preserves the previous saved layout.
     Q_INVOKABLE bool save();
+    // Project-owned layouts/settings. Empty paths keep the workspace in RAM;
+    // the default arrangements are always available without temporary files.
+    Q_INVOKABLE bool setStorage(const QString& savedFile, const QString& settingsFile);
 Q_SIGNALS:
     void stateChanged();
 private:
@@ -42,7 +46,10 @@ private:
     bool read(const QString& path, QByteArray& bytes, QString& why) const;
     static bool store(const QString& path, const QByteArray& bytes, QString& why);
     static bool restore(const QByteArray& bytes, bool preserveWindow);
-    bool persist(const QString& key, QString& why) const;
+    bool persist(const QString& key, QString& why);
+    bool loadDefault(const QString& key, QByteArray& bytes, QString& why) const;
+    bool loadSaved(const QString& key, QByteArray& bytes, QString& why) const;
+    bool keepLayout(const QString& key, const QByteArray& bytes, QString& why);
     bool finish(bool result, const QString& why = {});
     QString failure(bool saving, const QString& key, const QString& path, const QString& why) const;
     QString rollback(const QByteArray& bytes, const QString& why) const;
@@ -51,6 +58,8 @@ private:
     QString saved_, defaults_, settings_, settingsKey_;
     QString current_ = QStringLiteral("measure"), error_, hostName_;
     QSet<QString> dockNames_;
+    QHash<QString, QByteArray> defaultLayouts_, savedLayouts_;
+    QString preferred_ = QStringLiteral("measure");
     int version_ = 0;
     bool ready_ = false, restored_ = false, busy_ = false;
 };

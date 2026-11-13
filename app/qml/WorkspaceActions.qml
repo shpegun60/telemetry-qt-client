@@ -10,18 +10,32 @@ QtObject {
     required property QtObject provider
     required property QtObject zoom
     required property QtObject workspace
+    required property QtObject project
+    property bool projectBusy: false
     property bool layoutReady: false
     signal openFileRequested()
     signal findRequested()
     signal problemsRequested()
     signal resetLayoutRequested()
     signal perspectiveRequested(string key)
+    signal newProjectRequested()
+    signal openProjectRequested()
+    signal saveProjectRequested()
+    signal projectSettingsRequested()
 
     // A palette borrows these same Actions. Keep their enabled, checked and
     // translated text on the Action, rather than copying a command's state.
     readonly property var entries: [
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
+        { key: "newProject", category: qsTr("Project"), action: newProjectAction,
+          reason: newProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+        { key: "openProject", category: qsTr("Project"), action: openProjectAction,
+          reason: openProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+        { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
+          reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
+          reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -73,6 +87,33 @@ QtObject {
         text: qsTr("&Open file…")
         shortcut: StandardKey.Open
         onTriggered: commands.openFileRequested()
+    }
+    readonly property Action newProjectAction: Action {
+        objectName: "commandNewProject"
+        text: qsTr("&New project…")
+        shortcut: "Ctrl+Alt+N"
+        enabled: !commands.projectBusy
+        onTriggered: commands.newProjectRequested()
+    }
+    readonly property Action openProjectAction: Action {
+        objectName: "commandOpenProject"
+        text: qsTr("Open &project…")
+        shortcut: "Ctrl+Alt+O"
+        enabled: !commands.projectBusy
+        onTriggered: commands.openProjectRequested()
+    }
+    readonly property Action saveProjectAction: Action {
+        objectName: "commandSaveProject"
+        text: qsTr("Save project &state")
+        shortcut: "Ctrl+Alt+S"
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.saveProjectRequested()
+    }
+    readonly property Action projectSettingsAction: Action {
+        objectName: "commandProjectSettings"
+        text: qsTr("Project &settings…")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.projectSettingsRequested()
     }
     readonly property Action readWatchAction: Action {
         objectName: "commandReadWatch"

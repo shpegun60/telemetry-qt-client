@@ -17,11 +17,14 @@
 
 #include "methods/Methods.hpp"
 #include "WorkspaceState.hpp"
+#include "ProjectState.hpp"
+#include "ProjectFilesModel.hpp"
+#include "ProjectImport.hpp"
+#include "ProjectPresentation.hpp"
 
 #include <QtCore/QSettings>
 #include <QtCore/QPointer>
 #include <QtCore/QStringList>
-#include <QtCore/QTemporaryDir>
 #include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtQml/QQmlApplicationEngine>
@@ -55,13 +58,14 @@ class ConnectionHistory final : public QObject {
     Q_PROPERTY(QVariantMap last READ last NOTIFY changed)
 public:
     static constexpr int limit = 8;
-    // Empty file: the program's own settings.
+    // Empty file: memory only, until the user opens a project.
     explicit ConnectionHistory(const QString& settingsFile = {}, QObject* parent = nullptr);
     ~ConnectionHistory() override;
     QVariantList recent() const { return recent_; }
     QVariantMap last() const { return last_; }
     // The methods this build has: only their entries count towards `limit`.
     void setKnownMethods(const QStringList& methods);
+    Q_INVOKABLE void setStorage(const QString& settingsFile);
     // A connection succeeded; `listed`: whether it goes into `recent` as well.
     // An entry with the same method and label (any case) is replaced.
     Q_INVOKABLE void remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed);
@@ -90,7 +94,7 @@ class Zoom final : public QObject {
 public:
     // Below 80 % the caption falls under 9.5 px (the designer).
     static constexpr int steps[] = {80, 90, 100, 110, 125, 150, 175, 200};
-    // Empty file: the program's own settings.
+    // Empty file: memory only, until the user opens a project.
     explicit Zoom(const QString& settingsFile = {}, QObject* parent = nullptr);
     ~Zoom() override;
     static qreal defaultBody();
@@ -104,6 +108,7 @@ public:
     // The application font at the zoom: before the first window, every item
     // starts at it; the window binds the rest (Main.qml).
     void apply() const;
+    Q_INVOKABLE void setStorage(const QString& settingsFile);
 Q_SIGNALS:
     void changed();
 private:
@@ -118,12 +123,15 @@ struct Options {
     QString startMethod;
     QVariantMap startSettings;
     bool connectAtStart = false;
-    // Empty: the user's own layout in the application configuration directory.
+    // Empty: memory only. An active project selects its own layout file.
     QString layoutFile;
     // The program saves its layout when the window closes; checks may not.
     bool saveLayoutOnClose = true;
-    // Empty: the program's own settings; checks keep theirs apart.
+    // Empty: memory only; checks can supply an isolated file.
     QString settingsFile;
+    // Empty starts without a project. Files are kept only after New/Open.
+    QString projectFolder;
+    bool createProject = false;
 };
 
 // Owns everything the window shows. Members are declared so that the QML engine
@@ -146,6 +154,10 @@ public:
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
+    ProjectState& project() { return project_; }
+    ProjectFilesModel& projectFiles() { return projectFiles_; }
+    ProjectImport& projectImport() { return projectImport_; }
+    ProjectPresentation& projectPresentation() { return *projectPresentation_; }
     QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
@@ -159,7 +171,10 @@ public:
 
 private:
     Options options_;
-    QTemporaryDir temporary_;
+    ProjectState project_;
+    ProjectFilesModel projectFiles_;
+    ProjectImport projectImport_{&project_};
+    QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     telemetry::ux::QtConnectionBinding binding_;
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
@@ -171,6 +186,7 @@ private:
     telemetry::ux::DeviceFileTransfers transfers_{&connection_};
     // The files open in the Viewer, each with its content.
     telemetry::ux::OpenFiles openFiles_;
+    std::unique_ptr<ProjectPresentation> projectPresentation_;
     // The Log - every event, newest first - as the Log dock shows it, and
     // Problems - what is wrong now - which tells the Log of each new one.
     telemetry::ux::LogModel log_;

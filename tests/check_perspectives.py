@@ -18,16 +18,19 @@ if (not client.is_file() or output.exists() or args.output_dir.is_symlink() or
     parser.error('Supply an existing executable and a new directory outside the source workspace')
 output.mkdir(parents=True)
 results = []
+project = output / 'project'
 for name, mode in [('runtime', ['--perspectives-check']), ('restart', ['--expect-perspective', 'files']),
                    ('another-workspace', ['--expect-layout', 'default']),
                    ('empty-selected', ['--expect-perspective-fallback', 'files']),
                    ('corrupt-selected', ['--expect-perspective-fallback', 'files'])]:
     if name in ('empty-selected', 'corrupt-selected'):
-        (output / 'workspace.json.files').write_bytes(b'' if name == 'empty-selected' else b'{ not json')
+        (project / '.telemetry' / 'layout.json.files').write_bytes(b'' if name == 'empty-selected' else b'{ not json')
     command = [str(client), *mode, '--layout-file', str(output / 'workspace.json'),
                '--settings-file', str(output / 'settings.ini')]
     if name == 'another-workspace':
         command[command.index('--layout-file') + 1] = str(output / 'another-workspace.json')
+    else:
+        command += ['--project', str(project)]
     completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, timeout=120)
     (output / f'{name}.log').write_text(completed.stdout, encoding='utf-8')

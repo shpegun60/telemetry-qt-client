@@ -18,8 +18,7 @@ namespace {
 constexpr qint64 maximumLayoutBytes = 4 * 1024 * 1024;
 std::unique_ptr<QSettings> settings(const QString& file)
 {
-    return file.isEmpty() ? std::make_unique<QSettings>()
-                         : std::make_unique<QSettings>(file, QSettings::IniFormat);
+    return std::make_unique<QSettings>(file, QSettings::IniFormat);
 }
 } // namespace
 
@@ -50,12 +49,13 @@ QString WorkspaceState::defaultPath(const QString& key) const
 
 bool WorkspaceState::hasSaved(const QString& key) const
 {
-    return knownKey(key) && QFileInfo::exists(savedPath(key));
+    return knownKey(key) && (saved_.isEmpty() ? savedLayouts_.contains(key) : QFileInfo::exists(savedPath(key)));
 }
 
 QString WorkspaceState::preferredKey() const
 {
-    const auto key = settings(settings_)->value(settingsKey_, QStringLiteral("measure")).toString();
+    const auto key = settings_.isEmpty() ? preferred_
+        : settings(settings_)->value(settingsKey_, QStringLiteral("measure")).toString();
     return knownKey(key) ? key : QStringLiteral("measure");
 }
 
@@ -153,8 +153,9 @@ bool WorkspaceState::restore(const QByteArray& bytes, bool preserveWindow)
     return saver.restoreLayout(bytes);
 }
 
-bool WorkspaceState::persist(const QString& key, QString& why) const
+bool WorkspaceState::persist(const QString& key, QString& why)
 {
+    if (settings_.isEmpty()) { preferred_ = key; return true; }
     auto store = settings(settings_);
     const auto previous = store->value(settingsKey_);
     store->setValue(settingsKey_, key);
@@ -197,9 +198,31 @@ bool WorkspaceState::saveDefault(const QString& key)
     busy_ = true;
     QString why;
     const auto bytes = capture(why);
-    if (bytes.isEmpty() || !store(defaultPath(key), bytes, why))
+    if (bytes.isEmpty() || (!defaults_.isEmpty() && !store(defaultPath(key), bytes, why)))
         return finish(false, failure(true, key, defaultPath(key), why));
+    defaultLayouts_.insert(key, bytes);
     return finish(true);
+}
+
+bool WorkspaceState::loadDefault(const QString& key, QByteArray& bytes, QString& why) const
+{
+    if (!defaults_.isEmpty()) return read(defaultPath(key), bytes, why);
+    bytes = defaultLayouts_.value(key);
+    return preflight(bytes, why);
+}
+
+bool WorkspaceState::loadSaved(const QString& key, QByteArray& bytes, QString& why) const
+{
+    if (!saved_.isEmpty()) return read(savedPath(key), bytes, why);
+    bytes = savedLayouts_.value(key);
+    return preflight(bytes, why);
+}
+
+bool WorkspaceState::keepLayout(const QString& key, const QByteArray& bytes, QString& why)
+{
+    if (!saved_.isEmpty()) return store(savedPath(key), bytes, why);
+    savedLayouts_.insert(key, bytes);
+    return true;
 }
 
 bool WorkspaceState::restoreDefault(const QString& key)
@@ -208,7 +231,7 @@ bool WorkspaceState::restoreDefault(const QString& key)
     busy_ = true;
     QString why;
     QByteArray bytes;
-    if (!read(defaultPath(key), bytes, why))
+    if (!loadDefault(key, bytes, why))
         return finish(false, failure(false, key, defaultPath(key), why));
     if (!restore(bytes, true))
         return finish(false, failure(false, key, defaultPath(key), tr("The docking library refused this arrangement.")));
@@ -223,13 +246,13 @@ bool WorkspaceState::initialize()
     QString why, warning;
     QByteArray bytes;
     bool loaded = false;
-    if (QFileInfo::exists(savedPath(key))) {
-        loaded = read(savedPath(key), bytes, why) && restore(bytes, false);
+    if (hasSaved(key)) {
+        loaded = loadSaved(key, bytes, why) && restore(bytes, false);
         if (!loaded) warning = failure(false, key, savedPath(key), why.isEmpty()
             ? tr("The docking library refused this arrangement.") : why);
     }
     if (!loaded) {
-        if (!read(defaultPath(key), bytes, why))
+        if (!loadDefault(key, bytes, why))
             return finish(false, failure(false, key, defaultPath(key), why));
         if (!restore(bytes, false))
             return finish(false, failure(false, key, defaultPath(key), tr("The docking library refused this arrangement.")));
@@ -247,11 +270,12 @@ bool WorkspaceState::switchTo(const QString& key)
     busy_ = true;
     QString why;
     const auto previous = capture(why);
-    if (previous.isEmpty() || !store(savedPath(current_), previous, why))
+    if (previous.isEmpty() || !keepLayout(current_, previous, why))
         return finish(false, failure(true, current_, savedPath(current_), why));
-    const auto path = QFileInfo::exists(savedPath(key)) ? savedPath(key) : defaultPath(key);
+    const auto path = hasSaved(key) ? savedPath(key) : defaultPath(key);
     QByteArray next;
-    if (!read(path, next, why)) return finish(false, failure(false, key, path, why));
+    if (!(hasSaved(key) ? loadSaved(key, next, why) : loadDefault(key, next, why)))
+        return finish(false, failure(false, key, path, why));
     if (!restore(next, true))
         return finish(false, rollback(previous, failure(false, key, path, tr("The docking library refused this arrangement."))));
     if (!persist(key, why)) return finish(false, rollback(previous, why));
@@ -267,7 +291,7 @@ bool WorkspaceState::resetCurrent()
     const auto previous = capture(why);
     if (previous.isEmpty()) return finish(false, why);
     QByteArray next;
-    if (!read(defaultPath(current_), next, why))
+    if (!loadDefault(current_, next, why))
         return finish(false, failure(false, current_, defaultPath(current_), why));
     if (!restore(next, true))
         return finish(false, rollback(previous, failure(false, current_, defaultPath(current_), tr("The docking library refused this arrangement."))));
@@ -281,9 +305,22 @@ bool WorkspaceState::save()
     busy_ = true;
     QString why;
     const auto bytes = capture(why);
-    if (bytes.isEmpty() || !store(savedPath(current_), bytes, why))
+    if (bytes.isEmpty() || !keepLayout(current_, bytes, why))
         return finish(false, failure(true, current_, savedPath(current_), why));
     if (!persist(current_, why)) return finish(false, why);
     return finish(true);
+}
+
+bool WorkspaceState::setStorage(const QString& savedFile, const QString& settingsFile)
+{
+    if (busy_) return false;
+    saved_ = savedFile;
+    settings_ = settingsFile;
+    defaults_.clear();
+    savedLayouts_.clear();
+    preferred_ = QStringLiteral("measure");
+    settingsKey_ = QStringLiteral("workspace/perspective");
+    ready_ = restored_ = false;
+    return initialize();
 }
 } // namespace telemetry_client

@@ -1,0 +1,268 @@
+// One Session, real emulator TCP and local project files; no GUI gestures. MIT.
+#include "ProjectPresentation.hpp"
+#include "ProjectState.hpp"
+#include "ProjectPresentationCheck.hpp"
+#include "DemoDevice.hpp"
+#include "DeviceServer.hpp"
+#include <Telemetry/UX/QtConnectionBinding.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/FileContent.hpp>
+#include <Telemetry/UX/WatchlistModel.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QPersistentModelIndex>
+#include <QtCore/QThread>
+#include <cstdio>
+#include <functional>
+
+namespace {
+namespace ux = telemetry::ux;
+bool await(const std::function<bool()>& ready)
+{
+    QElapsedTimer clock; clock.start();
+    while (!ready() && clock.elapsed() < 10000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(1);
+    }
+    return ready();
+}
+void settle()
+{
+    QElapsedTimer clock; clock.start();
+    while (clock.elapsed() < 35) { QCoreApplication::processEvents(); QThread::msleep(1); }
+}
+QModelIndex endpoint(ux::DynamicConfiguratorProvider& provider, const QString& group, const QString& name)
+{
+    auto* model = qobject_cast<ux::EndpointModel*>(provider.endpoints());
+    QVector<QModelIndex> parents{QModelIndex{}};
+    while (!parents.isEmpty()) {
+        const auto parent = parents.takeLast();
+        for (int row = 0; row < model->rowCount(parent); ++row) {
+            const auto index = model->index(row, 0, parent);
+            const auto facts = model->endpoint(index);
+            if (facts.isEmpty()) parents.push_back(index);
+            else if (facts.value(QStringLiteral("name")) == name &&
+                     model->data(parent, ux::EndpointModel::NameRole) == group) return index;
+        }
+    }
+    return {};
+}
+QModelIndex gain(ux::DynamicConfiguratorProvider& provider)
+{
+    auto* model = provider.values();
+    const auto root = model->index(0, 0);
+    if (model->canFetchMore(root)) model->fetchMore(root);
+    for (int row = 0; row < model->rowCount(root); ++row) {
+        const auto index = model->index(row, 0, root);
+        if (model->data(index, ux::ValueModel::NameRole) == QStringLiteral("Gain")) return index;
+    }
+    return {};
+}
+QVariantMap binding(const QString& group, const QString& name)
+{
+    return {{QStringLiteral("group"), group}, {QStringLiteral("name"), name}};
+}
+QVariantList held(const QVariantMap& state)
+{
+    return state.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("fields")).toList();
+}
+QVariantMap withFields(QVariantMap state, const QVariantList& fields)
+{
+    auto watch = state.value(QStringLiteral("watchlist")).toMap();
+    watch[QStringLiteral("fields")] = fields;
+    state[QStringLiteral("watchlist")] = watch;
+    return state;
+}
+} // namespace
+
+bool runProjectPresentationCheck(const QString& folder)
+{
+    using telemetry_client::ProjectState;
+    using telemetry_client::ProjectPresentation;
+    unsigned checks = 0;
+    const auto check = [&](bool ok, const char* message) {
+        ++checks;
+        std::printf("Project presentation %s %u: %s\n", ok ? "PASS" : "FAIL", checks, message);
+        std::fflush(stdout);
+        return ok;
+    };
+#define REQUIRE(condition, message) do { if (!check(bool(condition), message)) return false; } while (false)
+    const auto root = QDir(folder).filePath(QStringLiteral("presentation-project"));
+    REQUIRE(!QFileInfo::exists(root), "fresh fixture");
+    ProjectState project;
+    REQUIRE(project.create(root), "project created");
+    const auto notes = project.filePath(QStringLiteral("files/notes.txt"));
+    QFile file(notes);
+    REQUIRE(file.open(QIODevice::WriteOnly) && file.write("original local notes") == 20, "local document created");
+    file.close();
+    demo::DemoDevice device;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    REQUIRE(device.start(options), "real localhost device listens");
+    telemetry::integration::qt::ConnectionSession session;
+    ux::QtConnectionBinding presentation(&session);
+    QObject callbacks;
+    auto* provider = presentation.createProvider(&callbacks);
+    ux::OpenFiles files;
+    unsigned liveCreations = 0;
+    files.setLiveFactory([&](const QString&, QObject*) -> QObject* { ++liveCreations; return nullptr; });
+    ProjectPresentation state(&project, provider, &files, &session);
+    QVariantMap saved{{QStringLiteral("watchlist"), QVariantMap{
+        {QStringLiteral("version"), 1}, {QStringLiteral("intervalMs"), 17},
+        {QStringLiteral("mode"), QStringLiteral("individual")},
+        {QStringLiteral("fields"), QVariantList{binding("measure", "Voltage"), binding("measure", "Current"),
+            binding("signals", "Signal01"), binding("missing", "Field")}}}},
+        {QStringLiteral("openFiles"), QVariantList{
+            QVariantMap{{QStringLiteral("path"), QStringLiteral("files/notes.txt")},
+                {QStringLiteral("devicePath"), QStringLiteral("/notes.txt")}, {QStringLiteral("viewMode"), QStringLiteral("text")}},
+            QVariantMap{{QStringLiteral("path"), QStringLiteral("files/later.txt")}, {QStringLiteral("viewMode"), QStringLiteral("hex")}}}}};
+    REQUIRE(state.restore(saved), "offline metadata restore accepted");
+    REQUIRE(files.count() == 1 && files.contentFor(notes)->loaded() && provider->watchCount() == 0 &&
+            !provider->watchActive() && liveCreations == 0, "only local file opens; no live factory or watch polling");
+    REQUIRE(held(state.capture()) == held(saved) && state.unresolved().size() == 5, "offline desired names and missing documents retained");
+    REQUIRE(state.unavailableCount() == 1 && state.forgetUnresolved() && state.unavailableCount() == 0 &&
+            state.unresolved().size() == 4 && held(state.capture()) == held(saved) && files.count() == 1,
+            "offline forget removes only a confirmed missing local file; waiting field names remain visible");
+    const auto offlineRemembered = state.capture();
+    REQUIRE(!state.forgetUnresolved() && state.capture() == offlineRemembered,
+            "offline fields waiting for admission cannot be mistaken for confirmed missing bindings");
+    REQUIRE(state.restore(saved), "restore resets explicit desired missing-document metadata");
+    unsigned admissionReads = 0;
+    const auto admission = QObject::connect(&session, &telemetry::integration::qt::ConnectionSession::admissionChanged,
+        &callbacks, [&] {
+            if (!session.ready() || admissionReads) return;
+            if (provider->selectEndpoint(endpoint(*provider, "measure", "Counter")) && provider->refresh()) ++admissionReads;
+        });
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()), "connect accepted");
+    REQUIRE(await([&] { return session.ready() && !provider->busy() && provider->watchCount() == 3 &&
+             session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }),
+            "admission foreground read completes, then saved metadata retries without losing names");
+    QObject::disconnect(admission);
+    REQUIRE(admissionReads == 1 && state.unresolved().size() == 2 && provider->watchIntervalMs() == 17 &&
+            provider->watchIndividual() && !provider->watchActive(), "settings restored; missing field and local file stay explicit");
+    REQUIRE(provider->watchlist()->data(provider->watchlist()->index(0, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure.Voltage") &&
+            provider->watchlist()->data(provider->watchlist()->index(1, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure.Current"),
+            "saved order preserved across metadata resolution");
+    settle();
+    const auto requests = device.requests();
+    const auto first = state.capture();
+    settle();
+    REQUIRE(device.requests() == requests && liveCreations == 0 && device.writes() == 0 && device.commands() == 0 &&
+            device.services() == 0, "restoration and capture send no hidden reads or mutations");
+    REQUIRE(held(first) == held(saved) && !held(first).first().toMap().contains(QStringLiteral("id")), "binding stores names, never schema ids");
+    REQUIRE(first.value(QStringLiteral("openFiles")).toList().first().toMap().value(QStringLiteral("viewMode")) == QStringLiteral("text"),
+            "restored viewer mode survives capture without a new mode map");
+    const auto voltage = endpoint(*provider, "measure", "Voltage");
+    const auto voltageId = provider->endpoints()->data(voltage, ux::EndpointModel::EndpointIdRole).toUInt();
+    const auto fingerprint = QStringLiteral("0x%1").arg(session.storage()->schema.fingerprint(), 16, 16, QLatin1Char('0'));
+    const auto overlay = QJsonDocument(QJsonObject{{QStringLiteral("format"), QStringLiteral("telemetry-presentation")},
+        {QStringLiteral("version"), 1}, {QStringLiteral("fingerprint"), fingerprint},
+        {QStringLiteral("entries"), QJsonArray{QJsonObject{{QStringLiteral("category"), 1}, {QStringLiteral("id"), int(voltageId)},
+            {QStringLiteral("role"), QStringLiteral("value")}, {QStringLiteral("path"), QJsonArray{}},
+            {QStringLiteral("label"), QStringLiteral("Pretty voltage")}}}}}).toJson();
+    REQUIRE(presentation.setPresentation(overlay), "friendly endpoint label applied");
+    REQUIRE(provider->endpoints()->data(endpoint(*provider, "measure", "Voltage"), ux::EndpointModel::NameRole) == QStringLiteral("Pretty voltage") &&
+            held(state.capture()) == held(saved), "friendly presentation labels never replace raw group or endpoint bindings");
+    REQUIRE(provider->selectEndpoint(endpoint(*provider, "device", "Config")) && provider->refresh(), "explicit Config read");
+    REQUIRE(await([&] { return !provider->busy(); }), "explicit read completes");
+    presentation.setMutationsAllowed(true);
+    provider->setAllowMutations(true);
+    REQUIRE(provider->beginEdit() && provider->setScalarText(gain(*provider), QStringLiteral("4.25")), "unsaved native draft prepared");
+    const QPersistentModelIndex selected(provider->selectedEndpointIndex());
+    auto* content = files.contentFor(notes);
+    content->setEditing(true);
+    REQUIRE(content->overwrite(0, QByteArray("X")) && content->modified(), "unsaved local bytes prepared");
+    const auto beforeRestore = device.requests();
+    REQUIRE(state.restore(first) && provider->editing() && selected == provider->selectedEndpointIndex() &&
+            provider->values()->data(gain(*provider), ux::ValueModel::EditorTextRole) == QStringLiteral("4.25") &&
+            files.contentFor(notes) == content && content->modified(), "restoring metadata preserves current selection, native draft and document edits");
+    settle();
+    REQUIRE(device.requests() == beforeRestore && device.writes() == 0, "metadata restore never Applies or reloads device data");
+    auto resolved = held(first);
+    resolved.removeLast();
+    REQUIRE(state.unavailableCount() == 2 && state.forgetUnresolved() && state.unavailableCount() == 0 &&
+            state.unresolved().isEmpty() && held(state.capture()) == resolved && provider->watchCount() == 3 &&
+            provider->editing() && provider->selectedEndpointIndex() == selected && content->modified() &&
+            provider->values()->data(gain(*provider), ux::ValueModel::EditorTextRole) == QStringLiteral("4.25"),
+            "explicit forget drops only unavailable saved records and preserves resolved rows, selection and both drafts");
+    settle();
+    REQUIRE(device.requests() == beforeRestore && !state.forgetUnresolved(),
+            "forget performs no device I/O and refuses a second empty removal");
+    REQUIRE(state.restore(first), "explicit saved metadata can be restored again after forgetting");
+    const auto beforeInvalid = state.capture();
+    auto invalid = first;
+    invalid[QStringLiteral("openFiles")] = QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral("../outside.txt")}}};
+    REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid && !state.error().isEmpty(), "unsafe path refuses before changing watch or documents");
+    invalid = withFields(first, QVariantList{binding("measure", "Voltage"), binding("measure", "Voltage")});
+    REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid, "repeated binding preflight is failure atomic");
+    auto badWatch = first.value(QStringLiteral("watchlist")).toMap();
+    badWatch[QStringLiteral("intervalMs")] = QStringLiteral("17");
+    invalid = first; invalid[QStringLiteral("watchlist")] = badWatch;
+    REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid, "typed interval rejects numeric strings without side effects");
+    invalid = first;
+    invalid[QStringLiteral("openFiles")] = QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral(".telemetry/project.json")}}};
+    REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid, "internal metadata cannot become a document");
+    const auto dots = withFields(first, QVariantList{binding("a.b", "c"), binding("a", "b.c")});
+    REQUIRE(state.restore(dots) && held(state.capture()) == held(dots) && state.unresolved().size() == 3,
+            "dot-containing group and endpoint names remain distinct unresolved bindings");
+    REQUIRE(state.restore(first), "original metadata restored");
+    bool reentered = true;
+    const auto reentry = QObject::connect(&state, &ProjectPresentation::changed, &callbacks,
+        [&] { reentered = state.restore(first); });
+    REQUIRE(state.restore(first) && !reentered, "synchronous publication refuses reentrant restore");
+    QObject::disconnect(reentry);
+    provider->cancelEdit();
+    provider->startWatch();
+    REQUIRE(provider->watchActive() && !state.restore(first) && provider->watchActive(), "active watch refuses workspace replacement");
+    provider->stopWatch();
+    REQUIRE(await([&] { return !provider->watchActive(); }), "explicit stop drains accepted watch work");
+    const auto remembered = state.capture();
+    session.disconnect();
+    REQUIRE(provider->watchCount() == 0 && held(state.capture()) == held(remembered), "disconnect clears live rows but retains desired project bindings");
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+            await([&] { return session.ready() && provider->watchCount() == 3; }), "reconnect rebinds current metadata without starting polling");
+    REQUIRE(!provider->watchActive() && device.writes() == 0 && device.commands() == 0 && device.services() == 0,
+            "reconnect never replays a mutation or resumes saved polling");
+    // A different Descriptor has no Signals group. Names absent from that
+    // admission remain saved instead of being rebound by an old numeric id.
+    session.disconnect();
+    device.stop();
+    options.legacyProfile = true;
+    REQUIRE(device.start(options) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()),
+            "a different legacy Descriptor is connected explicitly");
+    REQUIRE(await([&] { return session.ready() && provider->watchCount() == 2 &&
+                session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }) &&
+            held(state.capture()) == held(remembered) && state.unresolved().size() == 3,
+            "changed schema rebinds available names and retains missing Signals binding without numeric fallback");
+    REQUIRE(!provider->watchReadManySupported() && provider->watchIndividual() && !provider->watchActive(),
+            "saved explicit Individual mode remains stopped on a device without ReadMany");
+    // A local missing file can be recovered explicitly, without a device read.
+    QFile later(project.filePath(QStringLiteral("files/later.txt")));
+    REQUIRE(later.open(QIODevice::WriteOnly) && later.write("later") == 5, "missing local file becomes available");
+    later.close();
+    const auto beforeRecovery = device.requests();
+    REQUIRE(state.restore(remembered) && files.count() == 2 && state.unresolved().size() == 2,
+            "explicit restore opens recovered local document and resolves only its missing-file warning");
+    settle();
+    REQUIRE(device.requests() == beforeRecovery && liveCreations == 0, "recovering local files sends no device request");
+    QPointer<ProjectPresentation> doomed = new ProjectPresentation(&project, provider, &files, &session);
+    const auto remove = QObject::connect(provider->watchlist(), &QAbstractItemModel::modelReset, &callbacks,
+        [&] { if (doomed) delete doomed.data(); });
+    const bool deletedResult = doomed->restore(first);
+    REQUIRE(!deletedResult && !doomed, "owner deletion during watch publication is safe and stops the restore");
+    QObject::disconnect(remove);
+    REQUIRE(state.restore(first), "remaining owner can explicitly restore metadata");
+    QPointer<ProjectPresentation> atChanged = new ProjectPresentation(&project, provider, &files, &session);
+    QObject::connect(atChanged, &ProjectPresentation::changed, &callbacks, [&] { delete atChanged.data(); });
+    REQUIRE(atChanged->restore(first) && !atChanged, "owner deletion from final changed signal is safe");
+    session.disconnect();
+    device.stop();
+    std::printf("Project presentation passed: %u checks; real TCP, names/settings/local files, no implicit polling or mutations\n", checks);
+    return true;
+#undef REQUIRE
+}
