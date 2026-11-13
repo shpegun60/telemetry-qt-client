@@ -136,7 +136,7 @@ There are two docks.
   ▾ [ ] logs                 1 file · 128 KiB
       [ ] events.log         128.0 KiB     read
  ─────────────────────────────────────────────────────
-  2 marked · 4.3 KiB          [Open]  [Download 2 files…]
+  2 selected · 4.3 KiB        [Open]  [Download 2 files…]
  ── Transfers ─────────────────────────────────────────
   events.log  ███████░░░░  96 / 128 KiB · 42 KiB/s  Cancel
   2 more waiting                               Cancel all
@@ -150,10 +150,14 @@ There are two docks.
   tree is the device's paths split at `/`. A readable format name only ever
   appears in the Format column, beside the name, never instead of it.
 - **Folders** are virtual, built from the path segments. A folder row shows
-  `n files · total size` in muted text and has a three-state mark.
-- **Marks** choose the files to download. This is the same pattern as the Device
-  tree's watch marks.
-- **The current row** (the keyboard cursor) is what Open acts on.
+  `n files · total size` in muted text.
+- **Selection chooses the files to download**, as in a file explorer (13
+  November 2026, in place of check boxes): a selected row is highlighted. A
+  folder row stands for its files - selecting it selects them all, and a folder
+  with only some of them selected carries a thin line along its edge. The
+  selection is kept by path, so it survives Refresh.
+- **The current row** (the keyboard cursor) is framed while the list has the
+  keyboard; it is what Open acts on.
 - **Size** is right-aligned in tabular digits, from
   `QLocale::formattedDataSize(size, 1, DataSizeIecFormat)`. The exact byte count is
   in the tooltip.
@@ -178,8 +182,8 @@ Files are downloaded for two uses, and both decide how:
   read them, and File › Open file… opens them again in these viewers without a
   device.
 
-- **What is downloaded:** Download acts on the marked files. With none marked, it
-  acts on the current file and says so: `Download events.log…`.
+- **What is downloaded:** Download acts on the selected files. With none
+  selected, it acts on the current file and says so: `Download events.log…`.
 - **Where it goes:**
   - One file opens a save dialog with its name already filled in.
   - Several files open a folder picker, and the virtual folders become real
@@ -250,10 +254,11 @@ again.
 
 | Key | Action |
 |---|---|
-| Up, Down | Move |
+| Click, Ctrl+click, Shift+click | Select that row alone; add or remove it; select the rows from the anchor |
+| Up, Down | Move, the selection with it; with Shift extend it, with Ctrl move alone |
 | Left, Right | Fold or unfold a folder |
-| Space | Mark or unmark the current row |
-| Ctrl+A / Ctrl+Shift+A | Mark every file / clear the marks |
+| Space, Ctrl+Space | Add the current row to the selection, or remove it |
+| Ctrl+A / Esc (or Ctrl+Shift+A) | Select every file / select none |
 | Enter | Open the file, or toggle the folder |
 | Ctrl+S | Download |
 | Ctrl+F, Esc | Focus the filter; Esc clears it and returns to the list |
@@ -271,7 +276,7 @@ again.
 | Enter on a column header | Sort; the sort direction is stated in words |
 
 **Accessible names:**
-- File: `descriptor.bin, 4.2 kibibytes, read only, marked`.
+- File: `descriptor.bin, 4.2 kibibytes, read only`, said as selected when it is.
 - Folder: `logs, folder, 1 file`.
 - Transfer: `events.log, 75 percent`.
 
@@ -784,9 +789,11 @@ The owner asked for a context menu as in Windows Explorer instead of rows of
 buttons.
 - **Double-click or Enter opens** a file. Right-click, the Menu key and Shift+F10
   open the menu: **Open** (bold, first), Open with ▸ (the codec, Table, Text, Hex,
-  Another program), Download…, Copy path, Copy name, Mark for download,
-  Properties. On a folder: Expand, Download folder…, Mark all, Copy path; on a
-  marked set: Download N marked files…, Clear marks, Copy paths.
+  Another program), Download…, Copy path, Copy name, Add to the selection,
+  Properties. On a folder: Expand, Download folder…, Select all files in
+  folder, Copy path; on a selection of two or more: Download N selected
+  files…, Select none, Copy paths. A right click outside the selection selects
+  that row first, as in a file explorer.
 - **A Viewer tab** has a × and the menu Close, Close others, Close tabs to the
   right, Close all, Reload, Save as…, Copy path, Show in folder, Open in another
   program. The Viewer's `⋯` holds the same file actions and the view's options.
