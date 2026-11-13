@@ -215,7 +215,7 @@ Item {
                 visible: !!question.content && question.content.modified
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Edits not saved are saved here first.")
+                text: qsTr("Unsaved edits are saved on this computer first.")
             }
             Label {
                 objectName: "writeToDeviceProblem"

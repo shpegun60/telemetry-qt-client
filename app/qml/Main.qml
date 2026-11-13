@@ -398,6 +398,7 @@ ApplicationWindow {
                             model: openFiles
                             TabButton {
                                 id: viewerTab
+                                documentTab: true
                                 required property int index
                                 required property string name
                                 required property string devicePath
