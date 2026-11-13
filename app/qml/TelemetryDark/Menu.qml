@@ -10,6 +10,9 @@ import QtQuick.Controls.Basic as Basic
 
 T.Menu {
     id: control
+    // A window of its own: a long menu may run past the program's window (or
+    // a small floating dock) instead of stopping at its edge.
+    popupType: T.Popup.Window
 
     // Read again when an item appears, hides or changes its text.
     readonly property real widestItem: {

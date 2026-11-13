@@ -63,7 +63,8 @@ Rectangle {
         width: Math.min(parent.width - 48, 480)
         spacing: Type.tight
         Label {
-            text: qsTr("Connect to a device")
+            objectName: "startHeading"
+            text: card.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Connect to a device")
             font.pointSize: Type.heading
             font.weight: Type.headingWeight
             color: Theme.textPrimary
@@ -79,31 +80,42 @@ Rectangle {
             color: Theme.error
             text: qsTr("The last attempt failed: %1").arg(card.controller.failure)
         }
+        // After a drop with a request in flight: one sentence, then the one
+        // way forward, the primary button. The whole explanation stays in
+        // the connection chip's tooltip.
         Label {
+            objectName: "startRecoveryText"
             visible: card.controller.recoveryPending
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            color: Theme.warning
-            text: card.controller.recoveryExplanation
+            textFormat: Text.PlainText
+            color: Theme.textSecondary
+            text: qsTr("Reconnect to see whether the last request to %1 ran; other devices wait until then.")
+                      .arg(card.controller.recoveryText)
         }
-        ListRow {
+        Button {
             objectName: "startReconnect"
             visible: card.controller.recoveryPending
-            // The one way forward: in the accent colour.
             highlighted: true
             enabled: !card.controller.linkBusy
-            Layout.fillWidth: true
+            Layout.topMargin: Type.padding
             Layout.bottomMargin: Type.groupSpacing
-            text: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
-            onClicked: activated()
-            onActivated: card.controller.retry()
+            text: qsTr("Reconnect")
+            onClicked: card.controller.retry()
+            Accessible.name: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
+            ToolTip.visible: hovered
+            ToolTip.delay: 700
+            ToolTip.text: qsTr("If %1 will not come back, restarting the program gives the request up.")
+                              .arg(card.controller.recoveryText)
         }
+        // Until Reconnect settles it, no other device can be chosen: the
+        // choices wait out of sight rather than greyed without a reason.
         SectionLabel {
-            visible: card.controller.recentShown.length > 0
+            visible: card.controller.recentShown.length > 0 && !card.controller.recoveryPending
             text: qsTr("Recent")
         }
         Repeater {
-            model: card.controller.recentShown
+            model: card.controller.recoveryPending ? [] : card.controller.recentShown
             delegate: StartRow {
                 required property var modelData
                 required property int index
@@ -120,11 +132,12 @@ Rectangle {
             }
         }
         SectionLabel {
+            visible: !card.controller.recoveryPending
             text: qsTr("New connection")
             Layout.topMargin: card.controller.recentShown.length > 0 ? 10 : 0
         }
         Repeater {
-            model: card.controller.methods
+            model: card.controller.recoveryPending ? [] : card.controller.methods
             delegate: StartRow {
                 required property var modelData
                 objectName: "startMethod_" + modelData.id
