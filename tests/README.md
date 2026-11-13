@@ -19,6 +19,22 @@ It checks exact raw values, independent numeric statuses, transaction failures,
 bounded backpressure and project-owned paths. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
 
+## Recorded-history rendering
+
+`telemetry-history-plot-checks <output-prefix>` and
+`telemetry-history-content-checks <output-prefix>` load the client?s actual
+`HistoryPlot.qml`, `HistoryContent.qml` and style resources. They use native Qt
+Graphs and public Qt Test pointer/key events with bounded offline fixture data.
+The first checks zoom, pan, axis alignment after resize, gaps, exact cursor text,
+stale replies and invalid display input. The second checks Follow/Refresh,
+committed viewport publication, exact recording counters and the empty state.
+Both save screenshots and JSON results beside the supplied output prefix and
+reject Qt/QML diagnostics, including renderer teardown.
+
+These fixtures validate the rendering contract. The separate history-reader,
+HistoryView and recording-window checks cover SQLite and project integration;
+rendering fixtures alone do not establish end-to-end database behaviour.
+
 ## Window checks
 
 `telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)

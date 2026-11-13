@@ -9,6 +9,7 @@ import TelemetryControls
 Rectangle {
     id: chip
     required property QtObject provider
+    property var stopHandler: null
     objectName: "pollingChip"
     implicitWidth: pollRow.implicitWidth + 16
     implicitHeight: Type.controlHeight
@@ -29,7 +30,7 @@ Rectangle {
             objectName: "stopPolling"
             text: qsTr("Stop")
             tint: Theme.infoLink
-            onClicked: chip.provider.stopWatch()
+            onClicked: typeof chip.stopHandler === "function" ? chip.stopHandler() : chip.provider.stopWatch()
         }
     }
 }

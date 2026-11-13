@@ -149,6 +149,28 @@ bool ProjectPresentation::fail(const QString& error)
     return false;
 }
 
+bool ProjectPresentation::adoptCurrentWatch()
+{
+    if (changing_ || !usable() || !session_->ready() || !provider_->connected() ||
+        provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
+        return fail(tr("Finish the current operation before adopting the chosen Watchlist."));
+    // A previous admission while no project was open may still be waiting to
+    // apply its empty defaults. Retire that intent before remembering the live
+    // choices; ordinary restore keeps its unresolved/offline semantics.
+    ++generation_;
+    waitingAdmission_ = restoreQueued_ = false;
+    missingFields_.clear();
+    unresolved_.clear();
+    interval_ = -1;
+    membership_ = 0;
+    rememberWatch();
+    const QPointer<ProjectPresentation> alive(this);
+    changing_ = true;
+    auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
+    Q_EMIT changed();
+    return bool(alive);
+}
+
 QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
 {
     if (changing_ || !usable()) return {};

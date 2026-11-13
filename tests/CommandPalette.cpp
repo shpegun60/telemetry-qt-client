@@ -290,7 +290,7 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     provider.addWatchMany({QVariant::fromValue(endpoint(provider.endpoints(), QStringLiteral("Counter")))});
     check(await([&] { return expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool() &&
               palette->property("currentKey").toString() == QStringLiteral("readWatch"); }) &&
-          send(Qt::Key_Return) && await([&] { return !opened() && !app.connection().busy() &&
+          send(Qt::Key_Return) && await([&] { return !opened() && !app.connection().busy() && !app.watchRecording().busy() &&
               peer->property("requests").toULongLong() == beforeDisabled + 1; }),
           "an explicit enabled Read all now runs once through the existing session");
     check(open(window) && query(QStringLiteral("device")) && resultCount() > 1,

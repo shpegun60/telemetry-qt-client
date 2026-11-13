@@ -15,6 +15,7 @@
 #include "ProjectPresentationCheck.hpp"
 #include "ProjectCloseCheck.hpp"
 #include "NativeWarnings.hpp"
+#include "RecordingWindowCheck.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -664,6 +665,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project-check"), QStringLiteral("Check project folders, settings, imports, local documents and restoration in the real window")});
     arguments.addOption({QStringLiteral("project-presentation-check"), QStringLiteral("Check saved watch bindings and local files with a real TCP session")});
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
+    arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
     arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
     arguments.addOption({QStringLiteral("expect-perspective"), QStringLiteral("Restart check: restore the saved Files perspective"), QStringLiteral("key")});
     arguments.addOption({QStringLiteral("expect-perspective-fallback"), QStringLiteral("Restart check: a damaged Files layout falls back with one warning"), QStringLiteral("key")});
@@ -697,7 +699,8 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
                       int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
-                      int(arguments.isSet(QStringLiteral("project-close-check")));
+                      int(arguments.isSet(QStringLiteral("project-close-check"))) +
+                      int(arguments.isSet(QStringLiteral("recording-window-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -729,7 +732,7 @@ int main(int argc, char** argv)
     options.saveLayoutOnClose = false;
     options.settingsFile = arguments.isSet(QStringLiteral("settings-file"))
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
-    if (arguments.isSet(QStringLiteral("project")) || filesCheck) {
+    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck) {
         options.projectFolder = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project"));
         options.createProject = !QFileInfo::exists(QDir(options.projectFolder).filePath(QStringLiteral(".telemetry/project.json")));
@@ -778,6 +781,11 @@ int main(int argc, char** argv)
         const auto path = arguments.value(QStringLiteral("screenshot"));
         if (path.isEmpty())
             return true;
+        // This journey deliberately closes the native window. It captures the
+        // workspace before Close; grabbing a released render surface afterwards
+        // is not supported by the native scene graph.
+        if (arguments.isSet(QStringLiteral("recording-window-check")))
+            return QFileInfo::exists(path);
         if (window.grabWindow().save(path))
             return true;
         std::fprintf(stderr, "Could not save screenshot: %s\n", qPrintable(path));
@@ -794,6 +802,8 @@ int main(int argc, char** argv)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (commandPaletteCheck)
             return runCommandPaletteCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("recording-window-check")))
+            return runRecordingWindowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("endpoint-selection-check")))
             return runEndpointSelectionCheck();
         if (arguments.isSet(QStringLiteral("endpoint-selection-ui-check")))

@@ -1,0 +1,266 @@
+// Main.qml project gate, native Watch buttons and pre-close recording drain. MIT.
+#include "RecordingWindowCheck.hpp"
+#include "App.hpp"
+#include "DemoDevice.hpp"
+#include "DeviceServer.hpp"
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFileInfo>
+#include <QtCore/QThread>
+#include <QtCore/QUuid>
+#include <QtGui/QImage>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
+#include <QtTest/QTest>
+#include <cstdio>
+#include <functional>
+
+namespace {
+namespace ux = telemetry::ux;
+bool await(const std::function<bool()>& ready)
+{
+    QElapsedTimer clock; clock.start();
+    while (!ready() && clock.elapsed() < 15000) {
+        QCoreApplication::processEvents();
+        QThread::msleep(1);
+    }
+    return ready();
+}
+QVariant call(QObject* object, const char* method, const QVariant& first = {}, const QVariant& second = {})
+{
+    QVariant result;
+    if (second.isValid()) QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, first), Q_ARG(QVariant, second));
+    else if (first.isValid()) QMetaObject::invokeMethod(object, method,
+        Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, first));
+    else QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result));
+    return result;
+}
+QVariant expression(QObject* object, const QString& text)
+{
+    QQmlExpression code(qmlContext(object), object, text);
+    return code.evaluate();
+}
+QQuickItem* item(QQuickItem* parent, const QString& name, const QString& text = {})
+{
+    if (!parent || !parent->isVisible()) return nullptr;
+    if (parent->objectName() == name && (text.isEmpty() || parent->property("text").toString() == text)) return parent;
+    for (auto* child : parent->childItems())
+        if (auto* found = item(child, name, text)) return found;
+    return nullptr;
+}
+QQuickItem* popupButton(QObject* popup, const QString& text)
+{
+    auto* content = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+    if (!content || !content->parentItem()) return nullptr;
+    const std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->isVisible() && parent->property("text").toString().remove(QLatin1Char('&')) == text &&
+            parent->property("enabled").toBool() && parent->width() > 0 && parent->height() > 0) return parent;
+        for (auto* child : parent->childItems()) if (auto* found = find(child)) return found;
+        return nullptr;
+    };
+    return find(content->parentItem());
+}
+bool click(QQuickItem* target)
+{
+    if (!target || !target->window() || !target->isVisible() || !target->isEnabled() ||
+        target->width() <= 0 || target->height() <= 0) return false;
+    QList<QQuickItem*> parents;
+    for (auto* parent = target; parent; parent = parent->parentItem()) parents.prepend(parent);
+    for (auto* parent : parents) parent->ensurePolished();
+    auto* window = target->window();
+    window->requestActivate();
+    if (!QTest::qWaitForWindowActive(window)) return false;
+    const auto scene = target->mapToScene({target->width() / 2, target->height() / 2});
+    if (scene.x() < 0 || scene.y() < 0 || scene.x() >= window->width() || scene.y() >= window->height()) return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
+    return true;
+}
+QModelIndex endpoint(QAbstractItemModel* model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row != model->rowCount(parent); ++row) {
+        const auto index = model->index(row, 0, parent);
+        if (index.data(ux::EndpointModel::IsEndpointRole).toBool() && index.data(ux::EndpointModel::NameRole) == name) return index;
+        if (const auto found = endpoint(model, name, index); found.isValid()) return found;
+    }
+    return {};
+}
+bool closedRuns(const QString& path, int wanted)
+{
+    const auto name = QUuid::createUuid().toString();
+    bool good = false;
+    {
+        auto db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY"));
+        db.setDatabaseName(path);
+        if (db.open()) {
+            QSqlQuery query(db);
+            good = query.exec(QStringLiteral("SELECT count(*) FROM runs WHERE state='closed'")) && query.next() && query.value(0).toInt() == wanted;
+        }
+        db.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    return good;
+}
+} // namespace
+
+bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
+    const QString& artifactRoot, const QString& screenshot)
+{
+    unsigned checks = 0;
+    const auto check = [&](bool good, const char* text) {
+        std::printf("Recording UI %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, text);
+        std::fflush(stdout);
+        return good;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    auto* root = app.root();
+    auto& provider = app.device();
+    auto& recording = app.watchRecording();
+    auto& history = app.historyView();
+    REQUIRE(root && !app.project().active() && !app.connection().ready() && !recording.busy(),
+        "fresh native window has no implicit project or recording");
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.deviceId = QStringLiteral("RECORDING-WINDOW-CHECK");
+    REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
+            app.deviceFiles().available() && !app.deviceFiles().loading() &&
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }),
+        "one real localhost peer completes admission, identity and ordinary device-file discovery");
+    for (const auto& name : {QStringLiteral("Voltage"), QStringLiteral("Counter")}) {
+        const auto field = endpoint(provider.endpoints(), name);
+        REQUIRE(field.isValid() && provider.addWatchMany({QVariant::fromValue(field)}).value("added").toInt() == 1,
+            "a real scalar is chosen without sending a read");
+    }
+    provider.setWatchIntervalMs(10);
+    REQUIRE(call(root, "showPanelByName", QStringLiteral("watch")).toBool() &&
+        await([&] { return item(window.contentItem(), QStringLiteral("startWatchButton")); }),
+        "the real Watchlist is visible with its shared Start button");
+    const auto watched = provider.watchCount();
+    const auto requests = peer.requests();
+    auto* required = root->findChild<QObject*>(QStringLiteral("projectRequiredDialog"));
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) && required &&
+        await([&] { return required->property("opened").toBool(); }),
+        "native Watch Start requests a project before starting recording");
+    REQUIRE(!recording.busy() && !provider.watchActive() && peer.requests() == requests && !app.project().active(),
+        "the project decision sends zero TCP requests and creates no implicit project");
+    REQUIRE(click(popupButton(required, QStringLiteral("Cancel"))) &&
+        await([&] { return !required->property("visible").toBool(); }),
+        "actual Cancel closes the project decision");
+    REQUIRE(peer.requests() == requests && !recording.busy() && provider.watchCount() == watched &&
+        expression(root, QStringLiteral("afterProjectOpened === null")).toBool(),
+        "Cancel clears the pending continuation without changing chosen Fields or sending requests");
+
+    bool startingHadNoReads = false, pendingAfterReady = true, finishedOnlyAfterDrain = true, previouslyPending = false;
+    int startedRequests = 0, completions = 0, finishes = 0;
+    QObject callbacks;
+    QObject::connect(&recording, &telemetry_client::WatchRecording::changed, &callbacks, [&] {
+        if (recording.starting() && !provider.watchActive() && peer.requests() == requests) startingHadNoReads = true;
+    });
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::stateChanged, &callbacks, [&] {
+        const bool pending = provider.watchPending();
+        const bool accepted = pending && !previouslyPending;
+        previouslyPending = pending;
+        if (!accepted) return;
+        ++startedRequests;
+        pendingAfterReady = pendingAfterReady && recording.busy() &&
+            recording.progress().state == telemetry_client::RecordingStore::State::Recording;
+    });
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::watchCompleted, &callbacks,
+        [&](const ux::WatchFrame&) { ++completions; });
+    QObject::connect(&recording, &telemetry_client::WatchRecording::finished, &callbacks, [&](const QString&) {
+        ++finishes;
+        finishedOnlyAfterDrain = finishedOnlyAfterDrain && !provider.watchPending() && !provider.watchActive() &&
+            recording.progress().accepted == recording.progress().committed;
+    });
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) &&
+        await([&] { return required->property("opened").toBool(); }), "a second explicit Start asks again");
+    // The folder chooser calls activateProject after it closes this question.
+    // Drive that actual QML entry without opening a platform-native file picker.
+    QMetaObject::invokeMethod(required, "close");
+    const auto project = QDir(artifactRoot).filePath(QStringLiteral("Recorded project"));
+    const bool activatedProject = !QFileInfo::exists(project) && call(root, "activateProject", project, true).toBool();
+    const bool resumed = activatedProject && await([&] {
+        return app.project().active() && !root->property("projectChanging").toBool() && recording.busy() && provider.watchActive();
+    });
+    if (!resumed) std::printf("Recording UI project diagnostic: activated=%d active=%d changing=%d fields=%d watch=%d recording=%d state=%d error=%s projectError=%s continuationNull=%d\n",
+        activatedProject, app.project().active(), root->property("projectChanging").toBool(), provider.watchCount(),
+        provider.watchActive(), recording.busy(), int(recording.progress().state), qPrintable(recording.error()),
+        qPrintable(app.project().error()), expression(root, QStringLiteral("afterProjectOpened === null")).toBool());
+    REQUIRE(resumed,
+        "New project resumes the explicit Start only after project storage and recording metadata are ready");
+    REQUIRE(provider.watchCount() == watched && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
+        startingHadNoReads && startedRequests > 0 && pendingAfterReady,
+        "New project preserves the chosen Watchlist and no accepted read precedes committed recording metadata");
+    REQUIRE(await([&] { return completions > 0; }) && click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Stop"))) &&
+        await([&] { return !recording.busy() && !provider.watchActive() && !provider.watchPending(); }),
+        "actual Stop halts new polling, drains the accepted request and flushes the worker");
+    REQUIRE(finishes == 1 && finishedOnlyAfterDrain && recording.progress().committed > 0 &&
+        recording.progress().committed == recording.progress().accepted && !recording.hasUnsavedTerminal(),
+        "recording publishes Finished only after all accepted results are saved");
+    const auto database = recording.databasePath();
+    REQUIRE(database.startsWith(app.project().deviceFilesRoot() + QLatin1Char('/')) && QFileInfo::exists(database) && closedRuns(database, 1),
+        "real SQLite history is retained under the active project and its first run is closed");
+    history.refresh();
+    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && history.series().size() == watched && !history.points().isEmpty(); }),
+        "the actual app reads its committed recording through the independent history worker");
+    REQUIRE(expression(root, QStringLiteral("workspaceViews.show('trend')")).toBool() &&
+        await([&] { return item(window.contentItem(), QStringLiteral("historyPlot")) != nullptr; }),
+        "the existing Trend dock presents the project history graph");
+    const auto queriesAt = peer.requests();
+    const auto x = history.points().first().toMap().value(QStringLiteral("x")).toDouble();
+    REQUIRE(history.cursor(x, QStringLiteral("native-exact")) && await([&] {
+        return history.cursorResult().value(QStringLiteral("token")) == QStringLiteral("native-exact");
+    }) && !history.cursorResult().value(QStringLiteral("text")).toString().isEmpty(),
+        "the actual stored sample exposes exact cursor text with an independent response token");
+    REQUIRE(call(root, "saveProject").toBool(), "Save project includes the selected recorded Field");
+    const auto recordedView = app.project().state().value(QStringLiteral("recordingView")).toMap();
+    REQUIRE(recordedView.value(QStringLiteral("database")).toString() == app.project().relativePath(database) &&
+        recordedView.value(QStringLiteral("session")).metaType().id() == QMetaType::QString &&
+        !recordedView.value(QStringLiteral("runId")).toString().isEmpty(),
+        "project metadata keeps a relative history path and exact run/session/Field identity");
+    REQUIRE(history.restore({}) && !history.hasDatabase(), "clearing a presentation does not remove the recording file");
+    call(root, "restoreProject", false);
+    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && !history.points().isEmpty(); }) &&
+        !history.follow() && peer.requests() == queriesAt,
+        "restoring the saved history does not poll the device or resume Follow");
+    call(root, "openLocalFile", database);
+    REQUIRE(await([&] { return !history.busy() && !history.points().isEmpty(); }) && peer.requests() == queriesAt &&
+        app.openFiles().rowOf(database) < 0,
+        "opening the project SQLite file reveals history without creating a binary editor or device request");
+    if (!screenshot.isEmpty()) REQUIRE(window.grabWindow().save(screenshot), "native recorded-workspace screenshot is retained");
+
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&
+        await([&] { return recording.busy() && provider.watchActive(); }),
+        "a new run requires another explicit native Start");
+    const auto other = QDir(artifactRoot).filePath(QStringLiteral("Forbidden while recording"));
+    REQUIRE(!call(root, "activateProject", other, true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
+        !QFileInfo::exists(other), "project change is refused while recording owns accepted work");
+    auto* projectError = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+    REQUIRE(projectError && await([&] { return projectError->property("opened").toBool(); }) &&
+        click(popupButton(projectError, QStringLiteral("OK"))) &&
+        await([&] { return !projectError->property("visible").toBool(); }),
+        "project refusal is visible and its real OK button dismisses the explanation");
+    REQUIRE(await([&] { return provider.watchPending(); }), "a real accepted Watch request is pending before native Close");
+    REQUIRE(!window.close() && window.isVisible() && root->property("closingAfterRecording").toBool(),
+        "native Close is vetoed while the accepted request and recording still need draining");
+    REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
+        "the real window hides only after the final terminal result and worker flush complete");
+    REQUIRE(finishes == 2 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
+        closedRuns(database, 2), "both explicit runs are durably closed before window teardown");
+    const auto stoppedAt = peer.requests();
+    QCoreApplication::processEvents();
+    REQUIRE(peer.requests() == stoppedAt && !provider.watchActive(), "close does not replay or automatically restart Watch");
+    REQUIRE(app.warnings() == 0, "the complete native recording workflow emits no QML warnings");
+    std::printf("Recording UI: %u checks\n", checks);
+    return true;
+#undef REQUIRE
+}

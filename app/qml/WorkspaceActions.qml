@@ -11,6 +11,19 @@ QtObject {
     required property QtObject zoom
     required property QtObject workspace
     required property QtObject project
+    property var watchStartHandler: null
+    property var watchStopHandler: null
+    property bool watchOperationActive: false
+    readonly property bool watchActive: provider.watchActive || watchOperationActive
+    function startWatch(polling) {
+        if (typeof watchStartHandler === "function") watchStartHandler(polling)
+        else if (polling) provider.startWatch()
+        else provider.refreshWatch()
+    }
+    function stopWatch() {
+        if (typeof watchStopHandler === "function") watchStopHandler()
+        else provider.stopWatch()
+    }
     property bool projectBusy: false
     property bool layoutReady: false
     signal openFileRequested()
@@ -119,15 +132,15 @@ QtObject {
         objectName: "commandReadWatch"
         text: qsTr("&Read all now")
         shortcut: "F5"
-        enabled: commands.session.ready && commands.provider.watchCount > 0 && !commands.provider.watchActive
-        onTriggered: commands.provider.refreshWatch()
+        enabled: commands.session.ready && commands.provider.watchCount > 0 && !commands.watchActive
+        onTriggered: commands.startWatch(false)
     }
     readonly property Action pollWatchAction: Action {
         objectName: "commandPollWatch"
-        text: commands.provider.watchActive ? qsTr("&Stop polling") : qsTr("&Start polling")
+        text: commands.watchActive ? qsTr("&Stop polling") : qsTr("&Start polling")
         shortcut: "Ctrl+F5"
-        enabled: commands.session.ready && commands.provider.watchCount > 0
-        onTriggered: commands.provider.watchActive ? commands.provider.stopWatch() : commands.provider.startWatch()
+        enabled: commands.watchActive || (commands.session.ready && commands.provider.watchCount > 0)
+        onTriggered: commands.watchActive ? commands.stopWatch() : commands.startWatch(true)
     }
     readonly property Action findAction: Action {
         objectName: "commandFindEndpoint"

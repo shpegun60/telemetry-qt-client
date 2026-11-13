@@ -24,10 +24,24 @@ the [connection methods](CONNECTION_METHODS.md).
 
 ## Current checkpoint — 13 November 2026
 
-**The whole roadmap is not complete.** The latest accepted client slice is the
-command palette, shared host Actions and Views, and independent Measure / Files /
-Diagnose perspectives. The 24 passing client check groups establish the behaviour
-implemented at `e3fd3cc`; they do not establish the planned features below.
+**The whole roadmap is not complete.** P-1's explicit project workspace is
+implemented, followed by coordinated endpoint selection and the more compact
+default dock arrangements (`78968bf`). Project-owned recording storage is in
+`f9b7ac9`; the first integrated window recording/history slice now adds Start/Stop,
+draining and commit acknowledgement, offline history selection, and the Qt Graphs
+Trend with zoom, pan, exact cursor lookup and Follow latest. The integrated
+Windows suite passed 39/39 groups with unchanged inputs. The Core/Sql storage,
+reader and presentation also passed Linux ASan/UBSan checks. These are local
+results, separate from remote CI and hardware; source hashes and limits are in
+the [acceptance receipt](evidence/history-2026-11-13/acceptance.json).
+
+The maintained checks under `tests/` cover project ownership and restoration,
+endpoint activation, recording storage, readonly historical queries, history
+presentation and the native recording window. They are separate evidence from
+remote CI and physical-device qualification. [Projects](PROJECTS.md),
+[Watch history](HISTORY.md) and [Recording storage](RECORDING_STORAGE.md) describe
+the current implemented contracts; the detailed roadmap rows and dated design
+sections below retain the broader scope and original proposals.
 
 The architect, designer and consumer read all 266 tracked Markdown files in the
 three repositories at the audit's input revisions. This was a documentation and
@@ -37,9 +51,9 @@ Historical receipts retain their original source identities. An old proposal's
 
 | Area | Implemented foundation | Still to implement |
 | --- | --- | --- |
-| Host workspace | Shared Actions/Views, command palette, saved perspectives, typed Problems/Log | Public UX command/view contexts; layout A's per-document docks and editor area; QML module/cache compilation |
-| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling, one-series bounded Trend | Full resizable measurement table, struct-member rows, multiple Trend series, device time/validity, recording/export |
-| Project state | New/Open, project-owned working files, name settings, local file explorer, asynchronous import, saved watch names/interval/open files and layouts | Recorded history and Trend-series state; connection credentials remain outside project metadata |
+| Host workspace | Shared Actions/Views, command palette, saved perspectives, typed Problems/Log, guarded Device-tree/Details selection with independent Compare, compact defaults for new/reset layouts | Public UX command/view contexts; layout A's per-document docks and editor area; QML module/cache compilation |
+| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling; first project recording and one-series historical Trend with zoom/pan/cursor/Follow | Full resizable measurement table, struct-member rows, multiple Trend series, device time/validity, statistics, export and Grafana integration |
+| Project state | New/Open, project-owned working files, name settings, local file explorer, asynchronous import, saved watch names/interval/open files/layouts; exact recording database and saved local history-series selection | Broader multi-series view state and retention policy; connection credentials remain outside project metadata |
 | Device files | List/Stat/Read/Write/Save through the session queue, transfers, format viewers, editing, files-only connections | Worker-thread parsing of large files, staged preparation/progressive table publication, the remaining files-only guidance and focus flows |
 | Simple application integration | SDK Qt and JS Sessions, ReadMany/Batch, shared UX providers and existing starters | QML-owned `TelemetrySession`, access by path, ready shared host server, the complete 15-minute starter |
 | Connection methods | TCP and emulated-device methods; SDK Link/Framer/LinkTransport split | Generic owned-transport Session entry point, serial method/decomposition, typed connection errors, additional framings, explicit recovery abandonment |
@@ -52,10 +66,13 @@ close the missing features. The detailed rows below distinguish a complete slice
 from an implemented first part; dated design sections remain the design record.
 
 V-1 is implemented in SDK `306f54e`; exact raw runtime endpoint lookup is in
-`4e1b368`. The active slice is P-1's project workspace, with native checks and
-designer review of the integrated window. Recording and Trend v2 follow this
-storage boundary. Their planned interactions and Qt Graphs design are not yet
-implemented. Layout A's editor area is also still a separate slice.
+`4e1b368`. P-1's project boundary now owns recording and the first historical
+Trend implementation; SQLite and Qt Graphs remain client dependencies rather
+than portable SDK/UX requirements. This is a first part of R-1/S3-E, not their
+whole scope: device timestamps, multi-series overlays, statistics, CSV/history
+export, Grafana and automatic retention are not implemented. Normal reopening
+does not reconnect, resume Watch or replay a mutation. Layout A's editor area
+also remains a separate slice.
 
 ## Decisions taken (owner, 11 November 2026)
 

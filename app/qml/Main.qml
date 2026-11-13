@@ -87,7 +87,10 @@ ApplicationWindow {
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject
-        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active
+        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
+        watchOperationActive: watchRecording.busy
+        watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
+        watchStopHandler: function() { window.stopRecordedWatch() }
         onNewProjectRequested: window.chooseProject(true)
         onOpenProjectRequested: window.chooseProject(false)
         onSaveProjectRequested: window.saveProject()
@@ -172,7 +175,11 @@ ApplicationWindow {
                 panelOpen: selector.panelOpen
                 onDetailsRequested: workspaceActions.problemsAction.trigger()
             }
-            PollingChip { provider: device; visible: device.watchActive }
+            PollingChip {
+                provider: device
+                visible: device.watchActive
+                stopHandler: function() { window.stopRecordedWatch() }
+            }
             ToolSeparator {}
             // The Viewer's file in front: Edit, Save, Write to the device, Undo, Redo.
             FileEditTools {
@@ -278,6 +285,9 @@ ApplicationWindow {
                     visible: !connection.filesOnly
                     anchors.fill: parent
                     provider: device
+                    operationActive: watchRecording.busy
+                    startHandler: function(polling) { window.startRecordedWatch(polling) }
+                    stopHandler: function() { window.stopRecordedWatch() }
                     expanded: true
                     collapsible: false
                     framed: false
@@ -364,14 +374,17 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(320, 220)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                Loader { anchors.fill: parent; visible: !connection.filesOnly; source: "qrc:/TrendContent.qml" }
+                Loader {
+                    anchors.fill: parent
+                    sourceComponent: TrendContent { onShowWatchlistRequested: workspaceViews.show("watch") }
+                }
                 Label {
                     objectName: "filesOnlyTrendHint"
                     anchors.centerIn: parent
                     width: parent.width - 2 * Type.groupSpacing
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    visible: connection.filesOnly
+                    visible: connection.filesOnly && !historyView.hasDatabase
                     text: qsTr("Telemetry is unavailable on this device.")
                     color: Theme.textSecondary
                 }
@@ -936,6 +949,34 @@ ApplicationWindow {
 
     property bool projectChanging: false
     property var afterProjectOpened: null
+    function startRecordedWatch(polling) {
+        if (watchRecording.busy || projectChanging) return
+        if (watchRecording.hasUnsavedTerminal) {
+            unsavedRecording.open()
+            return
+        }
+        if (!requireProject(function() { window.startRecordedWatch(polling) })) return
+        if (!watchRecording.begin(polling)) projectProblem(watchRecording.error)
+    }
+    function stopRecordedWatch() {
+        if (watchRecording.busy) watchRecording.stop()
+        else device.stopWatch()
+    }
+    Connections {
+        target: watchRecording
+        function onChanged() {
+            if (watchRecording.error.length > 0)
+                window.problemsModel.raise("recording.storage", 2, qsTr("History"), watchRecording.error)
+            else window.problemsModel.resolve("recording.storage")
+        }
+        function onFinished(databasePath) {
+            projectFiles.refresh()
+            if (window.closingAfterRecording) {
+                window.closingAfterRecording = false
+                Qt.callLater(window.close)
+            }
+        }
+    }
     function projectProblem(message) {
         projectError.message = message
         projectError.open()
@@ -955,13 +996,13 @@ ApplicationWindow {
     }
     function activateProject(folder, creating) {
         if (projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -979,7 +1020,7 @@ ApplicationWindow {
             window.deviceVersions = ({})
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
-            Qt.callLater(window.restoreProject)
+            Qt.callLater(function() { window.restoreProject(creating) })
         }
         const names = openFiles.modifiedNames()
         if (names.length > 0)
@@ -1006,6 +1047,7 @@ ApplicationWindow {
             return false
         }
         Object.assign(state, presentation)
+        state.recordingView = historyView.capture()
         state.filesExplorer = filesExplorer.state()
         state.currentPerspective = workspaceState.currentKey
         if (!workspaceState.save()) {
@@ -1018,11 +1060,20 @@ ApplicationWindow {
         }
         return true
     }
-    function restoreProject() {
+    function restoreProject(keepCurrentWatch) {
         if (!project.active) return
         const state = project.state
         filesExplorer.restoreState(state.filesExplorer)
-        if (!projectPresentation.restore(state))
+        if (!historyView.restore(state.recordingView || ({})))
+            projectProblem(historyView.error)
+        if (keepCurrentWatch === true) {
+            // A new project adopts the Fields already chosen by its user. It
+            // must not clear them in the middle of Start -> Choose project.
+            if (connection.ready && !projectPresentation.adoptCurrentWatch()) {
+                afterProjectOpened = null
+                projectProblem(projectPresentation.error)
+            }
+        } else if (!projectPresentation.restore(state))
             projectProblem(projectPresentation.error)
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
@@ -1310,11 +1361,16 @@ ApplicationWindow {
     // Called by the native close filter before docking sees the Close event.
     // Refusing a close must leave every dock and unsaved editor in place.
     property bool closeDecisionPending: false
+    property bool closingAfterRecording: false
     function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()
         if (window.quitting)
             return true
-        if (projectChanging || closeDecisionPending || closingAfterImport) return false
+        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording) return false
+        if (watchRecording.hasUnsavedTerminal) {
+            unsavedRecording.open()
+            return false
+        }
         if (projectImport.active) {
             window.closingAfterImport = true
             projectImport.cancel()
@@ -1323,9 +1379,16 @@ ApplicationWindow {
         const persist = function() {
             return project.active ? window.saveProject() : !shouldSaveLayout || workspaceState.save()
         }
+        const finishRecording = function() {
+            if (!watchRecording.busy) return true
+            window.closingAfterRecording = true
+            watchRecording.stop()
+            return false
+        }
         const names = openFiles.modifiedNames()
         if (names.length === 0) {
             if (!persist()) return false
+            if (!finishRecording()) return false
             window.quitting = true
             return true
         }
@@ -1334,6 +1397,7 @@ ApplicationWindow {
                            function() {
                                window.closeDecisionPending = false
                                if (!persist()) return
+                               if (!finishRecording()) return
                                window.quitting = true
                                window.close()
                            })
@@ -1347,6 +1411,36 @@ ApplicationWindow {
     UnsavedChangesDialog {
         id: unsavedChanges
         onRejected: window.closeDecisionPending = false
+    }
+    Dialog {
+        id: unsavedRecording
+        objectName: "unsavedRecordingDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(window.width - 2 * Type.groupSpacing, 560)
+        modal: true
+        title: qsTr("History could not be saved")
+        standardButtons: Dialog.Cancel
+        ColumnLayout {
+            width: parent.width
+            spacing: Type.spacing
+            Label {
+                Layout.fillWidth: true
+                text: watchRecording.error
+                wrapMode: Text.Wrap
+                color: Theme.textPrimary
+            }
+            Button {
+                text: qsTr("Copy unsaved response")
+                enabled: watchRecording.hasUnsavedTerminal
+                onClicked: Clipboard.setText(watchRecording.unsavedTerminalJson())
+            }
+            Button {
+                text: qsTr("Discard unsaved response")
+                enabled: watchRecording.hasUnsavedTerminal && !watchRecording.busy
+                onClicked: if (watchRecording.discardUnsavedTerminal()) unsavedRecording.close()
+            }
+        }
     }
     function currentViewer() {
         // count read here so a binding calling this follows the pages too.
@@ -1532,6 +1626,11 @@ ApplicationWindow {
         if (!requireProject(function() { window.openLocalFile(localFile) })) return -1
         if (project.relativePath(localFile).length === 0) {
             if (!projectImport.start(localFile)) projectProblem(projectImport.error)
+            return -1
+        }
+        if (localFile.toLowerCase().endsWith(".sqlite")) {
+            if (historyView.open(localFile)) workspaceViews.show("trend")
+            else projectProblem(historyView.error)
             return -1
         }
         // Activating a file already open must focus its existing draft, never

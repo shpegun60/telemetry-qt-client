@@ -1,0 +1,314 @@
+#include "RecordingHistory.hpp"
+#include "RecordingStore.hpp"
+#include <QtCore/QCoreApplication>
+#include <QtCore/QCryptographicHash>
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QEvent>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QPointer>
+#include <QtCore/QTemporaryDir>
+#include <QtCore/QThread>
+#include <QtCore/QTimer>
+#include <QtCore/QUuid>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
+#include <QtSql/QSqlError>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <functional>
+#include <optional>
+#include <set>
+using namespace telemetry_client;
+namespace {
+int checks = 0, failures = 0, warnings = 0;
+#define CHECK(x) do { ++checks; if (!(x)) { ++failures; std::fprintf(stderr,"FAIL %d: %s\n",__LINE__,#x); } } while(false)
+void messages(QtMsgType type, const QMessageLogContext&, const QString& text)
+{
+    if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) ++warnings;
+    std::fprintf(stderr,"Qt: %s\n",qPrintable(text));
+}
+bool waitFor(const std::function<bool()>& done)
+{
+    QElapsedTimer timer; timer.start();
+    while (!done() && timer.elapsed() < 10000) { QCoreApplication::processEvents(); QThread::msleep(1); }
+    return done();
+}
+HistoryResult read(RecordingHistory& reader, HistoryRequest request)
+{
+    std::optional<HistoryResult> result;
+    QObject context;
+    QObject::connect(&reader, &RecordingHistory::finished, &context, [&](HistoryResult value) {
+        CHECK(QThread::currentThread() == QCoreApplication::instance()->thread()); result = std::move(value);
+    });
+    const auto token = reader.query(request);
+    CHECK(token != 0);
+    CHECK(waitFor([&] { return result.has_value(); }));
+    if (!result) { reader.cancel(); return {}; }
+    CHECK(result->token == token && result->generation == request.generation && !reader.busy());
+    return std::move(*result);
+}
+class CancelAtDelivery final : public QObject {
+public:
+    explicit CancelAtDelivery(RecordingHistory& reader) : reader(reader) { reader.installEventFilter(this); }
+    bool invoked = false;
+protected:
+    bool eventFilter(QObject* receiver,QEvent* event) override {
+        if(receiver==&reader && event->type()==QEvent::MetaCall && reader.busy()) {
+            invoked=true;reader.cancel();
+        }
+        return false;
+    }
+private:
+    RecordingHistory& reader;
+};
+class Db {
+public:
+    explicit Db(const QString& path) : name(QUuid::createUuid().toString()), db(QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name))
+    { db.setDatabaseName(path); CHECK(db.open()); }
+    ~Db() { db.close(); db = {}; QSqlDatabase::removeDatabase(name); }
+    void exec(const QString& text) { QSqlQuery q(db); CHECK(q.exec(text)); }
+private:
+    QString name; QSqlDatabase db;
+};
+RecordedSession session(qint64 key)
+{
+    RecordedSession result;
+    result.key = key; result.nativeSession = QString::number(key); result.admission = QStringLiteral("admission-%1").arg(key);
+    result.fingerprint = QByteArray(8,char(key)); result.utcMs = 1000; result.monotonicNs = 0;
+    result.fields = {{1,QStringLiteral("dotted.group"),QStringLiteral("Sensor.Value"),RecordedScalar::F64,false},
+        {2,QStringLiteral("dotted.group"),QStringLiteral("ExactU64"),RecordedScalar::U64,false},
+        {3,QStringLiteral("dotted.group"),QStringLiteral("ExactNaN"),RecordedScalar::F32,false},
+        {4,QStringLiteral("dotted.group"),QStringLiteral("ExactS64"),RecordedScalar::S64,false},
+        {5,QStringLiteral("dotted.group"),QStringLiteral("EnumU16"),RecordedScalar::U16,true},
+        {6,QStringLiteral("dotted.group"),QStringLiteral("SignedExact"),RecordedScalar::S64,false}};
+    return result;
+}
+RecordingContext context(const QString& root, QString relative = QStringLiteral("devices/source_1/recordings/history.sqlite"))
+{
+    RecordingContext result;
+    result.projectRoot = QFileInfo(root).canonicalFilePath(); result.relativeDatabase = relative;
+    result.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    result.sourceId = QStringLiteral("source_1"); result.sourceConfidence = QStringLiteral("connection-local");
+    result.startedUtcMs = 1000; result.monotonicOriginNs = 0; result.initialSession = session(1);
+    return result;
+}
+void bits(RecordedRow& row, double value)
+{
+    quint64 data; std::memcpy(&data,&value,sizeof(data)); row.field = 1; row.width = 8;
+    for (int i=0;i<8;++i) row.raw[i]=quint8(data>>(i*8));
+}
+RecordedFrame frame(qint64 sequence, double value=0)
+{
+    RecordedFrame result;
+    result.sequence=sequence; result.session=1; result.cycle=sequence; result.count=1;
+    result.startedNs=sequence*10-1; result.completedNs=sequence*10; result.utcMs=10000-sequence;
+    bits(result.rows[0],value); return result;
+}
+HistoryRequest request(const RecordingContext& context)
+{
+    HistoryRequest result;
+    result.projectRoot=context.projectRoot; result.relativeDatabase=context.relativeDatabase; result.runId=context.runId;
+    result.session=1; result.field=1; result.fromNs=0; result.throughNs=3000; result.generation=77; return result;
+}
+void fixture(const RecordingContext& parameters)
+{
+    RecordingStore store;
+    CHECK(store.start(parameters,{512,1024*1024}));
+    CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    for(int i=1;i<=200;++i) {
+        auto sample=frame(i,i==50?25:i==150?-30:0);
+        if(i==2) bits(sample.rows[0],-0.0);
+        if(i==75) {sample.status=19;sample.rows[0].field=2;sample.rows[0].width=0;sample.disposition=FrameDisposition::Failed;}
+        if(i==101) {sample.rows[0].valueStatus=3;sample.rows[0].width=0;}
+        if(i==120) sample.disposition=FrameDisposition::Drained;
+        if(i==180) {const auto raw=QByteArray::fromHex("452301000000f87f");std::copy(raw.begin(),raw.end(),sample.rows[0].raw.begin());}
+        if(i==100) {
+            sample.count=6; sample.rows[1].field=2;sample.rows[1].width=8;sample.rows[1].raw.fill(0xff);
+            sample.rows[2].field=3;sample.rows[2].width=4;
+            const auto raw=QByteArray::fromHex("4523c17f");std::copy(raw.begin(),raw.end(),sample.rows[2].raw.begin());
+            for(const auto& [index,field,encoded]:std::array<std::tuple<int,int,QByteArray>,3>{
+                std::tuple{3,4,QByteArray::fromHex("0000000000000080")},
+                std::tuple{4,5,QByteArray::fromHex("ffff")},
+                std::tuple{5,6,QByteArray::fromHex("010000000000e0ff")}}) {
+                sample.rows[index].field=quint32(field);sample.rows[index].width=quint8(encoded.size());
+                std::copy(encoded.begin(),encoded.end(),sample.rows[index].raw.begin());
+            }
+        }
+        CHECK(store.submit(sample)==RecordingStore::Submission::Queued);
+    }
+    CHECK(store.beginSession(session(2)));
+    auto next=frame(201,999);next.session=2; CHECK(store.submit(next)==RecordingStore::Submission::Queued);
+    CHECK(store.stop()); CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    CHECK(store.progress().committed==201);
+}
+void ranges(const RecordingContext& parameters)
+{
+    RecordingHistory reader;
+    auto query=request(parameters);query.buckets=1;
+    const auto result=read(reader,query);
+    CHECK(result.error.isEmpty() && !result.truncated && !result.cancelled);
+    CHECK(result.series.group==QStringLiteral("dotted.group") && result.series.name==QStringLiteral("Sensor.Value"));
+    CHECK(result.series.fingerprint==QByteArray(8,char(1)) && result.series.sourceId==QStringLiteral("source_1"));
+    CHECK(result.series.runMonotonicOriginNs==parameters.monotonicOriginNs && result.series.hasSamples &&
+        result.series.firstSampleNs==10 && result.series.lastSampleNs==2000);
+    CHECK(result.scannedRows==200 && result.points.size()<30);
+    bool maximum=false,minimum=false,needBreak=true; int gaps=0; HistoryKey previous;
+    for(const auto& point:result.points) {
+        CHECK(!previous.valid || point.key.monotonicNs>=previous.monotonicNs); previous=point.key;
+        if(point.gap!=HistoryPoint::Gap::None) {
+            ++gaps;needBreak=true;CHECK(!point.plot && point.breakBefore);
+            if(point.key.sequence==101) CHECK(point.itemStatus==0 && point.itemValueStatus==3 && point.valueStatus==0 && point.raw.isEmpty());
+            if(point.key.sequence==180) CHECK(point.raw==QByteArray::fromHex("452301000000f87f"));
+        } else {
+            if(needBreak) CHECK(point.breakBefore);
+            needBreak=false; maximum|=point.plot==25; minimum|=point.plot==-30;
+        }
+    }
+    CHECK(maximum && minimum && gaps==4);
+    query.mode=HistoryRequest::Mode::RawRange;query.maximumPoints=16;
+    std::set<qint64> sequences;int pages=0;
+    do {
+        const auto page=read(reader,query);CHECK(page.error.isEmpty() && page.points.size()<=16);
+        for(const auto& point:page.points) CHECK(sequences.insert(point.key.sequence).second);
+        query.after=page.next;++pages;
+        CHECK(!page.truncated || page.next.valid);
+        if(!page.truncated) break;
+    } while(pages<30);
+    CHECK(sequences.size()==199 && !sequences.contains(75) && !sequences.contains(201));
+    query=request(parameters);query.mode=HistoryRequest::Mode::RawRange;query.maximumScannedRows=10;
+    const auto bounded=read(reader,query);
+    CHECK(bounded.truncated && bounded.points.size()==10 && bounded.scannedRows==10 && bounded.next.sequence==10);
+    query=request(parameters);query.buckets=1;query.maximumPoints=4;
+    maximum=minimum=false;pages=0;
+    do {
+        const auto page=read(reader,query);CHECK(page.error.isEmpty() && page.points.size()<=4);
+        for(const auto& point:page.points) {maximum|=point.plot==25;minimum|=point.plot==-30;}
+        CHECK(!page.truncated || (!page.points.isEmpty() && page.next.sequence==page.points.back().key.sequence));
+        CHECK(!page.truncated || !query.after.valid || page.next.sequence>query.after.sequence);
+        query.after=page.next;++pages;if(!page.truncated)break;
+    }while(pages<30);
+    CHECK(maximum && minimum && pages<30);
+    query=request(parameters);query.mode=HistoryRequest::Mode::LatestPlot;query.latestWindowNs=200;
+    const auto latest=read(reader,query);CHECK(latest.error.isEmpty() && latest.fromNs==1800 && latest.throughNs==2000);
+    CHECK(!latest.points.isEmpty() && latest.points.back().key.sequence==200);
+    query.session=2;
+    const auto separate=read(reader,query);
+    CHECK(separate.error.isEmpty() && separate.series.fingerprint==QByteArray(8,char(2)) && separate.points.size()==1 && separate.points[0].plot==999);
+}
+void catalogue(const RecordingContext& parameters)
+{
+    RecordingHistory reader;
+    HistoryRequest query;
+    query.mode=HistoryRequest::Mode::Catalog;
+    query.projectRoot=parameters.projectRoot;query.relativeDatabase=parameters.relativeDatabase;query.generation=88;
+    const auto result=read(reader,query);
+    CHECK(result.error.isEmpty() && !result.truncated && result.seriesList.size()==12 && result.points.isEmpty());
+    bool populated=false,empty=false,second=false;
+    std::set<std::pair<qint64,quint32>> identities;
+    for(const auto& series:result.seriesList) {
+        CHECK(series.runId==parameters.runId && series.runMonotonicOriginNs==parameters.monotonicOriginNs);
+        CHECK(identities.emplace(series.session,series.field).second);
+        if(series.session==1 && series.field==1) {
+            populated=true;CHECK(series.hasSamples && series.firstSampleNs==10 && series.lastSampleNs==2000);
+            CHECK(series.group==QStringLiteral("dotted.group") && series.name==QStringLiteral("Sensor.Value") && series.fingerprint==QByteArray(8,char(1)));
+        }
+        if(series.session==2 && series.field==2) {empty=true;CHECK(!series.hasSamples && series.firstSampleNs==0 && series.lastSampleNs==0);}
+        if(series.session==2 && series.field==1) {second=true;CHECK(series.hasSamples && series.firstSampleNs==2010 && series.lastSampleNs==2010 && series.fingerprint==QByteArray(8,char(2)));}
+    }
+    CHECK(populated && empty && second);
+    query.maximumSeries=3;const auto limited=read(reader,query);
+    CHECK(limited.error.isEmpty() && limited.truncated && limited.seriesList.size()==3);
+    query.maximumSeries=4097;CHECK(reader.query(query)==0 && !reader.error().isEmpty());
+}
+void cursor(const RecordingContext& parameters)
+{
+    RecordingHistory reader;auto query=request(parameters);query.mode=HistoryRequest::Mode::Nearest;query.cursorNs=1505;
+    auto nearest=read(reader,query);CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].key.sequence==150 && nearest.points[0].plot==-30);
+    query.cursorNs=20;nearest=read(reader,query);
+    CHECK(nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("0000000000000080") && nearest.points[0].plot && std::signbit(*nearest.points[0].plot));
+    query.field=2;query.cursorNs=1000;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("ffffffffffffffff") && !nearest.points[0].plot);
+    query.field=3;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("4523c17f") && !nearest.points[0].plot);
+    query.field=4;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("0000000000000080") && !nearest.points[0].plot);
+    query.field=5;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.series.enumeration && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("ffff") && nearest.points[0].plot==65535);
+    query.field=6;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("010000000000e0ff") && nearest.points[0].plot==-9007199254740991.0);
+    query.field=1;query.cursorNs=1010;nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].itemValueStatus==3 && nearest.points[0].gap==HistoryPoint::Gap::Status);
+}
+QByteArray digest(const QString& path)
+{
+    QFile file(path);CHECK(file.open(QIODevice::ReadOnly));return QCryptographicHash::hash(file.readAll(),QCryptographicHash::Sha256);
+}
+void refusals(const RecordingContext& parameters)
+{
+    RecordingHistory reader;auto query=request(parameters);
+    QString rawRoot=parameters.projectRoot,rawRelative=parameters.relativeDatabase;rawRoot.detach();rawRelative.detach();
+    query.projectRoot=QString::fromRawData(rawRoot.constData(),rawRoot.size());
+    query.relativeDatabase=QString::fromRawData(rawRelative.constData(),rawRelative.size());
+    std::optional<HistoryResult> frozen;QObject frozenContext;
+    QObject::connect(&reader,&RecordingHistory::finished,&frozenContext,[&](HistoryResult value){frozen=std::move(value);});
+    CHECK(reader.query(query)!=0);rawRoot.fill(u'X');rawRelative.fill(u'Y');
+    CHECK(waitFor([&]{return frozen.has_value();}) && frozen->error.isEmpty() && !frozen->points.isEmpty());
+    query=request(parameters);
+    query.relativeDatabase=QStringLiteral("devices/missing/recordings/no.sqlite");
+    auto result=read(reader,query);CHECK(!result.error.isEmpty());CHECK(!QFileInfo::exists(QDir(parameters.projectRoot).filePath(QStringLiteral("devices/missing"))));
+    query=request(parameters);query.relativeDatabase=QStringLiteral("../outside.sqlite");CHECK(!read(reader,query).error.isEmpty());
+    query=request(parameters);query.session=999;CHECK(!read(reader,query).error.isEmpty());
+    query=request(parameters);query.maximumPoints=4097;CHECK(reader.query(query)==0 && !reader.error().isEmpty());
+    const auto directory=QDir(parameters.projectRoot).filePath(QStringLiteral("devices/source_1/recordings/"));
+    const auto original=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);
+    for(const auto& item:std::array<std::pair<QString,QString>,3>{
+        std::pair{QStringLiteral("foreign"),QStringLiteral("PRAGMA application_id=7")},
+        std::pair{QStringLiteral("wrong-columns"),QStringLiteral("ALTER TABLE samples ADD COLUMN unsupported INTEGER")},
+        std::pair{QStringLiteral("unknown-scalar"),QStringLiteral("UPDATE fields SET scalar=257 WHERE id=1")}}) {
+        const auto path=directory+item.first+QStringLiteral(".sqlite");CHECK(QFile::copy(original,path));
+        {Db db(path);db.exec(item.second);}
+        const auto before=digest(path);query=request(parameters);query.relativeDatabase=QStringLiteral("devices/source_1/recordings/%1.sqlite").arg(item.first);
+        CHECK(!read(reader,query).error.isEmpty());CHECK(digest(path)==before);
+    }
+    query=request(parameters);query.mode=HistoryRequest::Mode::RawRange;
+    const auto token=reader.query(query);CHECK(token!=0 && reader.query(query)==0);reader.cancel();
+    std::optional<HistoryResult> cancelled;QObject context;
+    QObject::connect(&reader,&RecordingHistory::finished,&context,[&](HistoryResult value){cancelled=std::move(value);});
+    CHECK(waitFor([&]{return cancelled.has_value();}));CHECK(cancelled && cancelled->cancelled && cancelled->points.isEmpty());
+    for(const auto mode:{HistoryRequest::Mode::RawRange,HistoryRequest::Mode::Catalog}) {
+        RecordingHistory late;CancelAtDelivery atDelivery(late);auto lateRequest=request(parameters);lateRequest.mode=mode;
+        const auto result=read(late,lateRequest);
+        CHECK(atDelivery.invoked && result.cancelled && result.points.isEmpty() && result.seriesList.isEmpty());
+    }
+    QPointer<RecordingHistory> owner=new RecordingHistory;
+    CHECK(owner->query(request(parameters))!=0);delete owner.data();CHECK(owner.isNull());QCoreApplication::processEvents();
+}
+void live(const QString& root)
+{
+    auto parameters=context(root,QStringLiteral("devices/source_1/recordings/live.sqlite"));
+    RecordingStore store;CHECK(store.start(parameters));CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    const auto path=QDir(root).filePath(parameters.relativeDatabase);Db blocker(path);blocker.exec(QStringLiteral("BEGIN IMMEDIATE"));
+    CHECK(store.submit(frame(1,12))==RecordingStore::Submission::Queued);
+    RecordingHistory reader;auto query=request(parameters);query.mode=HistoryRequest::Mode::RawRange;
+    auto hidden=read(reader,query);CHECK(hidden.error.isEmpty() && hidden.points.isEmpty() && store.progress().committed==0);
+    blocker.exec(QStringLiteral("COMMIT"));CHECK(waitFor([&]{return store.progress().committed==1;}));
+    auto committed=read(reader,query);CHECK(committed.error.isEmpty() && committed.points.size()==1 && committed.points[0].plot==12);
+    CHECK(store.stop() && waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+}
+} // namespace
+int main(int argc,char** argv)
+{
+    QCoreApplication app(argc,argv);qInstallMessageHandler(messages);
+    CHECK(QSqlDatabase::isDriverAvailable(QStringLiteral("QSQLITE")));
+    QTemporaryDir root(QDir::currentPath()+QStringLiteral("/history-project-XXXXXX"));CHECK(root.isValid());
+    if(!root.isValid())return 1;
+    const auto parameters=context(root.path());fixture(parameters);
+    const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
+    ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());
+    QCoreApplication::processEvents();CHECK(warnings==0);
+    std::printf("history-reader: %d checks, %d failures, %d Qt warnings\n",checks,failures,warnings);return failures?1:0;
+}

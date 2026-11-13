@@ -1,0 +1,40 @@
+PASS       Every visible string goes through qsTr [0.1 s] every visible string is in qsTr()
+PASS       Build paths: no object deeper than the Windows guard records [0.1 s] PASS: no object is deeper than the recorded one
+PASS       Native diagnostics: failed QML incubation is rejected even at Info severity [0.0 s] Native info capture: 7 checks, 0 failures
+PASS       Emulated device: start card, connect, its window, close on disconnect [5.0 s] Scoped expected native warnings: 0
+PASS       Bottom panel: Problems, Log filtering and captured export, one connection-failure report [2.6 s] Scoped expected native warnings: 0
+PASS       Files-only: missing/malformed Descriptor keeps List and Read connected [0.9 s] Scoped expected native warnings: 0
+PASS       Workspace: shared Actions and all named Views [2.2 s] Scoped expected native warnings: 0
+PASS       Command palette: real keys, live Actions, disabled execution and floating-window focus [15.1 s] Scoped expected native warnings: 0
+PASS       Endpoint selection: real TCP, independent input ownership and refusal [1.3 s] Scoped expected native warnings: 0
+PASS       Endpoint activation: native menu ordering, Cancel focus, discard and independent panels [1.7 s] Scoped expected native warnings: 0
+PASS       Project storage: paths, atomic metadata and one writer [0.3 s] ProjectState: 78 checks, 0 failures
+PASS       Project import: asynchronous copy, cancellation and shutdown [3.2 s] ProjectImport: 30 checks, 0 failures
+PASS       Recording storage: exact samples, bounded backpressure and transactions [1.5 s] recording-store: 347 checks, 0 failures, 0 Qt warnings
+PASS       History queries: bounded catalog, envelopes, exact cursor and cancellation [0.6 s] history-reader: 745 checks, 0 failures, 0 Qt warnings
+PASS       History presentation: bounded queries, live tail, exact cursor and saved selection [1.7 s] HistoryView: 934 checks, 0 failures, 0 Qt warnings
+PASS       Watch recording: real TCP, prepare-before-read, drain and storage refusal [2.8 s] Watch recording checks=220 warnings=0 artifacts=C:/Users/admin/.codex/artifacts/telemetry-project-history-all-2026-11-13-1/watch-recording/watch-recording-GIFTx
+PASS       Recording window: project choice, native Start/Stop and close after flush [1.5 s] Scoped expected native warnings: 0
+PASS       History plot: native zoom, pan, exact cursor, gaps and resize geometry [0.9 s] PASS Zero Qt/QML/native warnings including history renderer teardown
+PASS       History composition: follow, local viewport and exact recording state [0.7 s] PASS Composite strict Qt/QML/native warning count including teardown is zero
+PASS       Project window: files, settings, import, saved state and switching [3.2 s] Scoped expected native warnings: 0
+PASS       Project presentation: saved watch names, local documents and admission [1.4 s] Scoped expected native warnings: 0
+PASS       Project native Close: cancellation, refused save and pre-teardown layout [1.1 s] Scoped expected native warnings: 0
+PASS       Perspectives: independent saved arrangements, failures and restart [8.4 s] {"passed": true, "clientSha256": "fa113f82a300155c93de96e3e0214e908616a4073825fab8737c4359b9d3a673", "runs": [{"name": "runtime", "command": ["C:\\Users\\admin\
+PASS       Device files: the list, Open as a table and as hex in the Viewer, Download of every file [21.0 s] Scoped expected native warnings: 0
+PASS       Connection: selector, panel, forms, Recent kept across a restart [4.8 s] Scoped expected native warnings: 0
+PASS       Smoke test: read, edit, write, Command, Service, reconnect [2.1 s] Scoped expected native warnings: 0
+PASS       Watchlist: 65 Fields, Stop, individual reads, reconnect [30.1 s] {"passed": true, "clientChecks": 38, "fields": 65, "qmlWarnings": 0, "portions": [32, 32, 1, 32, 32, 32, 1], "error": null}
+PASS       Batch: ordered Mixed Batch, refusal without Batch [55.2 s] {"passed": true, "modes": [{"mode": "mixed", "passed": true, "checks": 37, "error": null}, {"mode": "read-many-only", "passed": true, "checks": 4, "error": null
+PASS       Lifecycle: the device exits after a Command [30.7 s] {"connections": 2, "mutationFramesAfterRestart": 0, "passed": true, "schema": "telemetry-process-lifecycle-v1", "seconds": 30.652127199980896, "staleReplyInject
+PASS       Lifecycle: the device exits after a Batch [31.1 s] {"connections": 2, "mutationFramesAfterRestart": 0, "passed": true, "schema": "telemetry-process-lifecycle-v1", "seconds": 31.029529099992942, "staleReplyInject
+PASS       Device TCP boundaries, default profile [30.2 s] {"passed": true, "native": {"summary": true, "writes": 6, "commands": 0, "services": 0, "signalReads": 0, "requests": 47}, "checks": 213, "emulator": "C:\\Users
+PASS       Device TCP boundaries, legacy profile [30.2 s] {"passed": true, "native": {"summary": true, "writes": 6, "commands": 0, "services": 0, "signalReads": 0, "requests": 44}, "checks": 209, "emulator": "C:\\Users
+PASS       Device configuration persistence [37.5 s] {"passed": true, "checks": 159, "executable_sha256": "0b8692ab1df814bece1cc15a2f1eaed6bd03b9a389cb7c0c70ca07b9f8e43d99", "scope": "Opt-in host file and TCP proc
+PASS       Layout: prepare a non-default layout [1.1 s] Scoped expected native warnings: 0
+PASS       Layout: restored after a restart [0.8 s] Scoped expected native warnings: 0
+PASS       Layout: a damaged file falls back to the default [0.7 s] Scoped expected native warnings: 0
+PASS       Layout: a missing file gives the default [0.7 s] Scoped expected native warnings: 0
+PASS       Title bar: float and dock the Device tree [1.5 s] Scoped expected native warnings: 0
+PASS       Negative control: 'restored' refused without a saved layout
+39/39 checks passed

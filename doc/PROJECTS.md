@@ -1,9 +1,10 @@
 # Projects
 
 A project is a folder containing the Client's working files and saved workspace.
-Create or open one before opening a file in the Viewer or making a working copy
-of a device file. Connecting to a device, inspecting its tree and reading Fields
-do not require a project.
+Create or open one before opening a file in the Viewer, making a working copy
+of a device file, or starting a recorded Watch run. Connecting to a device,
+inspecting its tree and reading a selected Field in Details do not require a
+project. The window's Watch Start and F5 actions do require one.
 
 ## Start and reopen
 
@@ -19,7 +20,7 @@ do not require a project.
 4. Choose **File > Save project state** (`Ctrl+Alt+S`), or close normally, to
    save the workspace. **File > Open project…** (`Ctrl+Alt+O`) reopens its folder.
 
-Without a project, a file operation offers New or Open project and continues
+Without a project, a file operation or Watch Start offers New or Open project and continues
 after a successful choice. Cancelling does not create a temporary working
 project. A project can also be selected explicitly on the command line:
 
@@ -31,7 +32,8 @@ project. A project can also be selected explicitly on the command line:
 These options are mutually exclusive and do not imply `--connect`.
 
 Project changes wait for imports, transfers, foreground requests and Watchlist
-polling to finish. Stop polling first. Unsaved local file edits offer Save,
+recording to finish. Stop polling and let the accepted read and storage flush
+finish first. Unsaved local file edits offer Save,
 Discard or Cancel before a switch; Cancel keeps the old project and editors.
 An unavailable or locked target does not replace the active project.
 
@@ -51,6 +53,10 @@ bench-a/
   devices/
     <device folder>/       device files, preserving their device paths
       .device-bytes/       reference bytes used by the file editor
+    source_<token>/
+      recordings/
+        history.sqlite     exact Watch history, shared by explicit runs
+        history.sqlite-*   SQLite-managed sidecars while open
 ```
 
 Conflict copies and import staging also remain inside this project. The normal
@@ -89,6 +95,10 @@ different operations; see [Device files](DEVICE_FILES.md).
 - The ordered Watchlist bindings, interval and explicit ReadMany/Individual
   preference. Live samples, a running poll and unfinished operations are not
   saved or resumed.
+- The selected history database and recorded series. Its path is relative to
+  the project; restoring it opens only local history with following off. It
+  does not connect, poll or resume a recording. Recorded samples already live
+  in the database rather than in `project.json`.
 
 Watch bindings store the original **group name and endpoint name separately**.
 They do not store schema-local numeric Field IDs or translated presentation
@@ -156,10 +166,16 @@ network filesystems. Back up a project using normal file tools while it is close
 
 ## Boundaries and checks
 
-Projects do not yet provide a recorder, unlimited sample history, restoration of
-multiple Trend series, or an editor dock per document. The current Trend is
-bounded live presentation, not a recording. These remain separate
-[roadmap](ROADMAP.md) slices.
+The window records explicit Watch runs into project-owned SQLite databases and
+can reopen one historical series in Trend, including while disconnected. See
+[Watch history](HISTORY.md) for the user workflow and
+[Recording storage](RECORDING_STORAGE.md) for ownership and bounds.
+
+There is no unlimited storage guarantee, automatic retention/deletion, Grafana
+integration, history export, multiple-series overlay, or editor dock per
+document. Those remain separate [roadmap](ROADMAP.md) slices. Earlier recording
+proposals in that roadmap are design history; the implemented contract is in
+the two documents linked above.
 
 Maintained checks cover metadata/locking (`ProjectStateCheck.cpp`), asynchronous
 copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`),

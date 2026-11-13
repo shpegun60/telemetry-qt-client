@@ -13,14 +13,17 @@ if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     list(APPEND client_methods_qml methods/emulated/EmulatedDeviceWindow.qml)
 endif()
 
+find_package(Qt6 6.12 REQUIRED COMPONENTS Sql Graphs)
 add_library(telemetry_qt_client_app STATIC App.cpp App.hpp WorkspaceState.cpp WorkspaceState.hpp
     ProjectState.cpp ProjectState.hpp ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp ProjectPresentation.cpp ProjectPresentation.hpp
-    EndpointSelection.cpp EndpointSelection.hpp ${client_methods_sources})
+    EndpointSelection.cpp EndpointSelection.hpp RecordingStore.cpp RecordingStore.hpp
+    WatchRecording.cpp WatchRecording.hpp RecordingHistory.cpp RecordingHistory.hpp
+    HistoryView.cpp HistoryView.hpp ${client_methods_sources})
 qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml FILES
     qml/Main.qml qml/WorkspaceViews.qml qml/WorkspaceActions.qml qml/CommandPalette.qml qml/AppMenuBar.qml qml/AboutDialog.qml qml/TrendContent.qml qml/DockTitleBar.qml qml/DockTabBar.qml
     qml/FilesExplorer.qml qml/ExplorerSection.qml qml/ProjectExplorer.qml qml/ProjectSettings.qml
-    qml/EndpointDiscardDialog.qml
+    qml/EndpointDiscardDialog.qml qml/HistoryContent.qml qml/HistoryPlot.qml
     qml/StatusBar.qml qml/StatusProblems.qml qml/LogPanel.qml qml/ProblemsPanel.qml qml/PollingChip.qml qml/WriteToDevice.qml qml/RenameDevice.qml
     qml/connection/ConnectionController.qml qml/connection/ConnectionSelector.qml
     qml/connection/ConnectionChip.qml qml/connection/StartCard.qml qml/connection/Format.js
@@ -35,7 +38,7 @@ qt_add_resources(telemetry_qt_client_app "client-methods" PREFIX "/methods" BASE
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC TelemetryUX::qt_connection KDAB::kddockwidgets
-    Qt6::Quick Qt6::QuickControls2)
+    Qt6::Quick Qt6::QuickControls2 Qt6::Sql Qt6::Graphs)
 if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     target_link_libraries(telemetry_qt_client_app PUBLIC telemetry_demo_device)
     target_compile_definitions(telemetry_qt_client_app PUBLIC TELEMETRY_CLIENT_EMULATED_DEVICE=1)

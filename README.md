@@ -14,7 +14,9 @@ this is:
 ## Start here
 
 1. In Qt Creator, **Open Project** → this folder's `CMakeLists.txt`, choose a Qt
-   6.12 LTS desktop kit, **Run**. The first configuration downloads the two libraries
+   6.12 LTS desktop kit with **Qt Graphs**, **Qt Quick 3D**, **Qt Shader Tools**
+   and **Qt Quick Timeline**, **Run**. Qt SQL with its SQLite driver is also
+   required. The first configuration downloads the two libraries
    and [KDDockWidgets](https://github.com/KDAB/KDDockWidgets) (network access once).
 
    On Windows the build directory must be short: the build writes files about
@@ -32,7 +34,9 @@ this is:
    its host and port (pasting `host:port` fills both).
 3. In the **Device tree**, right-click a Field and choose **Watch** (or a group and
    **Watch this group**); **Ctrl+K** finds an endpoint by name. **Start polling**,
-   or **F5** to read once. Pick a watched Field in **Trend** to plot it.
+   or **F5** to read once. These window actions first require a project and save
+   their terminal Watch results there; Cancel sends no read. Pick a recorded
+   Field in **Trend** to inspect its history.
    Double-click a writable value in the Watchlist to change it.
 4. **Device → Emulated device settings…** changes the emulated device's inputs
    (Voltage, Current) while connected to it — watch the values follow.
@@ -88,6 +92,12 @@ device.
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
+- **Trend:** saved Watch history, available offline. Choose a recorded Field,
+  use the wheel or **+ / −** to zoom, drag to pan, or **Fit / Home** for the full
+  range. Hover for the exact stored value and its status. **Follow latest**
+  reads newly committed history; it does not send device requests. Panning or
+  zooming pauses following. Gaps stay visible. See [Watch history](doc/HISTORY.md)
+  for storage, precision and query limits.
 - **Projects:** **File → New project…** chooses a folder; **Open project…** opens
   it again with its local documents, watched Field names, interval and layouts.
   Opening a project never connects, reads a device, starts polling or resumes a
@@ -194,6 +204,9 @@ to a directory outside this folder.
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | Project folders, atomic metadata and exclusive writer; asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-import-checks` |
+| Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-recording-store-checks`, `telemetry-recording-history-checks`, `telemetry-history-view-checks` |
+| Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
+| Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | New/Open, name settings, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
 | Real TCP watch-name restoration, schema change, preserved drafts, missing documents and no automatic polling | `telemetry-qt-client-checks --project-presentation-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |

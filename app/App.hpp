@@ -22,6 +22,8 @@
 #include "ProjectImport.hpp"
 #include "ProjectPresentation.hpp"
 #include "EndpointSelection.hpp"
+#include "WatchRecording.hpp"
+#include "HistoryView.hpp"
 
 #include <QtCore/QSettings>
 #include <QtCore/QPointer>
@@ -154,6 +156,8 @@ public:
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
     EndpointSelection& endpointSelection() { return *endpointSelection_; }
     EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }
+    WatchRecording& watchRecording() { return *watchRecording_; }
+    HistoryView& historyView() { return *historyView_; }
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
@@ -185,6 +189,8 @@ private:
     // Independent input decisions; both borrow the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
     std::unique_ptr<EndpointSelection> compareEndpointSelection_;
+    std::unique_ptr<WatchRecording> watchRecording_;
+    std::unique_ptr<HistoryView> historyView_;
     telemetry::ux::TrendHistory trend_;
     // The device's files and their downloads, on the same connection; after it,
     // so they go first and a read still in flight is handed to the session.

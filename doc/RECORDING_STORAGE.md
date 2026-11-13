@@ -1,8 +1,10 @@
 # Project recording storage
 
-The client owns `RecordingStore`; the portable SDK and UX have no SQL dependency.
-This is the storage component for persistent Watch history. It does not by itself
-start polling or add a recording action to the window.
+The client owns `WatchRecording`, `RecordingStore`, `RecordingHistory` and
+`HistoryView`; the portable SDK and UX have no SQL dependency. The window's
+Watch Start and read-once actions use these components. The low-level storage
+component itself never sends a device request. See [Watch history](HISTORY.md)
+for the window workflow.
 
 One worker owns one SQLite connection. The owner submits copied metadata and
 fixed-size terminal frames; no borrowed value, model index or QObject crosses
@@ -39,6 +41,38 @@ after accepted device work has drained, then acknowledges the final commit.
 Destruction joins the storage worker; an OS-blocked filesystem is not a bounded
 shutdown guarantee. No automatic retention/deletion is implemented.
 
+A failed SQL transaction reports accepted-but-uncommitted sequence ranges in
+`RecordingStore::Progress`. This differs from a terminal response refused by
+storage: the host keeps one original refused response available to copy and
+requires explicit acknowledgement before starting again. The saved/accepted
+counters and refused-response count describe different outcomes. Neither means
+that a fatal filesystem error can retain every failed frame in memory.
+
+## Readonly history
+
+`RecordingHistory` owns a separate readonly worker connection and allows one
+outstanding query. It never refers to a provider, Session or device. Queries
+use a checked existing database under the current project; missing files are
+not created. They validate application/schema identity and scalar metadata.
+
+Results retain exact raw bytes and separate status domains. Raw range queries
+have keyset continuation; nearest-sample queries use a deterministic earlier
+sample tie break. Plot ranges retain first/minimum/maximum/last points per
+bucket and uninterrupted segment, with explicit gaps. This is a display
+envelope, not a replacement for the stored samples or an atomic device snapshot.
+
+The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
+matching rows. Catalogue results have at most 4,096 series. Truncation and errors
+are explicit. These are result/decoding bounds, not a constant-time guarantee
+for SQLite's internal scans or a slow filesystem. The window asks for at most
+2,048 historical points and adds at most one visual break per point.
+
+`HistoryView` keeps one latest main intent and one latest cursor intent over
+that single reader. Tokens and project/series revisions reject old results.
+Follow latest checks committed history every 500 ms while enabled; it neither
+starts Watch nor creates another device FIFO. Opening a project restores local
+history with following off.
+
 ## Checks
 
 `telemetry-recording-store-checks` is a maintained headless Core/Sql target,
@@ -47,8 +81,16 @@ separate item/value statuses, two admissions, borrowed backing overwritten after
 submission, bounded backpressure, SQL lock/refusal, transaction rollback,
 reopening an unclean run, path/schema refusal and owner destruction.
 
-The 2026-11-13 Windows Qt 6.12 run passed 347 checks with zero failures or Qt
-warnings. The client's aggregate suite passed 33/33 groups at this storage
-checkpoint. These are local results; they do not establish physical hardware,
-power-loss, disk-full or long-duration throughput qualification. Querying and
-the actual recording/window workflow have their own checks.
+`telemetry-recording-history-checks` covers raw ranges, extrema, gaps, exact
+cursor values, bounded continuation, WAL visibility, cancelled and obsolete
+results, missing/schema refusals and owner destruction.
+`telemetry-watch-recording-checks` uses a real localhost TCP device and checks
+startup refusal, Stop/disconnect after accepted work and storage refusal with
+an original response retained. `telemetry-history-view-checks` covers the
+readonly presentation and project boundary. The native window option
+`--recording-window-check` covers project choice, cancellation, chosen Fields,
+Start/Stop and Close/drain.
+
+These host checks do not establish physical hardware, power-loss, disk-full or
+long-duration throughput qualification. Exact counts and final aggregate
+results belong to the receipt of the tested executable.

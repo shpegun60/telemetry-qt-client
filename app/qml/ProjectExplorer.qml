@@ -42,7 +42,7 @@ FocusScope {
         if (directory)
             return "folder"
         const suffix = name.toLowerCase().split(".").pop()
-        if (["csv", "tsv"].indexOf(suffix) >= 0)
+        if (["csv", "tsv", "sqlite"].indexOf(suffix) >= 0)
             return "fileTable"
         if (["json", "jsonl"].indexOf(suffix) >= 0)
             return "fileJson"

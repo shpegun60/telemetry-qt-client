@@ -422,6 +422,16 @@ App::App(const Options& options)
     compare_ = binding_.createProvider();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
+    watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
+    historyView_ = std::make_unique<HistoryView>(&project_);
+    QObject::connect(watchRecording_.get(), &WatchRecording::opened, historyView_.get(),
+        [this](const QString& path, const QString& run) {
+            // Keep an intentionally selected historical range until the user
+            // follows again. A first recording opens its own project history.
+            if (!historyView_->hasDatabase() || historyView_->follow()) {
+                if (historyView_->open(path, run)) historyView_->setFollow(true);
+            }
+        });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
@@ -457,6 +467,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("compareDevice"), compare_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
+    context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
+    context->setContextProperty(QStringLiteral("historyView"), historyView_.get());
     context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
