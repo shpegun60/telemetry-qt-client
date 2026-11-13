@@ -31,9 +31,11 @@
 #include <QtGui/QImage>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QMouseEvent>
+#include <QtQml/QQmlComponent>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
 #include <cstdio>
 #include <algorithm>
 #include <functional>
@@ -1000,6 +1002,29 @@ int main(int argc, char** argv)
                     wait(150);
                     window.grabWindow().save(
                         file.dir().filePath(file.completeBaseName() + QStringLiteral("-selection-unfocused.png")));
+                }
+                // The list wider than the dock, nothing selected: the Kind
+                // column, every icon and the program's hue on plain rows, for
+                // the designer. The same panel the dock shows, in a window of
+                // its own.
+                files.markAll(false);
+                QQmlComponent wide(qmlEngine(root));
+                wide.setData("import QtQuick\nimport Telemetry.UX\nDeviceFilesPanel { width: 460; height: 600; transfersShown: false }",
+                             QUrl(QStringLiteral("wide-files.qml")));
+                QQuickWindow wideWindow;
+                wideWindow.resize(460, 600);
+                wideWindow.setColor(window.color());
+                if (auto* panel = qobject_cast<QQuickItem*>(wide.createWithInitialProperties(
+                        {{QStringLiteral("files"), QVariant::fromValue<QObject*>(&files)},
+                         {QStringLiteral("transfers"), QVariant::fromValue<QObject*>(&transfers)}}))) {
+                    panel->setParentItem(wideWindow.contentItem());
+                    wideWindow.show();
+                    wait(400);
+                    wideWindow.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-wide.png")));
+                    wideWindow.hide();
+                    delete panel;
+                } else {
+                    std::printf("wide files panel: %s\n", qPrintable(wide.errorString()));
                 }
             }
             timer.restart();
