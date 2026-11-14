@@ -70,6 +70,23 @@ Pane {
             && typeof cursorResult.text === "string" && cursorResult.text.length > 0 ? cursorResult.text
         : cursorResult.state === "gap" ? qsTr("No value at this time (gap)") : qsTr("No sample at this time")
     readonly property var cursorSamples: traceCursorRows()
+    // When the cursor stands: the run's seconds, then the PC's time of day,
+    // from a recorded sample's arrival and its distance to the cursor.
+    readonly property string cursorTimeText: {
+        if (!traceMode || !currentCursor || !cursorResult.samples || !Number.isFinite(cursorResult.requestX))
+            return ""
+        const x = cursorResult.requestX
+        let clock = ""
+        for (let i = 0; i < cursorResult.samples.length; ++i) {
+            const sample = cursorResult.samples[i]
+            if (sample && Number(sample.utcMs) > 0 && Number.isFinite(sample.sampleX)) {
+                clock = Qt.formatTime(new Date(Number(sample.utcMs) + (x - sample.sampleX) * 1000), "HH:mm:ss.zzz")
+                break
+            }
+        }
+        const seconds = Number(x).toLocaleString(Qt.locale(), "f", 3)
+        return clock.length > 0 ? qsTr("t = %1 s · %2").arg(seconds).arg(clock) : qsTr("t = %1 s").arg(seconds)
+    }
     readonly property real crosshairX: !traceMode && currentCursor && Number.isFinite(cursorResult.sampleX)
         ? cursorResult.sampleX : internals.hoverX
     implicitWidth: 480
@@ -741,7 +758,8 @@ Pane {
         }
         Item {
             Layout.fillWidth: true
-            Layout.preferredHeight: Type.rowHeight * (plot.traceMode ? 2 : 1)
+            // The cursor's time, then two curves before the readout scrolls.
+            Layout.preferredHeight: Type.rowHeight * (plot.traceMode ? 3 : 1)
             Label {
                 objectName: "historyPlotCursor"
                 anchors.fill: parent
@@ -794,6 +812,17 @@ Pane {
                 }
                 Column {
                     id: sampleRows
+                    Label {
+                        objectName: "historyPlotCursorTime"
+                        visible: plot.cursorTimeText.length > 0
+                        height: visible ? Type.rowHeight : 0
+                        verticalAlignment: Text.AlignVCenter
+                        text: plot.cursorTimeText
+                        textFormat: Text.PlainText
+                        font.family: Type.fixedFamily
+                        font.pointSize: Type.caption
+                        color: Theme.textSecondary
+                    }
                     Repeater {
                         model: plot.cursorSamples
                         delegate: Row {

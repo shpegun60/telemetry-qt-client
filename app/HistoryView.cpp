@@ -1123,6 +1123,8 @@ void HistoryView::finishCursor(const Intent &intent, const QString &error) {
       traces_[index].cursorValue = measured ? point.plot : std::nullopt;
       sample["state"] = measured ? QStringLiteral("value") : QStringLiteral("gap");
       sample["sampleX"] = seconds(point.key.monotonicNs, result.series.runMonotonicOriginNs);
+      // The PC's time of day when this sample arrived: the cursor's clock.
+      sample["utcMs"] = QVariant::fromValue(point.utcMs);
       sample["text"] = exact(result.series, point);
       if (result.series.enumeration || result.series.scalar == RecordedScalar::Boolean)
         sample["text"] = sample["text"].toString() + tr("\nLast received sample at or before cursor");
