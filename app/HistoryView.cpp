@@ -218,7 +218,8 @@ void HistoryView::updateCursorDisplay() {
                                            : std::nullopt;
       sample["displayState"] = value ? QStringLiteral("value")
                                       : QStringLiteral("notPlottable");
-      sample["displayText"] = !value ? tr("Display result is not finite.")
+      sample["displayText"] = !trace.cursorValue ? tr("Value is not plottable.")
+          : !value ? tr("Display result is not finite.")
           : trace.multiplier == 1 && trace.offset == 0
               ? sample.value("text").toString().section(u'\n', 0, 0)
               : displayNumber(*value);

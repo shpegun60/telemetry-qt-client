@@ -753,6 +753,8 @@ void displayTransforms(ProjectState &project) {
   CHECK(view.configureSeries(key, QStringLiteral("#123456"), std::numeric_limits<double>::max(), 0));
   for (const auto &point : f.trace(view, key).value("points").toList())
     CHECK(!point.toMap().value("valid").toBool());
+  CHECK(view.cursorResult().value("samples").toList().first().toMap().value("displayText") ==
+        QStringLiteral("Display result is not finite."));
   CHECK(view.configureSeries(key, QStringLiteral("#abcdef"), -2, 100));
   const auto state = view.capture();
   HistoryView restored(&project);
@@ -785,6 +787,22 @@ void displayTransforms(ProjectState &project) {
   idle(restored);
   CHECK(f.trace(restored, key).value("multiplier").toDouble() == 1 &&
         f.trace(restored, key).value("offset").toDouble() == 0);
+  CHECK(restored.addSeries(f.index(restored, 3)));
+  idle(restored);
+  const auto u64Key = f.key(restored, f.index(restored, 3));
+  CHECK(restored.configureSeries(u64Key, QStringLiteral("#123456"), 2, 0));
+  CHECK(restored.cursor(4, QStringLiteral("finite-u64")));
+  idle(restored);
+  bool found = false;
+  for (const auto &entry : restored.cursorResult().value("samples").toList()) {
+    const auto sample = entry.toMap();
+    if (sample.value("key") != u64Key) continue;
+    found = true;
+    CHECK(sample.value("text").toString().contains(QStringLiteral("18446744073709551615")));
+    CHECK(sample.value("displayState") == QStringLiteral("notPlottable"));
+    CHECK(sample.value("displayText") == QStringLiteral("Value is not plottable."));
+  }
+  CHECK(found);
 }
 
 void multiLiveTail(ProjectState &project, const Fixture &source) {
