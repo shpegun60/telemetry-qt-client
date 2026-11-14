@@ -2141,13 +2141,34 @@ int main(int argc, char** argv)
                     const bool all = toggle(fields) && device.watchCount() == 72 &&
                                      device.watchState(fields) == Qt::Checked;
                     // With 72 values watched and the whole tree open, every
-                    // view that has more than it shows scrolls under the wheel.
-                    if (view)
+                    // view that has more than it shows scrolls under the wheel;
+                    // then the tree as it was, its open rows open again
+                    // (top-down, so each parent opens before its children).
+                    QList<QPersistentModelIndex> wasOpen;
+                    if (view) {
+                        const int rows = view->property("rows").toInt();
+                        for (int row = 0; row < rows; ++row) {
+                            bool open = false;
+                            QModelIndex index;
+                            QMetaObject::invokeMethod(view, "isExpanded", Q_RETURN_ARG(bool, open), Q_ARG(int, row));
+                            QMetaObject::invokeMethod(view, "index", Q_RETURN_ARG(QModelIndex, index), Q_ARG(int, row),
+                                                      Q_ARG(int, 0));
+                            if (open && index.isValid())
+                                wasOpen << QPersistentModelIndex(index);
+                        }
                         QMetaObject::invokeMethod(view, "expandRecursively");
+                    }
                     wait(300);
                     scrollsEverywhere = all && stuckViews(window).isEmpty();
-                    if (view)
+                    if (view) {
                         QMetaObject::invokeMethod(view, "collapseRecursively");
+                        for (const auto& index : std::as_const(wasOpen)) {
+                            int row = -1;
+                            QMetaObject::invokeMethod(view, "rowAtIndex", Q_RETURN_ARG(int, row), Q_ARG(QModelIndex, index));
+                            if (row >= 0)
+                                QMetaObject::invokeMethod(view, "expand", Q_ARG(int, row));
+                        }
+                    }
                     wait(100);
                     allAndNone = all && toggle(fields) && device.watchCount() == 0 &&
                                  statusText() == QStringLiteral("Removed 72");
@@ -2157,37 +2178,54 @@ int main(int argc, char** argv)
                         QMetaObject::invokeMethod(view, "expand", Q_ARG(int, 0));
                     wait(300);
                     std::printf("tree: %d rows once Fields is opened\n", view ? view->property("rows").toInt() : -1);
+                    // The rows the tree shows, one per row, as the tree has them:
+                    // not every delegate under it, since a TreeView keeps the
+                    // delegates of rows that went (a fold, a scroll) for reuse,
+                    // culled but still "visible".
+                    const auto shownRows = [view] {
+                        QList<QQuickItem*> shown;
+                        const int rows = view ? view->property("rows").toInt() : 0;
+                        for (int row = 0; row < rows; ++row) {
+                            QModelIndex cell;
+                            QQuickItem* delegate = nullptr;
+                            QMetaObject::invokeMethod(view, "index", Q_RETURN_ARG(QModelIndex, cell), Q_ARG(int, row),
+                                                      Q_ARG(int, 0));
+                            QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, delegate),
+                                                      Q_ARG(QModelIndex, cell));
+                            const std::function<QQuickItem*(QQuickItem*)> rowIn = [&](QQuickItem* item) -> QQuickItem* {
+                                if (item->objectName() == QStringLiteral("endpointRow"))
+                                    return item;
+                                for (auto* child : item->childItems())
+                                    if (auto* found = rowIn(child))
+                                        return found;
+                                return nullptr;
+                            };
+                            if (auto* found = delegate ? rowIn(delegate) : nullptr)
+                                shown << found;
+                        }
+                        return shown;
+                    };
                     // Every row shows the box of the node it shows, after opening
                     // a branch moved nodes to other rows.
-                    int rowsSeen = 0;
-                    const std::function<void(QQuickItem*)> agree = [&](QQuickItem* item) {
-                        if (item->objectName() == QStringLiteral("endpointRow") && item->isVisible()) {
-                            ++rowsSeen;
-                            const auto index = item->property("sourceIndex").value<QModelIndex>();
-                            if (model->data(index, Model::NameRole).toString() != item->property("name").toString() ||
-                                item->property("boxState").toInt() != device.watchState(index))
-                                rowsAgree = false;
+                    const auto shown = shownRows();
+                    for (auto* item : shown) {
+                        const auto index = item->property("sourceIndex").value<QModelIndex>();
+                        if (model->data(index, Model::NameRole).toString() != item->property("name").toString() ||
+                            item->property("boxState").toInt() != device.watchState(index)) {
+                            rowsAgree = false;
+                            std::printf("tree: the row showing %s has box %d; its node %s has %d\n",
+                                        qPrintable(item->property("name").toString()), item->property("boxState").toInt(),
+                                        qPrintable(model->data(index, Model::NameRole).toString()),
+                                        device.watchState(index));
                         }
-                        for (auto* child : item->childItems())
-                            agree(child);
-                    };
-                    if (view)
-                        agree(view);
-                    rowsAgree = rowsAgree && rowsSeen == 6 && device.watchState(measure) == Qt::Checked;
+                    }
+                    rowsAgree = rowsAgree && shown.size() == 6 && device.watchState(measure) == Qt::Checked;
                     // A zoom reaches rows the tree has already laid out: each is
                     // Type's row high after a step in and after the reset.
                     {
                         auto* type = app.engine().singletonInstance<QObject*>("Telemetry.UX", "Type");
                         const auto rowsAreTypeRows = [&] {
-                            QList<QQuickItem*> rows;
-                            const std::function<void(QQuickItem*)> collect = [&](QQuickItem* item) {
-                                if (item->isVisible() && item->objectName() == QStringLiteral("endpointRow"))
-                                    rows.append(item);
-                                for (auto* child : item->childItems())
-                                    collect(child);
-                            };
-                            if (view)
-                                collect(view);
+                            const auto rows = shownRows();
                             const qreal row = type ? type->property("rowHeight").toReal() : -1;
                             return !rows.isEmpty() && std::all_of(rows.begin(), rows.end(), [&](QQuickItem* item) {
                                 return qAbs(item->height() - row) < 0.5;
