@@ -2,6 +2,7 @@
 #include "TcpMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
+#include <cmath>
 
 namespace telemetry_client {
 namespace {
@@ -15,8 +16,12 @@ int portOf(const QVariantMap& settings)
 {
     bool ok = false;
     const auto value = settings.value(QStringLiteral("port")).toDouble(&ok);
+    // Imported settings can contain finite JSON numbers outside int's range;
+    // QML/C++ callers can also provide NaN or infinity. Validate before casting.
+    if (!ok || !std::isfinite(value) || value < 1 || value > 65535)
+        return 0;
     const auto port = int(value);
-    return ok && value == port && port >= 1 && port <= 65535 ? port : 0;
+    return value == port ? port : 0;
 }
 } // namespace
 

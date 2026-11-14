@@ -1,7 +1,9 @@
 // Host-only Qt Graphs history renderer. No Session, polling or raw-value conversion. MIT.
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQml.Models
 import QtGraphs
 import Telemetry.UX
 
@@ -10,6 +12,10 @@ Pane {
     objectName: "historyPlot"
     required property string sourceKey
     property var points: []
+    // Empty preserves the single-series interface. The host owns identities,
+    // colours, the common value scale and all exact cursor text.
+    property var traces: []
+    property string focusedKey: ""
     property real xMinimum: 0
     property real xMaximum: 1
     property real yMinimum: -1
@@ -24,24 +30,36 @@ Pane {
     property var cursorResult: null
     signal viewportRequested(real minimum, real maximum)
     signal cursorRequested(real x, string token)
+    signal traceVisibilityRequested(string key, bool visible)
+    signal traceFocusRequested(string key)
+    signal traceRemovalRequested(string key)
+    signal traceSettingsRequested(string key)
     readonly property var renderer: graphView
     readonly property bool rendererReady: graphView.width > 0 && graphView.height > 0
     readonly property real viewportMinimum: internals.minimum
     readonly property real viewportMaximum: internals.maximum
     readonly property int plottedPointCount: renderer ? renderer.displayPointCount : 0
-    readonly property int validPointCount: validated.finiteCount
-    readonly property int gapCount: validated.gapCount
+    readonly property var preparedTraces: validateTraces(traces)
+    readonly property bool traceMode: preparedTraces.traces.length > 0 || preparedTraces.error.length > 0
+    readonly property int validPointCount: traceMode ? preparedTraces.finiteCount : validated.finiteCount
+    readonly property int gapCount: traceMode ? preparedTraces.gapCount : validated.gapCount
+    readonly property bool displayTransformed: preparedTraces.traces.some(trace => trace.visible && trace.transformed)
+    readonly property string axisValueCaption: !displayTransformed ? valueUnit
+        : valueUnit.length === 0 || valueUnit === qsTr("Value") ? qsTr("Display value")
+        : qsTr("Display value · %1").arg(valueUnit)
     readonly property bool cursorVisible: visible && pointer.containsMouse && !pointer.pressed
     readonly property real requestedCursorX: internals.requestedCursorX
     readonly property string requestedCursorToken: internals.requestedCursorToken
-    readonly property string inputError: !validBounds ? qsTr("The plot range is invalid.") : validated.error
+    readonly property string inputError: !validBounds ? qsTr("The plot range is invalid.")
+        : traceMode ? preparedTraces.error : validated.error
     readonly property bool validBounds: Number.isFinite(xMinimum) && Number.isFinite(xMaximum)
         && xMinimum < xMaximum && Number.isFinite(xMaximum - xMinimum)
         && Number.isFinite(yMinimum) && Number.isFinite(yMaximum) && yMinimum < yMaximum
         && Number.isFinite(yMaximum - yMinimum)
     readonly property var validated: validatePoints(points)
-    readonly property bool canInspect: inputError.length === 0 && errorText.length === 0 && validated.points.length > 0
-    readonly property bool hasData: inputError.length === 0 && errorText.length === 0 && validated.finiteCount > 0
+    readonly property bool canInspect: inputError.length === 0 && errorText.length === 0
+        && (traceMode ? preparedTraces.pointCount > 0 : validated.points.length > 0)
+    readonly property bool hasData: inputError.length === 0 && errorText.length === 0 && validPointCount > 0
     readonly property bool currentCursor: cursorResult !== null
         && typeof cursorResult === "object" && Number.isFinite(cursorResult.requestX)
         && cursorResult.requestX === internals.requestedCursorX
@@ -50,7 +68,8 @@ Pane {
         : (cursorResult.state === "value" || cursorResult.state === "gap")
             && typeof cursorResult.text === "string" && cursorResult.text.length > 0 ? cursorResult.text
         : cursorResult.state === "gap" ? qsTr("No value at this time (gap)") : qsTr("No sample at this time")
-    readonly property real crosshairX: currentCursor && Number.isFinite(cursorResult.sampleX)
+    readonly property var cursorSamples: traceCursorRows()
+    readonly property real crosshairX: !traceMode && currentCursor && Number.isFinite(cursorResult.sampleX)
         ? cursorResult.sampleX : internals.hoverX
     implicitWidth: 480
     implicitHeight: 300
@@ -120,6 +139,85 @@ Pane {
             }
         }
         return {points: prepared, markers: markers, finiteCount: finiteCount, gapCount: gapCount, error: ""}
+    }
+    function validateTraces(source) {
+        const empty = {traces: [], pointCount: 0, finiteCount: 0, gapCount: 0, visibleCount: 0, error: ""}
+        if (!source || typeof source.length !== "number" || !Number.isInteger(source.length) || source.length < 0)
+            return Object.assign(empty, {error: qsTr("The plot series are invalid.")})
+        if (source.length > 16)
+            return Object.assign(empty, {error: qsTr("The plot accepts at most 16 selected series.")})
+        const seen = new Set()
+        let rows = [], pointCount = 0, finiteCount = 0, gapCount = 0, visibleCount = 0
+        for (let i = 0; i < source.length; ++i) {
+            const row = source[i]
+            if (!row || typeof row.key !== "string" || row.key.length === 0 || seen.has(row.key)
+                || typeof row.name !== "string" || typeof row.visible !== "boolean"
+                || typeof row.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(row.color)
+                || (typeof row.multiplier !== "undefined" && !Number.isFinite(row.multiplier))
+                || (typeof row.offset !== "undefined" && !Number.isFinite(row.offset)))
+                return Object.assign(empty, {error: qsTr("The plot series metadata is invalid or duplicated.")})
+            seen.add(row.key)
+            const values = validatePoints(row.points)
+            if (values.error.length > 0)
+                return Object.assign(empty, {error: values.error})
+            const multiplier = typeof row.multiplier === "number" ? row.multiplier : 1
+            const offset = typeof row.offset === "number" ? row.offset : 0
+            rows.push({key: row.key, name: row.name,
+                       label: typeof row.label === "string" ? row.label : row.name,
+                       color: row.color, visible: row.visible, points: values.points, markers: values.markers,
+                       multiplier: multiplier, offset: offset, transformed: multiplier !== 1 || offset !== 0})
+            if (row.visible) {
+                ++visibleCount
+                pointCount += values.points.length
+                finiteCount += values.finiteCount
+                gapCount += values.gapCount
+            }
+        }
+        return {traces: rows, pointCount: pointCount, finiteCount: finiteCount,
+                gapCount: gapCount, visibleCount: visibleCount, error: ""}
+    }
+    function traceCursorRows() {
+        if (!traceMode || !currentCursor || !cursorResult.samples
+            || typeof cursorResult.samples.length !== "number")
+            return []
+        let rows = []
+        for (const trace of preparedTraces.traces) {
+            if (!trace.visible)
+                continue
+            for (let i = 0; i < Math.min(16, cursorResult.samples.length); ++i) {
+                const sample = cursorResult.samples[i]
+                if (sample && sample.key === trace.key && typeof sample.text === "string") {
+                    rows.push({key: trace.key, name: trace.name, color: trace.color, text: sample.text,
+                        transformed: trace.transformed,
+                        displayText: typeof sample.displayText === "string" ? sample.displayText : ""})
+                    break
+                }
+            }
+        }
+        return rows
+    }
+    function transformText(trace) {
+        return "×" + String(trace.multiplier)
+            + (trace.offset === 0 ? "" : trace.offset < 0 ? " −" + String(-trace.offset) : " +" + String(trace.offset))
+    }
+    function transformDescription(trace) {
+        return qsTr("Display only: y = %1 × recorded value %2 %3")
+            .arg(String(trace.multiplier)).arg(trace.offset < 0 ? "−" : "+").arg(String(Math.abs(trace.offset)))
+    }
+    function traceAt(index) {
+        return preparedTraces.traces[index] || {key: "", name: "", label: "", color: "#000000",
+            visible: false, points: [], markers: []}
+    }
+    // A gap-only path contains no numeric sample. Keeping one in inactive
+    // renderer slots avoids Qt Graphs 6.12's empty-line path reuse issue.
+    // Fixed slots also avoid its retained ShapePath allocation on remove/add.
+    readonly property var emptyPath: [Qt.point(0, NaN)]
+    function revealLegendItem(item) {
+        const position = item.mapToItem(legendEntries, 0, 0).x
+        if (position < legend.contentX)
+            legend.contentX = position
+        else if (position + item.width > legend.contentX + legend.width)
+            legend.contentX = Math.max(0, position + item.width - legend.width)
     }
     function updateViewport(minimum, maximum, notify) {
         if (!validBounds || !Number.isFinite(minimum) || !Number.isFinite(maximum) || minimum >= maximum)
@@ -191,6 +289,7 @@ Pane {
         }
     }
     onPointsChanged: invalidateCursor(true)
+    onTracesChanged: invalidateCursor(true)
     onVisibleChanged: {
         if (!visible && internals) {
             viewportDebounce.stop()
@@ -239,6 +338,7 @@ Pane {
             Layout.fillWidth: true
             spacing: Type.spacing
             Rectangle {
+                visible: !plot.traceMode
                 Layout.preferredWidth: Type.tight * 3
                 Layout.preferredHeight: 2
                 color: Theme.accent
@@ -246,11 +346,153 @@ Pane {
             }
             Label {
                 objectName: "historyPlotSeries"
+                visible: !plot.traceMode
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
                 text: plot.seriesName.length ? plot.seriesName : qsTr("History")
+                textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pointSize: Type.body
                 color: Theme.textPrimary
+            }
+            Flickable {
+                id: legend
+                objectName: "historyPlotLegend"
+                visible: plot.traceMode
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredHeight: Type.controlHeight + Type.tight
+                contentWidth: legendEntries.width
+                contentHeight: height
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                // Keep overflow discoverable even before the user starts scrolling.
+                ScrollBar.horizontal: ScrollBar {
+                    policy: legend.contentWidth > legend.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
+                Row {
+                    id: legendEntries
+                    spacing: Type.spacing
+                    Repeater {
+                        // Count-based delegates survive equivalent metadata/point updates.
+                        model: plot.preparedTraces.traces.length
+                        delegate: Rectangle {
+                            id: entry
+                            required property int index
+                            readonly property var trace: plot.traceAt(index)
+                            width: entryControls.implicitWidth + Type.tight * 2
+                            height: Type.controlHeight
+                            radius: Type.radius
+                            color: trace.key === plot.focusedKey ? Theme.stateSelectedInactive : "transparent"
+                            RowLayout {
+                                id: entryControls
+                                anchors.fill: parent
+                                anchors.leftMargin: Type.tight
+                                anchors.rightMargin: Type.tight
+                                spacing: Type.tight
+                                CheckBox {
+                                    objectName: "historyTraceVisible_" + entry.index
+                                    checked: entry.trace.visible
+                                    Accessible.name: qsTr("Show %1").arg(entry.trace.name)
+                                    onToggled: plot.traceVisibilityRequested(entry.trace.key, checked)
+                                    onActiveFocusChanged: if (activeFocus) plot.revealLegendItem(entry)
+                                }
+                                ToolButton {
+                                    id: traceAppearance
+                                    objectName: "historyTraceSettings_" + entry.index
+                                    Layout.preferredWidth: Type.controlHeight
+                                    Layout.preferredHeight: Type.controlHeight
+                                    Accessible.name: qsTr("Curve settings for %1").arg(entry.trace.name)
+                                    ToolTip.text: qsTr("Curve settings: color, multiplier and offset")
+                                    ToolTip.visible: hovered || activeFocus
+                                    onClicked: plot.traceSettingsRequested(entry.trace.key)
+                                    onActiveFocusChanged: if (activeFocus) plot.revealLegendItem(entry)
+                                    contentItem: Item {
+                                        implicitWidth: Type.iconSize
+                                        implicitHeight: Type.iconSize
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            width: parent.width
+                                            height: 2
+                                            color: entry.trace.color
+                                        }
+                                    }
+                                    background: Rectangle {
+                                        radius: Type.radius
+                                        color: traceAppearance.down ? Theme.statePressed
+                                             : traceAppearance.hovered ? Theme.stateHover : "transparent"
+                                        border.width: traceAppearance.visualFocus ? 2 : 0
+                                        border.color: Theme.focusRing
+                                    }
+                                }
+                                ToolButton {
+                                    id: focusTrace
+                                    objectName: "historyTraceFocus_" + entry.index
+                                    implicitWidth: Math.min(Type.bodyPixels * 18,
+                                        implicitContentWidth + leftPadding + rightPadding)
+                                    text: entry.trace.name
+                                    Accessible.name: qsTr("Focus %1").arg(text)
+                                    Accessible.description: entry.trace.transformed ? plot.transformDescription(entry.trace) : ""
+                                    onClicked: plot.traceFocusRequested(entry.trace.key)
+                                    onActiveFocusChanged: if (activeFocus) plot.revealLegendItem(entry)
+                                    ToolTip.text: entry.trace.label + (entry.trace.transformed
+                                        ? "\n" + plot.transformDescription(entry.trace) : "")
+                                    ToolTip.visible: hovered || activeFocus
+                                    background: Rectangle {
+                                        radius: Type.radius
+                                        color: focusTrace.down ? Theme.statePressed
+                                             : focusTrace.hovered ? Theme.stateHover : "transparent"
+                                        border.width: focusTrace.visualFocus ? 2 : 0
+                                        border.color: Theme.focusRing
+                                    }
+                                    contentItem: RowLayout {
+                                        spacing: Type.tight
+                                        Label {
+                                            Layout.fillWidth: true
+                                            Layout.minimumWidth: 0
+                                            text: focusTrace.text
+                                            textFormat: Text.PlainText
+                                            font.pointSize: Type.body
+                                            font.underline: entry.trace.key === plot.focusedKey
+                                            color: entry.trace.visible ? Theme.textPrimary : Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                        Label {
+                                            objectName: "historyTraceTransform_" + entry.index
+                                            visible: entry.trace.transformed
+                                            Layout.maximumWidth: Type.bodyPixels * 10
+                                            text: visible ? plot.transformText(entry.trace) : ""
+                                            textFormat: Text.PlainText
+                                            font.pointSize: Type.caption
+                                            color: Theme.textSecondary
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                        }
+                                    }
+                                }
+                                ToolButton {
+                                    id: removeTrace
+                                    objectName: "historyTraceRemove_" + entry.index
+                                    text: "×"
+                                    Accessible.name: qsTr("Remove %1 from plot").arg(entry.trace.name)
+                                    ToolTip.text: Accessible.name
+                                    ToolTip.visible: hovered || activeFocus
+                                    onClicked: plot.traceRemovalRequested(entry.trace.key)
+                                    onActiveFocusChanged: if (activeFocus) plot.revealLegendItem(entry)
+                                    background: Rectangle {
+                                        radius: Type.radius
+                                        color: removeTrace.down ? Theme.statePressed
+                                             : removeTrace.hovered ? Theme.stateHover : "transparent"
+                                        border.width: removeTrace.visualFocus ? 2 : 0
+                                        border.color: Theme.focusRing
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             Button {
                 objectName: "historyPlotZoomOut"
@@ -291,7 +533,8 @@ Pane {
             Layout.minimumHeight: Type.rowHeight * 6
             GraphsView {
                 id: graphView
-                readonly property int displayPointCount: series.count
+                readonly property int displayPointCount: plot.traceMode ? plot.preparedTraces.pointCount
+                    : plot.inputError.length === 0 ? plot.validated.points.length : 0
                 objectName: "historyPlotGraph"
                 anchors.fill: parent
                 visible: plot.canInspect
@@ -316,7 +559,7 @@ Pane {
                     min: plot.validBounds ? plot.yMinimum : -1
                     max: plot.validBounds ? plot.yMaximum : 1
                     tickInterval: plot.validBounds ? plot.tickStep(plot.yMaximum - plot.yMinimum, 6) : 0.5
-                    titleText: plot.valueUnit
+                    titleText: plot.axisValueCaption
                     labelFormat: plot.axisLabelFormat(min, max, tickInterval)
                     labelDecimals: -1
                 }
@@ -340,18 +583,60 @@ Pane {
                     axisY.subColor: Theme.outlineVariant
                     axisY.mainWidth: 0.8
                 }
+                // Keep the original series objects for the entire plot lifetime.
+                // Consumers may hold them while the point payload changes.
                 LineSeries {
-                    id: series
+                    id: legacyLine
                     objectName: "historyPlotLine"
                     name: plot.seriesName
                     color: Theme.accent
+                    visible: !plot.traceMode && plot.inputError.length === 0
                     width: 1.8
-                    values: plot.inputError.length === 0 ? plot.validated.points : []
+                    values: !plot.traceMode && visible && plot.validated.points.length > 0
+                        ? plot.validated.points : plot.emptyPath
                 }
                 ScatterSeries {
+                    id: legacySamples
                     objectName: "historyPlotIsolatedSamples"
+                    name: plot.seriesName
                     color: Theme.accent
-                    values: plot.inputError.length === 0 ? plot.validated.markers : []
+                    visible: !plot.traceMode && plot.inputError.length === 0
+                    values: visible ? plot.validated.markers : []
+                }
+            }
+            Instantiator {
+                model: 16
+                delegate: LineSeries {
+                    id: traceLine
+                    required property int index
+                    readonly property var trace: plot.traceAt(index)
+                    objectName: "historyPlotTraceLine_" + index
+                    name: trace.name
+                    color: trace.color
+                    visible: trace.visible && plot.inputError.length === 0
+                    width: trace.key === plot.focusedKey ? 2.6 : 1.8
+                    values: visible && trace.points.length > 0 ? trace.points : plot.emptyPath
+                }
+                onObjectAdded: (index, object) => graphView.addSeries(object)
+                onObjectRemoved: (index, object) => {
+                    if (graphView && graphView.hasSeries(object)) graphView.removeSeries(object)
+                }
+            }
+            Instantiator {
+                model: 16
+                delegate: ScatterSeries {
+                    id: traceSamples
+                    required property int index
+                    readonly property var trace: plot.traceAt(index)
+                    objectName: "historyPlotTraceSamples_" + index
+                    name: trace.name
+                    color: trace.color
+                    visible: trace.visible && plot.inputError.length === 0
+                    values: visible ? trace.markers : []
+                }
+                onObjectAdded: (index, object) => graphView.addSeries(object)
+                onObjectRemoved: (index, object) => {
+                    if (graphView && graphView.hasSeries(object)) graphView.removeSeries(object)
                 }
             }
             MouseArea {
@@ -409,6 +694,8 @@ Pane {
                 width: Math.max(0, parent.width - 2 * Type.groupSpacing)
                 visible: plot.errorText.length > 0 || plot.inputError.length > 0 || !plot.hasData
                 text: plot.errorText.length ? plot.errorText : plot.inputError.length ? plot.inputError
+                    : plot.traceMode && plot.preparedTraces.visibleCount === 0
+                        ? qsTr("All curves are hidden. Select a checkbox in the legend to show one.")
                     : plot.loading ? qsTr("Loading history...") : plot.emptyText
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -417,20 +704,108 @@ Pane {
                 color: plot.errorText.length || plot.inputError.length ? Theme.error : Theme.textSecondary
             }
         }
-        Label {
-            objectName: "historyPlotCursor"
+        Item {
             Layout.fillWidth: true
-            text: plot.cursorVisible && plot.canInspect ? plot.cursorCaption
-                : plot.hasData ? plot.gapCount === 1 ? qsTr("Wheel to zoom | drag to pan | 1 gap")
-                    : qsTr("Wheel to zoom | drag to pan | %1 gaps").arg(plot.gapCount)
-                : qsTr("History remains available while the device is disconnected.")
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font.pointSize: Type.caption
-            color: Theme.textSecondary
-            ToolTip.visible: hoverFooter.hovered && truncated
-            ToolTip.text: text
-            HoverHandler { id: hoverFooter }
+            Layout.preferredHeight: Type.rowHeight * (plot.traceMode ? 2 : 1)
+            Label {
+                objectName: "historyPlotCursor"
+                anchors.fill: parent
+                visible: !sampleReadout.visible
+                text: plot.cursorVisible && plot.canInspect ? plot.cursorCaption
+                    : plot.hasData ? plot.gapCount === 1 ? qsTr("Wheel to zoom | drag to pan | 1 gap")
+                        : qsTr("Wheel to zoom | drag to pan | %1 gaps").arg(plot.gapCount)
+                    : qsTr("History remains available while the device is disconnected.")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pointSize: Type.caption
+                color: Theme.textSecondary
+                ToolTip.visible: hoverFooter.hovered && truncated
+                ToolTip.text: text
+                HoverHandler { id: hoverFooter }
+            }
+            Flickable {
+                id: sampleReadout
+                objectName: "historyPlotCursorSamples"
+                anchors.fill: parent
+                // Keep the last exact readout available when the pointer leaves
+                // the graph, so its scrollbars and keyboard remain usable.
+                visible: plot.traceMode && plot.canInspect && plot.currentCursor && plot.cursorSamples.length > 0
+                contentWidth: Math.max(width, sampleRows.implicitWidth)
+                contentHeight: sampleRows.height
+                boundsBehavior: Flickable.StopAtBounds
+                clip: true
+                activeFocusOnTab: visible
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Exact recorded values at the cursor")
+                ScrollBar.vertical: ScrollBar {
+                    objectName: "historyCursorVerticalScroll"
+                    policy: sampleReadout.contentHeight > sampleReadout.height ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
+                ScrollBar.horizontal: ScrollBar {
+                    objectName: "historyCursorHorizontalScroll"
+                    policy: sampleReadout.contentWidth > sampleReadout.width ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+                }
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+                        contentY = Math.max(0, Math.min(Math.max(0, contentHeight - height),
+                            contentY + (event.key === Qt.Key_Up ? -Type.rowHeight : Type.rowHeight)))
+                        event.accepted = true
+                    } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+                        contentX = Math.max(0, Math.min(Math.max(0, contentWidth - width),
+                            contentX + (event.key === Qt.Key_Left ? -Type.rowHeight : Type.rowHeight)))
+                        event.accepted = true
+                    }
+                }
+                Column {
+                    id: sampleRows
+                    Repeater {
+                        model: plot.cursorSamples
+                        delegate: Row {
+                            id: sampleRow
+                            required property var modelData
+                            required property int index
+                            height: Type.rowHeight
+                            spacing: Type.spacing
+                            Rectangle {
+                                width: Type.iconSize
+                                height: 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: sampleRow.modelData.color
+                                Accessible.ignored: true
+                            }
+                            Label {
+                                objectName: "historyPlotCursorSample_" + sampleRow.index
+                                readonly property string fullText: qsTr("%1: %2")
+                                    .arg(sampleRow.modelData.name).arg(sampleRow.modelData.text)
+                                    + (sampleRow.modelData.transformed && sampleRow.modelData.displayText.length > 0
+                                       ? qsTr("\nDisplay: %1").arg(sampleRow.modelData.displayText) : "")
+                                // Keep the strip one line per series; exact raw/status
+                                // details remain available without overlapping another row.
+                                text: fullText.split("\n")[0] // untranslated: newline delimiter, not displayed language
+                                    + (sampleRow.modelData.transformed && sampleRow.modelData.displayText.length > 0
+                                       ? qsTr(" · display %1").arg(sampleRow.modelData.displayText) : "")
+                                textFormat: Text.PlainText
+                                font.pointSize: Type.caption
+                                color: Theme.textPrimary
+                                height: sampleRow.height
+                                verticalAlignment: Text.AlignVCenter
+                                Accessible.name: fullText
+                                ToolTip.text: fullText
+                                ToolTip.visible: sampleHover.hovered
+                                HoverHandler { id: sampleHover }
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                anchors.fill: sampleReadout
+                visible: sampleReadout.visible && sampleReadout.activeFocus
+                color: "transparent"
+                border.width: 2
+                border.color: Theme.focusRing
+                Accessible.ignored: true
+            }
         }
     }
 }

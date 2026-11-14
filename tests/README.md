@@ -37,6 +37,15 @@ These fixtures validate the rendering contract. The separate history-reader,
 HistoryView and recording-window checks cover SQLite and project integration;
 rendering fixtures alone do not establish end-to-end database behaviour.
 
+`telemetry-history-multi-checks <output-prefix>` instead uses a real project,
+`RecordingStore`, SQLite and `HistoryView` with the production `HistoryContent`
+and Qt Graphs renderer. It drives Add, visibility, focus, removal and zoom,
+checks exact per-series cursor strings and gaps, and captures narrow layouts.
+The headless `telemetry-history-view-checks` also checks the 16-series bound,
+run/session refusal, identity-based restore, common Follow tail, stale replies
+and atomic publication when a later curve query fails. Both are offline checks;
+neither sends device requests or establishes human usability.
+
 ## Window checks
 
 `telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)

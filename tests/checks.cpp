@@ -56,6 +56,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <functional>
+#include <limits>
 
 namespace {
 void wait(int milliseconds)
@@ -2471,6 +2472,27 @@ int main(int argc, char** argv)
                    "a device without an identity keeps its files under a plain folder name");
             expect(tcp && tcp->problem({{QStringLiteral("host"), QStringLiteral("h")}, {QStringLiteral("port"), 0}}) ==
                               QStringLiteral("Enter a port from 1 to 65535"), "a missing port named");
+            // Port validation must precede float-to-int conversion, including
+            // values from imported JSON and nonfinite QML/C++ properties.
+            for (const double invalid : {std::numeric_limits<double>::quiet_NaN(),
+                                         std::numeric_limits<double>::infinity(),
+                                         -std::numeric_limits<double>::infinity(),
+                                         1e100, -1e100, -1.0, 0.0, 65536.0, 5577.25}) {
+                const QVariantMap settings{{QStringLiteral("host"), QStringLiteral("h")},
+                                           {QStringLiteral("port"), invalid}};
+                expect(tcp && !tcp->problem(settings).isEmpty() &&
+                           tcp->label(settings) == QStringLiteral("h:0") &&
+                           tcp->folderName(settings) == QStringLiteral("TCP h port 0") &&
+                           !tcp->open(settings).isEmpty(),
+                       "an invalid numeric port is refused by every entry point before conversion");
+            }
+            for (const int valid : {1, 5577, 65535}) {
+                const QVariantMap settings{{QStringLiteral("host"), QStringLiteral("h")},
+                                           {QStringLiteral("port"), valid}};
+                expect(tcp && tcp->problem(settings).isEmpty() &&
+                           tcp->label(settings) == QStringLiteral("h:%1").arg(valid),
+                       "valid TCP port boundaries remain usable");
+            }
             // A real connection to the device on --port: remembered first, the
             // unknown entry still kept, and the same after a restart.
             QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);

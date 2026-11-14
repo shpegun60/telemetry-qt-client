@@ -88,7 +88,7 @@ target_link_libraries(telemetry-native-warnings-checks PRIVATE
 add_test(NAME native-warnings COMMAND telemetry-native-warnings-checks)
 
 # Readonly history presentation has one bounded reader and no device access.
-qt_add_executable(telemetry-history-view-checks HistoryViewCheck.cpp
+qt_add_executable(telemetry-history-view-checks HistoryViewCheck.cpp MultiHistoryFixture.hpp
     ../app/HistoryView.cpp ../app/HistoryView.hpp
     ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
     ../app/RecordingStore.cpp ../app/RecordingStore.hpp
@@ -129,6 +129,21 @@ qt_import_qml_plugins(telemetry-history-content-checks)
 add_test(NAME history-content COMMAND telemetry-history-content-checks
     "${CMAKE_CURRENT_BINARY_DIR}/history-content")
 
+# The multiseries journey reads a real project SQLite database through the
+# production HistoryView and QML, rather than substituting a controller stub.
+qt_add_executable(telemetry-history-multi-checks
+    MultiHistoryWindowCheck.cpp MultiHistoryFixture.hpp NativeWarnings.hpp)
+qt_add_resources(telemetry-history-multi-checks history-multi-fixture
+    PREFIX "/" BASE history FILES history/MultiHistoryWindowFixture.qml)
+target_link_libraries(telemetry-history-multi-checks PRIVATE
+    telemetry_qt_client_app
+    Qt6::Graphs
+    Qt6::Test
+    Qt6::Sql)
+qt_import_qml_plugins(telemetry-history-multi-checks)
+add_test(NAME history-multi COMMAND telemetry-history-multi-checks
+    "${CMAKE_CURRENT_BINARY_DIR}/history-multi")
+
 set_target_properties(
     telemetry-qt-client-checks
     telemetry-project-state-checks
@@ -140,4 +155,5 @@ set_target_properties(
     telemetry-history-view-checks
     telemetry-history-plot-checks
     telemetry-history-content-checks
+    telemetry-history-multi-checks
     PROPERTIES FOLDER "Checks")

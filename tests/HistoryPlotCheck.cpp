@@ -301,7 +301,7 @@ int main(int argc, char** argv)
     check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")),
           "Compact native screenshot saved");
     plot->setProperty("points", QVariantList{});
-    check(await([&] { return series->count() == 0 && !plot->property("hasData").toBool(); }),
+    check(await([&] { return (series->count() == 1 && std::isnan(series->at(0).y())) && !plot->property("hasData").toBool(); }),
           "Empty history has no line and disables gestures");
     auto* fitButton = window->findChild<QQuickItem*>(QStringLiteral("historyPlotFit"));
     check(fitButton && !fitButton->isEnabled() && !graphItem->isVisible(),
@@ -344,7 +344,7 @@ int main(int argc, char** argv)
     for (int i = 0; i < 4097; ++i)
         tooMany.append(QVariantMap{{"x", double(i)}, {"y", 0.}, {"valid", true}});
     plot->setProperty("points", tooMany);
-    check(await([&] { return series->count() == 0 && !plot->property("inputError").toString().isEmpty(); }),
+    check(await([&] { return (series->count() == 1 && std::isnan(series->at(0).y())) && !plot->property("inputError").toString().isEmpty(); }),
           "Oversized display input is rejected boundedly");
     tooMany.removeLast();
     plot->setProperty("points", tooMany);
@@ -352,11 +352,11 @@ int main(int argc, char** argv)
           "Exactly4096 display points are accepted in one series");
     plot->setProperty("points", QVariantList{QVariantMap{{"x", 2.}, {"y", 0.}, {"valid", true}},
                                              QVariantMap{{"x", 1.}, {"y", 0.}, {"valid", true}}});
-    check(series->count() == 0 && !plot->property("inputError").toString().isEmpty(),
+    check((series->count() == 1 && std::isnan(series->at(0).y())) && !plot->property("inputError").toString().isEmpty(),
           "Non-monotonic display input is rejected");
     plot->setProperty("points", data);
     plot->setProperty("xMaximum", std::numeric_limits<double>::infinity());
-    check(!plot->property("inputError").toString().isEmpty() && series->count() == 0,
+    check(!plot->property("inputError").toString().isEmpty() && (series->count() == 1 && std::isnan(series->at(0).y())),
           "Nonfinite range never reaches Graphs axes");
     plot->setProperty("xMaximum", 10.);
     check(await([&] { return series->count() == 201 && plot->property("hasData").toBool(); }),

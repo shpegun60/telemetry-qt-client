@@ -138,6 +138,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-history-plot-checks'), output / 'history-plot']),
         run('History composition: follow, local viewport and exact recording state',
             [program(arguments.build, 'telemetry-history-content-checks'), output / 'history-content']),
+        run('History multiseries: real SQLite, production QML, legend and exact cursor',
+            [program(arguments.build, 'telemetry-history-multi-checks'), output / 'history-multi']),
         run('Project window: files, settings, import, saved state and switching', [checks, '--project-check']),
         run('Project presentation: saved watch names, local documents and admission',
             [checks, '--project-presentation-check']),

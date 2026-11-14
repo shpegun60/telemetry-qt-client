@@ -73,6 +73,19 @@ Follow latest checks committed history every 500 ms while enabled; it neither
 starts Watch nor creates another device FIFO. Opening a project restores local
 history with following off.
 
+The historical graph can select up to 16 Fields in one recorded run/session.
+It stages the curves through the same single reader before publishing them
+together. Each requested curve decodes at most 1,000,000 matching rows per
+cycle; a full 16-curve cycle can therefore decode up to 16,000,000 rows. This is
+a work bound, not a 500 ms timing guarantee. Published points, including visual
+break markers, total at most 65,536. Hidden curves issue no plot/cursor queries.
+Colors and selection are keyed by recorded identity rather than catalog row.
+The presentation keeps at most 2048 original plotting coordinates per curve
+(32,768 for the full basket) so color and `k*x+b` changes can reproject locally
+without another SQL query. These numeric display coordinates do not replace
+the exact raw bytes in SQLite or the cursor result. Staged updates temporarily
+retain the previous complete view until the replacement is ready.
+
 ## Checks
 
 `telemetry-recording-store-checks` is a maintained headless Core/Sql target,

@@ -112,9 +112,11 @@ device.
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
-- **Trend:** saved Watch history, available offline. Choose a recorded Field,
+- **Trend:** saved Watch history, available offline. Add up to 16 recorded Fields
+  from one run/session, with stable colors and independent visibility. Curves
+  share a time axis and a linear Y axis; there is no automatic normalization.
   use the wheel or **+ / −** to zoom, drag to pan, or **Fit / Home** for the full
-  range. Hover for the exact stored value and its status. **Follow latest**
+  range. Hover for each visible series' exact stored value and status. **Follow latest**
   reads newly committed history; it does not send device requests. Panning or
   zooming pauses following. Gaps stay visible. See [Watch history](doc/HISTORY.md)
   for storage, precision and query limits.

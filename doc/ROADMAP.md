@@ -52,8 +52,8 @@ Historical receipts retain their original source identities. An old proposal's
 | Area | Implemented foundation | Still to implement |
 | --- | --- | --- |
 | Host workspace | Shared Actions/Views, command palette, saved perspectives, typed Problems/Log, guarded Device-tree/Details selection with independent Compare, compact defaults for new/reset layouts | Public UX command/view contexts; layout A's per-document docks and editor area; QML module/cache compilation |
-| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling; first project recording and one-series historical Trend with zoom/pan/cursor/Follow | Full resizable measurement table, struct-member rows, multiple Trend series, device time/validity, statistics, export and Grafana integration |
-| Project state | New/Open, project-owned working files, name settings, local file explorer, asynchronous import, saved watch names/interval/open files/layouts; exact recording database and saved local history-series selection | Broader multi-series view state and retention policy; connection credentials remain outside project metadata |
+| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling; project recording and up to 16 historical curves with zoom/pan/exact cursor/Follow, independent colors and explicit display transforms | Full resizable measurement table, struct-member rows, lanes/separate axes, device time/validity, statistics, export and Grafana integration |
+| Project state | New/Open, project-owned working files, name settings, local file explorer, asynchronous import, saved watch names/interval/open files/layouts; exact recording database and saved history basket/colors/transforms/visibility/focus | Saved history viewport and retention policy; connection credentials remain outside project metadata |
 | Device files | List/Stat/Read/Write/Save through the session queue, transfers, format viewers, editing, files-only connections | Worker-thread parsing of large files, staged preparation/progressive table publication, the remaining files-only guidance and focus flows |
 | Simple application integration | SDK Qt and JS Sessions, ReadMany/Batch, shared UX providers and existing starters | QML-owned `TelemetrySession`, access by path, ready shared host server, the complete 15-minute starter |
 | Connection methods | TCP and emulated-device methods; SDK Link/Framer/LinkTransport split | Generic owned-transport Session entry point, serial method/decomposition, typed connection errors, additional framings, explicit recovery abandonment |
@@ -69,7 +69,7 @@ V-1 is implemented in SDK `306f54e`; exact raw runtime endpoint lookup is in
 `4e1b368`. P-1's project boundary now owns recording and the first historical
 Trend implementation; SQLite and Qt Graphs remain client dependencies rather
 than portable SDK/UX requirements. This is a first part of R-1/S3-E, not their
-whole scope: device timestamps, multi-series overlays, statistics, CSV/history
+whole scope: device timestamps, separate lanes/axes, statistics, CSV/history
 export, Grafana and automatic retention are not implemented. Normal reopening
 does not reconnect, resume Watch or replay a mutation. Layout A's editor area
 also remains a separate slice.
@@ -124,6 +124,13 @@ remain next.
    stored values, gaps, project ownership and offline behavior. Add bounded
    simultaneous curves, stable colors, visibility controls and exact per-series
    cursor readouts; keep a shared time axis and state the Y-scale behavior.
+   **14 November implementation:** up to 16 curves share one recorded run/session,
+   monotonic time origin and linear Y axis. Colors, visibility, focus and finite
+   `k*x+b` display settings are saved by identity; earlier single-series and v2
+   state remain readable. One bounded SQL worker stages each full update.
+   Separate lanes/axes, saved viewport, statistics and export remain outside
+   this slice. The earlier eight-lane sketch below is retained as a proposal,
+   not a description of the implemented overlay.
 5. **Add lazy Device-tree previews.** Show type information immediately from the
    descriptor. Poll only demanded visible/expanded Fields slowly, with a global
    request budget through the existing session FIFO; foreground work and Watch

@@ -1,6 +1,7 @@
 #include "HistoryView.hpp"
 #include "ProjectState.hpp"
 #include "RecordingStore.hpp"
+#include "MultiHistoryFixture.hpp"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEvent>
@@ -17,10 +18,10 @@
 #include <limits>
 using namespace telemetry_client;
 namespace {
-int checks = 0, failures = 0, warnings = 0;
+int checkCount = 0, failures = 0, warnings = 0;
 #define CHECK(x)                                                               \
   do {                                                                         \
-    ++checks;                                                                  \
+    ++checkCount;                                                              \
     if (!(x)) {                                                                \
       ++failures;                                                              \
       std::fprintf(stderr, "FAIL %d: %s\n", __LINE__, #x);                     \
@@ -250,6 +251,11 @@ void persistence(ProjectState &project, const Fixture &f) {
   CHECK(!restored.restore(bad));
   auto absent = saved;
   absent["field"] = QStringLiteral("12345");
+  auto absentTraces = absent.value("traces").toList();
+  auto absentTrace = absentTraces.first().toMap();
+  absentTrace["field"] = QStringLiteral("12345");
+  absentTraces[0] = absentTrace;
+  absent["traces"] = absentTraces; // valid v2 primary, unavailable in this catalog
   CHECK(restored.restore(absent));
   CHECK(waitFor([&] { return !restored.busy(); }));
   CHECK(restored.selectedIndex() == -1);
@@ -446,6 +452,389 @@ void liveTail(ProjectState &project, const Fixture &source) {
   }));
 }
 
+void multipleSeries(ProjectState &project) {
+  checks::MultiHistoryFixture f;
+  CHECK(f.create(project, QStringLiteral("multiple")));
+  if (!f.error.isEmpty()) std::fprintf(stderr, "fixture: %s\n", qPrintable(f.error));
+  HistoryView view(&project);
+  CHECK(view.open(f.database, f.context.runId));
+  idle(view);
+  const int first = f.index(view, 1), second = f.index(view, 2);
+  CHECK(first >= 0 && second >= 0 && first != second);
+  CHECK(view.select(first));
+  idle(view);
+  const auto source = view.sourceKey();
+  const auto firstKey = f.key(view, first);
+  CHECK(!firstKey.isEmpty());
+  CHECK(view.addSeries(second));
+  idle(view);
+  CHECK(view.traces().size() == 2 && view.sourceKey() == source);
+  const auto secondKey = f.key(view, second);
+  CHECK(!secondKey.isEmpty() && secondKey != firstKey);
+  CHECK(view.viewport(1, 8));
+  idle(view);
+  const auto one = f.trace(view, firstKey), two = f.trace(view, secondKey);
+  CHECK(one.value("points").toList().size() == 6);
+  CHECK(two.value("points").toList().size() >= 6);
+  CHECK(one.value("points").toList().first().toMap().value("x").toDouble() == 1);
+  CHECK(two.value("points").toList().first().toMap().value("x").toDouble() == 3);
+  CHECK(view.xMinimum() <= 1 && view.xMaximum() >= 8);
+  bool gap = false;
+  for (const auto &point : two.value("points").toList())
+    gap |= !point.toMap().value("valid").toBool();
+  CHECK(gap);
+  CHECK(one.value("color") != two.value("color"));
+  const auto color = two.value("color");
+  const auto minimum = view.viewportMinimum(), maximum = view.viewportMaximum();
+  CHECK(view.setSeriesVisible(secondKey, false));
+  idle(view);
+  CHECK(view.focusSeries(secondKey));
+  idle(view);
+  CHECK(!f.trace(view, secondKey).value("visible").toBool());
+  CHECK(view.selectedIndex() == second && view.sourceKey() == source);
+  CHECK(view.viewportMinimum() == minimum && view.viewportMaximum() == maximum);
+  CHECK(f.trace(view, secondKey).value("color") == color);
+
+  auto *reader = view.findChild<RecordingHistory *>();
+  CHECK(reader);
+  int started = 0;
+  QObject receiver;
+  if (reader) QObject::connect(reader, &RecordingHistory::changed, &receiver, [&] {
+    if (reader->busy()) ++started;
+  });
+  CHECK(view.setSeriesVisible(firstKey, false));
+  CHECK(waitFor([&] { return !view.busy(); }));
+  const auto beforeHidden = started;
+  CHECK(view.focusSeries(firstKey));
+  QCoreApplication::processEvents();
+  CHECK(started == beforeHidden);
+  CHECK(view.traces().size() == 2);
+  CHECK(!f.trace(view, firstKey).value("visible").toBool());
+  CHECK(view.setSeriesVisible(firstKey, true));
+  CHECK(view.setSeriesVisible(secondKey, true));
+  idle(view);
+
+  CHECK(view.addSeries(f.index(view, 3)));
+  CHECK(view.addSeries(f.index(view, 4)));
+  idle(view);
+  CHECK(view.cursor(4, QStringLiteral("multi/exact")));
+  idle(view);
+  const auto samples = view.cursorResult().value("samples").toList();
+  CHECK(samples.size() == 4);
+  bool exactUnsigned = false, exactSigned = false;
+  for (const auto &entry : samples) {
+    const auto sample = entry.toMap();
+    CHECK(sample.value("text").metaType().id() == QMetaType::QString);
+    CHECK(sample.value("sampleX").toDouble() == 4);
+    exactUnsigned |= sample.value("text").toString().contains("18446744073709551615");
+    exactSigned |= sample.value("text").toString().contains("-9223372036854775808");
+  }
+  CHECK(exactUnsigned && exactSigned);
+  CHECK(view.cursor(5, QStringLiteral("multi/gap")));
+  idle(view);
+  bool cursorGap = false;
+  for (const auto &entry : view.cursorResult().value("samples").toList())
+    cursorGap |= entry.toMap().value("key") == secondKey &&
+                 entry.toMap().value("state") == QStringLiteral("gap");
+  CHECK(cursorGap);
+
+  const auto previous = view.capture();
+  CHECK(!view.addSeries(checks::MultiHistoryFixture::index(view, f.context.runId, 2, 1)));
+  CHECK(!view.addSeries(checks::MultiHistoryFixture::index(view, f.otherRun, 1, 1)));
+  CHECK(view.capture() == previous);
+  for (quint32 field = 5; field <= 16; ++field) CHECK(view.addSeries(f.index(view, field)));
+  idle(view);
+  CHECK(view.traces().size() == 16);
+  const auto full = view.capture();
+  CHECK(!view.addSeries(f.index(view, 17)));
+  CHECK(view.capture() == full && view.traces().size() == 16);
+  for (const auto &entry : view.traces())
+    CHECK(entry.toMap().value("points").toList().size() <= 4096);
+  CHECK(view.select(second));
+  idle(view);
+  CHECK(view.traces().size() == 1 && view.selectedIndex() == second);
+}
+
+void multiPersistence(ProjectState &project) {
+  checks::MultiHistoryFixture f;
+  CHECK(f.create(project, QStringLiteral("multi-persist")));
+  HistoryView view(&project);
+  CHECK(view.open(f.database, f.context.runId));
+  idle(view);
+  CHECK(view.select(f.index(view, 1)));
+  CHECK(view.addSeries(f.index(view, 2)));
+  idle(view);
+  const auto firstKey = f.key(view, f.index(view, 1));
+  const auto secondKey = f.key(view, f.index(view, 2));
+  CHECK(view.setSeriesVisible(secondKey, false));
+  CHECK(view.focusSeries(secondKey));
+  CHECK(view.viewport(2, 6));
+  idle(view);
+  const auto saved = view.capture();
+  CHECK(saved.value("version").toInt() == 3);
+  CHECK(saved.value("field").toString() == QStringLiteral("2"));
+  CHECK(saved.value("traces").toList().size() == 2);
+  HistoryView restored(&project);
+  CHECK(restored.restore(saved));
+  idle(restored);
+  CHECK(restored.capture() == saved);
+  CHECK(restored.selectedIndex() == f.index(restored, 2));
+  CHECK(!f.trace(restored, secondKey).value("visible").toBool());
+  CHECK(f.trace(restored, firstKey).value("color") == f.trace(view, firstKey).value("color"));
+  const auto savedTraces = restored.traces(); // rejection preserves this view's current plot
+  auto corrupt = saved;
+  auto members = corrupt.value("traces").toList();
+  auto bad = members[1].toMap();
+  bad["field"] = 2; // exact identifiers must be strings, never lossy numbers
+  members[1] = bad;
+  corrupt["traces"] = members;
+  CHECK(!restored.restore(corrupt));
+  CHECK(restored.capture() == saved);
+  CHECK(restored.traces() == savedTraces);
+  corrupt = saved;
+  members = saved.value("traces").toList();
+  members[1] = members[0];
+  corrupt["traces"] = members;
+  CHECK(!restored.restore(corrupt));
+  CHECK(restored.capture() == saved);
+  corrupt = saved;
+  corrupt["field"] = QStringLiteral("18"); // primary must belong to basket
+  CHECK(!restored.restore(corrupt));
+  CHECK(restored.capture() == saved);
+  auto legacy = saved;
+  legacy["version"] = 1;
+  legacy.remove("traces");
+  CHECK(restored.restore(legacy));
+  idle(restored);
+  CHECK(restored.traces().size() == 1 && restored.selectedIndex() == f.index(restored, 2));
+
+  CHECK(restored.restore(saved));
+  idle(restored);
+  const auto colors = restored.capture().value("traces");
+  const int previousIndex = f.index(restored, 1);
+  CHECK(f.sql("UPDATE fields SET name='ZZZ renamed signal' WHERE run=? AND session=1 AND id=1", {f.context.runId}));
+  restored.refresh();
+  idle(restored);
+  CHECK(f.index(restored, 1) != previousIndex);
+  CHECK(f.trace(restored, firstKey).value("index").toInt() == f.index(restored, 1));
+  CHECK(restored.capture().value("traces") == colors);
+  CHECK(f.sql("DELETE FROM fields WHERE run=? AND session=1 AND id=2", {f.context.runId}));
+  restored.refresh();
+  CHECK(waitFor([&] { return !restored.busy(); }));
+  CHECK(restored.traces().size() == 2);
+  CHECK(f.trace(restored, secondKey).value("index").toInt() == -1);
+  CHECK(!restored.error().isEmpty());
+  for (const auto &entry : restored.traces()) CHECK(entry.toMap().value("points").toList().isEmpty());
+  CHECK(restored.removeSeries(secondKey));
+  idle(restored);
+  CHECK(restored.traces().size() == 1 && !restored.points().isEmpty());
+}
+
+void multiAsyncAtomicity(ProjectState &project) {
+  checks::MultiHistoryFixture f;
+  CHECK(f.create(project, QStringLiteral("multi-atomic")));
+  HistoryView view(&project);
+  CHECK(view.open(f.database, f.context.runId));
+  idle(view);
+  CHECK(view.select(f.index(view, 1)));
+  CHECK(view.addSeries(f.index(view, 2)));
+  idle(view);
+  CHECK(view.viewport(1, 8));
+  idle(view);
+  CHECK(view.cursor(4, "obsolete"));
+  CHECK(view.viewport(3, 6));
+  CHECK(view.cursor(5, "latest"));
+  idle(view);
+  CHECK(view.cursorResult().value("token") == QStringLiteral("latest"));
+  CHECK(view.viewportMinimum() == 3 && view.viewportMaximum() == 6);
+  CHECK(view.open(f.database, f.otherRun));
+  idle(view);
+  CHECK(view.traces().size() == 1);
+  CHECK(view.series()[view.selectedIndex()].toMap().value("runId") == f.otherRun);
+  CHECK(view.cursorResult().isEmpty());
+  CHECK(view.open(f.database, f.context.runId));
+  idle(view);
+  CHECK(view.select(f.index(view, 1)));
+  CHECK(view.addSeries(f.index(view, 2)));
+  idle(view);
+  const auto oldTraces = view.traces();
+  const auto yMinimum = view.yMinimum(), yMaximum = view.yMaximum(), scale = view.valueScale();
+  auto *reader = view.findChild<RecordingHistory *>();
+  CHECK(reader);
+  bool corrupted = false;
+  QObject receiver;
+  if (reader) QObject::connect(reader, &RecordingHistory::changed, &receiver, [&] {
+    if (!corrupted && !reader->busy()) {
+      corrupted = true;
+      // complete() emits reader.changed before reader.finished: the first
+      // trace succeeds, the second deterministically fails schema validation.
+      CHECK(f.sql(QStringLiteral("DROP TABLE samples")));
+    }
+  });
+  CHECK(view.viewport(3, 7));
+  CHECK(waitFor([&] { return !view.busy(); }));
+  CHECK(corrupted && !view.error().isEmpty());
+  CHECK(view.traces() == oldTraces);
+  CHECK(view.yMinimum() == yMinimum && view.yMaximum() == yMaximum && view.valueScale() == scale);
+  CHECK(view.restore({}));
+  CHECK(!view.hasDatabase() && view.traces().isEmpty() && view.points().isEmpty());
+  CHECK(waitFor([&] { return !view.busy(); }));
+}
+
+void queryAdmissionReentrancy(ProjectState &project, const Fixture &source) {
+  HistoryView view(&project);
+  CHECK(view.open(source.database));
+  idle(view);
+  auto *reader = view.findChild<RecordingHistory *>();
+  CHECK(reader);
+  if (!reader) return;
+  bool entered = false, inAdmission = false, finishedInAdmission = false;
+  QObject receiver;
+  QObject::connect(reader, &RecordingHistory::finished, &receiver, [&](const HistoryResult &) {
+    finishedInAdmission |= inAdmission;
+  });
+  QObject::connect(reader, &RecordingHistory::changed, &receiver, [&] {
+    if (!reader->busy() || entered) return;
+    entered = inAdmission = true;
+    // Admission publishes changed() before query() returns its token. A host
+    // observer may process events and receive the result inside that signal.
+    CHECK(waitFor([&] { return !reader->busy(); }));
+    inAdmission = false;
+  });
+  CHECK(view.viewport(0, 8));
+  CHECK(waitFor([&] { return !view.busy(); }));
+  CHECK(entered && finishedInAdmission && view.error().isEmpty());
+}
+
+void displayTransforms(ProjectState &project) {
+  checks::MultiHistoryFixture f;
+  CHECK(f.create(project, QStringLiteral("affine")));
+  HistoryView view(&project);
+  CHECK(view.open(f.database, f.context.runId));
+  idle(view);
+  CHECK(view.select(f.index(view, 1)) && view.addSeries(f.index(view, 2)));
+  idle(view);
+  const auto key = f.key(view, f.index(view, 1));
+  const auto other = f.key(view, f.index(view, 2));
+  CHECK(view.cursor(4, QStringLiteral("before-transform")));
+  idle(view);
+  const auto original = view.cursorResult().value("samples").toList().first().toMap().value("text");
+  auto *reader = view.findChild<RecordingHistory *>();
+  int queries = 0;
+  QObject receiver;
+  if (reader) QObject::connect(reader, &RecordingHistory::changed, &receiver, [&] {
+    if (reader->busy()) ++queries;
+  });
+  const auto source = view.sourceKey();
+  const double low = view.viewportMinimum(), high = view.viewportMaximum();
+  CHECK(view.configureSeries(key, QStringLiteral("#ABCDEF"), -2, 100));
+  auto trace = f.trace(view, key);
+  CHECK(trace.value("color") == QStringLiteral("#abcdef"));
+  CHECK(trace.value("multiplier").toDouble() == -2 && trace.value("offset").toDouble() == 100);
+  CHECK(trace.value("points").toList().first().toMap().value("y").toDouble() == 78);
+  CHECK(f.trace(view, other).value("points").toList().first().toMap().value("y").toDouble() == 23);
+  CHECK(view.cursorResult().value("samples").toList().first().toMap().value("text") == original);
+  CHECK(view.sourceKey() == source && view.viewportMinimum() == low && view.viewportMaximum() == high);
+  CHECK(queries == 0 && !view.busy());
+  const auto configured = view.capture();
+  for (const double invalid : {std::numeric_limits<double>::infinity(),
+                               -std::numeric_limits<double>::infinity(),
+                               std::numeric_limits<double>::quiet_NaN()}) {
+    CHECK(!view.configureSeries(key, QStringLiteral("#123456"), invalid, 0));
+    CHECK(!view.configureSeries(key, QStringLiteral("#123456"), 1, invalid));
+    CHECK(view.capture() == configured);
+  }
+  CHECK(!view.configureSeries(key, QStringLiteral("red"), 1, 0));
+  CHECK(!view.configureSeries(QStringLiteral("absent"), QStringLiteral("#123456"), 1, 0));
+  CHECK(view.capture() == configured && queries == 0);
+  CHECK(view.configureSeries(key, QStringLiteral("#123456"), 0, 7));
+  for (const auto &point : f.trace(view, key).value("points").toList())
+    if (point.toMap().value("valid").toBool()) CHECK(point.toMap().value("y").toDouble() == 7);
+  CHECK(view.configureSeries(key, QStringLiteral("#123456"), std::numeric_limits<double>::max(), 0));
+  for (const auto &point : f.trace(view, key).value("points").toList())
+    CHECK(!point.toMap().value("valid").toBool());
+  CHECK(view.configureSeries(key, QStringLiteral("#abcdef"), -2, 100));
+  const auto state = view.capture();
+  HistoryView restored(&project);
+  CHECK(restored.restore(state));
+  idle(restored);
+  CHECK(restored.capture() == state);
+  CHECK(restored.cursor(4, QStringLiteral("after-transform")));
+  idle(restored);
+  const auto row = restored.cursorResult().value("samples").toList().first().toMap();
+  CHECK(row.value("text") == original);
+  CHECK(row.value("displayText").toString().contains(QStringLiteral("72")));
+  auto corrupt = state;
+  auto members = state.value("traces").toList();
+  auto member = members.first().toMap();
+  member["multiplier"] = QStringLiteral("NaN");
+  members[0] = member;
+  corrupt["traces"] = members;
+  CHECK(!restored.restore(corrupt) && restored.capture() == state);
+  auto version2 = state;
+  version2["version"] = 2;
+  auto oldMembers = version2.value("traces").toList();
+  for (auto &entry : oldMembers) {
+    auto old = entry.toMap();
+    old.remove("multiplier");
+    old.remove("offset");
+    entry = old;
+  }
+  version2["traces"] = oldMembers;
+  CHECK(restored.restore(version2));
+  idle(restored);
+  CHECK(f.trace(restored, key).value("multiplier").toDouble() == 1 &&
+        f.trace(restored, key).value("offset").toDouble() == 0);
+}
+
+void multiLiveTail(ProjectState &project, const Fixture &source) {
+  checks::MultiHistoryFixture f;
+  f.context = source.context;
+  auto &context = f.context;
+  context.relativeDatabase = QStringLiteral("devices/source_1/recordings/multi-live.sqlite");
+  context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  context.initialSession.fields = {
+      {1, "measure", "Early", RecordedScalar::F64, false},
+      {2, "measure", "Late", RecordedScalar::F64, false}};
+  RecordingStore store;
+  CHECK(store.start(context));
+  CHECK(f.ready(store));
+  CHECK(f.append(store, 1, 1, {1}));
+  CHECK(f.append(store, 1, 4, {2}));
+  CHECK(waitFor([&] { return store.progress().committed == 2; }));
+  HistoryView view(&project);
+  CHECK(view.open(f.database));
+  idle(view);
+  CHECK(view.select(f.index(view, 1)));
+  CHECK(view.addSeries(f.index(view, 2)));
+  idle(view);
+  const auto first = f.key(view, f.index(view, 1)), second = f.key(view, f.index(view, 2));
+  const auto sourceKey = view.sourceKey();
+  view.setFollow(true);
+  idle(view);
+  CHECK(f.append(store, 1, 20, {2}));
+  CHECK(waitFor([&] { return store.progress().committed == 3; }));
+  CHECK(waitFor([&] { return !view.busy() && view.viewportMaximum() >= 20; }));
+  CHECK(view.follow() && view.sourceKey() == sourceKey);
+  CHECK(view.viewportMinimum() >= 10 && view.viewportMaximum() == 20);
+  CHECK(f.trace(view, first).value("points").toList().isEmpty());
+  const auto tail = f.trace(view, second).value("points").toList();
+  CHECK(tail.size() == 1);
+  if (!tail.isEmpty()) CHECK(tail.first().toMap().value("x").toDouble() == 20);
+  CHECK(f.append(store, 1, 22, {1}));
+  CHECK(waitFor([&] { return store.progress().committed == 4; }));
+  CHECK(waitFor([&] { return !view.busy() && view.viewportMaximum() >= 22; }));
+  CHECK(!f.trace(view, first).value("points").toList().isEmpty());
+  CHECK(!f.trace(view, second).value("points").toList().isEmpty());
+  view.setFollow(false);
+  idle(view);
+  const auto fixedEnd = view.viewportMaximum();
+  CHECK(f.append(store, 1, 25, {2}));
+  CHECK(waitFor([&] { return store.progress().committed == 5; }));
+  CHECK(view.viewportMaximum() == fixedEnd && !view.follow());
+  CHECK(f.finish(store));
+}
+
 } // namespace
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
@@ -460,8 +849,14 @@ int main(int argc, char **argv) {
   liveTail(project, f);
   numericAxes(project, f);
   asynchronous(project, f);
+  multipleSeries(project);
+  multiPersistence(project);
+  multiAsyncAtomicity(project);
+  queryAdmissionReentrancy(project, f);
+  displayTransforms(project);
+  multiLiveTail(project, f);
   CHECK(warnings == 0);
-  std::printf("HistoryView: %d checks, %d failures, %d Qt warnings\n", checks,
+  std::printf("HistoryView: %d checks, %d failures, %d Qt warnings\n", checkCount,
               failures, warnings);
   return failures ? 1 : 0;
 }

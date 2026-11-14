@@ -33,18 +33,39 @@ back up the closed project rather than copying an active database file alone.
 
 ## Inspect a run
 
-Open **Trend**, choose a recorded Field, and inspect its saved samples. An
+Open **Trend**, choose a recorded Field, and add it to the graph. Up to 16
+series from the same recorded run and session can share the graph. An
 existing history database can also be opened from **Files > Project**. The
-selected local database and series can be saved with the project. Reopening
-restores them with **Follow latest** off; no device request is issued.
+selected local database, series, colors, display transforms, visibility and focused series can be
+saved with the project. Reopening restores them with **Follow latest** off;
+no device request is issued. Earlier single-series project state remains
+readable. Invalid or missing series are reported rather than rebound to a
+different catalog row.
+
+Each legend entry keeps its color when another series is removed. Use its
+checkbox to hide or show the curve, its name to focus its readout, and its
+remove button to remove it from this view. Focusing a hidden series does not
+unhide it. Hiding every series is allowed and pauses curve queries.
+
+Click a curve's color marker to open **Curve settings**. Choose a color and,
+if needed, a finite multiplier `k` and offset `b`: the graph displays
+`y = k * recorded value + b`. **Apply** commits these settings together;
+**Cancel** leaves the curve unchanged. The legend keeps a transform indicator
+and the axis says **Display value** when a visible curve is transformed.
+Negative and zero multipliers are allowed. An overflowing derived value is
+shown as a gap, never infinity on the axis. Transformations use plotting
+precision: they do not make an unsafe U64/S64 plottable. Exact raw values and
+bytes remain available in the cursor and unchanged in SQLite. Settings do not
+send a device request or rewrite the recording.
 
 - **Wheel**, **+** and **−** zoom the time axis; dragging pans it. The arrow
   keys pan while the graph has focus. **Fit** or **Home** shows the full range.
 - **Follow latest** reads newly committed data every 500 ms. Zooming or panning
   pauses it so incoming data does not move the range being inspected.
-- Hover to find the nearest stored sample. Its text comes from raw storage,
-  not a rounded point on the graph. Time is shown relative to the run's PC
-  monotonic origin.
+- Hover to find each visible series' nearest stored sample. Each readout has
+  its own sample time and status: the crosshair does not imply simultaneous
+  measurements. Text comes from raw storage, not rounded plot coordinates.
+  Time is shown relative to the run's PC monotonic origin.
 - A failed, unavailable or drained reading stays a gap. Separate runs and
   sessions are separate choices; the graph does not join them into one line.
 - U64/S64 values outside the conservative ±(2^53 − 1) plotting range, NaNs,
@@ -53,10 +74,29 @@ restores them with **Follow latest** off; no device request is issued.
   extreme values may use a labelled scale for the graph; raw values remain
   unchanged.
 
+Curves share one linear Y axis and the same display scale. There is no
+automatic normalization or implied unit conversion; the explicit per-curve
+transform is a presentation setting. Fields with very different
+ranges may be easier to inspect separately. A common Follow window ends at the
+latest sample among visible series; an older curve is not shifted to match it.
+
 The graph displays a bounded first/minimum/maximum/last envelope. It preserves
 visible extrema and breaks rather than loading the entire database into QML.
 An explicit truncation or query error is shown; a successful smaller result
 does not imply that the complete historical range was returned.
+
+Each curve has at most 4096 published points, including gap markers; the
+16-series view has at most 65,536. The reader executes one query at a time and
+publishes a complete staged update, so a failed curve query cannot combine
+new results with old results from other curves. Follow's 500 ms interval is a
+requested refresh period, not a guaranteed completion time. Zoom, pan and
+cursor changes coalesce while the current query completes.
+
+The Qt renderer owns a fixed pool of 16 line/scatter pairs. Inactive line
+slots contain gap-only geometry, which is not a recorded sample and does not
+count towards displayed points. This avoids Qt Graphs 6.12 clearing another
+curve's reused path when an attached line becomes empty, without repeated
+series creation/removal during polling or visibility changes.
 
 ## Storage trouble
 
@@ -73,6 +113,6 @@ in RAM after a filesystem error. There is no automatic retry of device work.
 
 Storage grows until the user manages the closed project; there is no automatic
 retention, unlimited-disk guarantee, Grafana adapter or history export in this
-slice. The current Trend shows one selected historical series. The owned raw
-database remains the source of truth; see [Recording storage](RECORDING_STORAGE.md)
+slice. The owned raw database remains the source of truth; see
+[Recording storage](RECORDING_STORAGE.md)
 for worker, queue and query bounds.
