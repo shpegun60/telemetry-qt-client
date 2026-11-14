@@ -29,7 +29,11 @@ a value, `endpoint | (1 + leaf ordinal) << 32`. A new run in a version 1, 2 or
 `member` to empty: every old series is a whole Field, and no sample is
 rewritten. Version 3 only ever added the indexes below (some development builds
 wrote it). One FieldRead batch may hold up to 32 values of one Field. A Client
-older than this refuses a version 4 file.
+older than this refuses a version 4 file. A session's event names why it began: `admission` when
+a device was admitted, `watchlist` when the Watchlist changed while recording
+(each read is filed under the session of the list it was planned from, so no
+sample names a field its session lacks; a change undone before the next read
+begins no session).
 Every writer open also makes two indexes if they are missing, without a new
 version, so a Client of any version still reads the file: `events_gap` over a
 run's gap events by sequence, which Trend's gap marks look up for every visible
