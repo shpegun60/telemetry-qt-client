@@ -104,12 +104,12 @@ void ProjectPresentation::projectChanged()
     root_ = root;
     watch_ = defaults();
     documents_.clear();
-    missingFields_.clear();
     missingDocuments_.clear();
     unresolved_.clear();
     error_.clear();
     interval_ = -1;
     membership_ = 0;
+    applyPending_ = true;
     Q_EMIT changed();
 }
 
@@ -123,10 +123,10 @@ void ProjectPresentation::rememberWatch()
     const auto interval = provider_->watchIntervalMs();
     const auto individual = provider_->watchIndividual();
     if (membership_ == watched->membership() && interval_ == interval && individual_ == individual) return;
-    auto held = provider_->watchBindings();
+    // Every row, a path this device lacks included: it is a row too (WL-4c).
+    const auto held = provider_->watchBindings();
     // Not yet answerable (the Watchlist cannot tell): keep the last remembered.
     if (held.size() != watched->count()) return;
-    for (const auto& missing : missingFields_) if (!held.contains(missing)) held.push_back(missing);
     watch_ = defaults(interval, individual);
     watch_[fieldsKey] = held;
     // Version 2 only when a value inside a Field is saved: an older Client
@@ -154,8 +154,7 @@ bool ProjectPresentation::adoptCurrentWatch()
     // apply its empty defaults. Retire that intent before remembering the live
     // choices; ordinary restore keeps its unresolved/offline semantics.
     ++generation_;
-    waitingAdmission_ = restoreQueued_ = false;
-    missingFields_.clear();
+    waitingAdmission_ = restoreQueued_ = applyPending_ = false;
     unresolved_.clear();
     interval_ = -1;
     membership_ = 0;
@@ -294,10 +293,10 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());
     }
     documents_ = documents;
-    missingFields_.clear();
     missingDocuments_.clear();
     unresolved_.clear();
     error_.clear();
+    applyPending_ = true;
     const auto generation = generation_;
     if (!restoreFiles() || !alive || generation_ != generation) return false;
     if (session_->ready() && provider_->connected()) {
@@ -341,11 +340,8 @@ bool ProjectPresentation::forgetUnresolved()
     const QPointer<ProjectPresentation> alive(this);
     changing_ = true;
     auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
-    auto held = watch_.value(fieldsKey).toList();
-    for (const auto& missing : missingFields_) held.removeAll(missing);
-    watch_[fieldsKey] = held;
+    const auto held = watch_.value(fieldsKey).toList();
     for (const auto& missing : missingDocuments_) documents_.removeAll(missing);
-    missingFields_.clear();
     missingDocuments_.clear();
     unresolved_.clear();
     if (waitingAdmission_)
@@ -364,28 +360,18 @@ bool ProjectPresentation::applyWatch()
     const auto saved = watch_.value(fieldsKey).toList();
     const auto generation = generation_;
     const QPointer<ProjectPresentation> alive(this);
-    provider_->clearWatch();
+    // The saved rows in their order, as one change; a path this device lacks
+    // stays a row that says so, and is found on a device that has it (WL-4c).
+    const auto restored = provider_->restoreWatchBindings(saved);
     if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
-    const auto added = provider_->addWatchBindings(saved);
-    if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
-    const auto absent = added.value(QStringLiteral("missing")).toList();
-    if (added.value(QStringLiteral("status")) != QStringLiteral("ok") ||
-        added.value(QStringLiteral("added")).toInt() + absent.size() != saved.size())
+    if (restored.value(QStringLiteral("status")) != QStringLiteral("ok"))
         return fail(tr("The Watchlist changed while restoring its saved bindings."));
-    // A saved row this device does not have stays saved, and says so.
-    QVariantList missing;
-    QStringList problems;
-    for (const auto& at : absent) {
-        const auto entry = saved.value(at.toInt());
-        missing.push_back(entry);
-        problems.push_back(tr("%1: field or member is missing, ambiguous or cannot be watched").arg(label(entry.toMap())));
-    }
     provider_->setWatchIntervalMs(watch_.value(intervalKey).toInt());
     if (!alive || !usable() || generation_ != generation) return false;
     provider_->setWatchIndividual(watch_.value(modeKey) == QStringLiteral("individual"));
     if (!alive || !usable() || generation_ != generation) return false;
-    missingFields_ = missing;
-    unresolved_ = problems;
+    applyPending_ = false;
+    unresolved_.clear();
     for (const auto& entry : missingDocuments_)
         unresolved_.push_back(tr("%1: local document is unavailable").arg(entry.toMap().value(QStringLiteral("path")).toString()));
     auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
@@ -398,14 +384,22 @@ bool ProjectPresentation::applyWatch()
 void ProjectPresentation::admitted()
 {
     ++generation_;
-    waitingAdmission_ = true;
     restoreQueued_ = false;
+    if (!applyPending_) {
+        // Nothing to put on the device: the Watchlist kept its rows and finds
+        // them again itself. What it holds now is what the project saves.
+        waitingAdmission_ = false;
+        membership_ = 0;
+        rememberWatch();
+        return;
+    }
+    waitingAdmission_ = true;
     scheduleAdmission();
 }
 
 void ProjectPresentation::scheduleAdmission()
 {
-    if (changing_ || restoreQueued_ || !waitingAdmission_ || !usable() || !session_->ready() ||
+    if (changing_ || restoreQueued_ || !waitingAdmission_ || !applyPending_ || !usable() || !session_->ready() ||
         !provider_->connected() || provider_->busy() || provider_->watchActive() ||
         provider_->watchWriting() || provider_->batchPending()) return;
     const auto generation = generation_;

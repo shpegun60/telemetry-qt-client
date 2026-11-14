@@ -166,6 +166,9 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
     leaves.reset(storage->schema);
     for (int row = 0; row < watched->count(); ++row) {
         const auto key = watched->key(row);
+        // A row whose path no device holds now is never read, so never
+        // recorded (WL-4c); the others record as before.
+        if (ux::watch_key::isUnresolved(key)) continue;
         const quint32 id = ux::watch_key::field(key);
         const auto binding = storage->inspector.bindField(id);
         const auto* type = binding ? storage->schema.type(binding.endpoint.responseType()) : nullptr;

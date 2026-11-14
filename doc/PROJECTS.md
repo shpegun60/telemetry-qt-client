@@ -106,8 +106,13 @@ and a value inside a struct or array Field adds its **member** apart (`Gain`,
 They do not store schema-local numeric Field IDs or translated presentation
 labels. For example, group `a.b` plus Field `c` differs from group `a` plus Field
 `b.c`. At the next admission each binding is resolved against the current
-Descriptor. Missing, ambiguous, unreadable or unsupported Fields are reported
-as unresolved rather than rebound to a Field with a coincidentally reused ID.
+Descriptor, never rebound to a Field with a coincidentally reused ID. A binding
+the device lacks stays a row of the Watchlist, in its place, that says "Not on
+device" ("Can't watch" with the reason when it is on the device but names
+nothing to watch); it is read on a device that has it and saved from the
+Watchlist like any other row. The Watchlist keeps its rows across a
+disconnect and finds them again on the next device itself, so an admission
+changes it only while a restored Watchlist still waits for its first device.
 An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
 user starts it*. A Watchlist holds up to 1 024 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
@@ -127,12 +132,12 @@ and `rowFormats` the rows that have a form of their own, by path, at most 4 096.
 is applied as soon as the project opens, connected or not, and changes neither
 the version nor the rows; an older Client ignores it and shows a list.
 
-Unavailable local documents and unresolved bindings remain saved. Opening the
-project offline retains the desired names while waiting for a device; it does
-not treat every offline Field as missing. Project settings can forget confirmed
-unavailable items explicitly. Forgetting changes saved metadata only; it does
-not remove resolved Watchlist rows, close documents, discard drafts or issue a
-device request.
+Unavailable local documents remain saved. Opening the project offline retains
+the desired names while waiting for a device; it does not treat every offline
+Field as missing. Project settings can forget confirmed unavailable documents
+explicitly; a Watchlist path a device lacks is removed from the Watchlist like
+any row. Forgetting changes saved metadata only; it does not remove Watchlist
+rows, close documents, discard drafts or issue a device request.
 
 The project does not save a connection's credentials, automatically reconnect,
 enable mutations, resume file Live mode, or repeat Command/Service/Write work.
