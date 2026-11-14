@@ -31,7 +31,8 @@ T.MenuItem {
     Shortcut {
         id: actionKeys
         enabled: false
-        sequence: control.action && control.action.shortcut !== undefined ? control.action.shortcut : ""
+        // All the keys a standard shortcut stands for; the first is shown.
+        sequences: control.action && control.action.shortcut !== undefined ? [control.action.shortcut] : []
     }
     // "Ctrl++" and "Ctrl+-" read as typos: the keys are named.
     readonly property string shortcutText: {
@@ -39,8 +40,8 @@ T.MenuItem {
                    : control.action ? actionKeys.nativeText : ""
         return keys.replace(/\+\+$/, "+Plus").replace(/\+-$/, "+Minus")
     }
-    readonly property bool exclusive: !!control.action && !!control.action.ActionGroup.group
-                                      && control.action.ActionGroup.group.exclusive
+    // One of several (its menu says so: the perspectives).
+    readonly property bool exclusive: !!control.menu && control.menu.exclusive === true
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding)

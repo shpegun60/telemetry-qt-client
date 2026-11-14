@@ -220,6 +220,7 @@ MenuBar {
         MenuSeparator {}
         Menu {
             title: qsTr("&Perspectives")
+            exclusive: true
             MenuItem { objectName: "perspective_measure"; action: bar.commands.measureAction }
             MenuItem { objectName: "perspective_files"; action: bar.commands.filesAction }
             MenuItem { objectName: "perspective_diagnose"; action: bar.commands.diagnoseAction }
