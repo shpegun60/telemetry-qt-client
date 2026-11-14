@@ -197,7 +197,7 @@ MenuBar {
             delegate: MenuItem {
                 required property var modelData
                 objectName: "viewPanel_" + modelData.key
-                text: modelData.name
+                text: modelData.menuText || modelData.name
                 checkable: true
                 checked: modelData.dock.isOpen
                 onTriggered: bar.panelToggled(modelData.dock, this)
@@ -210,7 +210,7 @@ MenuBar {
                 delegate: MenuItem {
                     required property var modelData
                     objectName: "viewPanel_" + modelData.key
-                    text: modelData.name
+                    text: modelData.menuText || modelData.name
                     checkable: true
                     checked: modelData.dock.isOpen
                     onTriggered: bar.panelToggled(modelData.dock, this)
@@ -220,6 +220,7 @@ MenuBar {
         MenuSeparator {}
         Menu {
             title: qsTr("&Perspectives")
+            exclusive: true
             MenuItem { objectName: "perspective_measure"; action: bar.commands.measureAction }
             MenuItem { objectName: "perspective_files"; action: bar.commands.filesAction }
             MenuItem { objectName: "perspective_diagnose"; action: bar.commands.diagnoseAction }

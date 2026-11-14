@@ -164,6 +164,19 @@ refused at project/file boundaries. This is not a security sandbox against a
 hostile process racing filesystem changes, a database, or a guarantee for all
 network filesystems. Back up a project using normal file tools while it is closed.
 
+Keep a project on a local disk. Two things the Client relies on do not hold in a
+network folder (SMB, NFS, a synchronised cloud folder):
+
+- **The locks never expire.** `project.lock` and each recording's `.lock` are
+  taken with no stale time, so a lock left by a Client that crashed or a computer
+  that lost power is never taken over by itself. The next Client refuses the
+  project with "Another writer owns ..." until the lock file is deleted by hand,
+  which is safe only once no Client has the project open anywhere.
+- **SQLite's WAL needs shared memory between its readers and its writer.** A
+  network filesystem does not provide it, so a recording there may be refused,
+  read inconsistently by Trend, or damaged. The Client does not detect the
+  filesystem type and does not refuse such a folder.
+
 ## Boundaries and checks
 
 The window records explicit Watch runs into project-owned SQLite databases and

@@ -18,7 +18,11 @@ class WorkspaceState final : public QObject {
     Q_PROPERTY(bool restored READ restored NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
 public:
-    WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, QObject* parent = nullptr);
+    // projectStorage: the settings file is a project's own ui.ini, so the
+    // perspective is kept under one plain key - the same one setStorage()
+    // uses when a project is opened later from the menu.
+    WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, bool projectStorage = false,
+                   QObject* parent = nullptr);
     QString currentKey() const { return current_; }
     bool ready() const { return ready_; }
     bool restored() const { return restored_; }
@@ -60,6 +64,9 @@ private:
     QString preferredKey() const;
 
     QString saved_, defaults_, settings_, settingsKey_;
+    // A project's perspective as stored before 14 November 2026, under the
+    // layout file's hash: read while the plain key is absent.
+    QString legacyKey_;
     QString current_ = QStringLiteral("measure"), error_, hostName_;
     QSet<QString> dockNames_;
     QHash<QString, QByteArray> defaultLayouts_, savedLayouts_;

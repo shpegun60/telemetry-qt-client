@@ -138,16 +138,6 @@ int main(int argc, char** argv)
     check(QDir().rmdir(marker(a)) && QFile::rename(backup, marker(a)) && read(marker(a)) == saved,
           "previous durable marker remains available after write failure");
 
-    const auto source = fixture.filePath(QStringLiteral("settings.bin"));
-    const QByteArray payload("\0one\xfftwo", 8);
-    check(write(source, payload), "prepare binary import");
-    const auto imported = second.importFile(source);
-    check(imported == second.filePath(QStringLiteral("imports/settings.bin")) && read(imported) == payload &&
-          read(source) == payload, "explicit import copies exact bytes inside project");
-    const auto duplicate = second.importFile(source);
-    check(duplicate == second.filePath(QStringLiteral("imports/settings-1.bin")) && read(duplicate) == payload &&
-          read(imported) == payload, "second import never overwrites earlier copy");
-    check(second.importFile(fixture.path()).isEmpty() && !second.error().isEmpty(), "directory import refused");
     const auto outside = fixture.filePath(QStringLiteral("outside"));
     check(QDir().mkpath(outside), "prepare outside directory");
     const auto link = QDir(a).filePath(QStringLiteral("escape"));

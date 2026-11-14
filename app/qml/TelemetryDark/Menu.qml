@@ -14,6 +14,8 @@ T.Menu {
     // A window of its own: a long menu may run past the program's window (or
     // a small floating dock) instead of stopping at its edge.
     popupType: T.Popup.Window
+    // Its checkable items are one of several: each shows a dot, not a check.
+    property bool exclusive: false
 
     // Read again when an item appears, hides or changes its text.
     readonly property real widestItem: {
@@ -49,7 +51,7 @@ T.Menu {
     background: Rectangle {
         implicitWidth: 200
         implicitHeight: 40
-        color: Theme.surfaceWindow
+        color: Theme.surface
         border.color: Theme.outlineVariant
     }
 

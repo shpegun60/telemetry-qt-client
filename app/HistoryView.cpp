@@ -123,10 +123,16 @@ QString HistoryView::identity(const HistorySeries &definition) {
   return definition.runId + u'/' + QString::number(definition.session) + u'/' +
          QString::number(definition.field);
 }
+// The Field by its path, as the Device tree and the Watchlist write it.
+static QString pathOf(const HistorySeries &definition) {
+  return definition.group.isEmpty() ? definition.name : definition.group + u'.' + definition.name;
+}
+// The path, then which session and run: "measure.Signal 04 · session 1 · run 074ce1ba".
 QString HistoryView::label(const HistorySeries &definition) {
-  return tr("%1 / %2 — %3 · session %4")
-      .arg(definition.group, definition.name, definition.runId.left(8))
-      .arg(definition.session);
+  return tr("%1 · session %2 · run %3")
+      .arg(pathOf(definition))
+      .arg(definition.session)
+      .arg(definition.runId.left(8));
 }
 QString HistoryView::sourceKey() const {
   if (traces_.isEmpty())
@@ -153,7 +159,8 @@ QVariantList HistoryView::traces() const {
   for (const auto &trace : traces_)
     value.push_back(QVariantMap{{"key", identity(trace.definition)},
                                 {"index", trace.index},
-                                {"name", trace.definition.name},
+                                // Shown on the legend, the readout and the curve's dialog.
+                                {"name", pathOf(trace.definition)},
                                 {"label", label(trace.definition)},
                                 {"color", trace.color},
                                 {"visible", trace.visible},
@@ -1104,7 +1111,7 @@ void HistoryView::finishCursor(const Intent &intent, const QString &error) {
     const auto index = traceIndex(identity(target));
     if (index < 0)
       continue;
-    QVariantMap sample = {{"key", identity(target)}, {"name", target.name},
+    QVariantMap sample = {{"key", identity(target)}, {"name", pathOf(target)},
         {"color", traces_[index].color}, {"state", error.isEmpty() ? "empty" : "gap"},
         {"text", error.isEmpty() ? tr("No recorded sample.") : error}};
     if (error.isEmpty() && i < intent.results.size() && !intent.results[i].points.isEmpty()) {
@@ -1116,6 +1123,8 @@ void HistoryView::finishCursor(const Intent &intent, const QString &error) {
       traces_[index].cursorValue = measured ? point.plot : std::nullopt;
       sample["state"] = measured ? QStringLiteral("value") : QStringLiteral("gap");
       sample["sampleX"] = seconds(point.key.monotonicNs, result.series.runMonotonicOriginNs);
+      // The PC's time of day when this sample arrived: the cursor's clock.
+      sample["utcMs"] = QVariant::fromValue(point.utcMs);
       sample["text"] = exact(result.series, point);
       if (result.series.enumeration || result.series.scalar == RecordedScalar::Boolean)
         sample["text"] = sample["text"].toString() + tr("\nLast received sample at or before cursor");

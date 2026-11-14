@@ -172,7 +172,7 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyTrendHint"), QStringLiteral("filesOnlyDetailsHint")}) {
             auto* hint = root->findChild<QQuickItem*>(name);
             hints = hints && hint && hint->isVisible() &&
-                hint->property("text").toString() == QStringLiteral("Telemetry is unavailable on this device.");
+                hint->property("text").toString() == QStringLiteral("No telemetry on this device.");
         }
         check(watchPane && !watchPane->isVisible() && card && card->isVisible() && hints,
               "one explanation replaces Telemetry empty states without overlapping the old Watchlist");

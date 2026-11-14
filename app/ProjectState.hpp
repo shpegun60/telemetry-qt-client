@@ -44,9 +44,6 @@ public:
     Q_INVOKABLE QString filePath(const QString& relative) const;
     // Document paths in saved state; internal metadata is not a document.
     Q_INVOKABLE QString relativePath(const QString& absolute) const;
-    // Explicit synchronous import (64 KiB copy buffer): never overwrites.
-    // Large interactive imports should run through the host's asynchronous UI.
-    Q_INVOKABLE QString importFile(const QString& source);
 Q_SIGNALS:
     void stateChanged();
 private:

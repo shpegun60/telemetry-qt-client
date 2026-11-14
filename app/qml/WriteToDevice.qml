@@ -262,9 +262,12 @@ Item {
             }
         }
         footer: DialogButtonBox {
+            // The safe way on is the primary one; writing over the device's
+            // change is a plain button, and Cancel has the keyboard.
             Button {
                 objectName: "writeToDeviceOpenVersion"
                 text: qsTr("Open the device's version")
+                primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     conflict.close()
@@ -274,7 +277,8 @@ Item {
             Button {
                 objectName: "writeToDeviceAnyway"
                 text: qsTr("Write anyway")
-                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: conflict.accept()
             }
             Button {
                 id: conflictCancel

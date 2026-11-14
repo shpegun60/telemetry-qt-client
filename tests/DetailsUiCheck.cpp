@@ -250,23 +250,29 @@ int main(int argc, char** argv)
                 CHECK(endpointTree, "Client-style Device TreeView exists");
                 script(endpointTree, QStringLiteral("expandRecursively(0, 2); forceLayout()")); QTest::qWait(50);
                 CHECK(item(treePanel, QStringLiteral("endpointColumnHeaders")), "Device table has explicit column headers");
-                for (int column = 0; column < 4; ++column)
-                    CHECK(item(treePanel, QStringLiteral("endpointColumnHeader_%1").arg(column)),
-                          "Every Device table column remains materialized at narrow widths");
+                CHECK(item(treePanel, QStringLiteral("endpointColumnHeader_0")) &&
+                          item(treePanel, QStringLiteral("endpointColumnHeader_2")),
+                      "Name and Type are titled at every width");
+                const auto valueTitle = item(treePanel, QStringLiteral("endpointColumnHeader_1"), {}, false);
+                CHECK(valueTitle && !valueTitle->isVisible(),
+                      "With previews off the table has no Value column to promise values");
                 CHECK(!item(treePanel, QStringLiteral("endpointColumnHeader_4"), {}, false),
                       "Device table keeps four columns without an age column");
                 const auto voltage = item(endpointTree, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
                 CHECK(voltage && voltage->property("tableMode").toBool() && !voltage->property("twoLines").toBool(),
                       "Scalar Field uses a single aligned table row rather than stacked metadata");
                 const auto typeCell = item(voltage, QStringLiteral("endpointRowType"));
-                const auto valueCell = item(voltage, QStringLiteral("endpointRowValue"));
+                const auto valueCell = item(voltage, QStringLiteral("endpointRowValue"), {}, false);
                 CHECK(typeCell && typeCell->property("text").toString() == QStringLiteral("f32"),
                       "Client-style Device table retains the exact Field type before reading");
-                CHECK(valueCell && valueCell->property("text").toString().isEmpty(),
+                CHECK(valueCell && !valueCell->isVisible() && valueCell->property("text").toString().isEmpty(),
                       "Metadata-only Device table does not fabricate a current value");
-                const auto accessCell = item(voltage, QStringLiteral("endpointRowAccess"));
+                // Access gives way first when the names run short.
+                const auto accessCell = item(voltage, QStringLiteral("endpointRowAccess"), {}, false);
                 CHECK(accessCell && accessCell->property("text").toString() == QStringLiteral("r-"),
                       "Device Field access uses its actual readable/writeable flags");
+                CHECK(endpointTree->property("contentWidth").toDouble() <= endpointTree->width() + 0.5,
+                      "The Device table never scrolls sideways");
                 CHECK(peer.requests() == metadataRequests && peer.commands() == 0 && peer.services() == 0,
                       "Device metadata layout and expansion perform no operation");
                 save(*window, output, QStringLiteral("tree-metadata-%1.png").arg(width));
@@ -284,23 +290,13 @@ int main(int argc, char** argv)
                 CHECK(voltage && voltage->property("shownValue").toString() == QStringLiteral("230"),
                       "Actual cached Field value is retained across Device table widths");
                 CHECK(peer.commands() == 0 && peer.services() == 0, "Device previews never execute Command or Service");
-                if (width == 320)
-                    CHECK(endpointTree->property("contentWidth").toDouble() > endpointTree->width() &&
-                          item(treePanel, QStringLiteral("endpointHorizontalScroll")),
-                          "Narrow Device table keeps its columns reachable by horizontal scrolling");
-                if (width == 900) {
-                    const auto scrollbar = item(treePanel, QStringLiteral("endpointHorizontalScroll"), {}, false);
-                    CHECK(scrollbar && script(scrollbar, QStringLiteral("policy === ScrollBar.AlwaysOff")).toBool(),
-                          "A fitting wide Device table suppresses fractional-overflow horizontal bars");
-                }
+                // Columns give way instead of scrolling: Access first, then Type.
+                CHECK(endpointTree->property("contentWidth").toDouble() <= endpointTree->width() + 0.5 &&
+                          !item(treePanel, QStringLiteral("endpointHorizontalScroll"), {}, false),
+                      "The Device table with values never scrolls sideways");
                 observations.append(QJsonObject{{"width", width}, {"deviceTree", metrics(endpointTree)}});
                 save(*window, output, QStringLiteral("tree-table-%1.png").arg(width));
             }
-            script(treePanel, QStringLiteral("showColumn(3)")); QTest::qWait(40);
-            const auto scrolledTree = item(treePanel, QStringLiteral("endpointTree"));
-            CHECK(scrolledTree && scrolledTree->property("contentX").toDouble() > 0,
-                  "The Access column can actually be brought into the narrow viewport");
-            save(*window, output, QStringLiteral("tree-table-320-scrolled.png"));
             CHECK(treePanel->setProperty("previewValues", false), "Background Device previews can be stopped");
             CHECK(window->setProperty("page", QStringLiteral("details")), "Details returns after the Device tree is hidden");
             CHECK(await([&] { return !connection.busy(); }), "Any accepted preview has drained before foreground Details");
@@ -322,8 +318,8 @@ int main(int argc, char** argv)
                 CHECK(item(panel, QStringLiteral("valueTableHeader")) &&
                       item(panel, QStringLiteral("definitionUnreadNote")),
                       "Unread metadata uses the same explicit table header and compact unread state");
-                CHECK(item(panel, QStringLiteral("endpointHelp")) && !item(panel, QStringLiteral("endpointNote")),
-                      "Operation help is available on demand without a permanent prose block");
+                CHECK(!item(panel, QStringLiteral("endpointHelp"), {}, false) && !item(panel, QStringLiteral("endpointNote")),
+                      "No lone help button and no permanent prose block: the help is in the rows' tooltips");
                 const auto edit = item(panel, QStringLiteral("editButton"));
                 CHECK(edit && !edit->isEnabled(), "An unread writable Field keeps Edit visible but requires an initial Read");
                 if (width == 320)
@@ -377,8 +373,8 @@ int main(int argc, char** argv)
                       "Read-only scalar uses a normal value row without a writable input");
                 const auto refreshAction = item(panel, QStringLiteral("refreshButton"));
                 CHECK(!item(panel, QStringLiteral("editButton")) && refreshAction &&
-                      refreshAction->property("text").toString() == QStringLiteral("Refresh"),
-                      "After reading, the read-only Field offers Refresh without an Edit action");
+                      refreshAction->property("text").toString() == QStringLiteral("Read"),
+                      "After reading, the read-only Field offers Read without an Edit action");
                 CHECK(peer.requests() == requests && read.size() == 1 && peer.writes() == 0,
                       "Resizing the owned scalar value neither rereads nor writes it");
                 save(*window, output, QStringLiteral("current-read-%1.png").arg(width));

@@ -56,12 +56,13 @@ Rectangle {
             Layout.topMargin: Type.tight
             Layout.bottomMargin: Type.tight
             spacing: Type.padding
+            // The count stays first however narrow: a bare number then.
             Label {
                 objectName: "logCount"
-                visible: !panel.narrow
                 font.pointSize: Type.caption
                 color: Theme.textMuted
                 text: panel.filtered ? qsTr("%L1 of %L2").arg(list.count).arg(panel.log.count)
+                    : panel.narrow ? qsTr("%L1").arg(panel.log.count)
                     : panel.log.count === 1 ? qsTr("1 event") : qsTr("%L1 events").arg(panel.log.count)
             }
             TextField {
@@ -95,8 +96,9 @@ Rectangle {
                 ]
                 currentIndex: panel.shown.minimumSeverity
                 onActivated: panel.shown.minimumSeverity = currentValue
-                // Keep the selected level visible, including the indicator. The
-                // filter yields the remaining room; the count hides in a narrow dock.
+                // As wide as its widest level in the words of this width, the
+                // indicator included; the filter takes the rest.
+                implicitContentWidthPolicy: ComboBox.WidestText
                 Layout.preferredWidth: implicitWidth
                 Layout.minimumWidth: implicitWidth
                 Accessible.name: qsTr("Show")
@@ -106,7 +108,7 @@ Rectangle {
                 iconName: "copy"
                 text: qsTr("Copy the selected events")
                 shortcutText: qsTr("Ctrl+C")
-                enabled: list.currentIndex >= 0
+                enabled: list.count > 0 && list.currentIndex >= 0
                 onClicked: panel.copyCurrent()
             }
             IconToolButton {
@@ -177,13 +179,20 @@ Rectangle {
                 readonly property bool isCurrent: ListView.isCurrentItem
 
                 width: ListView.view.width
-                implicitHeight: Math.max(Type.rowHeight, line.implicitHeight + 6)
+                // One row-high line; the current row grows to show it whole.
+                implicitHeight: isCurrent ? Math.max(Type.rowHeight, line.implicitHeight + topPadding + bottomPadding)
+                                          : Type.rowHeight
                 highlighted: isCurrent
-                palette.highlight: list.activeFocus ? Theme.stateSelected : Theme.stateSelectedInactive
                 leftPadding: Type.padding
                 rightPadding: Type.padding
-                topPadding: 3
-                bottomPadding: 3
+                topPadding: 2
+                bottomPadding: 2
+                // Secondary words take the primary colour on the selection fill.
+                readonly property color secondaryColor: highlighted ? Theme.textPrimary : Theme.textMuted
+                background: Rectangle {
+                    color: entry.highlighted ? (list.activeFocus ? Theme.stateSelected : Theme.stateSelectedInactive)
+                         : entry.hovered ? Theme.stateHover : "transparent"
+                }
                 Accessible.name: qsTr("%1, %2, %3, %4").arg(timeText)
                     .arg(severity >= 2 ? qsTr("Error") : severity === 1 ? qsTr("Warning") : qsTr("Info"))
                     .arg(source).arg(words)
@@ -193,17 +202,17 @@ Rectangle {
                     spacing: Type.padding
                     Label {
                         Layout.preferredWidth: panel.timeWidth
-                        Layout.alignment: Qt.AlignTop
+                        Layout.alignment: Qt.AlignBaseline
                         font.family: Type.fixedFamily
                         font.pointSize: Type.caption
-                        color: Theme.textMuted
+                        color: entry.secondaryColor
                         text: entry.timeText
                     }
                     // Info is muted: the info blue already means a changed value.
                     ToolIcon {
                         Layout.preferredWidth: Type.iconSize
                         Layout.preferredHeight: Type.iconSize
-                        Layout.alignment: Qt.AlignTop
+                        Layout.alignment: entry.isCurrent ? Qt.AlignTop : Qt.AlignVCenter
                         name: entry.severity >= 2 ? "error" : entry.severity === 1 ? "warning" : "info"
                         color: entry.severity >= 2 ? Theme.error : entry.severity === 1 ? Theme.warning : Theme.textMuted
                         Accessible.ignored: true
@@ -211,14 +220,15 @@ Rectangle {
                     Label {
                         visible: !panel.narrow
                         Layout.preferredWidth: panel.sourceWidth
-                        Layout.alignment: Qt.AlignTop
+                        Layout.alignment: Qt.AlignBaseline
                         font.pointSize: Type.caption
-                        color: Theme.textSecondary
+                        color: entry.highlighted ? Theme.textPrimary : Theme.textSecondary
                         elide: Text.ElideRight
                         text: entry.source
                     }
                     Label {
                         Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignBaseline
                         textFormat: Text.PlainText
                         text: entry.words
                         color: entry.highlighted && list.activeFocus ? Theme.selectedForeground : Theme.textPrimary

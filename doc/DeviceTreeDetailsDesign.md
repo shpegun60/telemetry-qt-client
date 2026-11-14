@@ -20,6 +20,35 @@ The reference is the existing Values file viewer, not a new visual system.
 | Typography and colors | Reuse `Theme` and `Type`, matching Values. Primary Name/Value, quiet Type/header, fixed font for exact values/codes, visible current-row and keyboard focus. No extra cards or permanent explanatory paragraphs. |
 | Narrow panes | Preserve real columns and exact editor width. Horizontal scrolling at narrow widths is preferable to a row of concatenated metadata or silently truncated input. Device-tree header resizing works with pointer and keyboard. |
 
+## The row family (later on 14 November 2026)
+
+The owner asked for the tree to borrow values.bin's look, for types and access
+in values.bin, and for the three views to read alike; a designer review
+(`qt-ui-design`, `frontend-design`) and an architect review followed. Device
+tree, descriptor.bin, values.bin and Details' member tables are now one family
+of rows. This replaces three rows of the table above:
+
+| Area | Now |
+| --- | --- |
+| Narrow panes | No view scrolls sideways and no column is resized by hand. Columns are as wide as the texts they have shown, growing only, placed from the right edge with a 12 px gap; when names run short, Access gives way first, then Type narrows, then Type goes. Name and Value stay. |
+| Device tree | With previews off (the default since this day) the tree has no Value column: Name, Type, rw. Rows are striped; categories and groups are DemiBold with their count at the right edge ("70", "4 Fields"); a folded struct shows its summary, `{Gain 1, Enabled true, …}`, as values.bin does, and is read once for it while previews are on. |
+| Actions | Read, Execute and Call ("Refresh", "Execute once", "Call once" go). |
+
+Also built:
+
+- **A box that says why.** A struct, its members, a write-only Field and a group with nothing the Watchlist can hold keep a box, disabled, with the reason on hover ("The Watchlist can't hold a struct yet: read device.Config in Details."). The provider gives the words through `watchRefusal(index)`; `watchState` is unchanged. S3-A will turn the same boxes on.
+- **descriptor.bin** writes a Command's arguments and a Service's signature in Type (`(bool)`, `(f32, f32) -> f32`), the Field's access as rw marks under "rw" (copies and JSON keep the words), and counts at the right edge.
+- **values.bin** shows each Field's access in its own two-letter column and keeps Type narrow, so both show at most widths.
+- **Details** says in words, in a neutral strip with an Allow changes button, when changes are off; editors take no input meanwhile, so "Enter a valid value." no longer appears for a refusal. A Command or Service with no arguments says "No arguments." with no empty table under a header.
+
+Waiting:
+
+- **Details reads the Field when it is picked** (the designer's third fix: one click instead of two). It is a device read on a click, so it is the owner's call; not built.
+- **The change mark** in the tree (a 2 px info line for one reading) needs the previews to keep a change serial; not built.
+- **Stale values in italic muted text** in every view, by one rule ("a newer value was expected and did not come"); not built.
+- **Editing in the cell** with no Edit mode, and Apply/Cancel only with a draft; not built.
+- **S3-A** (struct members watched) and **PV-2** (previews read in groups) are in [ROADMAP.md](ROADMAP.md).
+
 ## Implementation order and acceptance
 
 1. **Shared table foundation — implemented and checked.** Replace Device-tree
@@ -88,11 +117,7 @@ the missing Details keyboard selection models and the misleading blanket
 warning color. Keyboard selection/focus and typed result-attention styling
 are implemented and checked.
 
-At 320 px, horizontal scrolling can temporarily hide Name while inspecting a
-far-right column. A frozen Name column or a compact-width preset is a possible
-later improvement, not a promise that the current renderer already has it.
-Tree header widths and the Preview values toggle are currently per-instance
-preferences and are not restored after restart; saved dock layouts are distinct
-from these column preferences.
+The Preview values toggle is a per-instance preference and is not restored
+after restart; it starts off.
 These checks cover software windows and local TCP only. They do not qualify
 physical STM32 transports or establish market-wide usability superiority.

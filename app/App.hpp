@@ -12,7 +12,6 @@
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/SessionProblems.hpp>
-#include <Telemetry/UX/TrendHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
 #include "methods/Methods.hpp"
@@ -191,7 +190,6 @@ private:
     std::unique_ptr<EndpointSelection> compareEndpointSelection_;
     std::unique_ptr<WatchRecording> watchRecording_;
     std::unique_ptr<HistoryView> historyView_;
-    telemetry::ux::TrendHistory trend_;
     // The device's files and their downloads, on the same connection; after it,
     // so they go first and a read still in flight is handed to the session.
     telemetry::ux::DeviceFilesModel files_{&connection_};

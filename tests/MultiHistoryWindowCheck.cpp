@@ -242,7 +242,7 @@ int main(int argc, char **argv) {
   auto *apply = item(window, QStringLiteral("historyTraceSettingsApply"));
   check(multiplier && offset && apply && checks::waitHistory([&] { return multiplier->isVisible(); }),
         "Curve settings expose multiplier, offset and explicit Apply");
-  check(apply && apply->property("highlighted").toBool(),
+  check(apply && apply->property("accented").toBool(),
         "Curve settings have a visibly primary Apply action");
   if (multiplier && offset && apply) {
     multiplier->forceActiveFocus();

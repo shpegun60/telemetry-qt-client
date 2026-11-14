@@ -70,6 +70,7 @@ set(client_ui_qml
     qml/TelemetryDark/ToolSeparator.qml
     qml/TelemetryDark/DialogButtonBox.qml
     qml/TelemetryDark/Dialog.qml
+    qml/TelemetryDark/MenuSeparator.qml
     qml/TelemetryControls/qmldir
     qml/TelemetryControls/HeaderButton.qml
     qml/TelemetryControls/LinkButton.qml

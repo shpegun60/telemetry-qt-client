@@ -66,19 +66,21 @@ ApplicationWindow {
 
     WorkspaceViews {
         id: workspaceViews
+        // name: the panel's title; menuText: the View menu's words, with
+        // its mnemonic and, where there is one, its keys.
         entries: [
-            { key: "tree", name: qsTr("Device tree"), dock: treeDock },
-            { key: "watch", name: qsTr("Watchlist"), dock: watchDock },
-            { key: "trend", name: qsTr("Trend"), dock: trendDock },
-            { key: "details", name: qsTr("Details"), dock: endpointDock },
-            { key: "files", name: qsTr("Files"), dock: filesDock },
-            { key: "problems", name: qsTr("Problems"), dock: problemsDock },
-            { key: "transfers", name: qsTr("Transfers"), dock: transfersDock },
-            { key: "viewer", name: qsTr("Viewer"), dock: viewerDock },
-            { key: "batch", name: qsTr("Batch"), dock: batchDock, advanced: true },
-            { key: "compare", name: qsTr("Compare endpoint"), dock: compareDock, advanced: true },
-            { key: "own", name: qsTr("Your own panel"), dock: exampleDock, advanced: true },
-            { key: "log", name: qsTr("Log"), dock: logDock, advanced: true }
+            { key: "tree", name: qsTr("Device tree"), menuText: qsTr("&Device tree"), dock: treeDock },
+            { key: "watch", name: qsTr("Watchlist"), menuText: qsTr("&Watchlist"), dock: watchDock },
+            { key: "trend", name: qsTr("Trend"), menuText: qsTr("&Trend"), dock: trendDock },
+            { key: "details", name: qsTr("Details"), menuText: qsTr("D&etails"), dock: endpointDock },
+            { key: "files", name: qsTr("Files"), menuText: qsTr("F&iles"), dock: filesDock },
+            { key: "problems", name: qsTr("Problems"), menuText: qsTr("Pro&blems\tCtrl+Shift+M"), dock: problemsDock },
+            { key: "transfers", name: qsTr("Transfers"), menuText: qsTr("Tra&nsfers"), dock: transfersDock },
+            { key: "log", name: qsTr("Log"), menuText: qsTr("&Log"), dock: logDock },
+            { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
+            { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
+            { key: "compare", name: qsTr("Compare"), menuText: qsTr("&Compare"), dock: compareDock, advanced: true },
+            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true }
         ]
     }
 
@@ -326,9 +328,10 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
-                    LinkButton {
+                    // The way on, as the card's one button; details as a link.
+                    Button {
                         objectName: "filesOnlyOpenFiles"
-                        tint: Theme.accent
+                        highlighted: true
                         text: qsTr("Open device files")
                         onClicked: window.showPanelByName("files")
                     }
@@ -357,6 +360,9 @@ ApplicationWindow {
                     framed: false
                     openOnLoad: false
                     selectionHandler: function(index) { return endpointSelection.request(index) }
+                    emptyText: connectionController.recoveryPending
+                        ? qsTr("Reconnect to see the device's Fields, Commands and Services.")
+                        : qsTr("Connect to see the device's Fields, Commands and Services.")
                 }
                 Label {
                     objectName: "filesOnlyTreeHint"
@@ -365,8 +371,10 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     visible: connection.filesOnly
-                    text: qsTr("Telemetry is unavailable on this device.")
-                    color: Theme.textSecondary
+                    // The Watchlist's card explains; the other docks say it once, quietly.
+                    text: qsTr("No telemetry on this device.")
+                    font.pointSize: Type.caption
+                    color: Theme.textMuted
                 }
             }
         }
@@ -380,7 +388,10 @@ ApplicationWindow {
                 color: Theme.surfaceWindow
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: TrendContent { onShowWatchlistRequested: workspaceViews.show("watch") }
+                    sourceComponent: TrendContent {
+                        watchlistShown: watchDock.isOpen
+                        onShowWatchlistRequested: workspaceViews.show("watch")
+                    }
                 }
                 Label {
                     objectName: "filesOnlyTrendHint"
@@ -389,8 +400,10 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     visible: connection.filesOnly && !historyView.hasDatabase
-                    text: qsTr("Telemetry is unavailable on this device.")
-                    color: Theme.textSecondary
+                    // The Watchlist's card explains; the other docks say it once, quietly.
+                    text: qsTr("No telemetry on this device.")
+                    font.pointSize: Type.caption
+                    color: Theme.textMuted
                 }
             }
         }
@@ -410,8 +423,10 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     visible: connection.filesOnly
-                    text: qsTr("Telemetry is unavailable on this device.")
-                    color: Theme.textSecondary
+                    // The Watchlist's card explains; the other docks say it once, quietly.
+                    text: qsTr("No telemetry on this device.")
+                    font.pointSize: Type.caption
+                    color: Theme.textMuted
                 }
             }
         }
@@ -571,7 +586,10 @@ ApplicationWindow {
                         id: viewerTabs
                         objectName: "viewerTabs"
                         Layout.fillWidth: true
+                        // Scrolled tabs stay inside the Viewer, never over its neighbours.
+                        clip: true
                         Repeater {
+                            id: viewerTabRepeater
                             model: openFiles
                             TabButton {
                                 id: viewerTab
@@ -595,6 +613,32 @@ ApplicationWindow {
                                 Accessible.name: writing ? qsTr("%1, being written to the device").arg(shownName)
                                                : unsaved ? qsTr("%1, not saved").arg(shownName) : shownName
                                 width: implicitWidth
+                                // Two open files of one name: each says its folder, muted.
+                                // The device's own file says "device"; a copy here, the
+                                // nearest folder where its path and the other's part.
+                                readonly property string wholePath: devicePath.length > 0 ? devicePath
+                                    : (content ? String(content.localFile).replace(/\\/g, "/") : "")
+                                suffix: {
+                                    void openFiles.count
+                                    let other = null
+                                    for (let i = 0; i < viewerTabRepeater.count; ++i) {
+                                        const tab = viewerTabRepeater.itemAt(i)
+                                        if (tab && tab !== viewerTab && tab.shownName === viewerTab.shownName)
+                                            other = tab
+                                    }
+                                    if (!other)
+                                        return ""
+                                    if (devicePath.length > 0 && other.devicePath.length === 0)
+                                        return qsTr("device")
+                                    const mine = wholePath.split("/").filter(function(part) { return part.length > 0 })
+                                    const theirs = String(other.wholePath).split("/").filter(function(part) { return part.length > 0 })
+                                    for (let k = 2; k <= mine.length; ++k) {
+                                        const folder = mine[mine.length - k]
+                                        if (theirs.length < k || theirs[theirs.length - k] !== folder)
+                                            return folder
+                                    }
+                                    return devicePath.length > 0 ? qsTr("device") : qsTr("here")
+                                }
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8
                                 ToolTip.visible: hovered && devicePath.length > 0 && !closeTab.hovered
@@ -728,7 +772,7 @@ ApplicationWindow {
                     workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(window.defaultDetailsWidth, 0), Qt.LeftEdge).width <= 0 ||
                     workspaceState.sizeDefaultDock("telemetry.watch", Qt.size(0, Math.round(docks.height * 0.28)), Qt.TopEdge).height <= 0 ||
                     !workspaceState.saveDefault("measure"))
-                    return
+                    return window.finishDefaults(false)
                 // Files: retain the Explorer's left tab group and the
                 // central Viewer, with no empty telemetry/bottom regions.
                 treeDock.close()
@@ -739,7 +783,7 @@ ApplicationWindow {
                 window.showDock(viewerDock)
                 if (workspaceState.sizeDefaultDock("telemetry.files", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
                     !workspaceState.saveDefault("files") || !workspaceState.restoreDefault("measure"))
-                    return
+                    return window.finishDefaults(false)
                 // Diagnose: move Watchlist out of Measure's bottom group
                 // before positioning Details beside it and history below all.
                 trendDock.close()
@@ -754,11 +798,25 @@ ApplicationWindow {
                 if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(window.defaultTreeWidth, 0), Qt.RightEdge).width <= 0 ||
                     workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(window.defaultDetailsWidth, 0), Qt.LeftEdge).width <= 0 ||
                     workspaceState.sizeDefaultDock("telemetry.problems", Qt.size(0, Math.round(docks.height * 0.30)), Qt.TopEdge).height <= 0)
-                    return
-                if (workspaceState.saveDefault("diagnose") && workspaceState.initialize() && project.active)
-                    window.restoreProject()
+                    return window.finishDefaults(false)
+                window.finishDefaults(workspaceState.saveDefault("diagnose"))
             })
         }
+    }
+
+    // The end of preparing the default arrangements, whether every one was
+    // captured or not: the workspace starts either way and a project comes
+    // back; one that could not be prepared is a Problem, never a silent stop.
+    function finishDefaults(prepared) {
+        if (!prepared)
+            window.problemsModel.raise("workspace.defaults", 1, qsTr("Workspace"),
+                qsTr("The default arrangements could not be prepared, so Reset layout may not bring them back."), "")
+        // The project comes back whatever the arrangements did: a project
+        // left unrestored would be saved empty over its own state on close.
+        if (!workspaceState.initialize() && workspaceState.error.length > 0)
+            window.problemsModel.raise("workspace.layout", 1, qsTr("Workspace"), workspaceState.error, "")
+        if (project.active)
+            window.restoreProject()
     }
 
     // The connection method's own window, made when first opened.
@@ -812,9 +870,6 @@ ApplicationWindow {
         }
     }
 
-    function saveLayoutBeforeClose() {
-        return workspaceState.save()
-    }
     function switchPerspective(key) {
         const first = !workspaceState.hasSaved(key)
         if (!workspaceState.switchTo(key))
@@ -953,13 +1008,16 @@ ApplicationWindow {
 
     property bool projectChanging: false
     property var afterProjectOpened: null
+    // The continuation starts polling: the project, new or opened, takes the
+    // Fields already chosen instead of its saved Watchlist.
+    property bool afterProjectKeepsWatch: false
     function startRecordedWatch(polling) {
         if (watchRecording.busy || projectChanging) return
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
             return
         }
-        if (!requireProject(function() { window.startRecordedWatch(polling) })) return
+        if (!requireProject(function() { window.startRecordedWatch(polling) }, true)) return
         if (!watchRecording.begin(polling)) projectProblem(watchRecording.error)
     }
     function stopRecordedWatch() {
@@ -985,9 +1043,10 @@ ApplicationWindow {
         projectError.message = message
         projectError.open()
     }
-    function requireProject(continuation) {
+    function requireProject(continuation, keepsWatch) {
         if (project.active) return true
         afterProjectOpened = continuation
+        afterProjectKeepsWatch = keepsWatch === true
         projectRequired.open()
         return false
     }
@@ -1024,7 +1083,8 @@ ApplicationWindow {
             window.deviceVersions = ({})
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
-            Qt.callLater(function() { window.restoreProject(creating) })
+            const chosenWatch = window.afterProjectOpened !== null && window.afterProjectKeepsWatch
+            Qt.callLater(function() { window.restoreProject(creating, chosenWatch) })
         }
         const names = openFiles.modifiedNames()
         if (names.length > 0)
@@ -1064,7 +1124,7 @@ ApplicationWindow {
         }
         return true
     }
-    function restoreProject(keepCurrentWatch) {
+    function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
         filesExplorer.restoreState(state.filesExplorer)
@@ -1077,7 +1137,7 @@ ApplicationWindow {
                 afterProjectOpened = null
                 projectProblem(projectPresentation.error)
             }
-        } else if (!projectPresentation.restore(state))
+        } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
             projectProblem(projectPresentation.error)
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
@@ -1096,6 +1156,14 @@ ApplicationWindow {
         const continuation = afterProjectOpened
         afterProjectOpened = null
         if (continuation) Qt.callLater(continuation)
+    }
+    // A project opened to start polling: its files come back, and the
+    // Watchlist stays the one the user chose before it was asked for.
+    function withChosenWatch(state, chosen) {
+        if (!chosen || !connection.ready)
+            return state
+        const live = projectPresentation.capture(({}))
+        return live.watchlist ? Object.assign({}, state, { watchlist: live.watchlist }) : state
     }
     FolderDialog {
         id: projectFolderDialog

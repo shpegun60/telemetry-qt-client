@@ -25,7 +25,7 @@ ApplicationWindow {
         property var cursorResult: null
         property bool busy: false
         property string error: ""
-        property string status: "201 samples | host arrival time"
+        property string status: "201 samples · host arrival time"
         property bool follow: true
         property string databasePath: "C:/Projects/Power-analyzer/history/recording.sqlite"
         property bool hasDatabase: true

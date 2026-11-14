@@ -94,16 +94,22 @@ device.
   **Encoded** value when it differs (`0.1` can become `0.100000001` in F32); this is not an applied
   result. Command/Service requests use the same typed editors. Service Details
   keeps its request and response visible without unrelated Command outcomes.
-  Device navigation uses resizable **Name / Value / Type / Access**
-  columns. Details uses **Name / Value / Type**, with compact access/read state
-  and contextual help. Narrow panels scroll horizontally; a Service response
-  no longer squeezes its request editors to a clipped row.
+  Device navigation uses **Name / Value / Type / rw** columns sized to what
+  they show, as descriptor.bin and values.bin do; Value is there only while
+  previews are on, and when names run short Access, then Type give way rather
+  than the tree scrolling sideways. Groups are DemiBold with their count at
+  the right; a folded struct shows `{Gain 1, Enabled true, …}`. A struct, its
+  members and a write-only Field keep a disabled watch box that says why.
+  Details uses **Name / Value / Type**, with compact access/read state and
+  contextual help; when changes are off it says so in words, with Allow
+  changes. A Service response no longer squeezes its request editors.
   Field access uses `r-` / `rw` / `-w` / `--`, like Device files; full access
   words and read errors remain in tooltips. Slow tree previews have no age
   column or routine TTL-stale label; session changes still invalidate values.
 - **Preview values:** the Device tree reads visible scalar Fields and expanded
   aggregates slowly through the existing connection. It never selects an editor
-  or replaces a draft. Its toggle starts on; turn it off for metadata only.
+  or replaces a draft. Its toggle starts off; reading in the background is
+  the user's choice.
   Ordinary previews have a 5-second refresh age and at least 500 ms between
   attempts, one pending request and a bounded cache. Hidden panes, collapsed
   aggregates and metadata search stop new demand. Large values say **Open

@@ -11,6 +11,8 @@ Pane {
     required property var history
     required property var recorder
     signal showWatchlistRequested()
+    // Whether the Watchlist is in sight: Open Watchlist only when it is not.
+    property bool watchlistShown: false
     readonly property var selected: history.selectedIndex >= 0 && history.selectedIndex < history.series.length
         ? history.series[history.selectedIndex] : null
     readonly property string selectedName: selected && typeof selected.name === "string" ? selected.name : ""
@@ -141,9 +143,11 @@ Pane {
                     }
                 }
             }
+            // Following and refreshing mean something only with a recording.
             RowLayout {
                 Layout.columnSpan: content.narrowHeader ? 2 : 1
                 Layout.alignment: Qt.AlignRight
+                visible: content.history.hasDatabase
                 spacing: Type.spacing
                 CheckBox {
                     objectName: "historyFollow"
@@ -179,9 +183,17 @@ Pane {
             objectName: "historyRecordingProgress"
             Layout.fillWidth: true
             visible: content.recorder.databasePath.length > 0 || content.recorder.busy
+            // The counts are exact digit strings: grouped as text, never
+            // through a number, which would round above 2^53.
+            function grouped(digits) {
+                return String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator)
+            }
             text: content.recorder.busy
                 ? content.recorder.status
-                : qsTr("Last recording: saved %1 of %2 accepted").arg(content.recorder.committed).arg(content.recorder.accepted)
+                : content.recorder.committed === content.recorder.accepted
+                    ? qsTr("Last recording: all %1 samples saved").arg(grouped(content.recorder.accepted))
+                    : qsTr("Last recording: %1 of %2 samples saved").arg(grouped(content.recorder.committed))
+                                                                     .arg(grouped(content.recorder.accepted))
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.textSecondary
@@ -191,7 +203,8 @@ Pane {
             objectName: "historyUnrecorded"
             Layout.fillWidth: true
             visible: content.recorder.unrecorded !== "0"
-            text: qsTr("%1 responses could not be queued for saving.").arg(content.recorder.unrecorded)
+            text: content.recorder.unrecorded === "1" ? qsTr("1 response could not be queued for saving.")
+                : qsTr("%1 responses could not be queued for saving.").arg(content.recorder.unrecorded)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.warning
@@ -221,9 +234,10 @@ Pane {
             font.pointSize: Type.caption
             color: Theme.textSecondary
         }
+        // Only when the Watchlist is out of sight: it is what records.
         Button {
             objectName: "historyOpenWatchlist"
-            visible: !content.history.hasDatabase
+            visible: !content.history.hasDatabase && !content.watchlistShown
             text: qsTr("Open Watchlist")
             onClicked: content.showWatchlistRequested()
         }
@@ -269,7 +283,8 @@ Pane {
         height: Math.min(implicitHeight, Math.max(0,
             (parent ? parent.height : implicitHeight) - 2 * Type.groupSpacing))
         modal: true
-        title: qsTr("Curve settings")
+        // One heading: the curve's own name.
+        title: qsTr("%1 curve").arg(traceName)
         closePolicy: Popup.CloseOnEscape
         property string traceKey: ""
         property string traceName: ""
@@ -299,8 +314,6 @@ Pane {
             close()
         }
         onOpened: {
-            // DialogButtonBox clears ActionRole highlighting while adding it.
-            settingsApply.highlighted = true
             traceMultiplier.forceActiveFocus(Qt.TabFocusReason)
             traceMultiplier.selectAll()
         }
@@ -320,14 +333,6 @@ Pane {
                 id: settingsFields
                 width: settingsScroll.availableWidth
                 spacing: Type.spacing
-                Label {
-                    Layout.fillWidth: true
-                    text: traceSettings.traceName
-                    textFormat: Text.PlainText
-                    font.weight: Type.headingWeight
-                    color: Theme.textPrimary
-                    elide: Text.ElideMiddle
-                }
                 Label { text: qsTr("Color"); color: Theme.textSecondary }
                 GridLayout {
                     Layout.fillWidth: true
@@ -406,6 +411,8 @@ Pane {
                     objectName: "historyTraceResetTransform"
                     text: qsTr("Reset transform")
                     flat: true
+                    // Its words on the labels' edge, not indented by its padding.
+                    Layout.leftMargin: -leftPadding
                     onClicked: { traceMultiplier.text = "1"; traceOffset.text = "0" }
                 }
                 Label {
@@ -434,7 +441,8 @@ Pane {
                 objectName: "historyTraceSettingsApply"
                 text: qsTr("Apply")
                 enabled: traceSettings.valid
-                highlighted: true
+                // The box clears highlighted on its buttons; primary stays.
+                primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: traceSettings.apply()
             }

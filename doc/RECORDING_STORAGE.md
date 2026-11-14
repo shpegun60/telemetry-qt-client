@@ -19,6 +19,17 @@ refused. The application id is `TLR1`, schema version 2. The readonly reader
 also accepts version 1. Starting an explicit new recording in an existing v1
 database transactionally adds enum metadata tables; previous raw samples and
 admissions remain unchanged and their missing dictionaries stay unavailable.
+Every writer open also makes two indexes if they are missing, without a new
+version, so a Client of any version still reads the file: `events_gap` over a
+run's gap events by sequence, which Trend's gap marks look up for every visible
+batch (RecordingStoreCheck asserts with `EXPLAIN QUERY PLAN` that the lookup
+uses it), and `batch_end` over a session's batches by end time. On a large file
+the first open builds them before recording starts.
+The writer takes each field's width from its admission in memory rather than
+asking the database for every sample.
+
+Keep the project on a local disk: the WAL and the lock files are not reliable in
+a network folder ([PROJECTS.md](PROJECTS.md#format-and-ownership)).
 
 Runs, admissions, field definitions, request completions and samples have
 separate identities. A field uses separate group/name strings and its native ID,

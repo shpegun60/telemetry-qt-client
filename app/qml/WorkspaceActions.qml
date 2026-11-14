@@ -144,7 +144,7 @@ QtObject {
     }
     readonly property Action findAction: Action {
         objectName: "commandFindEndpoint"
-        text: qsTr("&Find endpoint")
+        text: qsTr("&Find in Device tree")
         shortcut: "Ctrl+K"
         onTriggered: commands.findRequested()
     }

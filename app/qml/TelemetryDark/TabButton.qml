@@ -3,6 +3,11 @@
 // document's tab (`documentTab`, the Viewer's files) has no fill and no frame,
 // its current one marked by a 2 px accent line - the one accent line on the
 // screen, so the files read apart from the dock's tabs above them.
+//
+// A title ending in a count ("Problems 2") shows the count muted and in the
+// regular weight: the name says what the tab is, the count how much is in it.
+// The tab is as wide as its title in DemiBold whether current or not, so
+// choosing a tab never moves its neighbours.
 import QtQuick
 import Telemetry.UX
 import QtQuick.Templates as T
@@ -10,10 +15,24 @@ import QtQuick.Templates as T
 T.TabButton {
     id: tab
     property bool documentTab: false
+    // Muted after the name: what tells two tabs of one name apart (a folder).
+    property string suffix: ""
+    // "Problems 2" -> "Problems" and "2"; a title without a count is all name.
+    readonly property var parts: {
+        if (tab.suffix.length > 0)
+            return [tab.text, tab.suffix]
+        // A file's name may end in a number ("log 2"): only a dock's title has a count.
+        if (tab.documentTab)
+            return [tab.text, ""]
+        const found = /^(.*\S)\s+(\d[\d.,]*)$/.exec(tab.text)
+        return found ? [found[1], found[2]] : [tab.text, ""]
+    }
     // As wide as the text and the paddings (a close button's room included),
     // from 3 to 10 control heights: a name is cut only when there is no room.
     implicitWidth: Math.min(Type.controlHeight * 10,
-                            Math.max(Type.controlHeight * 3, label.implicitWidth + leftPadding + rightPadding))
+                            Math.max(Type.controlHeight * 3,
+                                     Math.ceil(widest.advanceWidth + (parts[1].length > 0 ? gap + countWidth.advanceWidth : 0))
+                                     + leftPadding + rightPadding))
     implicitHeight: Type.controlHeight
     leftPadding: Type.groupSpacing
     rightPadding: Type.groupSpacing
@@ -21,14 +40,37 @@ T.TabButton {
     bottomPadding: 0
     font.pointSize: Type.caption
     font.weight: checked ? Font.DemiBold : Font.Normal
-    contentItem: Text {
-        id: label
-        text: tab.text
-        font: tab.font
-        color: !tab.enabled ? Theme.textDisabled : tab.checked ? Theme.textPrimary : Theme.textSecondary
-        horizontalAlignment: Text.AlignHCenter
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
+    readonly property real gap: Math.round(Type.bodyPixels * 0.35)
+    TextMetrics { id: widest; font.pointSize: Type.caption; font.weight: Font.DemiBold; text: tab.parts[0] }
+    TextMetrics { id: countWidth; font.pointSize: Type.caption; text: tab.parts[1] }
+    readonly property color nameColor: !tab.enabled ? Theme.textDisabled : tab.checked ? Theme.textPrimary : Theme.textSecondary
+    contentItem: Item {
+        implicitWidth: row.implicitWidth
+        implicitHeight: row.implicitHeight
+        Row {
+            id: row
+            anchors.centerIn: parent
+            width: Math.min(implicitWidth, parent.width)
+            spacing: tab.gap
+            Text {
+                id: label
+                width: Math.min(implicitWidth, row.parent.width - (count.visible ? count.width + row.spacing : 0))
+                anchors.verticalCenter: parent.verticalCenter
+                text: tab.parts[0]
+                font: tab.font
+                color: tab.nameColor
+                elide: Text.ElideRight
+            }
+            Text {
+                id: count
+                objectName: "tabCount"
+                visible: tab.parts[1].length > 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: tab.parts[1]
+                font.pointSize: Type.caption
+                color: !tab.enabled ? Theme.textDisabled : Theme.textMuted
+            }
+        }
     }
     background: Rectangle {
         color: tab.documentTab ? (tab.hovered && !tab.checked ? Theme.stateHover : "transparent")

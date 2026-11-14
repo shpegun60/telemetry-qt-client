@@ -1,5 +1,6 @@
 // Native checks over the actual client history QML and style. MIT.
 #include "NativeWarnings.hpp"
+#include <Telemetry/UX/QmlTypes.hpp>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
@@ -8,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -43,6 +45,8 @@ static bool click(QQuickWindow* w, QQuickItem* item)
 int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
+    // As the program does: the plot's pictograms are the library's C++ types.
+    telemetry::ux::registerQmlTypes();
     QFont f = app.font();
     f.setPointSizeF(10);
     app.setFont(f);
@@ -90,8 +94,10 @@ int main(int argc, char** argv)
     check(history->property("selectionCalls").toInt() == 0 && history->property("viewportCalls").toInt() == 0,
           "Opening composite does not select or request a range automatically");
     auto* counters = window->findChild<QObject*>(QStringLiteral("historyRecordingProgress"));
-    check(counters->property("text").toString().contains(QStringLiteral("18446744073709551615")) &&
-              counters->property("text").toString().contains(QStringLiteral("18446744073709551614")),
+    // Grouped in thousands for reading, every digit kept.
+    const auto digits = counters->property("text").toString().remove(QLocale().groupSeparator());
+    check(digits.contains(QStringLiteral("18446744073709551615")) &&
+              digits.contains(QStringLiteral("18446744073709551614")),
           "Accepted and committed counts retain exact20digit strings");
     int frames = 0;
     QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&] { ++frames; });

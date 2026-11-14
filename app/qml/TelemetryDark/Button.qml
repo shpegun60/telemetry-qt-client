@@ -25,7 +25,10 @@ T.Button {
     verticalPadding: Type.tight
     horizontalPadding: Type.padding + Type.spacing
     spacing: Type.spacing
-    readonly property bool accented: highlighted
+    // A dialog's safe way on when it is not its accepting button (the
+    // device's version, not "Write anyway"): set by the dialog.
+    property bool primary: false
+    readonly property bool accented: highlighted || primary
                                      || T.DialogButtonBox.buttonRole === T.DialogButtonBox.AcceptRole
                                      || T.DialogButtonBox.buttonRole === T.DialogButtonBox.YesRole
 

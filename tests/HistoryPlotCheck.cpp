@@ -1,5 +1,6 @@
 // Native checks over the actual client history QML and style. MIT.
 #include "NativeWarnings.hpp"
+#include <Telemetry/UX/QmlTypes.hpp>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
@@ -46,6 +47,8 @@ static bool invoke(QObject* object, const char* method)
 int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
+    // As the program does: the plot's pictograms are the library's C++ types.
+    telemetry::ux::registerQmlTypes();
     QFont font = app.font();
     font.setPointSizeF(10.);
     app.setFont(font);

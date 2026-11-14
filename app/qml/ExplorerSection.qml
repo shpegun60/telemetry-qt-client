@@ -55,12 +55,6 @@ FocusScope {
                         color: Theme.textSecondary
                         font.pointSize: Type.caption
                     }
-                    Label {
-                        visible: section.countText.length > 0
-                        text: section.countText
-                        color: Theme.textMuted
-                        font.pointSize: Type.caption
-                    }
                 }
                 background: Rectangle {
                     color: fold.down ? Theme.statePressed : fold.hovered ? Theme.stateHover : "transparent"
@@ -78,6 +72,17 @@ FocusScope {
                 // Keep the slots stable when the pointer leaves the header.
                 opacity: section.actionsPinned || sectionHover.hovered || section.activeFocus ? 1 : 0
                 enabled: section.actionsPinned || sectionHover.hovered || section.activeFocus
+            }
+            // The count at the header's right edge, the same x in every
+            // section whatever tools it has.
+            Label {
+                objectName: "explorerSectionCount"
+                visible: section.countText.length > 0
+                Layout.rightMargin: Type.groupSpacing
+                Layout.leftMargin: Type.spacing
+                text: section.countText
+                color: Theme.textMuted
+                font.pointSize: Type.caption
             }
         }
         HoverHandler { id: sectionHover }

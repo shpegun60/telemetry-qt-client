@@ -24,13 +24,23 @@ std::unique_ptr<QSettings> settings(const QString& file)
 }
 } // namespace
 
-WorkspaceState::WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, QObject* parent)
+WorkspaceState::WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, bool projectStorage,
+                               QObject* parent)
     : QObject(parent), saved_(std::move(savedFile)), defaults_(std::move(defaultFile)), settings_(std::move(settingsFile))
 {
     setObjectName(QStringLiteral("workspaceState"));
+    // Without a project a settings file may serve several layout files: the
+    // key names the layout it belongs to.
     const auto identity = QDir::cleanPath(QFileInfo(saved_).absoluteFilePath()).toUtf8();
-    settingsKey_ = QStringLiteral("workspace/perspective/") +
+    const auto hashed = QStringLiteral("workspace/perspective/") +
         QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
+    if (projectStorage) {
+        // A project's ui.ini is its own: one plain key, as setStorage() writes.
+        settingsKey_ = QStringLiteral("workspace/perspective");
+        legacyKey_ = hashed;
+        return;
+    }
+    settingsKey_ = hashed;
 }
 
 bool WorkspaceState::knownKey(const QString& key)
@@ -56,8 +66,13 @@ bool WorkspaceState::hasSaved(const QString& key) const
 
 QString WorkspaceState::preferredKey() const
 {
-    const auto key = settings_.isEmpty() ? preferred_
-        : settings(settings_)->value(settingsKey_, QStringLiteral("measure")).toString();
+    auto key = preferred_;
+    if (!settings_.isEmpty()) {
+        const auto store = settings(settings_);
+        const auto legacy = legacyKey_.isEmpty() ? QVariant(QStringLiteral("measure"))
+                                                 : store->value(legacyKey_, QStringLiteral("measure"));
+        key = store->value(settingsKey_, legacy).toString();
+    }
     return knownKey(key) ? key : QStringLiteral("measure");
 }
 
@@ -297,15 +312,28 @@ bool WorkspaceState::switchTo(const QString& key)
     const auto previous = capture(why);
     if (previous.isEmpty() || !keepLayout(current_, previous, why))
         return finish(false, failure(true, current_, savedPath(current_), why));
-    const auto path = hasSaved(key) ? savedPath(key) : defaultPath(key);
+    // A saved arrangement that cannot be read or is refused does not keep the
+    // view away: its default opens instead and the failure stays a warning,
+    // as at start.
+    QString warning;
     QByteArray next;
-    if (!(hasSaved(key) ? loadSaved(key, next, why) : loadDefault(key, next, why)))
-        return finish(false, failure(false, key, path, why));
-    if (!restore(next, true))
-        return finish(false, rollback(previous, failure(false, key, path, tr("The docking library refused this arrangement."))));
+    bool restored = false;
+    if (hasSaved(key)) {
+        restored = loadSaved(key, next, why) && restore(next, true);
+        if (!restored) warning = failure(false, key, savedPath(key), why.isEmpty()
+            ? tr("The docking library refused this arrangement.") : why);
+    }
+    if (!restored) {
+        why.clear();
+        if (!loadDefault(key, next, why))
+            return finish(false, rollback(previous, failure(false, key, defaultPath(key), why)));
+        if (!restore(next, true))
+            return finish(false, rollback(previous, failure(false, key, defaultPath(key),
+                tr("The docking library refused this arrangement."))));
+    }
     if (!persist(key, why)) return finish(false, rollback(previous, why));
     current_ = key;
-    return finish(true);
+    return finish(true, warning);
 }
 
 bool WorkspaceState::resetCurrent()
@@ -345,6 +373,7 @@ bool WorkspaceState::setStorage(const QString& savedFile, const QString& setting
     savedLayouts_.clear();
     preferred_ = QStringLiteral("measure");
     settingsKey_ = QStringLiteral("workspace/perspective");
+    legacyKey_.clear();
     ready_ = restored_ = false;
     return initialize();
 }
