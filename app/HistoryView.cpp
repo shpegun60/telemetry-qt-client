@@ -123,10 +123,15 @@ QString HistoryView::identity(const HistorySeries &definition) {
   return definition.runId + u'/' + QString::number(definition.session) + u'/' +
          QString::number(definition.field);
 }
+// The Field by its path, as the Device tree writes it, then which session
+// and run: "measure.Signal 04 · session 1 · run 074ce1ba".
 QString HistoryView::label(const HistorySeries &definition) {
-  return tr("%1 / %2 — %3 · session %4")
-      .arg(definition.group, definition.name, definition.runId.left(8))
-      .arg(definition.session);
+  const auto path = definition.group.isEmpty() ? definition.name
+                                               : definition.group + u'.' + definition.name;
+  return tr("%1 · session %2 · run %3")
+      .arg(path)
+      .arg(definition.session)
+      .arg(definition.runId.left(8));
 }
 QString HistoryView::sourceKey() const {
   if (traces_.isEmpty())

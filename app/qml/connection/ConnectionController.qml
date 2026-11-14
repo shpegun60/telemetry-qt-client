@@ -45,7 +45,7 @@ QtObject {
     readonly property bool recoveryPending: session.recoveryRequired && !linkBusy
     readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
         ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : qsTr("the previous device")
-    readonly property string recoveryExplanation: qsTr("A request to %1 did not finish before the connection dropped. Reconnect to %1 to find out whether it ran; other devices are unavailable until then. If it will not come back, restarting the program gives the request up.").arg(recoveryText)
+    readonly property string recoveryExplanation: qsTr("The last request to %1 may not have run. Reconnect to check. Other devices wait until then; if %1 will not come back, restarting the program gives the request up.").arg(recoveryText)
     // The connection in progress or established, and the method that made it.
     property var activeMethod: null
     property var activeSettings: ({})

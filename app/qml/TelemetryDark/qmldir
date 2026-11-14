@@ -13,3 +13,4 @@ MenuBarItem 2.15 MenuBarItem.qml
 ToolSeparator 2.15 ToolSeparator.qml
 DialogButtonBox 2.15 DialogButtonBox.qml
 Dialog 2.15 Dialog.qml
+MenuSeparator 2.15 MenuSeparator.qml

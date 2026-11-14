@@ -1,7 +1,8 @@
-// The status bar: the connection and the Watchlist's last result on the
-// left; on the right a running transfer's progress (which shows Transfers),
-// the Problems counts (which show Problems), the zoom and the provider's
-// status. MIT.
+// The status bar: on the left the connection a device is reached through
+// (the header's chip already says whether it is connected and the device's
+// own name), the Watchlist, and the latest passing status; on the right, in
+// places that never move, a running transfer's progress (which shows
+// Transfers), the Problems counts (which show Problems) and the zoom. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -36,20 +37,36 @@ Rectangle {
         anchors.leftMargin: Type.groupSpacing
         anchors.rightMargin: Type.groupSpacing
         spacing: Type.groupSpacing
+        // Not connected, connecting or dropped: the chip says so, once.
         StatusLabel {
             objectName: "statusLink"
+            visible: text.length > 0
             text: bar.session.filesOnly ? qsTr("%1 · files only").arg(bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
-                : bar.session.ready ? (bar.controller.activeText.length > 0 ? bar.controller.activeText : qsTr("Connected"))
-                : bar.session.connecting ? qsTr("Connecting…")
-                : bar.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Not connected")
+                : bar.session.ready && bar.controller.activeText.length > 0 ? qsTr("via %1").arg(bar.controller.activeText)
+                : ""
+            elide: Text.ElideRight
+            Layout.maximumWidth: 280
         }
         StatusLabel {
             objectName: "statusWatch"
-            text: bar.provider.watchCount > 0
-                  ? qsTr("%n watched · %1", "", bar.provider.watchCount).arg(bar.provider.watchStatus) : ""
+            visible: text.length > 0
+            // Polling, its latest result; stopped, simply that.
+            text: bar.provider.watchCount === 0 ? ""
+                : bar.provider.watchActive ? qsTr("%n watched · %1", "", bar.provider.watchCount).arg(bar.provider.watchStatus)
+                : qsTr("%n watched · not polling", "", bar.provider.watchCount)
+            elide: Text.ElideRight
+            Layout.maximumWidth: 360
+        }
+        // What just happened ("Read complete"): it comes and goes here, on
+        // the left, where nothing after it moves.
+        StatusLabel {
+            objectName: "statusPassing"
+            visible: bar.session.ready
+            text: bar.provider.statusText
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
+        Item { Layout.fillWidth: true; visible: !bar.session.ready }
         // While a transfer runs: what and how far, with a line along its
         // foot; a click shows Transfers. A failure does not stay here - it
         // becomes a Problem.
@@ -96,12 +113,6 @@ Rectangle {
             ToolTip.visible: hovered || visualFocus
             ToolTip.text: qsTr("Zoom %L1 % · Ctrl+0 resets").arg(bar.zoom ? bar.zoom.percent : 100)
             Accessible.name: qsTr("Zoom %L1 %, reset to 100 %").arg(bar.zoom ? bar.zoom.percent : 100)
-        }
-        StatusLabel {
-            visible: bar.session.ready
-            text: bar.provider.statusText
-            elide: Text.ElideRight
-            Layout.maximumWidth: 420
         }
     }
 }

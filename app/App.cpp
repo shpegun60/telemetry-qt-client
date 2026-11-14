@@ -172,10 +172,15 @@ ConnectionHistory::ConnectionHistory(const QString& settingsFile, QObject* paren
 
 void ConnectionHistory::setStorage(const QString& settingsFile)
 {
+    // Detaching keeps what this session knows: a project stops the
+    // connections being written, it does not take them away.
+    if (settingsFile.isEmpty()) {
+        store_.reset();
+        return;
+    }
     recent_.clear();
     last_.clear();
     store_.reset();
-    if (settingsFile.isEmpty()) { Q_EMIT changed(); return; }
     store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
     const auto recent = QJsonDocument::fromJson(store_->value(recentKey).toByteArray());
     if (recent.isArray()) {
@@ -460,7 +465,7 @@ App::App(const Options& options)
     const auto defaultsFile = options_.layoutFile.isEmpty() || project_.active() ? QString()
         : options_.layoutFile + QStringLiteral(".defaults");
     workspace_ = std::make_unique<WorkspaceState>(options_.layoutFile,
-        defaultsFile, options_.settingsFile);
+        defaultsFile, options_.settingsFile, project_.active());
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
@@ -469,7 +474,6 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
     context->setContextProperty(QStringLiteral("historyView"), historyView_.get());
-    context->setContextProperty(QStringLiteral("trendHistory"), &trend_);
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
     // The Viewer reads the Telemetry formats (the descriptor, values.bin) with

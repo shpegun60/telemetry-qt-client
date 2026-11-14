@@ -3,6 +3,7 @@
 #define TELEMETRY_CLIENT_PROJECT_FILES_MODEL_HPP
 #pragma once
 
+#include <QtCore/QHash>
 #include <QtCore/QSortFilterProxyModel>
 #include <QtGui/QFileSystemModel>
 
@@ -65,8 +66,16 @@ private:
     static bool linkedComponent(const QString& path);
     QString safePath(const QString& path) const;
     QString pathFor(const QModelIndex& index) const;
+    // The same check, remembered per source path for the view's roles, flags
+    // and filtering; cleared on any change the source reports and on refresh.
+    QString checkedPath(const QString& path) const;
+    QString checkedPathFor(const QModelIndex& index) const;
+    void forget();
+    // What the cache knows of a folder and everything under it.
+    void forgetUnder(const QString& folder);
     QFileSystemModel files_;
     QString root_;
+    mutable QHash<QString, QString> checked_;
 };
 } // namespace telemetry_client
 #endif

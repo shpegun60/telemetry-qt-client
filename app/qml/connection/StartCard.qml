@@ -37,23 +37,40 @@ Rectangle {
         Layout.fillWidth: true
         enabled: !card.controller.linkBusy && !card.controller.recoveryPending
         highlighted: started && !card.controller.linkBusy && card.controller.failure.length > 0
+        // The name, its description right after it, and on hover what a
+        // click does: the row reads as one thing to press.
         contentItem: RowLayout {
             spacing: Type.groupSpacing
             Label {
+                Layout.alignment: Qt.AlignBaseline
+                Layout.maximumWidth: implicitWidth
+                Layout.minimumWidth: Math.min(implicitWidth, Type.bodyPixels * 6)
+                Layout.fillWidth: true
                 text: startRow.caption
                 color: startRow.highlighted ? Theme.selectedForeground
                      : startRow.enabled || startRow.connectingHere ? Theme.textPrimary : Theme.textDisabled
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
-                Layout.fillWidth: true
             }
             Label {
+                Layout.alignment: Qt.AlignBaseline
+                Layout.fillWidth: true
                 text: startRow.connectingHere ? qsTr("Connecting…") : startRow.detail
                 color: startRow.highlighted ? Theme.selectedForeground
                      : startRow.connectingHere ? Theme.info
                      : !startRow.enabled ? Theme.textDisabled : Theme.textMuted
                 font.pointSize: Type.caption
                 textFormat: Text.PlainText
+                elide: Text.ElideRight
+            }
+            Label {
+                objectName: "startRowAction"
+                Layout.alignment: Qt.AlignBaseline
+                visible: (startRow.hovered || startRow.visualFocus) && startRow.enabled && !startRow.connectingHere
+                text: qsTr("Connect ›")
+                color: startRow.highlighted ? Theme.selectedForeground : Theme.textSecondary
+                font.pointSize: Type.caption
+                Accessible.ignored: true
             }
         }
     }

@@ -24,9 +24,42 @@ ProjectFilesModel::ProjectFilesModel(QObject* parent)
     setDynamicSortFilter(true);
     setSortCaseSensitivity(pathCase);
     sort(0);
-    connect(&files_, &QFileSystemModel::directoryLoaded, this, [this](const QString&) {
+    connect(&files_, &QFileSystemModel::directoryLoaded, this, [this](const QString& folder) {
+        forgetUnder(folder);
         Q_EMIT changed();
     });
+    // A file added, removed, renamed or replaced may now be a link or gone:
+    // its folder is checked again, the rest of the tree is kept.
+    connect(&files_, &QAbstractItemModel::rowsInserted, this,
+            [this](const QModelIndex& parent) { forgetUnder(files_.filePath(parent)); });
+    connect(&files_, &QAbstractItemModel::rowsRemoved, this,
+            [this](const QModelIndex& parent) { forgetUnder(files_.filePath(parent)); });
+    connect(&files_, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex& first) { forgetUnder(files_.filePath(first.parent())); });
+    connect(&files_, &QAbstractItemModel::modelReset, this, &ProjectFilesModel::forget);
+    connect(&files_, &QFileSystemModel::fileRenamed, this,
+            [this](const QString& folder) { forgetUnder(folder); });
+}
+
+void ProjectFilesModel::forget()
+{
+    checked_.clear();
+}
+
+void ProjectFilesModel::forgetUnder(const QString& folder)
+{
+    // An unnamed folder is the model's root: nothing narrower is known.
+    if (folder.isEmpty()) {
+        forget();
+        return;
+    }
+    const auto prefix = folder.endsWith(QLatin1Char('/')) ? folder : folder + QLatin1Char('/');
+    for (auto it = checked_.begin(); it != checked_.end();) {
+        if (it.key().compare(folder, pathCase) == 0 || it.key().startsWith(prefix, pathCase))
+            it = checked_.erase(it);
+        else
+            ++it;
+    }
 }
 
 ProjectFilesModel::~ProjectFilesModel()
@@ -67,6 +100,7 @@ void ProjectFilesModel::setProjectRoot(const QString& root)
     // Detaching invalidates persistent proxy indexes before changing the root.
     // The source's ordinary directory notifications cannot publish the old tree.
     setSourceModel(nullptr);
+    forget();
     root_ = accepted;
     if (!root_.isEmpty()) {
         files_.setRootPath(root_);
@@ -83,6 +117,7 @@ QModelIndex ProjectFilesModel::rootIndex() const
 
 void ProjectFilesModel::refresh()
 {
+    forget();
     const auto current = root_;
     setProjectRoot(current);
     if (ready()) {
@@ -117,6 +152,28 @@ QString ProjectFilesModel::pathFor(const QModelIndex& index) const
     return safePath(files_.filePath(mapToSource(index)));
 }
 
+QString ProjectFilesModel::checkedPath(const QString& path) const
+{
+    if (!ready() || path.isEmpty())
+        return {};
+    const auto known = checked_.constFind(path);
+    if (known != checked_.constEnd())
+        return *known;
+    // Bounded: a project tree the view has expanded, cleared on any change.
+    if (checked_.size() >= 65536)
+        checked_.clear();
+    const auto result = safePath(path);
+    checked_.insert(path, result);
+    return result;
+}
+
+QString ProjectFilesModel::checkedPathFor(const QModelIndex& index) const
+{
+    if (!ready() || !index.isValid() || index.model() != this || index.column() != 0)
+        return {};
+    return checkedPath(files_.filePath(mapToSource(index)));
+}
+
 QString ProjectFilesModel::filePathAt(const QModelIndex& index) const
 {
     const auto path = pathFor(index);
@@ -136,17 +193,19 @@ bool ProjectFilesModel::isDirectory(const QModelIndex& index) const
 
 QVariant ProjectFilesModel::data(const QModelIndex& index, int role) const
 {
-    const auto path = pathFor(index);
+    const auto path = checkedPathFor(index);
     if (path.isEmpty())
         return {};
-    const QFileInfo info(path);
+    // The source keeps what it read of each entry; actions check again.
+    const auto source = mapToSource(index);
+    const bool directory = files_.isDir(source);
     switch (role) {
     case Qt::DisplayRole:
-    case NameRole: return info.fileName();
+    case NameRole: return files_.fileName(source);
     case RelativePathRole: return QDir(root_).relativeFilePath(path);
-    case DirectoryRole: return info.isDir();
-    case LocalFileRole: return info.isFile() ? path : QString{};
-    case SizeRole: return info.isFile() ? QVariant(info.size()) : QVariant{};
+    case DirectoryRole: return directory;
+    case LocalFileRole: return directory ? QString{} : path;
+    case SizeRole: return directory ? QVariant{} : QVariant(files_.size(source));
     default: return {};
     }
 }
@@ -159,7 +218,7 @@ QHash<int, QByteArray> ProjectFilesModel::roleNames() const
 
 Qt::ItemFlags ProjectFilesModel::flags(const QModelIndex& index) const
 {
-    return pathFor(index).isEmpty() ? Qt::NoItemFlags : Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+    return checkedPathFor(index).isEmpty() ? Qt::NoItemFlags : Qt::ItemIsEnabled | Qt::ItemIsSelectable;
 }
 
 int ProjectFilesModel::columnCount(const QModelIndex& parent) const
@@ -178,7 +237,7 @@ bool ProjectFilesModel::filterAcceptsRow(int row, const QModelIndex& parent) con
         return false;
     const auto index = files_.index(row, 0, parent);
     const auto path = files_.filePath(index);
-    if (!safePath(path).isEmpty())
+    if (!checkedPath(path).isEmpty())
         return true;
     // The source's ancestor chain is needed to map TreeView.rootIndex. It has
     // no readable roles or actionable flags outside the project itself.

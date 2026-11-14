@@ -220,7 +220,11 @@ private:
     QSqlDatabase& db_;
 };
 
-void insertSession(Sql& sql, const QString& run, const RecordedSession& session)
+// A frozen field's declared width by (session, field), filled as each
+// session is inserted: a sample row is checked against it without a query.
+using FieldWidths = QHash<QPair<qint64, qint64>, int>;
+
+void insertSession(Sql& sql, const QString& run, const RecordedSession& session, FieldWidths& widths)
 {
     sql.query(QStringLiteral("INSERT INTO sessions VALUES(?,?,?,?,?,?,?)"),
         {run, session.key, session.nativeSession, session.admission, session.fingerprint,
@@ -229,6 +233,7 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session)
         sql.query(QStringLiteral("INSERT INTO fields VALUES(?,?,?,?,?,?,?,?)"),
             {run, session.key, field.id, field.group.isNull() ? QStringLiteral("") : field.group, field.name, int(field.enumeration),
                 int(field.scalar), width(field.scalar)});
+        widths.insert({qint64(session.key), qint64(field.id)}, width(field.scalar));
         if (field.enumeration) {
             sql.query(QStringLiteral("INSERT INTO enum_metadata VALUES(?,?,?,?)"),
                 {run, session.key, field.id, int(field.labelsComplete)});
@@ -242,7 +247,7 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session)
     sql.query(QStringLiteral("INSERT INTO events(run,session,kind,reason) VALUES(?,?,'session','admission')"),
         {run, session.key});
 }
-void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame)
+void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame, const FieldWidths& widths)
 {
     sql.query(QStringLiteral("INSERT INTO batches VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"),
         {run, frame.sequence, frame.session, frame.cycle, frame.portion, frame.startedNs,
@@ -250,8 +255,10 @@ void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame)
             frame.codec, frame.valueStatus, int(frame.operation), int(frame.disposition)});
     for (int i = 0; i != frame.count; ++i) {
         const auto& row = frame.rows[i];
-        const auto declared = sql.scalar(QStringLiteral("SELECT width FROM fields WHERE run=? AND session=? AND id=?"),
-            {run, frame.session, row.field}).toInt();
+        const auto known = widths.constFind({qint64(frame.session), qint64(row.field)});
+        if (known == widths.constEnd())
+            Sql::fail(QStringLiteral("A sample names a field its session did not declare."));
+        const auto declared = *known;
         if ((row.width && row.width != declared) || (!row.width && row.status == 0 && row.valueStatus == 0 && frame.status == 0 &&
             frame.dispatch == 0 && frame.endpointStatus == 0 && frame.codec == 0 && frame.valueStatus == 0))
             Sql::fail(QStringLiteral("The completed value width/status disagrees with its frozen field definition."));
@@ -486,11 +493,20 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 sql.query(QStringLiteral("PRAGMA user_version=2"));
                 sql.commit();
             }
+            // Indexes, made on every open and never a new version: a Client
+            // of any version still reads the file. The gap events a plot
+            // marks, found without a scan of every event, and a session's
+            // batches in time order.
+            sql.begin();
+            sql.query(QStringLiteral("CREATE INDEX IF NOT EXISTS events_gap ON events(run,sequence) WHERE kind='gap'"));
+            sql.query(QStringLiteral("CREATE INDEX IF NOT EXISTS batch_end ON batches(run,session,end_ns)"));
+            sql.commit();
             sql.begin();
             sql.query(QStringLiteral("UPDATE runs SET state='unclean',reason='previous writer did not stop cleanly' WHERE state='open'"));
             sql.query(QStringLiteral("INSERT INTO runs VALUES(?,?,?,?,?,'open',NULL)"),
                 {context.runId, context.sourceId, context.sourceConfidence, context.startedUtcMs, context.monotonicOriginNs});
-            insertSession(sql, context.runId, context.initialSession);
+            FieldWidths widths;
+            insertSession(sql, context.runId, context.initialSession, widths);
             sql.commit();
             {
                 QMutexLocker lock(&state->mutex);
@@ -534,7 +550,7 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 if (!next) { commit(); continue; }
                 if (!transaction) { sql.begin(); transaction = true; }
                 if (const auto* session = std::get_if<RecordedSession>(&*next)) {
-                    insertSession(sql, context.runId, *session);
+                    insertSession(sql, context.runId, *session, widths);
                     // Metadata-only producers cannot keep an unbounded SQL
                     // transaction open while never adding a sample frame.
                     commit();
@@ -542,7 +558,7 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                     const auto& frame = std::get<RecordedFrame>(*next);
                     if (!transactionFrames) transactionFirst = frame.sequence;
                     transactionLast = frame.sequence;
-                    insertFrame(sql, context.runId, frame);
+                    insertFrame(sql, context.runId, frame, widths);
                     ++transactionFrames;
                 }
                 if (transactionFrames >= 64) commit();

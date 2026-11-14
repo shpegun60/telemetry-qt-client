@@ -214,6 +214,19 @@ void exactAndSessions(const QString& root)
         db.scalar(QStringLiteral("SELECT codec FROM batches WHERE sequence=3")).toInt() == 4 &&
         db.scalar(QStringLiteral("SELECT value_status FROM batches WHERE sequence=3")).toInt() == 3);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM events WHERE kind='gap'")).toInt() == 2);
+    // The gap marks and a session's batch ends are indexed, with no new
+    // version an older Client would refuse; the gap lookup uses its index.
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN('events_gap','batch_end')")).toInt() == 2);
+    {
+        auto plan = db.query(QStringLiteral(
+            "EXPLAIN QUERY PLAN SELECT 1 FROM batches b WHERE b.run=? AND b.session=? "
+            "AND EXISTS(SELECT 1 FROM events e WHERE e.run=b.run AND e.sequence=b.sequence AND e.kind='gap')"),
+            {parameters.runId, 1});
+        QString steps;
+        while (plan.next()) steps += plan.value(3).toString() + QLatin1Char('\n');
+        CHECK(steps.contains(QStringLiteral("events_gap")));
+    }
     CHECK(db.scalar(QStringLiteral("SELECT state FROM runs WHERE id=?"), {parameters.runId}).toString() == QStringLiteral("closed"));
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
 }

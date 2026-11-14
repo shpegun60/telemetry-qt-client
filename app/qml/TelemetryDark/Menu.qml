@@ -49,7 +49,7 @@ T.Menu {
     background: Rectangle {
         implicitWidth: 200
         implicitHeight: 40
-        color: Theme.surfaceWindow
+        color: Theme.surface
         border.color: Theme.outlineVariant
     }
 

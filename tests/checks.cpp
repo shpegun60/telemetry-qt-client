@@ -846,7 +846,8 @@ int main(int argc, char** argv)
             QVariant prepared, saved;
             QMetaObject::invokeMethod(root, "prepareNonDefaultLayout", Q_RETURN_ARG(QVariant, prepared));
             wait(300);
-            QMetaObject::invokeMethod(root, "saveLayoutBeforeClose", Q_RETURN_ARG(QVariant, saved));
+            // The close path the window filter takes, saving the layout.
+            QMetaObject::invokeMethod(root, "prepareWindowClose", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, true));
             std::printf("prepared=%d saved=%d\n", prepared.toBool(), saved.toBool());
             return prepared.toBool() && saved.toBool();
         }
@@ -2393,12 +2394,12 @@ int main(int argc, char** argv)
                 QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
-                QStringLiteral("&View"), QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Trend"),
-                QStringLiteral("Details"), QStringLiteral("Files"), QStringLiteral("Problems"), QStringLiteral("Transfers"),
-                QStringLiteral("Viewer"),
+                QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Trend"),
+                QStringLiteral("D&etails"), QStringLiteral("F&iles"), QStringLiteral("Pro&blems\tCtrl+Shift+M"),
+                QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
                 QStringLiteral("&Advanced"),
-                QStringLiteral("Batch"),
-                QStringLiteral("Compare endpoint"), QStringLiteral("Your own panel"), QStringLiteral("Log"),
+                QStringLiteral("&Batch"),
+                QStringLiteral("&Compare"), QStringLiteral("&Your own panel"),
                 QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
                 QStringLiteral("Command &palette…"),
                 QStringLiteral("&Find endpoint"), QStringLiteral("&Reset perspective"),

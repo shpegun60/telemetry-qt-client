@@ -197,7 +197,7 @@ MenuBar {
             delegate: MenuItem {
                 required property var modelData
                 objectName: "viewPanel_" + modelData.key
-                text: modelData.name
+                text: modelData.menuText || modelData.name
                 checkable: true
                 checked: modelData.dock.isOpen
                 onTriggered: bar.panelToggled(modelData.dock, this)
@@ -210,7 +210,7 @@ MenuBar {
                 delegate: MenuItem {
                     required property var modelData
                     objectName: "viewPanel_" + modelData.key
-                    text: modelData.name
+                    text: modelData.menuText || modelData.name
                     checkable: true
                     checked: modelData.dock.isOpen
                     onTriggered: bar.panelToggled(modelData.dock, this)

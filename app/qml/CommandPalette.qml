@@ -18,11 +18,18 @@ Popup {
         return !!entry && available(entry)
     }
     property alias currentIndex: results.currentIndex
+    // Why the entry under the pointer, or the current one, cannot run.
+    property string hoveredReason: ""
+    readonly property string currentReason: {
+        const entry = entryFor(selectedKey)
+        return entry && !available(entry) ? (entry.reason || "") : ""
+    }
     property string selectedKey: ""
     property bool activating: false
     property var pendingAction: null
     property string pendingView: ""
-    readonly property int rowHeight: Math.ceil(Type.bodyPixels * (1 + 1 / Type.ratio) + 2 * Type.tight)
+    // One line per entry, a control high: name, category, keys.
+    readonly property int rowHeight: Type.controlHeight
     readonly property int searchHeight: Type.controlHeight + 2 * Type.tight
     readonly property int outerMargin: 2 * Type.groupSpacing
     readonly property var filteredEntries: {
@@ -147,10 +154,23 @@ Popup {
         }
     }
 
-    background: Rectangle {
-        color: Theme.surfaceWindow
-        border.color: Theme.outline
-        radius: Type.radius
+    // Above the docks it covers: the popover surface and a shadow under it.
+    background: Item {
+        Rectangle {
+            x: 2
+            y: 3
+            width: parent.width
+            height: parent.height
+            radius: Type.radius
+            color: Theme.shadow
+            opacity: 0.6
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: Theme.surface
+            border.color: Theme.outline
+            radius: Type.radius
+        }
     }
     contentItem: ColumnLayout {
         spacing: Type.spacing
@@ -195,14 +215,18 @@ Popup {
                     enabled: locator.available(modelData)
                     focusPolicy: Qt.NoFocus
                     readonly property string words: locator.labelFor(modelData)
-                    readonly property string detail: modelData.reason || modelData.category
+                    // Why an entry is off; its category stays on the row.
+                    readonly property string reason: enabled ? "" : (modelData.reason || "")
                     readonly property bool selected: locator.selectedKey === modelData.key
                     onClicked: locator.choose(modelData.key)
+                    onHoveredChanged: locator.hoveredReason = hovered ? reason : ""
                     Accessible.name: words
-                    Accessible.description: modelData.category + ". " + detail + " " + shortcutText.nativeText
+                    Accessible.description: [modelData.category, reason, shortcutText.nativeText]
+                        .filter(function(part) { return part.length > 0 }).join(". ")
                     Accessible.selected: selected
-                    ToolTip.visible: hovered && detail.length > 0
-                    ToolTip.text: qsTr("%1\n%2").arg(words).arg(detail)
+                    ToolTip.visible: hovered && reason.length > 0
+                    ToolTip.delay: 700
+                    ToolTip.text: reason
                     // Public native sequence formatting only: disabled and no
                     // onActivated handler, so this adds no shortcut route.
                     Shortcut {
@@ -223,32 +247,28 @@ Popup {
                             color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
                                  : row.enabled ? Theme.textPrimary : Theme.textDisabled
                         }
-                        ColumnLayout {
+                        Label {
+                            objectName: "commandPaletteLabel_" + row.modelData.key
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: 0
-                            Label {
-                                objectName: "commandPaletteLabel_" + row.modelData.key
-                                Layout.fillWidth: true
-                                text: row.words
-                                textFormat: Text.PlainText
-                                color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
-                                     : row.enabled ? Theme.textPrimary : Theme.textDisabled
-                                elide: Text.ElideRight
-                            }
-                            Label {
-                                objectName: "commandPaletteDetail_" + row.modelData.key
-                                Layout.fillWidth: true
-                                text: row.detail
-                                textFormat: Text.PlainText
-                                color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
-                                     : row.enabled ? Theme.textSecondary : Theme.textDisabled
-                                font.pointSize: Type.caption
-                                elide: Text.ElideRight
-                            }
+                            Layout.alignment: Qt.AlignBaseline
+                            text: row.words
+                            textFormat: Text.PlainText
+                            color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
+                                 : row.enabled ? Theme.textPrimary : Theme.textDisabled
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            objectName: "commandPaletteDetail_" + row.modelData.key
+                            Layout.alignment: Qt.AlignBaseline
+                            text: row.modelData.category
+                            textFormat: Text.PlainText
+                            color: row.selected && row.enabled ? Theme.selectedForeground : Theme.textMuted
+                            font.pointSize: Type.caption
                         }
                         Label {
                             objectName: "commandPaletteShortcut_" + row.modelData.key
+                            Layout.alignment: Qt.AlignBaseline
                             Layout.preferredWidth: Math.min(implicitWidth, locator.width * 0.24)
                             text: shortcutText.nativeText
                             color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
@@ -268,29 +288,34 @@ Popup {
                 spacing: Type.spacing
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("No matching commands")
-                    color: Theme.textPrimary
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("Try another name.")
-                    color: Theme.textSecondary
-                    font.pointSize: Type.caption
+                    text: qsTr("No commands match \u201c%1\u201d.").arg(locator.query.trim())
+                    textFormat: Text.PlainText
+                    color: Theme.textMuted
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
             }
         }
+        // Under a hairline: the keys, or why the entry in question is off.
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 1
+            color: Theme.outlineVariant
+        }
         Label {
             id: footer
+            objectName: "commandPaletteFooter"
             Layout.fillWidth: true
-            text: locator.resultCount === 0 ? qsTr("Esc Close") : !locator.currentAvailable
-                ? qsTr("Unavailable in the current state · Esc Close") : qsTr("↑↓ Navigate   Enter Run   Esc Close")
+            topPadding: Type.tight
+            text: locator.resultCount === 0 ? qsTr("Esc Close")
+                : locator.hoveredReason.length > 0 ? locator.hoveredReason
+                : !locator.currentAvailable ? (locator.currentReason.length > 0 ? locator.currentReason
+                                                                                 : qsTr("Unavailable in the current state"))
+                : qsTr("↑↓ Navigate   Enter Run   Esc Close")
+            textFormat: Text.PlainText
             color: Theme.textMuted
             font.pointSize: Type.caption
-            wrapMode: Text.Wrap
+            elide: Text.ElideRight
         }
     }
 }

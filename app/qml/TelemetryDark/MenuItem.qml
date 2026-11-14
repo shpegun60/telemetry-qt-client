@@ -1,5 +1,8 @@
-// Qt 6.12's menu label displays an Action's shortcut. Older file actions
-// still carry their shortcut after a tab, right-aligned and muted. MIT.
+// A menu item: its name on the left, its shortcut on the right in the muted
+// caption colour whether it comes from an Action or follows a tab in the text
+// ("Copy\tCtrl+C"), so every menu shows its keys alike. A checkable item of
+// an exclusive group (a perspective) shows a dot; any other checked item a
+// check mark. MIT.
 import QtQuick
 import QtQuick.Controls.impl
 import QtQuick.Templates as T
@@ -23,7 +26,21 @@ T.MenuItem {
         return false
     }
     readonly property string label: tabAt < 0 ? text : text.substring(0, tabAt)
-    readonly property string shortcutText: !action && tabAt >= 0 ? text.substring(tabAt + 1) : ""
+    // The Action's keys in the platform's words; never registered here (the
+    // Action owns the shortcut), only read.
+    Shortcut {
+        id: actionKeys
+        enabled: false
+        sequence: control.action && control.action.shortcut !== undefined ? control.action.shortcut : ""
+    }
+    // "Ctrl++" and "Ctrl+-" read as typos: the keys are named.
+    readonly property string shortcutText: {
+        const keys = control.tabAt >= 0 ? control.text.substring(control.tabAt + 1)
+                   : control.action ? actionKeys.nativeText : ""
+        return keys.replace(/\+\+$/, "+Plus").replace(/\+-$/, "+Minus")
+    }
+    readonly property bool exclusive: !!control.action && !!control.action.ActionGroup.group
+                                      && control.action.ActionGroup.group.exclusive
 
     implicitWidth: Math.max(implicitBackgroundWidth + leftInset + rightInset,
                             implicitContentWidth + leftPadding + rightPadding)
@@ -40,7 +57,7 @@ T.MenuItem {
     Binding {
         target: control.Accessible
         property: "description"
-        when: !control.action && control.tabAt >= 0
+        when: control.shortcutText.length > 0
         value: control.shortcutText
     }
 
@@ -48,11 +65,11 @@ T.MenuItem {
         implicitWidth: name.implicitWidth + (control.shortcutText.length > 0 ? 32 + keys.implicitWidth : 0)
         implicitHeight: Math.max(name.implicitHeight, keys.implicitHeight)
 
-        MenuItemIconLabel {
+        // The name with its mnemonic; the keys are drawn beside it, not by it.
+        IconLabel {
             id: name
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            width: control.action ? parent.width : implicitWidth
             spacing: control.spacing
             mirrored: control.mirrored
             display: control.display
@@ -61,10 +78,10 @@ T.MenuItem {
             text: control.label
             font: control.font
             color: control.enabled ? Theme.textPrimary : Theme.textDisabled
-            menuItem: control
         }
         Text {
             id: keys
+            objectName: "menuItemKeys"
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             visible: control.shortcutText.length > 0
@@ -74,13 +91,28 @@ T.MenuItem {
         }
     }
 
-    indicator: Text {
+    indicator: Item {
         x: 12
         y: control.topPadding + (control.availableHeight - height) / 2
+        implicitWidth: 12
+        implicitHeight: 12
         visible: control.checked
-        text: "✓"
-        font: control.font
-        color: control.enabled ? Theme.textPrimary : Theme.textDisabled
+        // One of several (a perspective): a dot, as a radio button has.
+        Rectangle {
+            anchors.centerIn: parent
+            width: 6
+            height: 6
+            radius: 3
+            visible: control.exclusive
+            color: control.enabled ? Theme.textPrimary : Theme.textDisabled
+        }
+        Text {
+            anchors.centerIn: parent
+            visible: !control.exclusive
+            text: "✓"
+            font: control.font
+            color: control.enabled ? Theme.textPrimary : Theme.textDisabled
+        }
     }
 
     arrow: Text {

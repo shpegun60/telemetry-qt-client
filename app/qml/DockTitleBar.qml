@@ -14,7 +14,8 @@ KDDW.TitleBarBase {
     readonly property QtObject floatButton: floatButton
     readonly property QtObject closeButton: closeButton
     heightWhenVisible: Type.controlHeight
-    color: Theme.surfaceTitleBar
+    // The focused dock's bar stands out; the others recede to the bars' colour.
+    color: root.isFocused ? Theme.surfaceTitleBar : Theme.surfaceBar
 
     component BarButton: T.AbstractButton {
         id: barButton

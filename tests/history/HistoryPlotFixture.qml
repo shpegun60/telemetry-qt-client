@@ -22,7 +22,7 @@ ApplicationWindow {
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("Run 12 | host arrival time")
+            text: qsTr("Run 12 · host arrival time")
             color: Theme.textSecondary
             font.pointSize: Type.caption
             wrapMode: Text.Wrap

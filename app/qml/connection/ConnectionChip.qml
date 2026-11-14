@@ -26,18 +26,20 @@ Rectangle {
     implicitWidth: chipRow.implicitWidth + 20
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
-    color: chip.session.filesOnly ? Theme.warningContainer : chip.session.ready ? Theme.successContainer : controller.recoveryPending ? Theme.warningContainer
+    // A dropped connection is an error, as the status bar's count says.
+    readonly property bool dropped: chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting
+    color: chip.session.filesOnly ? Theme.warningContainer : chip.session.ready ? Theme.successContainer : chip.dropped ? Theme.errorContainer
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
         id: chipRow
         anchors.centerIn: parent
         spacing: Type.padding
-        // A dropped connection carries the warning sign beside its words.
+        // Files only carries the warning sign; a dropped connection the error's.
         ToolIcon {
             objectName: "connectionWarning"
-            visible: chip.session.filesOnly || (chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting)
-            name: "warning"
-            color: Theme.warning
+            visible: chip.session.filesOnly || chip.dropped
+            name: chip.dropped ? "error" : "warning"
+            color: chip.dropped ? Theme.error : Theme.warning
             Layout.preferredWidth: Type.iconSize
             Layout.preferredHeight: Type.iconSize
             Accessible.ignored: true
@@ -55,7 +57,7 @@ Rectangle {
                     ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
                 : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem
                 : qsTr("Not connected")
-            color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.controller.recoveryPending ? Theme.warning
+            color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.dropped ? Theme.error
                  : chip.controller.failure.length > 0 ? Theme.error : Theme.textSecondary
             elide: Text.ElideRight
             Layout.maximumWidth: 420

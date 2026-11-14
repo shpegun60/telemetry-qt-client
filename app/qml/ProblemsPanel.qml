@@ -90,14 +90,21 @@ Rectangle {
             readonly property string fix: panel.fixFor(key)
             readonly property bool fixShown: fix.length > 0 && (isCurrent || hovered)
             width: ListView.view.width
-            // One line; the current row shows its whole text.
-            implicitHeight: Math.max(Type.rowHeight, content.implicitHeight + 6)
+            // One row-high line; the current row grows to show its whole text.
+            implicitHeight: isCurrent ? Math.max(Type.rowHeight, content.implicitHeight + topPadding + bottomPadding)
+                                      : Type.rowHeight
             highlighted: isCurrent
-            palette.highlight: list.activeFocus ? Theme.stateSelected : Theme.stateSelectedInactive
             leftPadding: Type.padding
             rightPadding: Type.padding
-            topPadding: 3
-            bottomPadding: 3
+            topPadding: 2
+            bottomPadding: 2
+            // On a selected row the secondary words take the primary colour:
+            // muted on the selection fill falls below 4.5:1.
+            readonly property color secondaryColor: highlighted ? Theme.textPrimary : Theme.textMuted
+            background: Rectangle {
+                color: row.highlighted ? (list.activeFocus ? Theme.stateSelected : Theme.stateSelectedInactive)
+                     : row.hovered ? Theme.stateHover : "transparent"
+            }
 
             Accessible.name: qsTr("%1, %2, %3, since %4").arg(panel.severityWord(severity)).arg(source).arg(problemText).arg(sinceText)
 
@@ -107,13 +114,14 @@ Rectangle {
                 ToolIcon {
                     Layout.preferredWidth: Type.iconSize
                     Layout.preferredHeight: Type.iconSize
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: row.isCurrent ? Qt.AlignTop : Qt.AlignVCenter
                     name: row.severity >= 2 ? "error" : "warning"
                     color: row.severity >= 2 ? Theme.error : Theme.warning
                     Accessible.ignored: true
                 }
                 Label {
                     Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignBaseline
                     textFormat: Text.PlainText
                     text: row.problemText
                     color: row.highlighted && list.activeFocus ? Theme.selectedForeground : Theme.textPrimary
@@ -125,9 +133,9 @@ Rectangle {
                     visible: panel.sourceShown
                     Layout.preferredWidth: panel.sourceWidth
                     Layout.leftMargin: Type.padding
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignBaseline
                     font.pointSize: Type.caption
-                    color: Theme.textMuted
+                    color: row.secondaryColor
                     elide: Text.ElideRight
                     text: row.source
                 }
@@ -135,7 +143,7 @@ Rectangle {
                 LinkButton {
                     objectName: "problemFix"
                     visible: row.fixShown
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignBaseline
                     font.pointSize: Type.caption
                     text: row.fix
                     onClicked: panel.fixRequested(row.key)
@@ -144,10 +152,10 @@ Rectangle {
                     visible: !row.fixShown
                     Layout.preferredWidth: panel.sinceWidth
                     Layout.leftMargin: Type.padding
-                    Layout.alignment: Qt.AlignTop
+                    Layout.alignment: Qt.AlignBaseline
                     font.family: Type.fixedFamily
                     font.pointSize: Type.caption
-                    color: Theme.textMuted
+                    color: row.secondaryColor
                     text: row.sinceText
                 }
             }
