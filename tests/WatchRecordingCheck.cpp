@@ -244,7 +244,7 @@ void checkSessions(const QString& path, int sessions)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sessions")).toInt() == sessions);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM events WHERE kind='session' AND reason='watchlist'")).toInt() == sessions - 1);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
-    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE session=?"), {sessions}).toInt() > 0);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE session=%1").arg(sessions)).toInt() > 0);
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
 }
 void changeWhileRecording(const QString& root)
