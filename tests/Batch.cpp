@@ -151,6 +151,28 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             provider.batchResponses()->rowCount() == 0, "New session does not replay Batch or restore stale values");
     provider.setAllowMutations(false);
     REQUIRE(readConfig() && member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Explicit readback after reconnect observes actual device");
+    // By name or path (BA-1): reads go in from what is typed, every line of a
+    // paste or none; an endpoint that takes input is left to its draft.
+    REQUIRE(provider.clearBatch() && provider.batchCount() == 0, "Batch emptied before adding by path");
+    const auto power = provider.checkBatchPath(QStringLiteral("Power"));
+    const auto config = provider.checkBatchPath(QStringLiteral("Config"));
+    REQUIRE(power.value(QStringLiteral("status")) == QStringLiteral("adds") &&
+            config.value(QStringLiteral("status")) == QStringLiteral("adds"), "A Field's name resolves to its read");
+    REQUIRE(provider.checkBatchPath(QStringLiteral("SetEnabled")).value(QStringLiteral("status")) == QStringLiteral("input"),
+            "A Command that takes input is sent to its draft");
+    const QStringList byPath{power.value(QStringLiteral("path")).toString(), config.value(QStringLiteral("path")).toString()};
+    REQUIRE(provider.addBatchPaths({byPath[0], QStringLiteral("nope.Missing")}).value(QStringLiteral("status")) ==
+                QStringLiteral("refused") && provider.batchCount() == 0, "A paste with a missing path adds nothing");
+    const auto added = provider.addBatchPaths(byPath);
+    REQUIRE(added.value(QStringLiteral("status")) == QStringLiteral("ok") && added.value(QStringLiteral("added")).toInt() == 2 &&
+            provider.batchCount() == 2 && completions == 2, "Both paths added at once, nothing sent");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }),
+            "The Batch built by path runs");
+    REQUIRE(facts(0).value("succeeded").toBool() && facts(1).value("succeeded").toBool() && hasValue(0) && hasValue(1),
+            "Each read added by path has its value");
+    REQUIRE(provider.selectBatch(1) &&
+            member(*provider.batchResponses(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5",
+            "The Struct read by path shows the device's Config");
     if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
     QCoreApplication::processEvents();
     QTextStream(stdout) << "Batch passed: " << checks << " checks; mode=mixed" << Qt::endl;
