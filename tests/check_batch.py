@@ -69,7 +69,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 37 if mode == 'mixed' else 4
+        expected_checks = 45 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -85,8 +85,15 @@ def journey(emulator, client, output, mode):
             demand(all(native[key] == 2 for key in ('writes', 'commands', 'services')),
                    'Unexpected mutation count or automatic replay')
             batches = [record for record in trace if record['operation'] == 6]
-            demand(len(batches) == 2, 'Only the two explicit Batch requests may execute')
-            first, second = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            demand(len(batches) == 3, 'Only the three explicit Batch requests may execute')
+            first, second, by_path = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            # The third, after the reconnect, was built by path (BA-1): a read
+            # of Power and of Config, as the device holds them now.
+            demand([(row['operation'], row['endpoint']) for row in by_path] == [(4, 2), (4, 65536)] and
+                   all(row['dispatch'] == row['endpointStatus'] == 0 for row in by_path) and
+                   struct.unpack('<f', by_path[0]['payload'])[0] == 1150 and
+                   struct.unpack('<f?I', by_path[1]['payload']) == (2.5, True, 100),
+                   'The Batch added by path read something else')
             demand([(row['operation'], row['endpoint']) for row in first] == [(1, 65536), (2, 1), (4, 2), (3, 0)],
                    'First Batch order or endpoint changed')
             demand(all(row['dispatch'] == row['endpointStatus'] == 0 for row in first),
@@ -108,9 +115,10 @@ def journey(emulator, client, output, mode):
                    'Only explicit Config reads may supplement Batch')
             sessions = sorted({record['session'] for record in trace})
             demand(len(sessions) == 2 and sessions[1] > sessions[0] and
-                   all(record['session'] == sessions[0] for record in batches), 'Reconnect replayed Batch or reused admission')
-            result.update(portions=[len(first), len(second)], sessions=sessions,
-                          endpointStatuses=[[row['endpointStatus'] for row in values] for values in (first, second)])
+                   all(record['session'] == sessions[0] for record in batches[:2]) and
+                   batches[2]['session'] == sessions[1], 'Reconnect replayed Batch or reused admission')
+            result.update(portions=[len(first), len(second), len(by_path)], sessions=sessions,
+                          endpointStatuses=[[row['endpointStatus'] for row in values] for values in (first, second, by_path)])
         else:
             demand(not trace and all(native[key] == 0 for key in ('writes', 'commands', 'services')),
                    'Unsupported Batch must not fall back to ordinary operations')
