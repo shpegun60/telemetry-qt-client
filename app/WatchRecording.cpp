@@ -3,6 +3,7 @@
 #include <QtCore/QSet>
 #include "ProjectState.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/WatchLeaves.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCryptographicHash>
@@ -133,10 +134,19 @@ bool WatchRecording::prepare(RecordingContext& context)
     fields_.clear();
     qsizetype enumBudget = 512 * 1024; // bounded optional labels across the admission
     const auto catalogs = storage->schema.catalogs(telemetry::descriptor::Category::Field);
+    // A value inside a struct or array Field records its own type, found by
+    // its leaf ordinal in the Field's type.
+    ux::WatchLeaves leaves;
+    leaves.reset(storage->schema);
     for (int row = 0; row < watched->count(); ++row) {
-        const quint32 id = watched->id(row);
+        const auto key = watched->key(row);
+        const quint32 id = ux::watch_key::field(key);
         const auto binding = storage->inspector.bindField(id);
         const auto* type = binding ? storage->schema.type(binding.endpoint.responseType()) : nullptr;
+        if (type && !ux::watch_key::isWhole(key)) {
+            const auto leaf = leaves.locate(type->id, ux::watch_key::ordinal(key));
+            type = leaf ? storage->schema.type(leaf->type) : nullptr;
+        }
         const auto endpoint = std::find_if(storage->schema.endpoints(telemetry::descriptor::Category::Field).begin(),
             storage->schema.endpoints(telemetry::descriptor::Category::Field).end(), [id](const auto& item) { return item.id == id; });
         if (!type || endpoint == storage->schema.endpoints(telemetry::descriptor::Category::Field).end() ||
@@ -150,8 +160,10 @@ bool WatchRecording::prepare(RecordingContext& context)
         // the same named scalar vocabulary, never SDK enum ordinals.
         ux::WatchValueType value{type->id, ux::WatchScalar(quint8(*code)), quint8(type->wireBytes), enumeration};
         if (!value.valid()) return false;
-        fields_.insert(id, value);
-        admission.fields.push_back({id, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
+        fields_.insert(key, value);
+        admission.fields.push_back({key, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
+        admission.fields.back().endpoint = id;
+        admission.fields.back().member = watched->member(row);
         if (enumeration) {
             auto& recorded = admission.fields.back();
             const auto entries = storage->schema.enumEntries(type->id);
@@ -265,12 +277,13 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     bool typed = frame.exact;
     for (int i = 0; i < frame.count; ++i) {
         const auto& row = frame.rows[size_t(i)];
-        const auto type = fields_.constFind(row.id);
+        const auto series = quint64(row.id) | quint64(row.leaf) << 32;
+        const auto type = fields_.constFind(series);
         typed = typed && type != fields_.cend() && row.value.type.typeId == type->typeId &&
             row.value.type.scalar == type->scalar && row.value.type.width == type->width &&
             row.value.type.enumeration == type->enumeration;
         auto& target = out.rows[size_t(i)];
-        target.field = row.id; target.status = row.itemStatus; target.valueStatus = row.valueStatus;
+        target.field = series; target.status = row.itemStatus; target.valueStatus = row.valueStatus;
         target.width = row.value.size;
         for (size_t b = 0; b < target.raw.size(); ++b) target.raw[b] = std::to_integer<quint8>(row.value.bytes[b]);
     }
@@ -295,7 +308,7 @@ QString WatchRecording::unsavedTerminalJson() const
     for (int i = 0; i < std::clamp(frame.count, 0, 32); ++i) {
         const auto& row = frame.rows[size_t(i)];
         const QByteArray bytes(reinterpret_cast<const char*>(row.value.bytes.data()), std::min<int>(row.value.size, 8));
-        rows.push_back(QJsonObject{{QStringLiteral("field"), qint64(row.id)},
+        rows.push_back(QJsonObject{{QStringLiteral("field"), qint64(row.id)}, {QStringLiteral("leaf"), qint64(row.leaf)},
             {QStringLiteral("itemStatus"), row.itemStatus}, {QStringLiteral("valueStatus"), row.valueStatus},
             {QStringLiteral("typeId"), qint64(row.value.type.typeId)},
             {QStringLiteral("scalar"), int(row.value.type.scalar)}, {QStringLiteral("width"), row.value.type.width},

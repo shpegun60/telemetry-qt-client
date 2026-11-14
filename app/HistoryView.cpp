@@ -58,18 +58,19 @@ bool savedIdentity(const QVariantMap &value, HistorySeries &definition) {
   const auto run = value.value("runId").toString();
   const auto sessionText = value.value("session").toString();
   const auto fieldText = value.value("field").toString();
-  if (run.size() > 38 || sessionText.size() > 20 || fieldText.size() > 10)
+  // A series is a whole Field's id or a value's key (below 2^51).
+  if (run.size() > 38 || sessionText.size() > 20 || fieldText.size() > 19)
     return false;
   const auto uuid = QUuid::fromString(run);
   bool sessionOk = false, fieldOk = false;
   const auto session = sessionText.toLongLong(&sessionOk);
-  const auto field = fieldText.toULongLong(&fieldOk);
-  if (uuid.isNull() || !sessionOk || session <= 0 || !fieldOk ||
-      field > (std::numeric_limits<quint32>::max)())
+  const auto field = fieldText.toLongLong(&fieldOk);
+  if (uuid.isNull() || !sessionOk || session <= 0 || !fieldOk || field < 0 ||
+      field >= (qint64{1} << 51))
     return false;
   definition.runId = uuid.toString(QUuid::WithoutBraces);
   definition.session = session;
-  definition.field = quint32(field);
+  definition.field = field;
   return true;
 }
 QVariantMap savedIdentity(const HistorySeries &definition) {
@@ -123,9 +124,13 @@ QString HistoryView::identity(const HistorySeries &definition) {
   return definition.runId + u'/' + QString::number(definition.session) + u'/' +
          QString::number(definition.field);
 }
-// The Field by its path, as the Device tree and the Watchlist write it.
+// The Field or the value by its path, as the Device tree and the Watchlist
+// write it: "device.Config", "device.Config.Gain", "data.Samples[3]".
 static QString pathOf(const HistorySeries &definition) {
-  return definition.group.isEmpty() ? definition.name : definition.group + u'.' + definition.name;
+  auto path = definition.group.isEmpty() ? definition.name : definition.group + u'.' + definition.name;
+  if (!definition.member.isEmpty())
+    path += (definition.member.startsWith(u'[') ? QString{} : QStringLiteral(".")) + definition.member;
+  return path;
 }
 // The path, then which session and run: "measure.Signal 04 · session 1 · run 074ce1ba".
 QString HistoryView::label(const HistorySeries &definition) {
@@ -1189,7 +1194,7 @@ void HistoryView::completed(HistoryResult result) {
   for (const auto &item : definitions_)
     series_.push_back(QVariantMap{{"label", label(item)}, {"runId", item.runId},
         {"session", QString::number(item.session)}, {"field", QString::number(item.field)},
-        {"group", item.group}, {"name", item.name}, {"source", item.sourceId},
+        {"group", item.group}, {"name", item.name}, {"member", item.member}, {"source", item.sourceId},
         {"fingerprint", QString::fromLatin1(item.fingerprint.toHex())}, {"hasSamples", item.hasSamples}});
   if (!selectionInitialized_ && !definitions_.isEmpty()) {
     int index = 0;

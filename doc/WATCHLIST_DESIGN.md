@@ -17,6 +17,16 @@ in [ROADMAP.md](ROADMAP.md).
   no question first; the row limit still applies.
 - Ctrl+C in the Watchlist copies `path = value` (Details' rule); values.bin's
   Ctrl+C copies the bare value, as it does now.
+- S3-A as built (14 November 2026), from the designer's and the architect's
+  checks: refusals name the Field ("device.Log is write only, so it can't be
+  watched.", "data.Empty has no values to watch.", "… is larger than the
+  Watchlist reads at once (64 KiB), so it can't be watched."); a range row is
+  named by its range, `data.Samples[0 … 255]`, as the tree shows it; ticking a
+  single row says what it added, with Undo ("Added device.Config.Gain"); "no
+  room" counts what would be added ("Watching all of data.Samples adds 16,384
+  values; the Watchlist has room for 1,024 more of its 1,024. Remove some
+  first."); a struct's box says what a click does ("Click to watch all 3
+  members."); a group's values are added in tree order.
 
 ## The designer's spec
 

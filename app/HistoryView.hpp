@@ -81,6 +81,11 @@ public:
   Q_INVOKABLE void refresh();
   Q_INVOKABLE QVariantMap capture() const;
   Q_INVOKABLE bool restore(const QVariantMap &state);
+  // A series by its path, session and run: "device.Config.Gain · session 1 ·
+  // run 074ce1ba"; and its saved identity, "run/session/series".
+  static QString label(const HistorySeries &definition);
+  static QString identity(const HistorySeries &definition);
+
 Q_SIGNALS:
   void changed();
   void tracesChanged();
@@ -138,11 +143,9 @@ private:
   const HistorySeries *selected() const;
   int traceIndex(const QString &key) const;
   int catalogIndex(const QString &key) const;
-  static QString label(const HistorySeries &definition);
   QString nextColor() const;
   static double seconds(qint64 ns, qint64 origin);
   static std::optional<qint64> nanos(double seconds, qint64 origin);
-  static QString identity(const HistorySeries &definition);
   static QString exact(const HistorySeries &definition,
                        const HistoryPoint &point);
   QPointer<ProjectState> project_;

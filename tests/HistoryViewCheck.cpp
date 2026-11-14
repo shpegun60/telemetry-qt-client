@@ -939,6 +939,26 @@ void categoricalSharedTail(ProjectState &project, const Fixture &source) {
 }
 
 } // namespace
+// A value inside a struct or array Field is named by its path and saved by its
+// 64-bit key, which a 32-bit identity could not hold.
+void memberNames() {
+  HistorySeries gain;
+  gain.runId = QStringLiteral("074ce1ba-0000-4000-8000-000000000000");
+  gain.session = 1;
+  gain.group = QStringLiteral("device");
+  gain.name = QStringLiteral("Config");
+  gain.member = QStringLiteral("Gain");
+  gain.endpoint = 9;
+  gain.field = qint64(9 | quint64{1} << 32);
+  CHECK(HistoryView::label(gain) == QStringLiteral("device.Config.Gain · session 1 · run 074ce1ba"));
+  CHECK(HistoryView::identity(gain).endsWith(QStringLiteral("/1/4294967305")));
+  auto sample = gain;
+  sample.group = QStringLiteral("data");
+  sample.name = QStringLiteral("Samples");
+  sample.member = QStringLiteral("[3]");
+  CHECK(HistoryView::label(sample).startsWith(QStringLiteral("data.Samples[3] · ")));
+}
+
 int main(int argc, char **argv) {
   QCoreApplication app(argc, argv);
   qInstallMessageHandler(messages);
@@ -947,6 +967,7 @@ int main(int argc, char **argv) {
   ProjectState project;
   CHECK(project.create(folder.path() + "/project"));
   const auto f = create(project);
+  memberNames();
   basic(project, f);
   persistence(project, f);
   liveTail(project, f);

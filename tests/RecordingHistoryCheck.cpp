@@ -208,7 +208,7 @@ void catalogue(const RecordingContext& parameters)
     const auto result=read(reader,query);
     CHECK(result.error.isEmpty() && !result.truncated && result.seriesList.size()==12 && result.points.isEmpty());
     bool populated=false,empty=false,second=false;
-    std::set<std::pair<qint64,quint32>> identities;
+    std::set<std::pair<qint64,qint64>> identities;
     for(const auto& series:result.seriesList) {
         CHECK(series.runId==parameters.runId && series.runMonotonicOriginNs==parameters.monotonicOriginNs);
         CHECK(identities.emplace(series.session,series.field).second);
@@ -336,7 +336,8 @@ void categorical(const QString& root)
     const auto path=QDir(root).filePath(c.relativeDatabase);
     const auto legacy=QDir(root).filePath(QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite"));
     CHECK(QFile::copy(path,legacy));
-    {Db db(legacy);db.exec("DROP TABLE enum_labels");db.exec("DROP TABLE enum_metadata");db.exec("PRAGMA user_version=1");}
+    {Db db(legacy);db.exec("DROP TABLE enum_labels");db.exec("DROP TABLE enum_metadata");
+     db.exec("ALTER TABLE fields DROP COLUMN member");db.exec("ALTER TABLE fields DROP COLUMN endpoint");db.exec("PRAGMA user_version=1");}
     q.relativeDatabase=QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite");q.cursorNs=25;
     const auto before=digest(legacy);values=read(reader,q);
     CHECK(values.error.isEmpty()&&values.series.labels.isEmpty()&&!values.series.labelsComplete&&values.points[0].plot==2&&digest(legacy)==before);
@@ -447,6 +448,89 @@ void categoricalBoundaries(const QString& root)
     }
 }
 } // namespace
+// Values inside a struct Field are series of their own: listed after their
+// Field's name by member, read by their 64-bit key, named by path.
+void memberCatalogue(const QString& root)
+{
+    auto parameters = context(root, QStringLiteral("devices/source_1/recordings/members.sqlite"));
+    const quint64 gainKey = 9 | quint64{1} << 32, sampleKey = 9 | quint64{6} << 32;
+    RecordedField gain{gainKey, QStringLiteral("device"), QStringLiteral("Config"), RecordedScalar::F64, false};
+    gain.endpoint = 9; gain.member = QStringLiteral("Gain");
+    RecordedField sample = gain; sample.id = sampleKey; sample.member = QStringLiteral("Samples[3]");
+    parameters.initialSession.fields = {sample, gain, {7, QStringLiteral("device"), QStringLiteral("Config2"), RecordedScalar::F64, false}};
+    RecordingStore store;
+    CHECK(store.start(parameters));
+    CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    for (int i = 1; i <= 3; ++i) {
+        auto read = frame(i, i * 1.5);
+        read.operation = RecordedOperation::FieldRead;
+        read.count = 2;
+        read.rows[0].field = gainKey;
+        read.rows[1] = read.rows[0];
+        read.rows[1].field = sampleKey;
+        CHECK(store.submit(read) == RecordingStore::Submission::Queued);
+    }
+    CHECK(store.stop()); CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    RecordingHistory reader;
+    HistoryRequest query;
+    query.mode = HistoryRequest::Mode::Catalog;
+    query.projectRoot = parameters.projectRoot; query.relativeDatabase = parameters.relativeDatabase;
+    auto result = read(reader, query);
+    CHECK(result.error.isEmpty() && result.seriesList.size() == 3);
+    // By group, name, member: Config.Gain, Config.Samples[3], then Config2.
+    CHECK(result.seriesList[0].member == QStringLiteral("Gain") && result.seriesList[0].field == qint64(gainKey) &&
+          result.seriesList[0].endpoint == 9);
+    CHECK(result.seriesList[1].member == QStringLiteral("Samples[3]") && result.seriesList[2].member.isEmpty() &&
+          result.seriesList[2].field == 7 && result.seriesList[2].endpoint == 7);
+    query = request(parameters);
+    query.mode = HistoryRequest::Mode::RawRange;
+    query.field = qint64(sampleKey);
+    result = read(reader, query);
+    CHECK(result.error.isEmpty() && result.series.member == QStringLiteral("Samples[3]") && result.points.size() == 3);
+    CHECK(result.points[2].plot && *result.points[2].plot == 4.5);
+}
+
+// A version 2 file reads the same before and after a new run moved it to
+// version 4; a value's key in a version 2 file is refused.
+void legacyFile(const QString& root)
+{
+    const auto relative = QStringLiteral("devices/source_1/recordings/legacy-v2.sqlite");
+    auto parameters = context(root, relative);
+    RecordingStore store;
+    CHECK(store.start(parameters));
+    CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    for (int i = 1; i <= 4; ++i) CHECK(store.submit(frame(i, i)) == RecordingStore::Submission::Queued);
+    CHECK(store.stop()); CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    const auto path = QDir(parameters.projectRoot).filePath(relative);
+    {Db db(path);db.exec("ALTER TABLE fields DROP COLUMN member");db.exec("ALTER TABLE fields DROP COLUMN endpoint");
+     db.exec("PRAGMA user_version=2");}
+    RecordingHistory reader;
+    auto query = request(parameters);
+    query.mode = HistoryRequest::Mode::RawRange;
+    const auto before = read(reader, query);
+    CHECK(before.error.isEmpty() && before.points.size() == 4 && before.series.member.isEmpty() && before.series.endpoint == 1);
+    {
+        // A key above 2^32 has no meaning before version 4.
+        const auto copy = QDir(parameters.projectRoot).filePath(QStringLiteral("devices/source_1/recordings/legacy-bad.sqlite"));
+        CHECK(QFile::copy(path, copy));
+        {Db db(copy);db.exec(QStringLiteral("UPDATE fields SET id=%1 WHERE id=2").arg(qint64(2 | quint64{1} << 32)));}
+        HistoryRequest bad;
+        bad.mode = HistoryRequest::Mode::Catalog;
+        bad.projectRoot = parameters.projectRoot; bad.relativeDatabase = QStringLiteral("devices/source_1/recordings/legacy-bad.sqlite");
+        CHECK(!read(reader, bad).error.isEmpty());
+    }
+    auto next = parameters;
+    next.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    RecordingStore append;
+    CHECK(append.start(next));
+    CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Recording;}));
+    CHECK(append.stop()); CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Finished;}));
+    const auto after = read(reader, query);
+    CHECK(after.error.isEmpty() && after.points.size() == before.points.size());
+    for (int i = 0; i < after.points.size(); ++i)
+        CHECK(after.points[i].raw == before.points[i].raw && after.points[i].key.sequence == before.points[i].key.sequence);
+}
+
 int main(int argc,char** argv)
 {
     QCoreApplication app(argc,argv);qInstallMessageHandler(messages);
@@ -456,6 +540,7 @@ int main(int argc,char** argv)
     const auto parameters=context(root.path());fixture(parameters);
     const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
     ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());categorical(root.path());categoricalBoundaries(root.path());
+    memberCatalogue(root.path());legacyFile(root.path());
     QCoreApplication::processEvents();CHECK(warnings==0);
     std::printf("history-reader: %d checks, %d failures, %d Qt warnings\n",checks,failures,warnings);return failures?1:0;
 }

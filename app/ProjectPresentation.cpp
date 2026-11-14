@@ -33,37 +33,18 @@ QVariantMap defaults(int interval = 1000, bool individual = false)
     return {{QStringLiteral("version"), 1}, {fieldsKey, QVariantList{}}, {intervalKey, interval},
             {modeKey, individual ? QStringLiteral("individual") : QStringLiteral("readMany")}};
 }
-struct Field {
-    QModelIndex index;
-    quint32 id;
-    QVariantMap binding;
-};
-QVector<Field> fields(ux::DynamicConfiguratorProvider& provider)
-{
-    QVector<Field> result;
-    auto* model = qobject_cast<ux::EndpointModel*>(provider.endpoints());
-    if (!model) return result;
-    QVector<QModelIndex> parents{QModelIndex{}};
-    while (!parents.isEmpty()) {
-        const auto parent = parents.takeLast();
-        for (int row = 0; row < model->rowCount(parent); ++row) {
-            const auto index = model->index(row, 0, parent);
-            const auto endpoint = model->endpoint(index);
-            if (endpoint.isEmpty()) {
-                if (model->rowCount(index)) parents.push_back(index);
-            } else if (endpoint.value(QStringLiteral("category")).toInt() == 1) {
-                result.push_back({index, endpoint.value(QStringLiteral("id")).toUInt(),
-                    {{QStringLiteral("group"), model->data(parent, ux::EndpointModel::NameRole)},
-                     {QStringLiteral("name"), endpoint.value(QStringLiteral("name"))}}});
-            }
-        }
-    }
-    return result;
-}
+const QString memberKey = QStringLiteral("member");
+// A saved row: {group, name} for a whole Field, {group, name, member} for a
+// value inside one ("Gain", "[3]", "Phase[2].Offset"); the member is saved
+// apart so names with dots stay unambiguous.
 QString label(const QVariantMap& binding)
 {
-    return binding.value(QStringLiteral("group")).toString() + QLatin1Char('/') +
-           binding.value(QStringLiteral("name")).toString();
+    auto text = binding.value(QStringLiteral("group")).toString() + QLatin1Char('/') +
+                binding.value(QStringLiteral("name")).toString();
+    const auto member = binding.value(memberKey).toString();
+    if (!member.isEmpty())
+        text += (member.startsWith(QLatin1Char('[')) ? QString{} : QStringLiteral(".")) + member;
+    return text;
 }
 } // namespace
 
@@ -127,16 +108,16 @@ void ProjectPresentation::rememberWatch()
     const auto interval = provider_->watchIntervalMs();
     const auto individual = provider_->watchIndividual();
     if (membership_ == watched->membership() && interval_ == interval && individual_ == individual) return;
-    const auto catalog = fields(*provider_);
-    QVariantList held;
-    for (int row = 0; row < watched->count(); ++row) {
-        const auto id = watched->id(row);
-        for (const auto& field : catalog)
-            if (field.id == id) { held.push_back(field.binding); break; }
-    }
+    auto held = provider_->watchBindings();
+    // Not yet answerable (the Watchlist cannot tell): keep the last remembered.
+    if (held.size() != watched->count()) return;
     for (const auto& missing : missingFields_) if (!held.contains(missing)) held.push_back(missing);
     watch_ = defaults(interval, individual);
     watch_[fieldsKey] = held;
+    // Version 2 only when a value inside a Field is saved: an older Client
+    // still opens a project of whole Fields.
+    for (const auto& entry : std::as_const(held))
+        if (entry.toMap().contains(memberKey)) { watch_[QStringLiteral("version")] = 2; break; }
     membership_ = watched->membership();
     interval_ = interval;
     individual_ = individual;
@@ -224,7 +205,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         const auto mode = watch.value(modeKey);
         const auto numeric = QJsonValue::fromVariant(watch.value(intervalKey));
         const auto version = QJsonValue::fromVariant(watch.value(QStringLiteral("version")));
-        if (!version.isDouble() || version.toDouble() != 1 || !numeric.isDouble() || !ok ||
+        if (!version.isDouble() || (version.toDouble() != 1 && version.toDouble() != 2) || !numeric.isDouble() || !ok ||
             watch.value(intervalKey).toDouble() != interval || interval < 0 || interval > 60000 ||
             !string(mode) || (mode != QStringLiteral("individual") && mode != QStringLiteral("readMany")) ||
             !list(watch.value(fieldsKey)) || watch.value(fieldsKey).toList().size() > provider_->watchLimit())
@@ -232,7 +213,9 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         QVariantList seen;
         for (const auto& entry : watch.value(fieldsKey).toList()) {
             const auto binding = entry.toMap();
-            if (!map(entry) || binding.size() != 2 || !string(binding.value(QStringLiteral("group"))) ||
+            const bool member = version.toDouble() == 2 && binding.size() == 3 && string(binding.value(memberKey)) &&
+                                !binding.value(memberKey).toString().isEmpty();
+            if (!map(entry) || (binding.size() != 2 && !member) || !string(binding.value(QStringLiteral("group"))) ||
                 !string(binding.value(QStringLiteral("name"))) || binding.value(QStringLiteral("name")).toString().isEmpty() ||
                 seen.contains(entry)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
             seen.push_back(entry);
@@ -332,27 +315,25 @@ bool ProjectPresentation::applyWatch()
     if (!usable() || !session_->ready() || !provider_->connected()) return false;
     if (provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
         return fail(tr("The saved Watchlist is waiting for the current operation to finish."));
-    const auto catalog = fields(*provider_);
-    QVariantList indexes, missing;
-    QStringList problems;
-    for (const auto& entry : watch_.value(fieldsKey).toList()) {
-        const auto binding = entry.toMap();
-        const Field* match = nullptr;
-        int matches = 0;
-        for (const auto& field : catalog) if (field.binding == binding) { ++matches; match = &field; }
-        if (matches != 1 || provider_->watchState(match->index) < 0) {
-            missing.push_back(entry);
-            problems.push_back(tr("%1: field is missing, ambiguous or cannot be watched").arg(label(binding)));
-        } else indexes.push_back(QVariant::fromValue(match->index));
-    }
+    const auto saved = watch_.value(fieldsKey).toList();
     const auto generation = generation_;
     const QPointer<ProjectPresentation> alive(this);
     provider_->clearWatch();
     if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
-    const auto added = provider_->addWatchMany(indexes);
+    const auto added = provider_->addWatchBindings(saved);
     if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
-    if (added.value(QStringLiteral("status")) != QStringLiteral("ok") || added.value(QStringLiteral("added")).toInt() != indexes.size())
+    const auto absent = added.value(QStringLiteral("missing")).toList();
+    if (added.value(QStringLiteral("status")) != QStringLiteral("ok") ||
+        added.value(QStringLiteral("added")).toInt() + absent.size() != saved.size())
         return fail(tr("The Watchlist changed while restoring its saved bindings."));
+    // A saved row this device does not have stays saved, and says so.
+    QVariantList missing;
+    QStringList problems;
+    for (const auto& at : absent) {
+        const auto entry = saved.value(at.toInt());
+        missing.push_back(entry);
+        problems.push_back(tr("%1: field or member is missing, ambiguous or cannot be watched").arg(label(entry.toMap())));
+    }
     provider_->setWatchIntervalMs(watch_.value(intervalKey).toInt());
     if (!alive || !usable() || generation_ != generation) return false;
     provider_->setWatchIndividual(watch_.value(modeKey) == QStringLiteral("individual"));

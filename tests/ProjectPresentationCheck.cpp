@@ -157,6 +157,30 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(held(first) == held(saved) && !held(first).first().toMap().contains(QStringLiteral("id")), "binding stores names, never schema ids");
     REQUIRE(first.value(QStringLiteral("openFiles")).toList().first().toMap().value(QStringLiteral("viewMode")) == QStringLiteral("text"),
             "restored viewer mode survives capture without a new mode map");
+    // A value inside a struct is saved by its member (version 2) and comes back
+    // from it; version 1 cannot hold one; whole Fields alone save version 1.
+    {
+        auto fields = held(first);
+        fields.insert(3, QVariantMap{{QStringLiteral("group"), QStringLiteral("device")},
+                                     {QStringLiteral("name"), QStringLiteral("Config")},
+                                     {QStringLiteral("member"), QStringLiteral("Gain")}});
+        auto members = withFields(first, fields);
+        auto watch = members.value(QStringLiteral("watchlist")).toMap();
+        watch[QStringLiteral("version")] = 2;
+        members[QStringLiteral("watchlist")] = watch;
+        REQUIRE(state.restore(members) && provider->watchCount() == 4 &&
+                provider->watchlist()->data(provider->watchlist()->index(3, 0), ux::WatchlistModel::NameRole) ==
+                    QStringLiteral("device.Config.Gain"), "a struct's member restores from its saved path");
+        const auto again = state.capture();
+        REQUIRE(again.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("version")).toInt() == 2 &&
+                held(again) == fields, "a project with a member saves version 2, rows in order");
+        watch[QStringLiteral("version")] = 1;
+        members[QStringLiteral("watchlist")] = watch;
+        REQUIRE(!state.restore(members), "a version 1 Watchlist cannot hold a member");
+        REQUIRE(state.restore(first) && provider->watchCount() == 3 &&
+                state.capture().value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("version")).toInt() == 1,
+                "whole Fields alone save version 1, as older Clients read");
+    }
     const auto voltage = endpoint(*provider, "measure", "Voltage");
     const auto voltageId = provider->endpoints()->data(voltage, ux::EndpointModel::EndpointIdRole).toUInt();
     const auto fingerprint = QStringLiteral("0x%1").arg(session.storage()->schema.fingerprint(), 16, 16, QLatin1Char('0'));

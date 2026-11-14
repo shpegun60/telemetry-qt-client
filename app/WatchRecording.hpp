@@ -71,7 +71,8 @@ private:
     QPointer<telemetry::integration::qt::ConnectionSession> session_;
     RecordingStore store_;
     QString projectRoot_, error_, stopReason_, runId_;
-    QHash<quint32, telemetry::ux::WatchValueType> fields_;
+    // By series: a whole Field's id, or a value's key (id | (1 + leaf) << 32).
+    QHash<quint64, telemetry::ux::WatchValueType> fields_;
     telemetry::ux::WatchSourceSnapshot source_;
     quint64 membership_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;

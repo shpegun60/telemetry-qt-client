@@ -21,13 +21,18 @@ struct RecordedEnumLabel {
     QByteArray raw; // exact declared-width little-endian code; no signed/JS conversion
     QString name;
 };
+// One recorded series: a whole Field (id is its endpoint id) or one value
+// inside a struct or array Field (id is the Watchlist's key, endpoint |
+// (1 + leaf ordinal) << 32, and member names the value: "Gain", "[3]").
 struct RecordedField {
-    quint32 id = 0;
+    quint64 id = 0;
     QString group, name;
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
     QVector<RecordedEnumLabel> labels{}; // frozen at admission, at most 256
     bool labelsComplete = false; // false for legacy recordings or a bounded dictionary
+    quint32 endpoint = 0; // a whole Field's may stay 0: it is its id
+    QString member;
 };
 struct RecordedSession {
     qint64 key = 0;
@@ -37,7 +42,7 @@ struct RecordedSession {
     QVector<RecordedField> fields;
 };
 struct RecordedRow {
-    quint32 field = 0;
+    quint64 field = 0; // the series: RecordedField::id
     qint32 status = 0;
     qint32 valueStatus = 0; // native value validation, separate from per-item status
     quint8 width = 0; // 0 means no value. Otherwise exactly the declared scalar width.

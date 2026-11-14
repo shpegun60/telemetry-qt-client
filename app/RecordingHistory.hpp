@@ -19,7 +19,7 @@ struct HistoryRequest {
     enum class Mode { RawRange, Nearest, PlotRange, LatestPlot, Catalog, AtOrBefore };
     QString projectRoot, relativeDatabase, runId;
     qint64 session = 0;
-    quint32 field = 0;
+    qint64 field = 0; // the series: a Field's id, or a value's key above 2^32
     Mode mode = Mode::PlotRange;
     qint64 fromNs = 0, throughNs = 0, cursorNs = 0, latestWindowNs = 10000000000LL;
     HistoryKey after;
@@ -32,7 +32,9 @@ struct HistorySeries {
     QByteArray fingerprint;
     qint64 session = 0, runMonotonicOriginNs = 0, firstSampleNs = 0, lastSampleNs = 0;
     bool hasSamples = false;
-    quint32 field = 0;
+    qint64 field = 0;
+    quint32 endpoint = 0;
+    QString member; // empty for a whole Field
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
     QVector<RecordedEnumLabel> labels{};
