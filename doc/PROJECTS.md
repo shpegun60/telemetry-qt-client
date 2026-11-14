@@ -100,15 +100,22 @@ different operations; see [Device files](DEVICE_FILES.md).
   does not connect, poll or resume a recording. Recorded samples already live
   in the database rather than in `project.json`.
 
-Watch bindings store the original **group name and endpoint name separately**.
+Watch bindings store the original **group name and endpoint name separately**,
+and a value inside a struct or array Field adds its **member** apart (`Gain`,
+`[3]`, `Phase[2].Offset`), so a name with dots stays unambiguous.
 They do not store schema-local numeric Field IDs or translated presentation
 labels. For example, group `a.b` plus Field `c` differs from group `a` plus Field
 `b.c`. At the next admission each binding is resolved against the current
 Descriptor. Missing, ambiguous, unreadable or unsupported Fields are reported
 as unresolved rather than rebound to a Field with a coincidentally reused ID.
 An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
-user starts it*. A Watchlist holds up to 1 024 scalar Fields and uses the existing
-provider's sequential portions; a saved list does not create a new client or FIFO.
+user starts it*. A Watchlist holds up to 1 024 rows (scalar Fields and values
+inside struct and array Fields) and uses the existing provider's sequential
+portions; a saved list does not create a new client or FIFO. The Watchlist's
+`version` is 1 while it holds whole Fields only, so an older Client still opens
+the project, and 2 once it holds a value inside a Field:
+`{"group": "device", "name": "Config", "member": "Gain"}`. Version 1 entries have
+two keys; version 2 entries two or three, the member a non-empty string.
 
 Unavailable local documents and unresolved bindings remain saved. Opening the
 project offline retains the desired names while waiting for a device; it does

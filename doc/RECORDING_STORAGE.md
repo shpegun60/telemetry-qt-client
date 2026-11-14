@@ -15,10 +15,21 @@ the worker boundary. Metadata made with `fromRawData` is copied explicitly.
 The database, its WAL/SHM and ownership lock live together under
 `devices/<source-token>/recordings/<name>.sqlite` in the project. Linked path
 components and linked sidecars are refused. Existing unrelated databases are
-refused. The application id is `TLR1`, schema version 2. The readonly reader
-also accepts version 1. Starting an explicit new recording in an existing v1
-database transactionally adds enum metadata tables; previous raw samples and
+refused. The application id is `TLR1`, schema version 4. The readonly reader
+also accepts versions 1 to 3. Starting an explicit new recording in an existing
+v1 database transactionally adds enum metadata tables; previous raw samples and
 admissions remain unchanged and their missing dictionaries stay unavailable.
+
+Version 4 (S3-A, November 2026) records a value inside a struct or array Field
+as a series of its own. `fields` gains `endpoint` (the Field's id) and `member`
+(`Gain`, `Samples[3]`, `Phase[2].Offset`); `fields.id`, `samples.field` and the
+enum tables hold the series key: a whole Field's id, or the Watchlist's key for
+a value, `endpoint | (1 + leaf ordinal) << 32`. A new run in a version 1, 2 or
+3 file adds the two columns in one transaction and sets `endpoint` to `id`,
+`member` to empty: every old series is a whole Field, and no sample is
+rewritten. Version 3 only ever added the indexes below (some development builds
+wrote it). One FieldRead batch may hold up to 32 values of one Field. A Client
+older than this refuses a version 4 file.
 Every writer open also makes two indexes if they are missing, without a new
 version, so a Client of any version still reads the file: `events_gap` over a
 run's gap events by sequence, which Trend's gap marks look up for every visible
