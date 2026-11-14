@@ -55,6 +55,7 @@ qint64 cost(const RecordedSession& session)
     for (const auto& field : session.fields) {
         if (!add(std::max(field.group.size(), field.group.capacity()), 2) ||
             !add(std::max(field.name.size(), field.name.capacity()), 2) ||
+            !add(std::max(field.member.size(), field.member.capacity()), 2) ||
             !add(std::max(field.labels.size(), field.labels.capacity()), sizeof(RecordedEnumLabel))) return maxMetadata + 1;
         for (const auto& label : field.labels)
             if (!add(std::max(label.name.size(), label.name.capacity()), 2) ||
@@ -75,8 +76,15 @@ bool valid(const RecordedSession& session)
         session.fingerprint.isEmpty() || session.fingerprint.size() > 64 ||
         session.fields.isEmpty() || session.fields.size() > 4096)
         return false;
-    QSet<quint32> ids;
+    QSet<quint64> ids;
     for (const auto& field : session.fields) {
+        // A whole Field is its endpoint; a value inside one is keyed above
+        // 2^32, its low word the endpoint, and names its member.
+        const bool member = !field.member.isEmpty();
+        if (member ? field.id <= 0xffffffffu || quint32(field.id) != field.endpoint || field.member.size() > 1024 ||
+                         field.id >= (quint64{1} << 51)
+                   : field.id > 0xffffffffu || (field.endpoint != 0 && field.endpoint != field.id))
+            return false;
         if (field.group.size() > 256 || field.name.isEmpty() || field.name.size() > 256 ||
             !width(field.scalar) || ids.contains(field.id) ||
             (field.enumeration && (field.scalar == RecordedScalar::Boolean ||
@@ -100,7 +108,11 @@ bool valid(const RecordedFrame& frame)
         frame.startedNs < 0 || frame.completedNs < frame.startedNs || frame.utcMs < 0 ||
         !frame.count || frame.count > frame.rows.size() ||
         (frame.operation != RecordedOperation::FieldRead && frame.operation != RecordedOperation::ReadMany) ||
-        (frame.operation == RecordedOperation::FieldRead && frame.count != 1) ||
+        // A FieldRead holds one Field, or up to 32 values of one struct or array.
+        (frame.operation == RecordedOperation::FieldRead && frame.count != 1 &&
+            !std::all_of(frame.rows.begin(), frame.rows.begin() + frame.count, [&frame](const RecordedRow& row) {
+                return row.field > 0xffffffffu && quint32(row.field) == quint32(frame.rows[0].field);
+            })) ||
         (frame.disposition != FrameDisposition::Applied && frame.disposition != FrameDisposition::Failed &&
             frame.disposition != FrameDisposition::Drained))
         return false;
@@ -130,6 +142,8 @@ void freeze(RecordedSession& session)
     for (const auto& field : session.fields) {
         RecordedField copy{field.id, owned(field.group), owned(field.name), field.scalar, field.enumeration};
         copy.labelsComplete = field.labelsComplete;
+        copy.member = owned(field.member);
+        copy.endpoint = copy.member.isEmpty() ? quint32(field.id) : field.endpoint;
         for (const auto& label : field.labels)
             copy.labels.push_back({QByteArray(label.raw.constData(), label.raw.size()), owned(label.name)});
         fields.push_back(std::move(copy));
@@ -230,17 +244,19 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session,
         {run, session.key, session.nativeSession, session.admission, session.fingerprint,
             session.utcMs, session.monotonicNs});
     for (const auto& field : session.fields) {
-        sql.query(QStringLiteral("INSERT INTO fields VALUES(?,?,?,?,?,?,?,?)"),
-            {run, session.key, field.id, field.group.isNull() ? QStringLiteral("") : field.group, field.name, int(field.enumeration),
-                int(field.scalar), width(field.scalar)});
-        widths.insert({qint64(session.key), qint64(field.id)}, width(field.scalar));
+        const auto id = qint64(field.id);
+        sql.query(QStringLiteral("INSERT INTO fields(run,session,id,grp,name,enumeration,scalar,width,endpoint,member) "
+                                 "VALUES(?,?,?,?,?,?,?,?,?,?)"),
+            {run, session.key, id, field.group.isNull() ? QStringLiteral("") : field.group, field.name, int(field.enumeration),
+                int(field.scalar), width(field.scalar), qint64(field.endpoint), field.member.isNull() ? QStringLiteral("") : field.member});
+        widths.insert({qint64(session.key), id}, width(field.scalar));
         if (field.enumeration) {
             sql.query(QStringLiteral("INSERT INTO enum_metadata VALUES(?,?,?,?)"),
-                {run, session.key, field.id, int(field.labelsComplete)});
+                {run, session.key, id, int(field.labelsComplete)});
             for (int ordinal = 0; ordinal < field.labels.size(); ++ordinal) {
                 const auto& label = field.labels[ordinal];
                 sql.query(QStringLiteral("INSERT INTO enum_labels VALUES(?,?,?,?,?,?)"),
-                    {run, session.key, field.id, ordinal, label.raw, label.name});
+                    {run, session.key, id, ordinal, label.raw, label.name});
             }
         }
     }
@@ -265,7 +281,7 @@ void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame, const
         const QVariant raw = row.width ? QVariant(QByteArray(reinterpret_cast<const char*>(row.raw.data()), row.width))
             : QVariant(QMetaType(QMetaType::QByteArray));
         sql.query(QStringLiteral("INSERT INTO samples VALUES(?,?,?,?,?,?,?,?,?)"),
-            {run, frame.sequence, i, frame.session, row.field, frame.completedNs, row.status, row.valueStatus, raw});
+            {run, frame.sequence, i, frame.session, qint64(row.field), frame.completedNs, row.status, row.valueStatus, raw});
     }
     if (frame.status != 0 || frame.dispatch != 0 || frame.endpointStatus != 0 || frame.codec != 0 ||
         frame.valueStatus != 0 || frame.disposition != FrameDisposition::Applied)
@@ -460,7 +476,7 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
             if (version == 0 && sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() == 0) {
                 if (sql.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'")).toInt())
                     Sql::fail(QStringLiteral("Refusing an unrelated database without a recording version."));
-            } else if ((version != 1 && version != 2) || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
+            } else if (version < 1 || version > 4 || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
                 Sql::fail(QStringLiteral("Unsupported recording database format."));
             }
             // Validate ownership before this persistent pragma can modify an
@@ -491,6 +507,23 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 sql.query(QStringLiteral("CREATE TABLE enum_metadata(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,complete INTEGER NOT NULL CHECK(complete IN(0,1)),PRIMARY KEY(run,session,field),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))"));
                 sql.query(QStringLiteral("CREATE TABLE enum_labels(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal>=0 AND ordinal<256),raw BLOB NOT NULL CHECK(length(raw) IN(1,2,4,8)),name TEXT NOT NULL,PRIMARY KEY(run,session,field,ordinal),UNIQUE(run,session,field,raw),FOREIGN KEY(run,session,field) REFERENCES enum_metadata(run,session,field))"));
                 sql.query(QStringLiteral("PRAGMA user_version=2"));
+                sql.commit();
+            }
+            // Version 3 only added the indexes below (some development builds
+            // wrote it); version 4 names each series' endpoint and member, so a
+            // value inside a struct or array Field is a series of its own. Old
+            // rows are whole Fields: their endpoint is their id.
+            if (version < 4) {
+                sql.begin();
+                QStringList columns;
+                auto info = sql.query(QStringLiteral("PRAGMA table_info(fields)"));
+                while (info.next()) columns.push_back(info.value(1).toString());
+                if (columns.join(u',') != u"run,session,id,grp,name,enumeration,scalar,width")
+                    Sql::fail(QStringLiteral("The recording's fields table is not version 1's."));
+                sql.query(QStringLiteral("ALTER TABLE fields ADD COLUMN endpoint INTEGER NOT NULL DEFAULT 0"));
+                sql.query(QStringLiteral("ALTER TABLE fields ADD COLUMN member TEXT NOT NULL DEFAULT ''"));
+                sql.query(QStringLiteral("UPDATE fields SET endpoint=id"));
+                sql.query(QStringLiteral("PRAGMA user_version=4"));
                 sql.commit();
             }
             // Indexes, made on every open and never a new version: a Client

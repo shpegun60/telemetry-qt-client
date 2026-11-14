@@ -87,12 +87,13 @@ int schema(QSqlDatabase& db)
 {
     const int version = scalar(db, QStringLiteral("PRAGMA user_version")).toInt();
     if (scalar(db, QStringLiteral("PRAGMA application_id")).toInt() != applicationId ||
-        (version != 1 && version != 2))
+        version < 1 || version > 4)
         fail(QStringLiteral("Unsupported history database application/version."));
     const std::pair<const char*, const char*> tables[] = {
         {"runs", "id,source,confidence,utc,origin_ns,state,reason"},
         {"sessions", "run,key,native,admission,fingerprint,utc,mono_ns"},
-        {"fields", "run,session,id,grp,name,enumeration,scalar,width"},
+        {"fields", version >= 4 ? "run,session,id,grp,name,enumeration,scalar,width,endpoint,member"
+                                : "run,session,id,grp,name,enumeration,scalar,width"},
         {"batches", "run,sequence,session,cycle,portion,start_ns,end_ns,utc,status,dispatch,endpoint_status,codec,value_status,operation,disposition"},
         {"samples", "run,sequence,ordinal,session,field,mono_ns,status,value_status,raw"},
         {"events", "id,run,session,sequence,kind,reason"}};
@@ -104,7 +105,7 @@ int schema(QSqlDatabase& db)
         while (info.next()) columns.push_back(info.value(1).toString());
         if (columns.join(u',') != QLatin1String(expected)) fail(QStringLiteral("The recording schema columns do not match version 1."));
     }
-    if (version == 2) {
+    if (version >= 2) {
         for (const auto& [table, expected] : std::array{
                  std::pair{"enum_metadata", "run,session,field,complete"},
                  std::pair{"enum_labels", "run,session,field,ordinal,raw,name"}}) {
@@ -129,22 +130,35 @@ int width(RecordedScalar value)
     }
     return 0;
 }
-QString seriesSql()
+// Before version 4 every series is a whole Field: its endpoint is its id.
+QString seriesSql(int version)
 {
     return QStringLiteral(
         "SELECT f.run,f.session,f.id,r.source,r.confidence,s.native,s.admission,s.fingerprint,f.grp,f.name,f.enumeration,f.scalar,f.width,r.origin_ns,"
         "(SELECT min(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),"
-        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id) "
-        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ");
+        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),%1 "
+        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ")
+        .arg(version >= 4 ? QStringLiteral("f.endpoint,f.member AS mbr") : QStringLiteral("f.id,'' AS mbr"));
 }
-HistorySeries series(QSqlQuery& query)
+HistorySeries series(QSqlQuery& query, int version)
 {
     HistorySeries result;
     result.runId = query.value(0).toString(); result.session = query.value(1).toLongLong();
-    bool validField = false; const auto field = query.value(2).toULongLong(&validField);
-    if (!validField || field > std::numeric_limits<quint32>::max() || result.session <= 0 || QUuid::fromString(result.runId).isNull())
+    bool validField = false, validEndpoint = false;
+    const auto field = query.value(2).toLongLong(&validField);
+    const auto endpoint = query.value(16).toLongLong(&validEndpoint);
+    result.member = query.value(17).toString();
+    // A whole Field is its endpoint; a value inside one (version 4) is keyed
+    // above 2^32 with its endpoint in the low word, and names its member.
+    const bool identity = validField && validEndpoint && field >= 0 && field < (qint64{1} << 51) &&
+        endpoint >= 0 && endpoint <= qint64(std::numeric_limits<quint32>::max()) &&
+        (result.member.isEmpty() ? field == endpoint && field <= qint64(std::numeric_limits<quint32>::max())
+                                 : version >= 4 && field > qint64(std::numeric_limits<quint32>::max()) &&
+                                       quint32(field) == quint32(endpoint) && result.member.size() <= 1024);
+    if (!identity || result.session <= 0 || QUuid::fromString(result.runId).isNull())
         fail(QStringLiteral("Invalid recording series identity."));
-    result.field = quint32(field);
+    result.field = field;
+    result.endpoint = quint32(endpoint);
     result.sourceId = query.value(3).toString(); result.sourceConfidence = query.value(4).toString();
     result.nativeSession = query.value(5).toString(); result.admission = query.value(6).toString();
     result.fingerprint = query.value(7).toByteArray(); result.group = query.value(8).toString(); result.name = query.value(9).toString();
@@ -167,12 +181,12 @@ HistorySeries series(QSqlQuery& query)
         fail(QStringLiteral("Invalid recording field metadata."));
     return result;
 }
-HistorySeries series(QSqlDatabase& db, const HistoryRequest& request)
+HistorySeries series(QSqlDatabase& db, const HistoryRequest& request, int version)
 {
-    auto query = sql(db, seriesSql() + QStringLiteral("WHERE f.run=? AND f.session=? AND f.id=?"),
+    auto query = sql(db, seriesSql(version) + QStringLiteral("WHERE f.run=? AND f.session=? AND f.id=?"),
         {request.runId, request.session, request.field});
     if (!query.next()) fail(QStringLiteral("The requested run/session/field does not exist."));
-    auto result = series(query);
+    auto result = series(query, version);
     if (query.next()) fail(QStringLiteral("The recording field identity is ambiguous."));
     return result;
 }
@@ -350,13 +364,13 @@ void RecordingHistory::execute(const std::shared_ptr<Work>& work, HistoryRequest
             if (!db.transaction()) fail(db.lastError());
             const int version = schema(db);
             if (request.mode == HistoryRequest::Mode::Catalog) {
-                auto rows = sql(db, seriesSql() + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.grp,f.name,f.id LIMIT ?"), {request.maximumSeries + 1});
+                auto rows = sql(db, seriesSql(version) + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.grp,f.name,mbr,f.id LIMIT ?"), {request.maximumSeries + 1});
                 while (rows.next() && !work->cancelled.load(std::memory_order_relaxed)) {
                     if (result.seriesList.size() == request.maximumSeries) { result.truncated = true; break; }
-                    result.seriesList.push_back(series(rows));
+                    result.seriesList.push_back(series(rows, version));
                 }
             } else {
-            result.series = series(db, request);
+            result.series = series(db, request, version);
             enumLabels(db, result.series, version);
             if (request.mode == HistoryRequest::Mode::LatestPlot) {
                 const auto latest = scalar(db, QStringLiteral("SELECT max(mono_ns) FROM samples WHERE run=? AND session=? AND field=?"),

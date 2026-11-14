@@ -216,7 +216,8 @@ void exactAndSessions(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM events WHERE kind='gap'")).toInt() == 2);
     // The gap marks and a session's batch ends are indexed, with no new
     // version an older Client would refuse; the gap lookup uses its index.
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE endpoint=id AND member=''")).toInt() == 12);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN('events_gap','batch_end')")).toInt() == 2);
     {
         auto plan = db.query(QStringLiteral(
@@ -536,6 +537,110 @@ void refusals(const QString& root)
 }
 } // namespace
 
+// A value inside a struct or array Field is a series of its own: its key is
+// the endpoint | (1 + leaf ordinal) << 32, its member names it, and one
+// FieldRead may carry up to 32 of one Field's values.
+constexpr quint64 memberKey(quint32 endpoint, quint32 ordinal) { return endpoint | (quint64{ordinal} + 1) << 32; }
+void memberSeries(const QString& root)
+{
+    auto parameters = context(root, QStringLiteral("devices/local_1/recordings/members.sqlite"));
+    auto& fields = parameters.initialSession.fields;
+    fields = {{7, QStringLiteral("device"), QStringLiteral("Counter"), RecordedScalar::U32, false}};
+    RecordedField gain{memberKey(9, 0), QStringLiteral("device"), QStringLiteral("Config"), RecordedScalar::F32, false};
+    gain.endpoint = 9;
+    gain.member = QStringLiteral("Gain");
+    RecordedField sample = gain;
+    sample.id = memberKey(9, 5);
+    sample.scalar = RecordedScalar::U16;
+    sample.member = QStringLiteral("Samples[3]");
+    fields.push_back(gain);
+    fields.push_back(sample);
+    // Refused: a value's key in the low range, a key naming another endpoint,
+    // a whole Field naming another endpoint.
+    for (int n = 0; n != 3; ++n) {
+        auto wrong = session(5);
+        wrong.fields = fields;
+        if (n == 0) wrong.fields[1].id = 9;
+        if (n == 1) wrong.fields[1].endpoint = 8;
+        if (n == 2) wrong.fields[0].endpoint = 8;
+        auto refused = parameters;
+        refused.initialSession = wrong;
+        RecordingStore store;
+        CHECK(!store.start(refused));
+    }
+    RecordingStore store;
+    CHECK(start(store, parameters));
+    RecordedFrame read;
+    read.sequence = 1;
+    read.session = 1;
+    read.startedNs = 300;
+    read.completedNs = 310;
+    read.utcMs = 2000;
+    read.operation = RecordedOperation::FieldRead;
+    read.count = 2;
+    read.rows[0].field = gain.id;
+    read.rows[0].width = 4;
+    const auto oneAndHalf = QByteArray::fromHex("0000c03f");
+    std::copy(oneAndHalf.begin(), oneAndHalf.end(), read.rows[0].raw.begin());
+    read.rows[1].field = sample.id;
+    read.rows[1].width = 2;
+    read.rows[1].raw[0] = 3;
+    CHECK(store.submit(read) == RecordingStore::Submission::Queued);
+    // One FieldRead never mixes two Fields, nor a whole Field with values.
+    auto mixed = read;
+    mixed.sequence = 2;
+    mixed.rows[1].field = memberKey(8, 0);
+    CHECK(store.submit(mixed) == RecordingStore::Submission::Refused);
+    mixed.rows[1].field = 7;
+    CHECK(store.submit(mixed) == RecordingStore::Submission::Refused);
+    CHECK(store.stop());
+    CHECK(terminal(store) && store.progress().state == RecordingStore::State::Finished);
+    Database db(store.progress().databasePath);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);
+    CHECK(db.scalar(QStringLiteral("SELECT member FROM fields WHERE id=?"), {qint64(gain.id)}).toString() == "Gain");
+    CHECK(db.scalar(QStringLiteral("SELECT endpoint FROM fields WHERE id=?"), {qint64(sample.id)}).toLongLong() == 9);
+    CHECK(db.scalar(QStringLiteral("SELECT endpoint FROM fields WHERE id=7")).toLongLong() == 7);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE field=?"), {qint64(sample.id)}).toInt() == 1);
+    CHECK(db.scalar(QStringLiteral("SELECT raw FROM samples WHERE field=?"), {qint64(gain.id)}).toByteArray() == oneAndHalf);
+}
+
+// Files written as version 1, 2 or 3 take the version 4 columns when next
+// recorded into: every old series is a whole Field, its endpoint its id.
+void migrations(const QString& root)
+{
+    for (const int version : {1, 2, 3}) {
+        const auto relative = QStringLiteral("devices/local_1/recordings/v%1.sqlite").arg(version);
+        RecordingStore first;
+        CHECK(start(first, context(root, relative)));
+        CHECK(first.submit(frame(1)) == RecordingStore::Submission::Queued);
+        CHECK(first.stop());
+        CHECK(terminal(first));
+        const auto path = first.progress().databasePath;
+        {
+            // Back to the older layout, as an older Client wrote it.
+            Database db(path);
+            db.query(QStringLiteral("ALTER TABLE fields DROP COLUMN member"));
+            db.query(QStringLiteral("ALTER TABLE fields DROP COLUMN endpoint"));
+            if (version == 1) {
+                db.query(QStringLiteral("DROP TABLE enum_labels"));
+                db.query(QStringLiteral("DROP TABLE enum_metadata"));
+            }
+            db.query(QStringLiteral("PRAGMA user_version=%1").arg(version));
+        }
+        RecordingStore second;
+        CHECK(start(second, context(root, relative)));
+        CHECK(second.submit(frame(1)) == RecordingStore::Submission::Queued);
+        CHECK(second.stop());
+        CHECK(terminal(second) && second.progress().state == RecordingStore::State::Finished);
+        Database db(path);
+        CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields")).toInt() == 12);
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE endpoint=id AND member=''")).toInt() == 12);
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples")).toInt() == 12);
+        CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
+    }
+}
+
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
@@ -552,6 +657,8 @@ int main(int argc, char** argv)
     blockedWriter(project.path());
     lifetime(project.path());
     refusals(project.path());
+    memberSeries(project.path());
+    migrations(project.path());
     QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
     CHECK(warnings == 0);
     QTextStream(stdout) << "recording-store: " << checks << " checks, " << failures << " failures, "
