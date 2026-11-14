@@ -122,7 +122,7 @@ Dialog {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("Forget only confirmed missing Fields and documents. Files on disk and entries waiting for a device are kept.")
+                text: qsTr("Forget the documents confirmed missing. Files on disk are kept; a Watchlist path a device lacks stays a row of the Watchlist, removed there.")
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
             }
