@@ -40,6 +40,15 @@ const QString viewKey = QStringLiteral("view");
 const QString treeKey = QStringLiteral("tree");
 const QString foldedKey = QStringLiteral("folded");
 constexpr int foldLimit = 4096;
+// How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
+// by path, {"device.Config.Gain": "hex"}.
+const QString formatKey = QStringLiteral("format");
+const QString rowFormatsKey = QStringLiteral("rowFormats");
+bool validFormat(const QVariant& value)
+{
+    return value.metaType().id() == QMetaType::QString &&
+           (value == QStringLiteral("original") || value == QStringLiteral("dec") || value == QStringLiteral("hex"));
+}
 // A saved row: {group, name} for a whole Field, {group, name, member} for a
 // value inside one ("Gain", "[3]", "Phase[2].Offset"); the member is saved
 // apart so names with dots stay unambiguous.
@@ -164,7 +173,9 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
     rememberWatch();
     if (const auto* rows = provider_->watchRows())
         watch_[viewKey] = QVariantMap{{treeKey, rows->property("tree").toBool()},
-                                      {foldedKey, QVariant(rows->property("folded").toStringList()).toList()}};
+                                      {foldedKey, QVariant(rows->property("folded").toStringList()).toList()},
+                                      {formatKey, provider_->watchFormat()},
+                                      {rowFormatsKey, provider_->watchRowFormats()}};
     QVariantList documents;
     for (int row = 0; row < files_->count(); ++row) {
         const auto index = files_->index(row);
@@ -237,6 +248,14 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
                          folded.toList().size() <= foldLimit;
             for (const auto& path : folded.toList())
                 valid = valid && string(path);
+            // The number formats are newer than the view: absent is Original.
+            const auto format = view.toMap().value(formatKey);
+            const auto rowFormats = view.toMap().value(rowFormatsKey);
+            valid = valid && (!format.isValid() || validFormat(format)) &&
+                    (!rowFormats.isValid() || (map(rowFormats) && rowFormats.toMap().size() <= foldLimit));
+            const auto formats = rowFormats.toMap();
+            for (auto at = formats.cbegin(); valid && at != formats.cend(); ++at)
+                valid = !at.key().isEmpty() && validFormat(at.value());
             if (!valid) return fail(tr("The saved Watchlist view is invalid."));
         }
     }
@@ -271,6 +290,8 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         const auto view = watch_.value(viewKey).toMap();
         rows->setProperty("folded", view.value(foldedKey).toStringList());
         rows->setProperty("tree", view.value(treeKey).toBool());
+        provider_->setWatchFormat(view.value(formatKey, QStringLiteral("original")).toString());
+        provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());
     }
     documents_ = documents;
     missingFields_.clear();

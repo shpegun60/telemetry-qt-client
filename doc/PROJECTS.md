@@ -118,9 +118,12 @@ the project, and 2 once it holds a value inside a Field:
 two keys; version 2 entries two or three, the member a non-empty string.
 
 How the Watchlist is shown is saved beside it as `view`:
-`{"tree": true, "folded": ["device.Config"]}`. `tree` chooses the list of whole
-paths or the tree grouped by path; `folded` holds the paths of the tree's folded
-nodes, at most 4 096, kept whether or not those nodes have rows now. The view
+`{"tree": true, "folded": ["device.Config"], "format": "hex", "rowFormats":
+{"device.Config.Gain": "dec"}}`. `tree` chooses the list of whole paths or the
+tree grouped by path; `folded` holds the paths of the tree's folded nodes, at
+most 4 096, kept whether or not those nodes have rows now. `format` is how the
+Watchlist shows its numbers (`original`, `dec` or `hex`, Original when absent)
+and `rowFormats` the rows that have a form of their own, by path, at most 4 096. The view
 is applied as soon as the project opens, connected or not, and changes neither
 the version nor the rows; an older Client ignores it and shows a list.
 
@@ -152,7 +155,7 @@ changes the Details selection or applies its draft.
       "fields": [{"group": "measure", "name": "Voltage"}],
       "intervalMs": 100,
       "mode": "readMany",
-      "view": {"tree": false, "folded": []}
+      "view": {"tree": false, "folded": [], "format": "original", "rowFormats": {}}
     },
     "openFiles": [
       {"path": "imports/capture.bin", "devicePath": "", "viewMode": "hex"}

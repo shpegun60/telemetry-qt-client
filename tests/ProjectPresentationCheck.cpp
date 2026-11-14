@@ -201,6 +201,28 @@ bool runProjectPresentationCheck(const QString& folder)
         watch[QStringLiteral("view")] = QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}};
         bad[QStringLiteral("watchlist")] = watch;
         REQUIRE(!state.restore(bad) && rows->property("tree").toBool(), "an invalid view refuses and changes nothing");
+        // The number formats travel with the view: the Watchlist's, and the
+        // rows' own by path.
+        provider->setWatchFormat(QStringLiteral("hex"));
+        const auto path = provider->watchlist()->data(provider->watchlist()->index(0, 0),
+                                                      ux::WatchlistModel::NameRole).toString();
+        REQUIRE(provider->setWatchRowFormat({0}, QStringLiteral("dec")), "a row takes a format of its own");
+        const auto formatted = state.capture();
+        const auto formats = formatted.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap();
+        REQUIRE(formats.value(QStringLiteral("format")) == QStringLiteral("hex") &&
+                formats.value(QStringLiteral("rowFormats")).toMap() == QVariantMap({{path, QStringLiteral("dec")}}),
+                "the Watchlist's format and the row's own are saved");
+        REQUIRE(state.restore(first) && provider->watchFormat() == QStringLiteral("original") &&
+                provider->watchRowFormats().isEmpty(), "a project saved in Original shows Original");
+        REQUIRE(state.restore(formatted) && provider->watchFormat() == QStringLiteral("hex") &&
+                provider->watchRowFormats() == QVariantMap({{path, QStringLiteral("dec")}}), "saved formats come back");
+        auto badFormat = formatted;
+        auto badWatch = badFormat.value(QStringLiteral("watchlist")).toMap();
+        auto badView = badWatch.value(QStringLiteral("view")).toMap();
+        badView[QStringLiteral("format")] = QStringLiteral("binary");
+        badWatch[QStringLiteral("view")] = badView;
+        badFormat[QStringLiteral("watchlist")] = badWatch;
+        REQUIRE(!state.restore(badFormat) && provider->watchFormat() == QStringLiteral("hex"), "an unknown format refuses");
         REQUIRE(state.restore(first) && !rows->property("tree").toBool(), "back to the list");
     }
     const auto voltage = endpoint(*provider, "measure", "Voltage");
