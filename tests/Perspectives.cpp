@@ -97,6 +97,14 @@ QRectF sceneRect(QQuickItem* item)
 {
     return item ? item->mapRectToScene(QRectF(0, 0, item->width(), item->height())) : QRectF{};
 }
+QQuickItem* visibleItem(QQuickItem* item, const QString& name)
+{
+    if (!item || !item->isVisible()) return nullptr;
+    if (item->objectName() == name) return item;
+    for (auto* child : item->childItems())
+        if (auto* found = visibleItem(child, name)) return found;
+    return nullptr;
+}
 QRectF viewport(QObject* root)
 {
     return sceneRect(qobject_cast<QQuickItem*>(dock(root, QStringLiteral("telemetry-qt-client"))));
@@ -136,7 +144,7 @@ bool measureGeometry(QObject* root)
         opened(dock(root, QStringLiteral("telemetry.trend"))) && opened(dock(root, QStringLiteral("telemetry.endpoint"))) &&
         !left.isEmpty() && !centre.isEmpty() && !right.isEmpty() && !bottom.isEmpty() &&
         left.right() <= centre.left() && centre.right() <= right.left() &&
-        centre.width() + tolerance >= right.width() &&
+        centre.width() + tolerance >= 320 &&
         qAbs(left.top() - area.top()) <= tolerance && qAbs(left.bottom() - area.bottom()) <= tolerance &&
         qAbs(centre.top() - right.top()) <= tolerance && qAbs(centre.bottom() - right.bottom()) <= tolerance &&
         bottom.top() >= qMax(centre.bottom(), right.bottom()) &&
@@ -363,7 +371,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
           "fresh Measure selects Device tree, Trend and Watchlist without opening advanced panels");
     check(measureTabs(root) && measureGeometry(root) && sameObjects(),
           "Measure has Tree/Files and Trend/Viewer stacks plus exactly one Watchlist/diagnostics bottom group");
-    for (const QSize requested : {QSize(1280, 720), QSize(1024, 640)}) {
+    for (const QSize requested : {QSize(1360, 860), QSize(1000, 640), QSize(1280, 720), QSize(1024, 640)}) {
         window.resize(requested);
         settle();
         std::printf("layout A requested=%dx%d actual=%dx%d minimum=%dx%d viewport=%gx%g\n",
@@ -371,7 +379,29 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
             viewport(root).width(), viewport(root).height());
         check(window.width() >= requested.width() && window.width() >= window.minimumWidth() &&
               window.height() >= window.minimumHeight() && insideViewport(root, window) && measureGeometry(root),
-              "requested 1280/1024 geometry fits the real source viewport or is honestly clamped to its minimum");
+              "normal and compact geometry fits the real source viewport or is honestly clamped to its minimum");
+        if (requested.width() == 1360) {
+            auto* treeView = visibleItem(window.contentItem(), QStringLiteral("endpointTree"));
+            auto* lastHeader = visibleItem(window.contentItem(), QStringLiteral("endpointColumnHeader_3"));
+            QQuickItem* detailsBody = nullptr;
+            auto* detailsView = actualDock(details);
+            auto* detailsGuest = detailsView ? detailsView->guestItem() : nullptr;
+            if (detailsGuest) {
+                for (auto* item : detailsGuest->childItems())
+                    if (item->isVisible() && item->property("minimumTableWidth").isValid()) detailsBody = item;
+            }
+            std::printf("default table widths Device=%g TreeViewport=%g TreeContent=%g Details=%g Available=%g Minimum=%g Trend=%g\n",
+                sceneRect(group(tree)).width(), treeView ? treeView->width() : 0,
+                treeView ? treeView->property("contentWidth").toDouble() : 0,
+                sceneRect(group(details)).width(), detailsBody ? detailsBody->property("availableWidth").toDouble() : 0,
+                detailsBody ? detailsBody->property("minimumTableWidth").toDouble() : 0,
+                sceneRect(group(trend)).width());
+            check(treeView && lastHeader && detailsBody &&
+                  treeView->property("contentWidth").toDouble() <= treeView->width() + 1 &&
+                  sceneRect(lastHeader).right() <= sceneRect(treeView).right() + 1 &&
+                  detailsBody->property("availableWidth").toDouble() >= detailsBody->property("minimumTableWidth").toDouble(),
+                  "fresh normal-width Measure shows all Device and Details columns without horizontal scrolling");
+        }
     }
     const auto beforeCloseSize = window.size();
     const int threeColumnMinimum = window.minimumWidth();

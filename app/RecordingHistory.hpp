@@ -16,7 +16,7 @@ struct HistoryKey {
     bool valid = false;
 };
 struct HistoryRequest {
-    enum class Mode { RawRange, Nearest, PlotRange, LatestPlot, Catalog };
+    enum class Mode { RawRange, Nearest, PlotRange, LatestPlot, Catalog, AtOrBefore };
     QString projectRoot, relativeDatabase, runId;
     qint64 session = 0;
     quint32 field = 0;
@@ -35,6 +35,8 @@ struct HistorySeries {
     quint32 field = 0;
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
+    QVector<RecordedEnumLabel> labels{};
+    bool labelsComplete = false;
     int width = 0;
 };
 struct HistoryPoint {
@@ -48,6 +50,9 @@ struct HistoryPoint {
     std::optional<double> plot;
     Gap gap = Gap::None;
     bool breakBefore = true;
+    // Actual neighbouring observation outside a categorical plot viewport.
+    // It anchors held geometry; it is never a generated sample/timestamp.
+    bool boundary = false;
 };
 struct HistoryResult {
     quint64 token = 0, generation = 0;

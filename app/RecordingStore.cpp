@@ -52,9 +52,14 @@ qint64 cost(const RecordedSession& session)
         !add(std::max(session.nativeSession.size(), session.nativeSession.capacity()), 2) ||
         !add(std::max(session.admission.size(), session.admission.capacity()), 2) ||
         !add(std::max(session.fields.size(), session.fields.capacity()), sizeof(RecordedField))) return maxMetadata + 1;
-    for (const auto& field : session.fields)
+    for (const auto& field : session.fields) {
         if (!add(std::max(field.group.size(), field.group.capacity()), 2) ||
-            !add(std::max(field.name.size(), field.name.capacity()), 2)) return maxMetadata + 1;
+            !add(std::max(field.name.size(), field.name.capacity()), 2) ||
+            !add(std::max(field.labels.size(), field.labels.capacity()), sizeof(RecordedEnumLabel))) return maxMetadata + 1;
+        for (const auto& label : field.labels)
+            if (!add(std::max(label.name.size(), label.name.capacity()), 2) ||
+                !add(std::max(label.raw.size(), label.raw.capacity()), 1)) return maxMetadata + 1;
+    }
     return bytes;
 }
 qint64 cost(const Item& item)
@@ -77,6 +82,14 @@ bool valid(const RecordedSession& session)
             (field.enumeration && (field.scalar == RecordedScalar::Boolean ||
                 field.scalar == RecordedScalar::F32 || field.scalar == RecordedScalar::F64)))
             return false;
+        if (field.labels.size() > 256 || (!field.enumeration && (!field.labels.isEmpty() || field.labelsComplete)))
+            return false;
+        QSet<QByteArray> codes;
+        for (const auto& label : field.labels) {
+            if (label.raw.size() != width(field.scalar) || label.name.isEmpty() || label.name.size() > 256 || codes.contains(label.raw))
+                return false;
+            codes.insert(label.raw);
+        }
         ids.insert(field.id);
     }
     return cost(session) <= maxMetadata;
@@ -114,8 +127,13 @@ void freeze(RecordedSession& session)
     session.fingerprint = QByteArray(session.fingerprint.constData(), session.fingerprint.size());
     QVector<RecordedField> fields;
     fields.reserve(session.fields.size());
-    for (const auto& field : session.fields)
-        fields.push_back({field.id, owned(field.group), owned(field.name), field.scalar, field.enumeration});
+    for (const auto& field : session.fields) {
+        RecordedField copy{field.id, owned(field.group), owned(field.name), field.scalar, field.enumeration};
+        copy.labelsComplete = field.labelsComplete;
+        for (const auto& label : field.labels)
+            copy.labels.push_back({QByteArray(label.raw.constData(), label.raw.size()), owned(label.name)});
+        fields.push_back(std::move(copy));
+    }
     session.fields = std::move(fields);
 }
 bool linked(const QString& path)
@@ -207,10 +225,20 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session)
     sql.query(QStringLiteral("INSERT INTO sessions VALUES(?,?,?,?,?,?,?)"),
         {run, session.key, session.nativeSession, session.admission, session.fingerprint,
             session.utcMs, session.monotonicNs});
-    for (const auto& field : session.fields)
+    for (const auto& field : session.fields) {
         sql.query(QStringLiteral("INSERT INTO fields VALUES(?,?,?,?,?,?,?,?)"),
             {run, session.key, field.id, field.group.isNull() ? QStringLiteral("") : field.group, field.name, int(field.enumeration),
                 int(field.scalar), width(field.scalar)});
+        if (field.enumeration) {
+            sql.query(QStringLiteral("INSERT INTO enum_metadata VALUES(?,?,?,?)"),
+                {run, session.key, field.id, int(field.labelsComplete)});
+            for (int ordinal = 0; ordinal < field.labels.size(); ++ordinal) {
+                const auto& label = field.labels[ordinal];
+                sql.query(QStringLiteral("INSERT INTO enum_labels VALUES(?,?,?,?,?,?)"),
+                    {run, session.key, field.id, ordinal, label.raw, label.name});
+            }
+        }
+    }
     sql.query(QStringLiteral("INSERT INTO events(run,session,kind,reason) VALUES(?,?,'session','admission')"),
         {run, session.key});
 }
@@ -425,7 +453,7 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
             if (version == 0 && sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() == 0) {
                 if (sql.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'")).toInt())
                     Sql::fail(QStringLiteral("Refusing an unrelated database without a recording version."));
-            } else if (version != 1 || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
+            } else if ((version != 1 && version != 2) || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
                 Sql::fail(QStringLiteral("Unsupported recording database format."));
             }
             // Validate ownership before this persistent pragma can modify an
@@ -447,6 +475,15 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                     sql.query(QLatin1String(statement));
                 sql.query(QStringLiteral("PRAGMA application_id=%1").arg(applicationId));
                 sql.query(QStringLiteral("PRAGMA user_version=1"));
+                sql.commit();
+            }
+            if (version < 2) {
+                // Add immutable presentation facts, leaving all recorded raw
+                // samples untouched. Old v1 sessions have no dictionary.
+                sql.begin();
+                sql.query(QStringLiteral("CREATE TABLE enum_metadata(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,complete INTEGER NOT NULL CHECK(complete IN(0,1)),PRIMARY KEY(run,session,field),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))"));
+                sql.query(QStringLiteral("CREATE TABLE enum_labels(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal>=0 AND ordinal<256),raw BLOB NOT NULL CHECK(length(raw) IN(1,2,4,8)),name TEXT NOT NULL,PRIMARY KEY(run,session,field,ordinal),UNIQUE(run,session,field,raw),FOREIGN KEY(run,session,field) REFERENCES enum_metadata(run,session,field))"));
+                sql.query(QStringLiteral("PRAGMA user_version=2"));
                 sql.commit();
             }
             sql.begin();

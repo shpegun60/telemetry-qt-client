@@ -11,7 +11,12 @@ configuration for an already configured command-line toolchain.
   example, use a new directory under the user's artifacts directory.
 - **Devices:** each check starts its own disposable emulated device, and nothing
   contacts real hardware.
-- **No display:** on a machine without one, set `QT_QPA_PLATFORM=offscreen`.
+- **Display:** the full suite checks floating-window activation, focus and
+  rendered Qt Graphs frames. Use the native Windows platform without forcing
+  `QT_QPA_PLATFORM` or `QT_QUICK_BACKEND`. On headless Linux, use an Xvfb desktop
+  with a working Qt Graphs renderer. The `offscreen` platform is suitable only
+  for component checks that do not need those windowing or rendering features;
+  it is not a replacement for the desktop in this full suite.
 
 The README's table lists what each check covers. This page gives the detail of the
 device's own checks.

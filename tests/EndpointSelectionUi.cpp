@@ -134,12 +134,20 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
     auto* dialog = root->findChild<QObject*>(QStringLiteral("endpointDiscardDialog"));
     auto* compareDialog = root->findChild<QObject*>(QStringLiteral("compareEndpointDiscardDialog"));
     auto* panel = dialog ? dialog->property("sourcePanel").value<QQuickItem*>() : nullptr;
+    auto* comparePanel = compareDialog ? compareDialog->property("sourcePanel").value<QQuickItem*>() : nullptr;
     auto* tree = panel ? panel->findChild<QQuickItem*>(QStringLiteral("endpointTree")) : nullptr;
     auto* menu = panel ? panel->findChild<QObject*>(QStringLiteral("endpointContextMenu")) : nullptr;
     auto* details = dock(root, QStringLiteral("telemetry.endpoint"));
     auto* treeDock = dock(root, QStringLiteral("telemetry.tree"));
-    REQUIRE(compare && dialog && compareDialog && panel && tree && menu && details && treeDock &&
+    REQUIRE(compare && dialog && compareDialog && panel && comparePanel && tree && menu && details && treeDock &&
         await([&] { return app.workspaceState().ready(); }), "two real source panels and one initialized host workspace exist");
+    // This journey isolates explicit activation and shortcut dispatch. Visible
+    // lazy previews are separately qualified and may legitimately read while
+    // the discard dialog is open. Disable both panels before session admission
+    // so the network baseline below counts only this journey's explicit work.
+    REQUIRE(panel->setProperty("previewValues", false) && comparePanel->setProperty("previewValues", false) &&
+        !panel->property("previewValues").toBool() && !comparePanel->property("previewValues").toBool(),
+        "both navigator previews are disabled before admission to isolate explicit activation I/O");
     demo::DemoDevice peer;
     demo::DemoDevice::Options options; options.paused = true;
     REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
@@ -257,6 +265,10 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
         !details->property("isOpen").toBool(), "Cancel owns initial keyboard focus; pending activation does not reveal Details or replace input");
     key(cancelItem()->window(), Qt::Key_F5);
     key(cancelItem()->window(), Qt::Key_2, Qt::ControlModifier);
+    if (!selection.pending() || peer.requests() != requests || app.workspaceState().currentKey() != QStringLiteral("measure"))
+        std::fprintf(stderr, "Endpoint UI modal probe: pending=%d requests=%llu baseline=%llu perspective=%s watchActive=%d dialogOpened=%d cancelFocus=%d\n",
+            selection.pending(), static_cast<unsigned long long>(peer.requests()), static_cast<unsigned long long>(requests),
+            qPrintable(app.workspaceState().currentKey()), provider.watchActive(), opened(dialog), cancelReady(dialog));
     REQUIRE(selection.pending() && peer.requests() == requests && app.workspaceState().currentKey() == QStringLiteral("measure"),
         "modal confirmation does not dispatch background reads or perspective shortcuts");
     auto* restoreItem = dialog->property("returnFocus").value<QQuickItem*>();

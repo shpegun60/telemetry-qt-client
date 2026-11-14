@@ -340,6 +340,27 @@ int main(int argc, char** argv)
     plot->setProperty("points", single);
     check(await([&] { return series->count() == 1 && scatter->count() == 1; }),
           "An isolated finite sample has a native marker");
+    plot->setProperty("step", true);
+    plot->setProperty("points", QVariantList{
+        QVariantMap{{"x",0.},{"y",0.},{"valid",true}},
+        QVariantMap{{"x",2.},{"y",1.},{"valid",true}},
+        QVariantMap{{"x",3.},{"y",0.},{"valid",false}},
+        QVariantMap{{"x",4.},{"y",0.},{"valid",true}},
+        QVariantMap{{"x",4.5},{"y",1.},{"valid",true}}});
+    check(await([&] { return series->count() == 8; }), "Categorical curve adds only bounded hold corners");
+    check(series->at(1) == QPointF(2,0) && series->at(2) == QPointF(2,1),
+          "Boolean transition holds the old code until the next received sample");
+    check(series->at(3) == QPointF(3,1) && std::isnan(series->at(4).y()) && series->at(5) == QPointF(4,0),
+          "A categorical path never connects across the recorded gap");
+    check(plot->property("validPointCount").toInt() == 4 && plot->property("gapCount").toInt() == 1,
+          "Synthetic corners do not count as extra observations");
+    check(window->grabWindow().save(prefix + QStringLiteral("-step.png")), "Categorical native screenshot saved");
+    QVariantList maximumStep;
+    for (int i = 0; i < 4096; ++i)
+        maximumStep.append(QVariantMap{{"x", double(i)}, {"y", double(i % 2)}, {"valid", true}});
+    plot->setProperty("points", maximumStep);
+    check(await([&] { return series->count() == 8191; }), "4096 categorical observations expand to at most8191 vertices");
+    plot->setProperty("step", false);
     QVariantList tooMany;
     for (int i = 0; i < 4097; ++i)
         tooMany.append(QVariantMap{{"x", double(i)}, {"y", 0.}, {"valid", true}});

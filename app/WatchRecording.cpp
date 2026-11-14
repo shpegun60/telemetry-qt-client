@@ -1,5 +1,6 @@
 // Project-owned persistence; no second client, timer or device-request queue. MIT.
 #include "WatchRecording.hpp"
+#include <QtCore/QSet>
 #include "ProjectState.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
@@ -130,6 +131,7 @@ bool WatchRecording::prepare(RecordingContext& context)
     admission.utcMs = now.utcMs;
     admission.monotonicNs = now.monotonicNs;
     fields_.clear();
+    qsizetype enumBudget = 512 * 1024; // bounded optional labels across the admission
     const auto catalogs = storage->schema.catalogs(telemetry::descriptor::Category::Field);
     for (int row = 0; row < watched->count(); ++row) {
         const quint32 id = watched->id(row);
@@ -150,6 +152,25 @@ bool WatchRecording::prepare(RecordingContext& context)
         if (!value.valid()) return false;
         fields_.insert(id, value);
         admission.fields.push_back({id, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
+        if (enumeration) {
+            auto& recorded = admission.fields.back();
+            const auto entries = storage->schema.enumEntries(type->id);
+            recorded.labelsComplete = entries.size() <= 256;
+            QSet<QByteArray> seen;
+            for (const auto& entry : entries.first(std::min<std::size_t>(entries.size(), 256))) {
+                if (entry.name.size() > 1024) { recorded.labelsComplete = false; continue; }
+                const auto name = text(entry.name);
+                if (name.isEmpty() || name.size() > 256) { recorded.labelsComplete = false; continue; }
+                QByteArray raw(int(type->wireBytes), Qt::Uninitialized);
+                for (int byte = 0; byte < raw.size(); ++byte) raw[byte] = char(entry.codeBits >> (8 * byte));
+                if (seen.contains(raw)) continue; // aliases retain the first declared name
+                const auto cost = qsizetype(2 * (sizeof(RecordedEnumLabel) + raw.size() + name.size() * sizeof(QChar)));
+                if (cost > enumBudget) { recorded.labelsComplete = false; continue; }
+                enumBudget -= cost;
+                seen.insert(raw);
+                recorded.labels.push_back({raw, name});
+            }
+        }
     }
     return current();
 }

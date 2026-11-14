@@ -144,6 +144,19 @@ qt_import_qml_plugins(telemetry-history-multi-checks)
 add_test(NAME history-multi COMMAND telemetry-history-multi-checks
     "${CMAKE_CURRENT_BINARY_DIR}/history-multi")
 
+# The reusable Details panel runs over a real Session/device with the client's
+# actual control style, including compact and horizontally scrolled layouts.
+qt_add_executable(telemetry-details-ui-checks DetailsUiCheck.cpp NativeWarnings.hpp)
+qt_add_resources(telemetry-details-ui-checks details-ui-fixture
+    PREFIX "/" BASE details FILES details/DetailsWindowFixture.qml)
+target_link_libraries(telemetry-details-ui-checks PRIVATE
+    telemetry_qt_client_app
+    telemetry_demo_device
+    Qt6::Test)
+qt_import_qml_plugins(telemetry-details-ui-checks)
+add_test(NAME details-ui COMMAND telemetry-details-ui-checks
+    "${CMAKE_CURRENT_BINARY_DIR}/details-ui")
+
 set_target_properties(
     telemetry-qt-client-checks
     telemetry-project-state-checks
@@ -156,4 +169,5 @@ set_target_properties(
     telemetry-history-plot-checks
     telemetry-history-content-checks
     telemetry-history-multi-checks
+    telemetry-details-ui-checks
     PROPERTIES FOLDER "Checks")

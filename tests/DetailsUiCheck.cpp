@@ -1,0 +1,500 @@
+// Real TCP + client TelemetryDark Details geometry and explicit Service input. MIT.
+#include "NativeWarnings.hpp"
+#include "DemoDevice.hpp"
+#include "DeviceServer.hpp"
+#include <Telemetry/UX/QtConnectionBinding.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+#include <QDir>
+#include <QElapsedTimer>
+#include <QEvent>
+#include <QFont>
+#include <QGuiApplication>
+#include <QImage>
+#include <QItemSelectionModel>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QFile>
+#include <QPointer>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QtTest/QTest>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+
+namespace ux = telemetry::ux;
+namespace host = telemetry::integration::qt;
+namespace {
+unsigned checkCount = 0;
+QJsonArray observations;
+void check(bool value, const char* explanation)
+{
+    ++checkCount;
+    std::printf("Details %s %u: %s\n", value ? "PASS" : "FAIL", checkCount, explanation);
+    std::fflush(stdout);
+    if (!value) throw std::runtime_error(explanation);
+}
+#define CHECK(condition, explanation) check(bool(condition), explanation)
+bool await(const std::function<bool()>& predicate, int timeout = 10000)
+{
+    QElapsedTimer clock; clock.start();
+    do {
+        QCoreApplication::processEvents();
+        if (predicate()) return true;
+        QTest::qWait(2);
+    } while (clock.elapsed() < timeout);
+    return predicate();
+}
+QVariant script(QObject* object, const QString& source)
+{
+    QQmlExpression expression(qmlContext(object), object, source);
+    const auto result = expression.evaluate();
+    CHECK(!expression.hasError(), "Geometry command executes without a QML error");
+    return result;
+}
+QQuickItem* item(QQuickItem* parent, const QString& name, const QString& rowName = {}, bool visibleOnly = true)
+{
+    if (!parent || (visibleOnly && !parent->isVisible())) return nullptr;
+    if (parent->objectName() == name && (rowName.isEmpty() || parent->property("name").toString() == rowName))
+        return parent;
+    for (auto* child : parent->childItems())
+        if (auto* found = item(child, name, rowName, visibleOnly)) return found;
+    return nullptr;
+}
+QModelIndex endpoint(QAbstractItemModel* model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row < model->rowCount(parent); ++row) {
+        const auto index = model->index(row, 0, parent);
+        if (index.data(ux::EndpointModel::IsEndpointRole).toBool() &&
+            index.data(ux::EndpointModel::NameRole).toString() == name) return index;
+        if (const auto found = endpoint(model, name, index); found.isValid()) return found;
+    }
+    return {};
+}
+QModelIndex member(QAbstractItemModel* model, const QString& name)
+{
+    const auto root = model->index(0, 0);
+    if (model->canFetchMore(root)) model->fetchMore(root);
+    for (int row = 0; row < model->rowCount(root); ++row) {
+        const auto index = model->index(row, 0, root);
+        if (index.data(ux::ValueModel::NameRole).toString() == name) return index;
+    }
+    return {};
+}
+void expand(QQuickItem* tree)
+{
+    CHECK(tree, "A real TreeView exists");
+    script(tree, QStringLiteral("expand(0); forceLayout()"));
+    QTest::qWait(20);
+    script(tree, QStringLiteral("expandRecursively(); forceLayout()"));
+    QTest::qWait(60);
+}
+QJsonObject metrics(QQuickItem* control)
+{
+    if (!control) return {};
+    const auto rect = control->mapRectToScene(QRectF(QPointF{}, control->size()));
+    return {{"name", control->objectName()}, {"width", control->width()}, {"height", control->height()},
+            {"implicitWidth", control->implicitWidth()}, {"implicitHeight", control->implicitHeight()},
+            {"contentWidth", control->property("contentWidth").toDouble()},
+            {"contentX", control->property("contentX").toDouble()},
+            {"contentHeight", control->property("contentHeight").toDouble()},
+            {"sceneX", rect.x()}, {"sceneY", rect.y()}, {"sceneWidth", rect.width()}, {"sceneHeight", rect.height()}};
+}
+void rowGeometry(QQuickItem* tree, const QString& rowName, bool editable,
+                 const QString& delegateName = QStringLiteral("valueRow"))
+{
+    const QPointer<QQuickItem> row = item(tree, delegateName, rowName);
+    CHECK(row, "Expanded typed row is materialized");
+    const auto content = row->property("contentItem").value<QQuickItem*>();
+    observations.append(QJsonObject{{"tree", metrics(tree)}, {"section", metrics(tree->parentItem())},
+                                    {"row", metrics(row)}, {"content", metrics(content)}});
+    std::printf("Details row %s: viewport %.1fx%.1f contentHeight %.1f row %.1f implicit %.1f content %.1f\n",
+        qPrintable(rowName), tree->width(), tree->height(), tree->property("contentHeight").toDouble(),
+        row->height(), row->implicitHeight(), content ? content->height() : -1.0);
+    CHECK(row->height() + .75 >= row->implicitHeight(), "Allocated row honors its intrinsic height");
+    CHECK(content && content->height() > 0 && content->height() + .75 >= content->implicitHeight(),
+          "Delegate content has its full intrinsic height");
+    const auto contentRect = content->mapRectToItem(row, QRectF(QPointF{}, content->size()));
+    CHECK(contentRect.top() >= -.75 && contentRect.bottom() <= row->height() + .75,
+          "Name/type/value content stays vertically inside its row");
+    const auto typeCell = item(row, QStringLiteral("detailCellType"));
+    CHECK(typeCell && !typeCell->property("text").toString().isEmpty(),
+          "The actual typed row exposes a nonempty Type column");
+    if (editable) {
+        const QPointer<QQuickItem> input = item(row, QStringLiteral("scalarEditor"));
+        CHECK(input && input->isEnabled(), "Actual typed scalar editor is reachable in the row");
+        observations.append(QJsonObject{{"editor", metrics(input)}});
+        const auto inputRect = input->mapRectToItem(row, QRectF(QPointF{}, input->size()));
+        CHECK(input->height() + .75 >= input->implicitHeight(), "Client-style editor keeps its intrinsic height");
+        CHECK(inputRect.top() >= -.75 && inputRect.bottom() <= row->height() + .75,
+              "Text field is not clipped by its parent delegate");
+    }
+}
+void save(QQuickWindow& window, const QString& directory, const QString& name)
+{
+    if (directory.isEmpty()) return;
+    CHECK(QDir().mkpath(directory), "Screenshot directory exists");
+    CHECK(window.grabWindow().save(QDir(directory).filePath(name)), "Actual client-style screenshot is saved");
+}
+void type(QQuickWindow& window, QQuickItem* input, const char* text)
+{
+    CHECK(input && input->isVisible() && input->isEnabled(), "Editable scalar field is present");
+    const auto point = input->mapToScene(QPointF(input->width() / 2, input->height() / 2));
+    CHECK(QRectF(QPointF{}, window.size()).contains(point), "Actual input lies in the visible viewport");
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+    QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+    for (const auto* letter = text; *letter; ++letter) QTest::keyClick(&window, *letter);
+    QTest::qWait(40);
+    std::printf("Details input %s: text=%s activeFocus=%d dirty=%d valid=%d focusObject=%s\n", text,
+        qPrintable(input->property("text").toString()), input->hasActiveFocus(),
+        input->property("inputDirty").toBool(), input->property("inputValid").toBool(),
+        window.activeFocusItem() ? qPrintable(window.activeFocusItem()->objectName()) : "(none)");
+}
+void keyboardRows(QQuickWindow& window, QQuickItem* tree, QAbstractItemModel* model,
+                  const QString& rootName, const QString& delegateName, bool collapse)
+{
+    const auto root = item(tree, delegateName, rootName);
+    const auto name = item(root, QStringLiteral("detailCellName"));
+    CHECK(name && name->isVisible(), "Root name is available for native keyboard navigation");
+    const auto selection = tree->property("selectionModel").value<QItemSelectionModel*>();
+    CHECK(selection && selection->model() == model, "TreeView has a real selection model for its public value model");
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+        name->mapToScene(QPointF(name->width()/2, name->height()/2)).toPoint());
+    tree->forceActiveFocus(Qt::TabFocusReason);
+    CHECK(await([&] { return tree->hasActiveFocus() && tree->property("currentRow").toInt() == 0 &&
+        selection->currentIndex() == model->index(0, 0); }), "Native click focuses the root and its current index");
+    QTest::keyClick(&window, Qt::Key_Down);
+    CHECK(await([&] { return tree->property("currentRow").toInt() == 1 &&
+        selection->currentIndex() == model->index(0, 0, model->index(0, 0)); }),
+        "Down reaches the actual first member rather than an unrelated control");
+    if (!collapse) return;
+    QTest::keyClick(&window, Qt::Key_Up);
+    CHECK(await([&] { return tree->property("currentRow").toInt() == 0 &&
+        selection->currentIndex() == model->index(0, 0); }), "Up returns to the request root");
+    QTest::keyClick(&window, Qt::Key_Left);
+    CHECK(await([&] { return tree->property("rows").toInt() == 1; }), "Left collapses the request without changing the model");
+    QTest::keyClick(&window, Qt::Key_Right);
+    CHECK(await([&] { return tree->property("rows").toInt() == 3; }), "Right restores the root and both request members");
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    QGuiApplication application(argc, argv);
+    auto font = application.font(); font.setPointSizeF(10); application.setFont(font);
+    telemetry_client::checks::NativeWarnings warnings;
+    QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
+    QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
+    const QString output = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QString{};
+    bool passed = false;
+    try {
+        {
+            demo::DemoDevice peer;
+            demo::DemoDevice::Options options; options.paused = true;
+            CHECK(peer.start(options), "Independent actual localhost device starts");
+            host::ConnectionSession connection;
+            ux::QtConnectionBinding binding{&connection};
+            auto* provider = binding.createProvider();
+            binding.setMutationsAllowed(true);
+            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()), "One SDK Session connects");
+            CHECK(await([&] { return connection.ready() && provider->connected() && !connection.busy() &&
+                connection.identityState() != host::ConnectionSession::IdentityState::Reading; }),
+                "Actual Descriptor/admission completes before geometry inspection");
+            provider->setAllowMutations(true);
+            CHECK(provider->allowMutations(), "Changes are enabled explicitly for the admitted Session");
+            auto engine = std::make_unique<QQmlApplicationEngine>(); engine->addImportPath(QStringLiteral("qrc:/"));
+            engine->setInitialProperties({{"deviceProvider", QVariant::fromValue(provider)}});
+            engine->load(QUrl(QStringLiteral("qrc:/DetailsWindowFixture.qml")));
+            CHECK(!engine->rootObjects().isEmpty(), "Actual EndpointPanel loads with client TelemetryDark controls");
+            auto* window = qobject_cast<QQuickWindow*>(engine->rootObjects().first());
+            CHECK(window && await([&] { return window->isExposed(); }), "Real Quick window is exposed");
+            auto* panel = item(window->contentItem(), QStringLiteral("detailsPanel")); CHECK(panel, "Details panel exists");
+            const auto metadataRequests = peer.requests();
+            CHECK(provider->selection().isEmpty(), "Fresh Details has no selected endpoint");
+            for (const int width : {600, 480, 320}) {
+                window->resize(width, 380);
+                CHECK(await([&] {
+                    const auto empty = item(panel, QStringLiteral("emptyEndpointLabel"));
+                    return empty && empty->height() >= panel->height() / 2 &&
+                        empty->height() + .75 >= empty->implicitHeight();
+                }), "Unselected Details gives its wrapped message a full-height viewport");
+                const auto empty = item(panel, QStringLiteral("emptyEndpointLabel"));
+                const auto emptyRect = empty->mapRectToItem(panel, QRectF(QPointF{}, empty->size()));
+                CHECK(QRectF(QPointF{}, panel->size()).adjusted(-.75, -.75, .75, .75).contains(emptyRect) &&
+                      std::abs(emptyRect.center().y() - panel->height() / 2) <= 1.5,
+                      "The initial selection message is centered and fully inside Details");
+                CHECK(!item(panel, QStringLiteral("valueTableHeader")) &&
+                      !item(panel, QStringLiteral("emptyValueLabel")),
+                      "Unselected Details shows neither empty table headings nor a collapsed table message");
+                CHECK(peer.requests() == metadataRequests && peer.commands() == 0 && peer.services() == 0 && peer.writes() == 0,
+                      "Empty Details layout performs no device operation");
+                observations.append(QJsonObject{{"width", width}, {"emptyDetails", metrics(empty)}});
+                save(*window, output, QStringLiteral("details-empty-%1.png").arg(width));
+            }
+            CHECK(window->setProperty("page", QStringLiteral("tree")), "Actual Device tree page can be shown");
+            auto* treePanel = item(window->contentItem(), QStringLiteral("deviceTreePanel"));
+            CHECK(treePanel && !treePanel->property("previewValues").toBool(),
+                  "Client-style Device table starts with metadata-only previews disabled");
+            for (const int width : {900, 600, 320}) {
+                window->resize(width, 480); QTest::qWait(70);
+                auto* endpointTree = item(treePanel, QStringLiteral("endpointTree"));
+                CHECK(endpointTree, "Client-style Device TreeView exists");
+                script(endpointTree, QStringLiteral("expandRecursively(0, 2); forceLayout()")); QTest::qWait(50);
+                CHECK(item(treePanel, QStringLiteral("endpointColumnHeaders")), "Device table has explicit column headers");
+                for (int column = 0; column < 4; ++column)
+                    CHECK(item(treePanel, QStringLiteral("endpointColumnHeader_%1").arg(column)),
+                          "Every Device table column remains materialized at narrow widths");
+                CHECK(!item(treePanel, QStringLiteral("endpointColumnHeader_4"), {}, false),
+                      "Device table keeps four columns without an age column");
+                const auto voltage = item(endpointTree, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
+                CHECK(voltage && voltage->property("tableMode").toBool() && !voltage->property("twoLines").toBool(),
+                      "Scalar Field uses a single aligned table row rather than stacked metadata");
+                const auto typeCell = item(voltage, QStringLiteral("endpointRowType"));
+                const auto valueCell = item(voltage, QStringLiteral("endpointRowValue"));
+                CHECK(typeCell && typeCell->property("text").toString() == QStringLiteral("f32"),
+                      "Client-style Device table retains the exact Field type before reading");
+                CHECK(valueCell && valueCell->property("text").toString().isEmpty(),
+                      "Metadata-only Device table does not fabricate a current value");
+                const auto accessCell = item(voltage, QStringLiteral("endpointRowAccess"));
+                CHECK(accessCell && accessCell->property("text").toString() == QStringLiteral("r-"),
+                      "Device Field access uses its actual readable/writeable flags");
+                CHECK(peer.requests() == metadataRequests && peer.commands() == 0 && peer.services() == 0,
+                      "Device metadata layout and expansion perform no operation");
+                save(*window, output, QStringLiteral("tree-metadata-%1.png").arg(width));
+            }
+            window->resize(600, 480); QTest::qWait(70);
+            CHECK(treePanel->setProperty("previewValues", true), "Visible Device preview can be enabled explicitly");
+            CHECK(await([&] {
+                const auto voltage = item(treePanel, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
+                return voltage && voltage->property("previewValue").toString() == QStringLiteral("230");
+            }), "Real background FieldRead supplies the visible Voltage value");
+            for (const int width : {900, 600, 320}) {
+                window->resize(width, 480); QTest::qWait(70);
+                auto* endpointTree = item(treePanel, QStringLiteral("endpointTree"));
+                const auto voltage = item(endpointTree, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
+                CHECK(voltage && voltage->property("shownValue").toString() == QStringLiteral("230"),
+                      "Actual cached Field value is retained across Device table widths");
+                CHECK(peer.commands() == 0 && peer.services() == 0, "Device previews never execute Command or Service");
+                if (width == 320)
+                    CHECK(endpointTree->property("contentWidth").toDouble() > endpointTree->width() &&
+                          item(treePanel, QStringLiteral("endpointHorizontalScroll")),
+                          "Narrow Device table keeps its columns reachable by horizontal scrolling");
+                if (width == 900) {
+                    const auto scrollbar = item(treePanel, QStringLiteral("endpointHorizontalScroll"), {}, false);
+                    CHECK(scrollbar && script(scrollbar, QStringLiteral("policy === ScrollBar.AlwaysOff")).toBool(),
+                          "A fitting wide Device table suppresses fractional-overflow horizontal bars");
+                }
+                observations.append(QJsonObject{{"width", width}, {"deviceTree", metrics(endpointTree)}});
+                save(*window, output, QStringLiteral("tree-table-%1.png").arg(width));
+            }
+            script(treePanel, QStringLiteral("showColumn(3)")); QTest::qWait(40);
+            const auto scrolledTree = item(treePanel, QStringLiteral("endpointTree"));
+            CHECK(scrolledTree && scrolledTree->property("contentX").toDouble() > 0,
+                  "The Access column can actually be brought into the narrow viewport");
+            save(*window, output, QStringLiteral("tree-table-320-scrolled.png"));
+            CHECK(treePanel->setProperty("previewValues", false), "Background Device previews can be stopped");
+            CHECK(window->setProperty("page", QStringLiteral("details")), "Details returns after the Device tree is hidden");
+            CHECK(await([&] { return !connection.busy(); }), "Any accepted preview has drained before foreground Details");
+            auto requests = peer.requests();
+            const auto config = endpoint(provider->endpoints(), QStringLiteral("Config"));
+            CHECK(config.isValid() && provider->selectEndpoint(config), "Field selection is accepted without a read");
+            for (const int width : {600, 480, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                auto* tree = item(panel, QStringLiteral("metadataTree")); expand(tree);
+                std::printf("Details metadata: width=%d rows=%d values=%d definitions=%d rootValid=%d children=%d canFetch=%d type=%s\n",
+                    width, tree->property("rows").toInt(), provider->values()->rowCount(),
+                    provider->definitions()->rowCount(), provider->definitionRootIndex().isValid(),
+                    provider->definitions()->rowCount(provider->definitions()->index(0, 0, provider->definitionRootIndex())),
+                    provider->definitions()->canFetchMore(provider->definitions()->index(0, 0, provider->definitionRootIndex())),
+                    qPrintable(provider->selectionInfo().value(QStringLiteral("typeText")).toString()));
+                std::fflush(stdout);
+                CHECK(tree->property("rows").toInt() > 1 && provider->values()->rowCount() == 0,
+                      "Unread Field shows expanded schema children without fake payload");
+                CHECK(item(panel, QStringLiteral("valueTableHeader")) &&
+                      item(panel, QStringLiteral("definitionUnreadNote")),
+                      "Unread metadata uses the same explicit table header and compact unread state");
+                CHECK(item(panel, QStringLiteral("endpointHelp")) && !item(panel, QStringLiteral("endpointNote")),
+                      "Operation help is available on demand without a permanent prose block");
+                const auto edit = item(panel, QStringLiteral("editButton"));
+                CHECK(edit && !edit->isEnabled(), "An unread writable Field keeps Edit visible but requires an initial Read");
+                if (width == 320)
+                    CHECK(tree->property("contentWidth").toDouble() > tree->width(),
+                          "Narrow metadata retains a logical table width with horizontal scrolling");
+                CHECK(peer.requests() == requests && peer.services() == 0 && peer.writes() == 0,
+                      "Metadata selection/expansion/resizing sends no device operation");
+                save(*window, output, QStringLiteral("details-unread-%1.png").arg(width));
+            }
+            const auto current = endpoint(provider->endpoints(), QStringLiteral("Current"));
+            CHECK(current.isValid() && provider->selectEndpoint(current),
+                  "A read-only scalar Field opens without a request");
+            const auto currentInfo = provider->selectionInfo();
+            CHECK(currentInfo.value(QStringLiteral("typeText")).toString() == QStringLiteral("f32") &&
+                  currentInfo.value(QStringLiteral("readable")).toBool() &&
+                  !currentInfo.value(QStringLiteral("writable")).toBool(),
+                  "Current exposes its actual f32 and read-only metadata before a read");
+            for (const int width : {600, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                const auto definition = item(panel, QStringLiteral("metadataTree")); expand(definition);
+                CHECK(definition->property("rows").toInt() == 1 && provider->values()->rowCount() == 0,
+                      "Unread scalar presents one definition rather than a fabricated value");
+                const auto unread = item(definition, QStringLiteral("metadataValueLabel"));
+                CHECK(unread && unread->property("text").toString() == QString(QChar(0x2014)) &&
+                      unread->property("horizontalAlignment").toInt() == Qt::AlignRight,
+                      "Unread numeric values keep their dash aligned with the numeric Value column");
+                CHECK(!item(panel, QStringLiteral("editButton")),
+                      "A known read-only Field hides the inapplicable Edit action");
+                CHECK(peer.requests() == requests && peer.writes() == 0,
+                      "Opening and laying out read-only scalar metadata performs no device operation");
+                save(*window, output, QStringLiteral("current-unread-%1.png").arg(width));
+            }
+            QSignalSpy read(provider, &ux::DynamicConfiguratorProvider::readFinished);
+            const auto refresh = item(panel, QStringLiteral("refreshButton"));
+            CHECK(refresh && refresh->isEnabled() && refresh->property("text").toString() == QStringLiteral("Read"),
+                  "Unread read-only Field exposes an explicit Read action");
+            const auto readPoint = refresh->mapToScene(QPointF(refresh->width()/2, refresh->height()/2));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, readPoint.toPoint());
+            CHECK(await([&] { return read.size() == 1 && !provider->busy(); }) &&
+                  read.first().first().toBool() && peer.requests() == requests + 1,
+                  "One explicit Refresh publishes exactly one actual FieldRead");
+            const auto currentValue = provider->values()->index(0, 0);
+            CHECK(currentValue.data(ux::ValueModel::ValueRole).toString() == QStringLiteral("2") &&
+                  !currentValue.data(ux::ValueModel::EditableRole).toBool(),
+                  "Actual Current reading is 2 and remains read-only");
+            requests = peer.requests();
+            for (const int width : {600, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                const auto value = item(panel, QStringLiteral("valueTree")); expand(value);
+                CHECK(value->property("rows").toInt() == 1 && !item(panel, QStringLiteral("scalarEditor")),
+                      "Read-only scalar uses a normal value row without a writable input");
+                const auto refreshAction = item(panel, QStringLiteral("refreshButton"));
+                CHECK(!item(panel, QStringLiteral("editButton")) && refreshAction &&
+                      refreshAction->property("text").toString() == QStringLiteral("Refresh"),
+                      "After reading, the read-only Field offers Refresh without an Edit action");
+                CHECK(peer.requests() == requests && read.size() == 1 && peer.writes() == 0,
+                      "Resizing the owned scalar value neither rereads nor writes it");
+                save(*window, output, QStringLiteral("current-read-%1.png").arg(width));
+            }
+            const auto service = endpoint(provider->endpoints(), QStringLiteral("Scale"));
+            CHECK(service.isValid() && provider->selectEndpoint(service), "Actual Service request opens without a call");
+            const auto requestRoot = provider->values()->index(0, 0);
+            if (provider->values()->canFetchMore(requestRoot)) provider->values()->fetchMore(requestRoot);
+            CHECK(provider->values()->rowCount(requestRoot) == 2, "Actual Scale request has exactly two scalar members");
+            for (const int width : {600, 480, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                auto* tree = item(panel, QStringLiteral("valueTree")); expand(tree);
+                CHECK(tree->property("rows").toInt() == 3, "Request root and both input rows remain expanded");
+                rowGeometry(tree, QStringLiteral("Request"), false);
+                rowGeometry(tree, QStringLiteral("value"), true);
+                rowGeometry(tree, QStringLiteral("factor"), true);
+                CHECK(tree->height() + .75 >= tree->property("contentHeight").toDouble(),
+                      "Three request rows have a positive full-height viewport at 380 px");
+                CHECK(!item(panel, QStringLiteral("applyButton")) && !item(panel, QStringLiteral("cancelEditButton")),
+                      "Field Apply/Cancel actions are absent for Service input");
+                CHECK(item(panel, QStringLiteral("emptyResponseLabel")) &&
+                      !item(panel, QStringLiteral("responseTree")),
+                      "An uncalled Service uses a compact empty response rather than an empty table");
+                CHECK(peer.requests() == requests && peer.services() == 0,
+                      "Opening/resizing request controls does not execute Service");
+                observations.append(QJsonObject{{"width", width}, {"request", metrics(tree)},
+                    {"response", metrics(item(panel, QStringLiteral("responseTree"), {}, false))}});
+                save(*window, output, QStringLiteral("service-request-%1.png").arg(width));
+            }
+            window->resize(600, 380); QTest::qWait(60);
+            auto* tree = item(panel, QStringLiteral("valueTree"));
+            keyboardRows(*window, tree, provider->values(), QStringLiteral("Request"), QStringLiteral("valueRow"), true);
+            CHECK(peer.requests() == requests && peer.services() == 0,
+                  "Native request navigation and expansion perform no device operation");
+            type(*window, item(item(tree, QStringLiteral("valueRow"), QStringLiteral("value")), QStringLiteral("scalarEditor")), "2");
+            tree = item(panel, QStringLiteral("valueTree"));
+            type(*window, item(item(tree, QStringLiteral("valueRow"), QStringLiteral("factor")), QStringLiteral("scalarEditor")), "3");
+            std::printf("Details prepared arguments: value=%s factor=%s\n",
+                qPrintable(member(provider->values(), QStringLiteral("value")).data(ux::ValueModel::EditorTextRole).toString()),
+                qPrintable(member(provider->values(), QStringLiteral("factor")).data(ux::ValueModel::EditorTextRole).toString()));
+            std::fflush(stdout);
+            CHECK(member(provider->values(), QStringLiteral("value")).data(ux::ValueModel::EditorTextRole) == "2" &&
+                  member(provider->values(), QStringLiteral("factor")).data(ux::ValueModel::EditorTextRole) == "3",
+                  "Native text input prepares the exact Service arguments");
+            QSignalSpy finished(provider, &ux::DynamicConfiguratorProvider::serviceFinished);
+            auto* call = item(panel, QStringLiteral("callServiceButton"));
+            CHECK(call && call->isEnabled(), "Explicit Call is enabled for valid prepared arguments");
+            const auto callPoint = call->mapToScene(QPointF(call->width()/2, call->height()/2));
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, callPoint.toPoint());
+            CHECK(await([&] { return finished.count() == 1 && !provider->busy(); }) && peer.services() == 1,
+                  "One explicit native click performs one actual Service call");
+            CHECK(member(provider->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole) == "6",
+                  "Owned actual Service response contains result 6");
+            for (const int width : {600, 480, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                auto* response = item(panel, QStringLiteral("responseTree")); expand(response);
+                CHECK(response->height() > 0 && response->property("rows").toInt() == 2 &&
+                      response->height() + .75 >= response->property("contentHeight").toDouble(),
+                      "Response root and result both fit their full-height viewport");
+                const auto request = item(panel, QStringLiteral("valueTree"));
+                CHECK(request && request->height() + .75 >= request->property("contentHeight").toDouble(),
+                      "Both prepared input rows remain fully allocated after a response is owned");
+                rowGeometry(response, QStringLiteral("Response"), false, QStringLiteral("responseRow"));
+                rowGeometry(response, QStringLiteral("result"), false, QStringLiteral("responseRow"));
+                if (width == 600)
+                    keyboardRows(*window, response, provider->responses(), QStringLiteral("Response"), QStringLiteral("responseRow"), false);
+                observations.append(QJsonObject{{"width", width}, {"responseAfterCall", metrics(response)}});
+                CHECK(finished.count() == 1 && peer.services() == 1, "Presentation changes never replay the Service");
+                save(*window, output, QStringLiteral("service-response-%1.png").arg(width));
+            }
+            const auto command = endpoint(provider->endpoints(), QStringLiteral("SetEnabled"));
+            CHECK(command.isValid() && provider->selectEndpoint(command),
+                  "A real bool Command request opens without execution");
+            for (const int width : {480, 320}) {
+                window->resize(width, 380); QTest::qWait(70);
+                auto* request = item(panel, QStringLiteral("valueTree")); expand(request);
+                const auto enabled = item(request, QStringLiteral("valueRow"), QStringLiteral("enabled"));
+                const auto choice = item(enabled, QStringLiteral("valueChoice"));
+                CHECK(choice && choice->isEnabled() &&
+                      choice->property("currentText").toString() == (width == 480 ? QStringLiteral("false (0)") : QStringLiteral("true (1)")),
+                      "Client-style bool editor shows both the name and transmitted code");
+                const auto popup = choice->property("popup").value<QObject*>();
+                CHECK(popup, "The actual style supplies a bool choice popup");
+                const auto point = choice->mapToScene(QPointF(choice->width()/2, choice->height()/2));
+                CHECK(QRectF(QPointF{}, window->size()).contains(point), "Bool dropdown is reachable in the narrow viewport");
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+                CHECK(await([&] { return popup->property("visible").toBool(); }), "Native click opens the bool choices");
+                save(*window, output, QStringLiteral("command-bool-popup-%1.png").arg(width));
+                if (width == 480) {
+                    QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Return);
+                    CHECK(await([&] {
+                        return !popup->property("visible").toBool() &&
+                            member(provider->values(), QStringLiteral("enabled")).data(ux::ValueModel::EditorTextRole).toString() == QStringLiteral("true");
+                    }), "Selecting true changes only the exact local bool draft");
+                } else {
+                    QTest::keyClick(window, Qt::Key_Escape);
+                    CHECK(await([&] { return !popup->property("visible").toBool(); }), "Escape closes the bool popup without execution");
+                }
+                CHECK(peer.commands() == 0 && peer.services() == 1 && finished.size() == 1,
+                      "Viewing and changing a bool draft never executes Command or replays Service");
+            }
+            window->close(); engine.reset(); connection.disconnect(); peer.stop();
+        }
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); QTest::qWait(20);
+        CHECK(warnings.count() == 0, "Zero QML/native warnings including component teardown");
+        passed = true;
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "Details UI failure: %s\n", error.what());
+    }
+    if (!output.isEmpty()) {
+        QDir().mkpath(output);
+        QFile file(QDir(output).filePath(QStringLiteral("details-geometry.json")));
+        if (!file.open(QIODevice::WriteOnly)) passed = false;
+        else if (file.write(QJsonDocument(QJsonObject{{"passed", passed}, {"checks", int(checkCount)},
+                 {"warnings", int(warnings.count())}, {"hardware", false}, {"observations", observations}}).toJson()) < 0) passed = false;
+    }
+    std::printf("Client Details UI checks=%u warnings=%u passed=%d\n", checkCount, warnings.count(), passed);
+    return passed ? 0 : 1;
+}

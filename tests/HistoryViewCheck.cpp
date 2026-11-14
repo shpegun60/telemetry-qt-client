@@ -852,6 +852,91 @@ void multiLiveTail(ProjectState &project, const Fixture &source) {
   CHECK(view.viewportMaximum() == fixedEnd && !view.follow());
   CHECK(f.finish(store));
 }
+void categoricalHistory(ProjectState &project, const Fixture &source) {
+  auto c = source.context;
+  c.relativeDatabase = QStringLiteral("devices/source_1/recordings/states.sqlite");
+  c.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  c.initialSession.fields = {{1, "state", "Enabled", RecordedScalar::Boolean, false},
+      {2, "state", "Mode", RecordedScalar::S64, true}, {3, "state", "Huge", RecordedScalar::U64, true}};
+  c.initialSession.fields[1].labels = {{QByteArray::fromHex("0100000000000000"), "Ready"},
+      {QByteArray::fromHex("ffffffffffffffff"), "Fault"}};
+  c.initialSession.fields[1].labelsComplete = true;
+  c.initialSession.fields[2].labels = {{QByteArray::fromHex("ffffffffffffffff"), "Full"}};
+  c.initialSession.fields[2].labelsComplete = true;
+  RecordingStore store; CHECK(store.start(c));
+  CHECK(waitFor([&] { return store.progress().state == RecordingStore::State::Recording; }));
+  for (int i = 1; i <= 3; ++i) {
+    RecordedFrame f; f.sequence = f.cycle = i; f.session = 1; f.count = 3;
+    f.completedNs = c.monotonicOriginNs + (2 * i - 1) * 1000000000LL; f.startedNs = f.completedNs - 1; f.utcMs = 1000 + i;
+    f.rows[0].field = 1; f.rows[0].width = 1; f.rows[0].raw[0] = i == 1 ? 0 : 1;
+    f.rows[1].field = 2; f.rows[1].width = 8;
+    if (i == 2) f.rows[1].raw.fill(0xff); else f.rows[1].raw[0] = i == 1 ? 1 : 2;
+    f.rows[2].field = 3; f.rows[2].width = 8; f.rows[2].raw.fill(0xff);
+    CHECK(store.submit(f) == RecordingStore::Submission::Queued);
+  }
+  CHECK(store.stop() && waitFor([&] { return store.progress().state == RecordingStore::State::Finished; }));
+  HistoryView view(&project); CHECK(view.open(store.progress().databasePath)); idle(view);
+  const auto index = [&](quint32 id) { return checks::MultiHistoryFixture::index(view, c.runId, 1, id); };
+  CHECK(view.select(index(2))); idle(view);
+  CHECK(view.traces().size() == 1 && view.traces()[0].toMap().value("step").toBool());
+  CHECK(view.viewport(1.5, 2.5)); idle(view);
+  const auto held = view.points();
+  CHECK(held.size() == 2);
+  if (held.size() == 2) {
+    CHECK(held.front().toMap().value("x").toDouble() == 1 && held.front().toMap().value("y").toDouble() == 1);
+    CHECK(held.back().toMap().value("x").toDouble() == 3 && held.back().toMap().value("y").toDouble() == -1);
+  }
+  CHECK(view.cursor(2.5, "held-ready")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("Ready (1)"));
+  CHECK(view.cursorResult().value("sampleX").toDouble() == 1);
+  CHECK(view.cursor(3, "fault")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("Fault (-1)"));
+  CHECK(view.setSeriesTransform(view.focusedKey(), 3, 4));
+  CHECK(view.cursorResult().value("displayText").toString() == "1");
+  CHECK(view.cursorResult().value("text").toString().startsWith("Fault (-1)"));
+  CHECK(view.cursor(5, "unknown")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("Unknown (2)"));
+  CHECK(view.select(index(1))); idle(view); CHECK(view.cursor(2.5, "false")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("false (0)"));
+  CHECK(view.cursor(3, "true")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("true (1)"));
+  CHECK(view.select(index(3))); idle(view); CHECK(view.cursor(2.5, "huge")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("Full (18446744073709551615)"));
+  CHECK(view.cursorResult().value("displayState").toString() == "notPlottable");
+}
+void categoricalSharedTail(ProjectState &project, const Fixture &source) {
+  auto c = source.context;
+  c.relativeDatabase = QStringLiteral("devices/source_1/recordings/states-tail.sqlite");
+  c.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  c.initialSession.fields = {{1, "state", "Early", RecordedScalar::Boolean, false},
+                            {2, "state", "Late", RecordedScalar::U8, true}};
+  RecordingStore store; CHECK(store.start(c));
+  CHECK(waitFor([&] { return store.progress().state == RecordingStore::State::Recording; }));
+  for (int i = 0; i < 4; ++i) {
+    RecordedFrame frame; frame.sequence = frame.cycle = i + 1; frame.session = 1; frame.count = 1;
+    const qint64 seconds = i == 0 ? 0 : i == 1 ? 95 : i == 2 ? 100 : 108;
+    frame.completedNs = c.monotonicOriginNs + seconds * 1000000000LL;
+    frame.startedNs = frame.completedNs; frame.utcMs = 1000 + i;
+    frame.rows[0].field = i == 3 ? 2 : 1; frame.rows[0].width = 1;
+    frame.rows[0].raw[0] = i == 1 || i == 3 ? 1 : 0;
+    CHECK(store.submit(frame) == RecordingStore::Submission::Queued);
+  }
+  CHECK(store.stop() && waitFor([&] { return store.progress().state == RecordingStore::State::Finished; }));
+  HistoryView view(&project); CHECK(view.open(store.progress().databasePath)); idle(view);
+  const auto first = checks::MultiHistoryFixture::index(view, c.runId, 1, 1);
+  const auto second = checks::MultiHistoryFixture::index(view, c.runId, 1, 2);
+  CHECK(view.select(first)); CHECK(view.addSeries(second)); idle(view);
+  view.setFollow(true); idle(view);
+  CHECK(view.viewportMinimum() == 98 && view.viewportMaximum() == 108);
+  const auto points = view.points();
+  CHECK(points.size() == 2);
+  if (points.size() == 2) {
+    CHECK(points.front().toMap().value("x").toDouble() == 95 && points.front().toMap().value("y").toDouble() == 1);
+    CHECK(points.back().toMap().value("x").toDouble() == 100 && points.back().toMap().value("y").toDouble() == 0);
+  }
+  CHECK(view.cursor(99, "shared-held")); idle(view);
+  CHECK(view.cursorResult().value("text").toString().startsWith("true (1)") && view.cursorResult().value("sampleX").toDouble() == 95);
+}
 
 } // namespace
 int main(int argc, char **argv) {
@@ -873,6 +958,8 @@ int main(int argc, char **argv) {
   queryAdmissionReentrancy(project, f);
   displayTransforms(project);
   multiLiveTail(project, f);
+  categoricalHistory(project, f);
+  categoricalSharedTail(project, f);
   CHECK(warnings == 0);
   std::printf("HistoryView: %d checks, %d failures, %d Qt warnings\n", checkCount,
               failures, warnings);

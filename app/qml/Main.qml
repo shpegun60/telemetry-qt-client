@@ -34,6 +34,10 @@ ApplicationWindow {
     readonly property bool restartLayoutRestored: workspaceState.restored
     readonly property bool layoutReady: workspaceState.ready
     readonly property string currentPerspective: workspaceState.currentKey
+    // New/reset layouts show the default table columns without requiring a
+    // splitter drag. Saved layouts keep their owner's chosen widths.
+    readonly property int defaultTreeWidth: Math.ceil(Type.bodyPixels * 36 + 2 * Type.padding + Type.spacing)
+    readonly property int defaultDetailsWidth: Math.ceil(Type.bodyPixels * 30 + 2 * Type.padding)
     palette.window: Theme.surfaceWindow
     palette.windowText: Theme.textPrimary
     palette.base: Theme.surface
@@ -720,8 +724,8 @@ ApplicationWindow {
             Qt.callLater(function() {
                 // InitialOption sizes are insertion preferences, not retained
                 // splitter widths. Size the final visible groups before capture.
-                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
-                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(300, 0), Qt.LeftEdge).width <= 0 ||
+                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(window.defaultTreeWidth, 0), Qt.RightEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(window.defaultDetailsWidth, 0), Qt.LeftEdge).width <= 0 ||
                     workspaceState.sizeDefaultDock("telemetry.watch", Qt.size(0, Math.round(docks.height * 0.28)), Qt.TopEdge).height <= 0 ||
                     !workspaceState.saveDefault("measure"))
                     return
@@ -747,8 +751,8 @@ ApplicationWindow {
                 problemsDock.addDockWidgetAsTab(transfersDock)
                 problemsDock.addDockWidgetAsTab(logDock)
                 window.showDock(window.problemsModel.count > 0 ? problemsDock : logDock)
-                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(300, 0), Qt.RightEdge).width <= 0 ||
-                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(300, 0), Qt.LeftEdge).width <= 0 ||
+                if (workspaceState.sizeDefaultDock("telemetry.tree", Qt.size(window.defaultTreeWidth, 0), Qt.RightEdge).width <= 0 ||
+                    workspaceState.sizeDefaultDock("telemetry.endpoint", Qt.size(window.defaultDetailsWidth, 0), Qt.LeftEdge).width <= 0 ||
                     workspaceState.sizeDefaultDock("telemetry.problems", Qt.size(0, Math.round(docks.height * 0.30)), Qt.TopEdge).height <= 0)
                     return
                 if (workspaceState.saveDefault("diagnose") && workspaceState.initialize() && project.active)

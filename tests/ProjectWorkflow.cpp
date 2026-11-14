@@ -15,6 +15,7 @@
 #include <QtCore/QItemSelectionModel>
 #include <QtCore/QScopeGuard>
 #include <QtCore/QPointer>
+#include <QtCore/QPersistentModelIndex>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtGui/QKeyEvent>
@@ -332,13 +333,49 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
             }
             return true;
         };
+        const bool removeMenu = openMenu(QStringLiteral("context-target.txt"));
+        const QPersistentModelIndex removedIndex(expression(panel, QStringLiteral("contextIndex")).value<QModelIndex>());
         auto before = removing;
-        check(openMenu(QStringLiteral("context-target.txt")) && QFile::remove(target) &&
-              await([&] { return removing > before && !menu->property("visible").toBool(); }) && cleared() && disabled(),
-              "removing the menu target releases it before row removal and disables file actions");
+        const auto removeLayouts = layouts, removeResets = resets;
+        const bool removedTarget = removeMenu && QFile::remove(target);
+        // QFileSystemModel's asynchronous update can reach this sorted proxy
+        // as either a row removal or a layout invalidation. Both invalidate a
+        // borrowed plain QModelIndex, and the before-change observers above
+        // must see it released in either case. File disappearance alone is not
+        // sufficient: wait for that real model notification and the new tree.
+        const bool removalObserved = removedTarget &&
+            await([&] { return (removing > before || layouts > removeLayouts || resets > removeResets) &&
+                               !menu->property("visible").toBool() &&
+                               model.pathAt(removedIndex).isEmpty(); });
+        std::printf("project context removal: menu=%d removed=%d signal=%d removing=%d layouts=%d resets=%d visible=%d cleared=%d disabled=%d identityActionable=%d\n",
+                    removeMenu, removedTarget, removalObserved, removing - before,
+                    layouts - removeLayouts, resets - removeResets,
+                    menu->property("visible").toBool(), cleared(), disabled(),
+                    !model.pathAt(removedIndex).isEmpty());
+        check(removeMenu && removedTarget && removalObserved && cleared() && disabled(),
+              "removing the menu target releases it before model invalidation and disables file actions");
+        const bool insertMenu = openMenu(QStringLiteral("context-sibling.txt"));
+        const QPersistentModelIndex insertionParent(expression(panel, QStringLiteral("contextIndex")).value<QModelIndex>().parent());
         before = inserting;
-        check(openMenu(QStringLiteral("context-sibling.txt")) && put(inserted, "inserted\n") &&
-              await([&] { return inserting > before && !menu->property("visible").toBool(); }) && cleared() && disabled(),
+        const auto insertLayouts = layouts, insertResets = resets;
+        const bool insertedSibling = insertMenu && put(inserted, "inserted\n");
+        const auto insertedInModel = [&] {
+            for (int row = 0; row < model.rowCount(insertionParent); ++row) {
+                const auto index = model.index(row, 0, insertionParent);
+                if (model.data(index, telemetry_client::ProjectFilesModel::NameRole) == QStringLiteral("000-context-added.txt") &&
+                    model.filePathAt(index) == inserted) return true;
+            }
+            return false;
+        };
+        const bool insertionObserved = insertedSibling &&
+            await([&] { return (inserting > before || layouts > insertLayouts || resets > insertResets) &&
+                               !menu->property("visible").toBool() &&
+                               insertedInModel(); });
+        std::printf("project context insertion: menu=%d inserted=%d signal=%d inserting=%d layouts=%d resets=%d visible=%d cleared=%d disabled=%d\n",
+                    insertMenu, insertedSibling, insertionObserved, inserting - before,
+                    layouts - insertLayouts, resets - insertResets,
+                    menu->property("visible").toBool(), cleared(), disabled());
+        check(insertMenu && insertedSibling && insertionObserved && cleared() && disabled(),
               "inserting an earlier sibling releases the plain index before row identity changes");
         before = layouts;
         const bool sortMenu = openMenu(QStringLiteral("context-sibling.txt"));

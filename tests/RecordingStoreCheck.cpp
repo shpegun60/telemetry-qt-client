@@ -289,6 +289,9 @@ void rawDataOwnership(const QString& root)
     QString admission = QStringLiteral("borrowed-admission");
     QString group = QStringLiteral("borrowed.group"), name = QStringLiteral("BorrowedName");
     QByteArray fingerprint = QByteArray::fromHex("feed0123456789ab");
+    QByteArray enumRaw = QByteArray::fromHex("ffff");
+    QString enumName = QStringLiteral("FrozenFault");
+    enumRaw.detach(); enumName.detach();
     for (auto* buffer : {&source, &confidence, &native, &admission, &group, &name}) buffer->detach();
     parameters.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     parameters.sourceId = QString::fromRawData(source.constData(), source.size());
@@ -298,12 +301,16 @@ void rawDataOwnership(const QString& root)
     parameters.initialSession.fields[0].group = QString::fromRawData(group.constData(), group.size());
     parameters.initialSession.fields[0].name = QString::fromRawData(name.constData(), name.size());
     parameters.initialSession.fingerprint = QByteArray::fromRawData(fingerprint.constData(), fingerprint.size());
+    parameters.initialSession.fields[4].labels = {{QByteArray::fromRawData(enumRaw.constData(), enumRaw.size()),
+        QString::fromRawData(enumName.constData(), enumName.size())}};
+    parameters.initialSession.fields[4].labelsComplete = true;
     RecordingStore store;
     CHECK(store.start(parameters));
     // The pre-existing writer prevents the worker from reaching run/session
     // inserts until all caller-owned raw buffers have been overwritten.
     source.fill(u'X'); confidence.fill(u'X'); native.fill(u'X'); admission.fill(u'X');
     group.fill(u'X'); name.fill(u'X'); fingerprint.fill(char(0x55));
+    enumRaw.fill(char(0)); enumName.fill(u'X');
     blocker.query(QStringLiteral("COMMIT"));
     CHECK(waitFor([&] { return store.progress().state != RecordingStore::State::Starting; }) &&
         store.progress().state == RecordingStore::State::Recording);
@@ -313,6 +320,9 @@ void rawDataOwnership(const QString& root)
     CHECK(blocker.scalar(QStringLiteral("SELECT fingerprint FROM sessions WHERE run=? AND key=1"), {parameters.runId}).toByteArray() == QByteArray::fromHex("feed0123456789ab"));
     CHECK(blocker.scalar(QStringLiteral("SELECT grp FROM fields WHERE run=? AND session=1 AND id=1"), {parameters.runId}).toString() == QStringLiteral("borrowed.group"));
     CHECK(blocker.scalar(QStringLiteral("SELECT name FROM fields WHERE run=? AND session=1 AND id=1"), {parameters.runId}).toString() == QStringLiteral("BorrowedName"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toString() == QStringLiteral("FrozenFault"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT raw FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toByteArray() == QByteArray::fromHex("ffff"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT complete FROM enum_metadata WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toInt() == 1);
     blocker.query(QStringLiteral("BEGIN IMMEDIATE"));
     CHECK(store.submit(frame(1)) == RecordingStore::Submission::Queued);
     auto next = session(2);
@@ -325,9 +335,14 @@ void rawDataOwnership(const QString& root)
     next.fields[0].group = QString::fromRawData(group.constData(), group.size());
     next.fields[0].name = QString::fromRawData(name.constData(), name.size());
     next.fingerprint = QByteArray::fromRawData(fingerprint.constData(), fingerprint.size());
+    enumRaw = QByteArray::fromHex("ffff"); enumName = QStringLiteral("NewMeaning");
+    enumRaw.detach(); enumName.detach();
+    next.fields[4].labels = {{QByteArray::fromRawData(enumRaw.constData(), enumRaw.size()),
+        QString::fromRawData(enumName.constData(), enumName.size())}};
     CHECK(store.beginSession(next));
     CHECK(store.submit(frame(2, 2)) == RecordingStore::Submission::Queued);
     native.fill(u'Y'); admission.fill(u'Y'); group.fill(u'Y'); name.fill(u'Y'); fingerprint.fill(char(0x66));
+    enumRaw.fill(char(0)); enumName.fill(u'Y');
     blocker.query(QStringLiteral("COMMIT"));
     CHECK(store.stop() && terminal(store) && store.progress().committed == 2);
     CHECK(blocker.scalar(QStringLiteral("SELECT native FROM sessions WHERE run=? AND key=2"), {parameters.runId}).toString() == QStringLiteral("next-native"));
@@ -335,6 +350,14 @@ void rawDataOwnership(const QString& root)
     CHECK(blocker.scalar(QStringLiteral("SELECT fingerprint FROM sessions WHERE run=? AND key=2"), {parameters.runId}).toByteArray() == QByteArray::fromHex("aabbccddeeff0011"));
     CHECK(blocker.scalar(QStringLiteral("SELECT grp FROM fields WHERE run=? AND session=2 AND id=1"), {parameters.runId}).toString() == QStringLiteral("next.group"));
     CHECK(blocker.scalar(QStringLiteral("SELECT name FROM fields WHERE run=? AND session=2 AND id=1"), {parameters.runId}).toString() == QStringLiteral("NextName"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=2 AND field=5"), {parameters.runId}).toString() == QStringLiteral("NewMeaning"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toString() == QStringLiteral("FrozenFault"));
+    auto invalidLabels = context(root);
+    invalidLabels.initialSession.fields[4].labels = {{QByteArray::fromHex("01"), QStringLiteral("wrong width")}};
+    RecordingStore invalidWidth; CHECK(!invalidWidth.start(invalidLabels));
+    invalidLabels.initialSession.fields[4].labels = {
+        {QByteArray::fromHex("ffff"), QStringLiteral("first")}, {QByteArray::fromHex("ffff"), QStringLiteral("duplicate")}};
+    RecordingStore duplicateLabel; CHECK(!duplicateLabel.start(invalidLabels));
     auto excessive = context(root);
     QString rawGroup(256, u'G'), rawName(256, u'N');
     excessive.initialSession.fields.clear();

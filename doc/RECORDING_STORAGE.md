@@ -15,7 +15,10 @@ the worker boundary. Metadata made with `fromRawData` is copied explicitly.
 The database, its WAL/SHM and ownership lock live together under
 `devices/<source-token>/recordings/<name>.sqlite` in the project. Linked path
 components and linked sidecars are refused. Existing unrelated databases are
-refused. The application id is `TLR1`, schema version 1.
+refused. The application id is `TLR1`, schema version 2. The readonly reader
+also accepts version 1. Starting an explicit new recording in an existing v1
+database transactionally adds enum metadata tables; previous raw samples and
+admissions remain unchanged and their missing dictionaries stay unavailable.
 
 Runs, admissions, field definitions, request completions and samples have
 separate identities. A field uses separate group/name strings and its native ID,
@@ -27,6 +30,16 @@ Aggregate client/dispatch/endpoint/codec/value statuses and per-item status/valu
 statuses are stored separately. Missing values have NULL raw data, not zero.
 Failed and drained completions retain their disposition; they are gaps for a
 measurement plot even when their response contained bytes.
+
+Version 2 adds `enum_metadata` and `enum_labels`, keyed by run/session/Field.
+Codes are exact declared-width little-endian BLOBs and names are copied before
+crossing the worker boundary. Each Field has at most 256 labels of at most 256
+UTF-16 code units; recording admission spends at most 512 KiB on optional label
+copies and marks a cut dictionary incomplete. This is a label-copy budget,
+not total recorder RAM. The existing 1 MiB admission metadata bound also counts
+retained vector/string/byte capacities. Aliases keep the first declared name.
+The readonly reader bounds each dictionary and rejects corrupt widths,
+ordinals, types and completion flags. It never refers to a live descriptor.
 
 ## Bounds and completion
 
@@ -57,9 +70,13 @@ not created. They validate application/schema identity and scalar metadata.
 
 Results retain exact raw bytes and separate status domains. Raw range queries
 have keyset continuation; nearest-sample queries use a deterministic earlier
-sample tie break. Plot ranges retain first/minimum/maximum/last points per
+sample tie break. Categorical cursor queries instead use the last retained
+sequence/ordinal at or before the requested time, including recorded gap
+events, within the same run/session. Numeric plot ranges retain first/minimum/maximum/last points per
 bucket and uninterrupted segment, with explicit gaps. This is a display
 envelope, not a replacement for the stored samples or an atomic device snapshot.
+Boolean and enum plot ranges bypass that envelope, retaining their bounded
+ordered observations and reporting partial data when the cap is reached.
 
 The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
 matching rows. Catalogue results have at most 4,096 series. Truncation and errors
@@ -79,6 +96,8 @@ together. Each requested curve decodes at most 1,000,000 matching rows per
 cycle; a full 16-curve cycle can therefore decode up to 16,000,000 rows. This is
 a work bound, not a 500 ms timing guarantee. Published points, including visual
 break markers, total at most 65,536. Hidden curves issue no plot/cursor queries.
+The renderer can expand those points into at most 131,056 step vertices; these
+derived corners do not cross into SQLite or the exact cursor-query path.
 Colors and selection are keyed by recorded identity rather than catalog row.
 The presentation keeps at most 2048 original plotting coordinates per curve
 (32,768 for the full basket) so color and `k*x+b` changes can reproject locally

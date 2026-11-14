@@ -43,6 +43,42 @@ that followup. Debug and Release builds also passed. These are local results,
 separate from remote CI and hardware; see the new
 [acceptance and source mapping](evidence/history-multi-2026-11-14/README.md).
 
+The categorical/history and tree-table follow-up is complete for its bounded
+software scope. New recordings freeze bounded enum
+dictionaries by recorded run/session/Field, while older recordings remain
+readable without invented names. Boolean and safely plottable enum histories
+use step/hold geometry and the bounded ordered categorical query reports partial
+results when it reaches its cap. Raw stored values are unchanged.
+
+The final dedicated Reader/View checks passed **1,027 RecordingHistory** and
+**1,325 HistoryView** assertions on Windows Qt 6.12/MinGW 15.1 and on Linux
+Qt 6.4.2 Core/Sql with GCC 13.3 ASan/UBSan and leak detection. The same 13 input
+hashes matched; the Linux result does not qualify Qt Quick/Graphs. The scoped
+receipts are `history-budget-02-acceptance.json` and
+`history-linux-asan-02/acceptance.json`.
+
+The actual-client TelemetryDark Device-tree/Details journey originally passed
+**340 checks with zero warnings and 22 captures**
+(`client-details-16/summary.json`): schema without reads, Current before/after
+one explicit Read, native Request/Response keyboard navigation, one Service
+call and local Boolean editing without Command execution. Its 269 source
+hashes remained unchanged. The final empty-state follow-up passed **361 checks
+with zero warnings**, including metadata before Read and native Service and
+Boolean editing. The full native client runner now passed **43/43 groups** with
+identical source inventories before and after. Normal Debug and verification
+builds use the existing `third-party` pins (SDK `8af1f45`, UX `859ba44`) without
+sibling-source overrides. The installed UX foundation passed 15/15 commands;
+the final strict UX source compatibility run passed all nine commands.
+
+Computer Use also verified the ordinary Debug application with a fresh default
+layout: all four tree columns were visible without resizing, and Current showed
+its definition before Read, then `2` and Refresh afterward. New/reset dock widths
+are improved; saved dock layouts retain the user's arrangement. Tree column
+widths and the Preview toggle are not yet persisted. See the completed
+[Device-tree/Details plan](DeviceTreeDetailsDesign.md) for the actual-window
+review and local receipts. These are local software results, not new remote CI
+or hardware qualification.
+
 The maintained checks under `tests/` cover project ownership and restoration,
 endpoint activation, recording storage, readonly historical queries, history
 presentation and the native recording window. They are separate evidence from
@@ -60,7 +96,7 @@ Historical receipts retain their original source identities. An old proposal's
 | Area | Implemented foundation | Still to implement |
 | --- | --- | --- |
 | Host workspace | Shared Actions/Views, command palette, saved perspectives, typed Problems/Log, guarded Device-tree/Details selection with independent Compare, compact defaults for new/reset layouts | Public UX command/view contexts; layout A's per-document docks and editor area; QML module/cache compilation |
-| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling; project recording and up to 16 historical curves with zoom/pan/exact cursor/Follow, independent colors and explicit display transforms | Full resizable measurement table, struct-member rows, lanes/separate axes, device time/validity, statistics, export and Grafana integration |
+| Measurement | Scalar Watchlist, sequential portions above 32 Fields, Dynamic row writes while polling; typed Boolean/enum drafts and bounded live step curves; project recording and up to 16 historical curves with frozen enum labels, exact cursor/Follow, independent colors and explicit display transforms | Full resizable measurement table, struct-member rows, lanes/separate axes, device time/validity, statistics, export and Grafana integration |
 | Project state | New/Open, project-owned working files, name settings, local file explorer, asynchronous import, saved watch names/interval/open files/layouts; exact recording database and saved history basket/colors/transforms/visibility/focus | Saved history viewport and retention policy; connection credentials remain outside project metadata |
 | Device files | List/Stat/Read/Write/Save through the session queue, transfers, format viewers, editing, files-only connections | Worker-thread parsing of large files, staged preparation/progressive table publication, the remaining files-only guidance and focus flows |
 | Simple application integration | SDK Qt and JS Sessions, ReadMany/Batch, shared UX providers and existing starters | QML-owned `TelemetrySession`, access by path, ready shared host server, the complete 15-minute starter |
@@ -113,7 +149,8 @@ at the current checkpoint.
 An earlier Creator session became unresponsive during repeated UI automation;
 its cause is unconfirmed. The clean standard-kit Build/Run above remained
 responsive. No accessibility or code model feature was disabled. Item 4 is now
-implemented within its stated overlay scope; item 5 remains next. A repeat
+implemented within its stated overlay scope; item 5 is implemented in UX
+`5003c7c` within the bounds below. A repeat
 Creator check after the multi-series slice was stopped by physical Escape in
 Computer Use, so that repeat UI journey is not claimed as passed. The normal
 Debug build itself passed.
@@ -153,6 +190,36 @@ Debug build itself passed.
    model data access, Commands and Services must never execute device operations.
    Cache entries carry session/schema identity, age and stale status; collapse,
    hiding and disconnect stop future demand while accepted work drains normally.
+   **14 November implementation:** one shared preview service per Session,
+   at most one pending read and 500 ms global attempt spacing, with a 5-second
+   refresh age. Cache payload is limited to 64 Fields/256 KiB, at most 8 KiB per
+   Field; this is not the component's total RAM. Local type expansion adds at
+   most 4,096 descendants in bounded pages. Details shows schema definitions
+   before Read, offers bool/enum name-and-code choices and separates exact input
+   from prepared F32/F64 text. Service request/response geometry and outcome
+   filtering were corrected. The complete installed UX runner passed locally
+   with 1,020 cache, 897 model and 478 native UI checks plus the existing suites;
+   the architect, consumer and designer reviewed this scope and seven captures.
+   Static provider parity, categorical graph rendering and hardware tests are
+   not claimed by that original preview slice. The current tree-table follow-up
+   uses four columns (Name, Value, Type, Access), keeps age/ordinary TTL staleness
+   out of the tree presentation, and reuses the cache's existing guarded demand.
+   Details shows Read before the first value, hides Edit for a known read-only
+   Field and supports keyboard navigation of definitions and owned values.
+6. **Categorical Watch and Trend presentation.** Reuse the typed bool/enum
+   editor metadata for Watch row writes. Add step/hold rendering for Boolean
+   and safely plottable enum values, retaining gaps and exact raw cursor values.
+   Historical enum names require metadata frozen for the recorded schema and
+   session; never borrow the currently connected device's names for old records.
+   **14 November local implementation:** Dynamic Watch editors share exact
+   Boolean/enum metadata; live curves retain at most 512 observations and at
+   most 1,023 step vertices. Historical curves use recorded version-2 enum
+   dictionaries, preserve version-1 reading, and select categorical cursor
+   values at or before the requested time. Bounded categorical queries retain
+   ordered observations instead of the numeric extrema envelope and explicitly
+   report a partial range. This does not rewrite raw SQLite values or infer
+   transitions between observations. The final 43-group client run and ordinary
+   Debug launch passed with the pinned libraries. Grafana remains deferred.
 
 The architect, designer and consumer review these slices. Each has its own
 acceptance evidence; this list does not mark unfinished work as implemented.

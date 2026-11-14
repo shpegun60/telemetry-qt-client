@@ -159,6 +159,7 @@ QVariantList HistoryView::traces() const {
                                 {"visible", trace.visible},
                                 {"multiplier", trace.multiplier},
                                 {"offset", trace.offset},
+                                {"step", trace.definition.enumeration || trace.definition.scalar == RecordedScalar::Boolean},
                                 {"points", trace.points},
                                 {"caption", trace.caption}});
   return value;
@@ -850,6 +851,8 @@ void HistoryView::pump() {
     query.runId = target.runId;
     query.session = target.session;
     query.field = target.field;
+    if (flight_->kind == Kind::Cursor && (target.enumeration || target.scalar == RecordedScalar::Boolean))
+      query.mode = HistoryRequest::Mode::AtOrBefore;
   }
   QPointer<HistoryView> alive(this);
   submitting_ = true;
@@ -908,8 +911,8 @@ QString HistoryView::exact(const HistorySeries &definition,
       break;
     }
     case RecordedScalar::Boolean:
-      text = bits == 0 ? QStringLiteral("false")
-             : bits == 1 ? QStringLiteral("true") : tr("Invalid Boolean");
+      text = bits == 0 ? QStringLiteral("false (0)")
+             : bits == 1 ? QStringLiteral("true (1)") : tr("Invalid Boolean");
       break;
     default: {
       const bool signedValue = definition.scalar == RecordedScalar::S8 ||
@@ -923,8 +926,13 @@ QString HistoryView::exact(const HistorySeries &definition,
         text = u'-' + QString::number(((~bits) & mask) + 1);
       } else
         text = QString::number(bits);
-      if (definition.enumeration)
-        text += tr(" (enum)");
+      if (definition.enumeration) {
+        const auto label = std::find_if(definition.labels.cbegin(), definition.labels.cend(),
+            [&](const auto& entry) { return entry.raw == point.raw; });
+        text = label != definition.labels.cend() ? label->name + QStringLiteral(" (") + text + u')'
+             : definition.labelsComplete ? tr("Unknown (%1)").arg(text)
+             : tr("%1 (enum; name unavailable)").arg(text);
+      }
       break;
     }
     }
@@ -1031,8 +1039,21 @@ void HistoryView::finishPlot(const Intent &intent) {
     trace.definition = result.series;
     trace.truncated = result.truncated;
     trace.recorded.reserve(result.points.size());
-    for (const auto &point : result.points) {
-      if (!included(point))
+    int leading = -1, trailing = -1;
+    const bool categorical = result.series.enumeration || result.series.scalar == RecordedScalar::Boolean;
+    if (categorical && intent.follow && samples) {
+      // Each LatestPlot used its own series tail. The common Follow viewport
+      // may start later: retain its latest real predecessor, not an older
+      // per-query anchor across an intervening observed state.
+      for (int i = 0; i < result.points.size(); ++i) {
+        const auto time = result.points[i].key.monotonicNs;
+        if (time < from) leading = i;
+        else if (time > through && trailing < 0) trailing = i;
+      }
+    }
+    for (int i = 0; i < result.points.size(); ++i) {
+      const auto &point = result.points[i];
+      if (!included(point) && i != leading && i != trailing)
         continue;
       const double x = seconds(point.key.monotonicNs, result.series.runMonotonicOriginNs);
       const bool valid = point.plot.has_value() && point.gap == HistoryPoint::Gap::None;
@@ -1096,6 +1117,8 @@ void HistoryView::finishCursor(const Intent &intent, const QString &error) {
       sample["state"] = measured ? QStringLiteral("value") : QStringLiteral("gap");
       sample["sampleX"] = seconds(point.key.monotonicNs, result.series.runMonotonicOriginNs);
       sample["text"] = exact(result.series, point);
+      if (result.series.enumeration || result.series.scalar == RecordedScalar::Boolean)
+        sample["text"] = sample["text"].toString() + tr("\nLast received sample at or before cursor");
     }
     samples.push_back(sample);
   }

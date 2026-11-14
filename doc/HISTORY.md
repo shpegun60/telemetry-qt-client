@@ -62,7 +62,9 @@ send a device request or rewrite the recording.
   keys pan while the graph has focus. **Fit** or **Home** shows the full range.
 - **Follow latest** reads newly committed data every 500 ms. Zooming or panning
   pauses it so incoming data does not move the range being inspected.
-- Hover to find each visible series' nearest stored sample. Each readout has
+- Hover to find each numeric series' nearest stored sample. Boolean and enum
+  curves use the last received sample at or before the cursor, so a future
+  state is never shown early. Each readout has
   its own sample time and status: the crosshair does not imply simultaneous
   measurements. Text comes from raw storage, not rounded plot coordinates.
   Time is shown relative to the run's PC monotonic origin.
@@ -80,13 +82,27 @@ transform is a presentation setting. Fields with very different
 ranges may be easier to inspect separately. A common Follow window ends at the
 latest sample among visible series; an older curve is not shifted to match it.
 
-The graph displays a bounded first/minimum/maximum/last envelope. It preserves
+Boolean and enum curves are marked **Step**. Their code is held between
+received samples, with a vertical change at the next observation and a break
+at a recorded failure. This is a display convention; transitions between
+device reads are unknown. Bool text includes `false (0)` or `true (1)`.
+New recordings freeze enum names and exact codes for their recorded session;
+unknown codes stay numeric. A bounded or older dictionary explicitly says
+**name unavailable** rather than borrowing names from a connected device.
+Display transforms still act on numeric codes; they never rename a transformed
+code as a different state. The original name/code and bytes stay in the readout.
+
+Numeric curves display a bounded first/minimum/maximum/last envelope. It preserves
 visible extrema and breaks rather than loading the entire database into QML.
+Categorical curves retain the bounded sequence of observations instead: an
+extrema envelope could silently discard a non-extreme enum state.
 An explicit truncation or query error is shown; a successful smaller result
 does not imply that the complete historical range was returned.
 
-Each curve has at most 4096 published points, including gap markers; the
-16-series view has at most 65,536. The reader executes one query at a time and
+Each curve has at most 4096 published observation/gap points; the 16-series
+view has at most 65,536. Step rendering adds display-only corners, at most
+8191 vertices per curve or 131,056 across 16 curves. Corners are not stored
+samples and never supply cursor values. The reader executes one query at a time and
 publishes a complete staged update, so a failed curve query cannot combine
 new results with old results from other curves. Follow's 500 ms interval is a
 requested refresh period, not a guaranteed completion time. Zoom, pan and

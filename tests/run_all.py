@@ -6,7 +6,10 @@
 The build directory must hold telemetry-qt-client-checks and
 telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON). Every
 check starts its own disposable emulated device; nothing contacts real hardware.
-On a machine without a display, set QT_QPA_PLATFORM=offscreen.
+The full suite needs a desktop and a working Qt Graphs renderer. Use the native
+Windows platform, or a real/Xvfb display on Linux. Do not force the offscreen
+platform or a Qt Quick backend that cannot render Graphs: the suite also checks
+floating-window activation and rendered frames.
 Exit code 0 only when every check passed.
 """
 import argparse
@@ -120,6 +123,8 @@ def main() -> int:
             [checks, '--endpoint-selection-check']),
         run('Endpoint activation: native menu ordering, Cancel focus, discard and independent panels',
             [checks, '--endpoint-selection-ui-check']),
+        run('Details: client style, unread schema, request/response geometry and one Service',
+            [program(arguments.build, 'telemetry-details-ui-checks'), output / 'details-ui']),
         run('Project storage: paths, atomic metadata and one writer',
             [program(arguments.build, 'telemetry-project-state-checks')]),
         run('Project import: asynchronous copy, cancellation and shutdown',

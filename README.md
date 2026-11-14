@@ -86,6 +86,28 @@ device.
   to discard it; Cancel keeps the input and selection, and nothing is applied
   automatically. Watch boxes and file tabs have independent selection. Compare
   keeps its own editor and confirmation while sharing the same connection.
+- **Types before Read:** Details shows the selected Field's type, access, byte
+  size and expandable definition immediately. Selection and definition expansion
+  send nothing; **Refresh** reads its value. Boolean editors offer `false (0)` /
+  `true (1)`. Enum choices include exact numeric codes and **Enter code…** keeps
+  unknown codes editable. Float input stays separate from the prepared
+  **Encoded** value when it differs (`0.1` can become `0.100000001` in F32); this is not an applied
+  result. Command/Service requests use the same typed editors. Service Details
+  keeps its request and response visible without unrelated Command outcomes.
+  Device navigation uses resizable **Name / Value / Type / Access**
+  columns. Details uses **Name / Value / Type**, with compact access/read state
+  and contextual help. Narrow panels scroll horizontally; a Service response
+  no longer squeezes its request editors to a clipped row.
+  Field access uses `r-` / `rw` / `-w` / `--`, like Device files; full access
+  words and read errors remain in tooltips. Slow tree previews have no age
+  column or routine TTL-stale label; session changes still invalidate values.
+- **Preview values:** the Device tree reads visible scalar Fields and expanded
+  aggregates slowly through the existing connection. It never selects an editor
+  or replaces a draft. Its toggle starts on; turn it off for metadata only.
+  Ordinary previews have a 5-second refresh age and at least 500 ms between
+  attempts, one pending request and a bounded cache. Hidden panes, collapsed
+  aggregates and metadata search stop new demand. Large values say **Open
+  Details**; previews are not a guaranteed sampling rate or a Watch recording.
 - **View → Perspectives:** **Measure** (Ctrl+1), **Files** (Ctrl+2) and **Diagnose**
   (Ctrl+3) keep separate dock arrangements. Files gives the Viewer more room;
   Diagnose opens history and current problems below the work area. Moving or

@@ -17,11 +17,17 @@ namespace telemetry_client {
 enum class RecordedScalar : quint8 { Boolean = 1, U8, S8, U16, S16, U32, S32, U64, S64, F32, F64 };
 enum class FrameDisposition : quint8 { Applied = 1, Failed, Drained };
 enum class RecordedOperation : quint8 { FieldRead = 1, ReadMany };
+struct RecordedEnumLabel {
+    QByteArray raw; // exact declared-width little-endian code; no signed/JS conversion
+    QString name;
+};
 struct RecordedField {
     quint32 id = 0;
     QString group, name;
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
+    QVector<RecordedEnumLabel> labels{}; // frozen at admission, at most 256
+    bool labelsComplete = false; // false for legacy recordings or a bounded dictionary
 };
 struct RecordedSession {
     qint64 key = 0;

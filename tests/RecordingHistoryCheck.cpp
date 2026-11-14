@@ -242,6 +242,9 @@ void cursor(const RecordingContext& parameters)
     CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].raw==QByteArray::fromHex("010000000000e0ff") && nearest.points[0].plot==-9007199254740991.0);
     query.field=1;query.cursorNs=1010;nearest=read(reader,query);
     CHECK(nearest.error.isEmpty() && nearest.points.size()==1 && nearest.points[0].itemValueStatus==3 && nearest.points[0].gap==HistoryPoint::Gap::Status);
+    query.mode=HistoryRequest::Mode::AtOrBefore;query.cursorNs=755;
+    nearest=read(reader,query);
+    CHECK(nearest.error.isEmpty()&&nearest.points.size()==1&&nearest.points[0].key.monotonicNs==750&&nearest.points[0].gap==HistoryPoint::Gap::Event);
 }
 QByteArray digest(const QString& path)
 {
@@ -299,6 +302,150 @@ void live(const QString& root)
     auto committed=read(reader,query);CHECK(committed.error.isEmpty() && committed.points.size()==1 && committed.points[0].plot==12);
     CHECK(store.stop() && waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
 }
+void categorical(const QString& root)
+{
+    auto c=context(root,QStringLiteral("devices/source_1/recordings/categorical.sqlite"));
+    c.initialSession.fields={{1,"control","State",RecordedScalar::U16,true}};
+    auto& field=c.initialSession.fields.front();
+    field.labels={{QByteArray::fromHex("0000"),"Idle"},{QByteArray::fromHex("0100"),"Run"},{QByteArray::fromHex("0200"),"Fault"}};
+    field.labelsComplete=true;
+    RecordingStore store;CHECK(store.start(c));CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    for(int i=1;i<=5;++i) {
+        auto f=frame(i);f.completedNs=(i==3?2:i)*10;f.startedNs=f.completedNs-1;
+        f.rows[0].width=2;f.rows[0].raw.fill(0);f.rows[0].raw[0]=quint8(i<=3?i-1:5-i);
+        CHECK(store.submit(f)==RecordingStore::Submission::Queued);
+    }
+    CHECK(store.stop()&&waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    RecordingHistory reader;auto q=request(c);q.buckets=1;
+    auto values=read(reader,q);
+    CHECK(values.error.isEmpty()&&!values.truncated&&values.points.size()==5);
+    CHECK(values.series.labelsComplete&&values.series.labels.size()==3&&values.series.labels[1].name=="Run");
+    if(values.points.size()==5) CHECK(values.points[1].raw==QByteArray::fromHex("0100")&&values.points[3].raw==QByteArray::fromHex("0100"));
+    q.maximumPoints=4;values=read(reader,q);CHECK(values.truncated&&values.points.size()==4&&values.next.valid);
+    q.fromNs=15;q.throughNs=45;values=read(reader,q);
+    CHECK(values.truncated&&values.points.size()==4&&values.scannedRows==4&&values.next.sequence==4);
+    if(values.points.size()==4) CHECK(values.points.front().boundary&&!values.points.back().boundary);
+    q.after=values.next;values=read(reader,q);
+    CHECK(!values.truncated&&!values.next.valid&&values.points.size()==1&&values.points[0].boundary&&values.points[0].key.sequence==5);
+    q.after={};
+    q.mode=HistoryRequest::Mode::AtOrBefore;q.cursorNs=19;
+    values=read(reader,q);CHECK(values.points.size()==1&&values.points[0].plot==0);
+    q.cursorNs=20;values=read(reader,q);CHECK(values.points.size()==1&&values.points[0].plot==2&&values.points[0].key.sequence==3);
+    q.cursorNs=0;values=read(reader,q);CHECK(values.points.isEmpty());
+    // Old recordings remain readonly-readable without consulting a live device.
+    const auto path=QDir(root).filePath(c.relativeDatabase);
+    const auto legacy=QDir(root).filePath(QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite"));
+    CHECK(QFile::copy(path,legacy));
+    {Db db(legacy);db.exec("DROP TABLE enum_labels");db.exec("DROP TABLE enum_metadata");db.exec("PRAGMA user_version=1");}
+    q.relativeDatabase=QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite");q.cursorNs=25;
+    const auto before=digest(legacy);values=read(reader,q);
+    CHECK(values.error.isEmpty()&&values.series.labels.isEmpty()&&!values.series.labelsComplete&&values.points[0].plot==2&&digest(legacy)==before);
+    // Appending a new run upgrades metadata only. Existing samples stay exact.
+    auto next=c;next.runId=QUuid::createUuid().toString(QUuid::WithoutBraces);next.relativeDatabase=q.relativeDatabase;
+    RecordingStore append;CHECK(append.start(next));CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Recording;}));
+    CHECK(append.stop()&&waitFor([&]{return append.progress().state==RecordingStore::State::Finished;}));
+    values=read(reader,q);CHECK(values.error.isEmpty()&&values.series.labels.isEmpty()&&values.points[0].raw==QByteArray::fromHex("0200"));
+    q.runId=next.runId;values=read(reader,q);CHECK(values.error.isEmpty()&&values.series.labelsComplete&&values.series.labels.size()==3);
+
+    for (const bool badComplete : {true, false}) {
+        const auto relative=badComplete ? QStringLiteral("devices/source_1/recordings/bad-complete.sqlite")
+                                       : QStringLiteral("devices/source_1/recordings/bad-ordinal.sqlite");
+        CHECK(QFile::copy(path,QDir(root).filePath(relative)));
+        {
+            Db corrupt(QDir(root).filePath(relative));
+            corrupt.exec("PRAGMA ignore_check_constraints=ON");
+            if (badComplete) corrupt.exec("UPDATE enum_metadata SET complete=4294967297");
+            else {
+                corrupt.exec("DELETE FROM enum_labels WHERE ordinal<>0");
+                corrupt.exec("UPDATE enum_labels SET ordinal=4294967296");
+            }
+        }
+        auto malformed=request(c);malformed.relativeDatabase=relative;
+        CHECK(!read(reader,malformed).error.isEmpty());
+    }
+    // An out-of-budget right anchor must not be decoded early. Report the
+    // complete bounded prefix, then validate that actual row on continuation.
+    const auto deferred=QStringLiteral("devices/source_1/recordings/deferred-successor.sqlite");
+    CHECK(QFile::copy(path,QDir(root).filePath(deferred)));
+    {Db corrupt(QDir(root).filePath(deferred));corrupt.exec("UPDATE samples SET raw=x'00' WHERE sequence=5");}
+    auto bounded=request(c);bounded.relativeDatabase=deferred;bounded.fromNs=15;bounded.throughNs=45;bounded.maximumPoints=4;
+    values=read(reader,bounded);
+    CHECK(values.error.isEmpty()&&values.truncated&&values.points.size()==4&&values.next.sequence==4);
+    bounded.after=values.next;CHECK(!read(reader,bounded).error.isEmpty());
+    // A resumed page does not decode the already-consumed leading anchor.
+    const auto resumed=QStringLiteral("devices/source_1/recordings/consumed-predecessor.sqlite");
+    CHECK(QFile::copy(path,QDir(root).filePath(resumed)));
+    bounded.relativeDatabase=resumed;bounded.after={};bounded.maximumScannedRows=1;
+    values=read(reader,bounded);CHECK(values.truncated&&values.points.size()==1&&values.next.sequence==1);
+    bounded.after=values.next;
+    {Db corrupt(QDir(root).filePath(resumed));corrupt.exec("UPDATE samples SET raw=x'00' WHERE sequence=1");}
+    values=read(reader,bounded);
+    CHECK(values.error.isEmpty()&&values.truncated&&values.points.size()==1&&values.scannedRows==1&&values.next.sequence==2);
+}
+void categoricalBoundaries(const QString& root)
+{
+    auto c=context(root,QStringLiteral("devices/source_1/recordings/boundaries.sqlite"));
+    c.initialSession.fields={{1,"control","Enabled",RecordedScalar::Boolean,false},
+                             {2,"control","Mode",RecordedScalar::U16,true}};
+    RecordingStore store;CHECK(store.start(c));
+    CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+    for (int i=1;i<=4;++i) {
+        auto f=frame(i);f.completedNs=i==4?90:i==3?50:i==2?30:10;f.startedNs=f.completedNs-1;
+        f.count=2;
+        f.rows[0].field=1;f.rows[0].width=1;f.rows[0].raw.fill(0);f.rows[0].raw[0]=i==2?1:0;
+        f.rows[1].field=2;f.rows[1].width=2;f.rows[1].raw.fill(0);f.rows[1].raw[0]=quint8(i-1);
+        if (i==3) {f.status=19;f.disposition=FrameDisposition::Failed;f.count=1;f.rows[0].field=2;f.rows[0].width=0;}
+        CHECK(store.submit(f)==RecordingStore::Submission::Queued);
+    }
+    auto second=c.initialSession;second.key=2;second.nativeSession="2";second.admission="second";
+    CHECK(store.beginSession(second));
+    auto next=frame(5);next.session=2;next.completedNs=110;next.startedNs=109;next.count=1;
+    next.rows[0].field=1;next.rows[0].width=1;next.rows[0].raw.fill(0);next.rows[0].raw[0]=1;
+    CHECK(store.submit(next)==RecordingStore::Submission::Queued);
+    CHECK(store.stop()&&waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    RecordingHistory reader;
+    for (const quint32 field : {quint32(1),quint32(2)}) {
+        auto q=request(c);q.field=field;q.fromNs=15;q.throughNs=25;
+        auto result=read(reader,q);
+        CHECK(result.error.isEmpty()&&!result.truncated&&result.scannedRows==2&&result.points.size()==2);
+        if(result.points.size()==2) {
+            CHECK(result.points[0].key.monotonicNs==10&&result.points[1].key.monotonicNs==30);
+            CHECK(result.points[0].boundary&&result.points[1].boundary);
+            CHECK(result.points[0].breakBefore&&!result.points[1].breakBefore);
+        }
+        q.mode=HistoryRequest::Mode::RawRange;result=read(reader,q);
+        CHECK(result.error.isEmpty()&&result.points.isEmpty());
+        q.mode=HistoryRequest::Mode::AtOrBefore;q.cursorNs=25;result=read(reader,q);
+        CHECK(result.points.size()==1&&result.points[0].key.monotonicNs==10&&!result.points[0].boundary);
+        q.mode=HistoryRequest::Mode::PlotRange;q.fromNs=35;q.throughNs=45;result=read(reader,q);
+        CHECK(result.points.size()==2&&result.points[0].plot.has_value()&&!result.points[1].plot);
+        if(result.points.size()==2) CHECK(result.points[1].boundary&&result.points[1].key.monotonicNs==50&&result.points[1].breakBefore);
+        q.fromNs=55;q.throughNs=85;result=read(reader,q);
+        CHECK(result.points.size()==2&&!result.points[0].plot&&result.points[1].plot.has_value());
+        if(result.points.size()==2) CHECK(result.points[0].key.monotonicNs==50&&result.points[1].key.monotonicNs==90&&result.points[1].breakBefore);
+        q.fromNs=91;q.throughNs=109;result=read(reader,q);
+        CHECK(result.points.size()==1&&result.points[0].boundary&&result.points[0].key.monotonicNs==90);
+        q.fromNs=0;q.throughNs=9;result=read(reader,q);
+        CHECK(result.points.size()==1&&result.points[0].boundary&&result.points[0].key.monotonicNs==10&&result.points[0].breakBefore);
+        q.mode=HistoryRequest::Mode::LatestPlot;q.latestWindowNs=5;result=read(reader,q);
+        CHECK(result.fromNs==85&&result.throughNs==90&&result.points.size()==2);
+        if(result.points.size()==2) CHECK(result.points[0].boundary&&!result.points[1].boundary&&result.points[0].key.monotonicNs==50);
+        q.mode=HistoryRequest::Mode::PlotRange;q.fromNs=15;q.throughNs=85;q.maximumPoints=4;
+        result=read(reader,q);
+        CHECK(result.points.size()==4&&!result.truncated&&result.scannedRows==4);
+        if(result.points.size()==4) CHECK(result.points.front().boundary&&result.points.back().boundary);
+        q.maximumScannedRows=1;
+        QVector<qint64> sequences;int pages=0;
+        do {
+            result=read(reader,q);++pages;
+            CHECK(result.error.isEmpty()&&result.points.size()<=1&&result.scannedRows<=1);
+            for(const auto& point:result.points) sequences.push_back(point.key.sequence);
+            if(result.truncated) CHECK(result.next.valid&&(!q.after.valid||result.next.sequence>q.after.sequence));
+            q.after=result.next;
+        } while(result.truncated&&pages<6);
+        CHECK((sequences==QVector<qint64>{1,2,3,4})&&pages==4&&!result.truncated);
+    }
+}
 } // namespace
 int main(int argc,char** argv)
 {
@@ -308,7 +455,7 @@ int main(int argc,char** argv)
     if(!root.isValid())return 1;
     const auto parameters=context(root.path());fixture(parameters);
     const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
-    ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());
+    ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());categorical(root.path());categoricalBoundaries(root.path());
     QCoreApplication::processEvents();CHECK(warnings==0);
     std::printf("history-reader: %d checks, %d failures, %d Qt warnings\n",checks,failures,warnings);return failures?1:0;
 }

@@ -12,6 +12,7 @@ Pane {
     objectName: "historyPlot"
     required property string sourceKey
     property var points: []
+    property bool step: false
     // Empty preserves the single-series interface. The host owns identities,
     // colours, the common value scale and all exact cursor text.
     property var traces: []
@@ -56,7 +57,7 @@ Pane {
         && xMinimum < xMaximum && Number.isFinite(xMaximum - xMinimum)
         && Number.isFinite(yMinimum) && Number.isFinite(yMaximum) && yMinimum < yMaximum
         && Number.isFinite(yMaximum - yMinimum)
-    readonly property var validated: validatePoints(points)
+    readonly property var validated: validatePoints(points, step)
     readonly property bool canInspect: inputError.length === 0 && errorText.length === 0
         && (traceMode ? preparedTraces.pointCount > 0 : validated.points.length > 0)
     readonly property bool hasData: inputError.length === 0 && errorText.length === 0 && validPointCount > 0
@@ -113,7 +114,7 @@ Pane {
         const digits = Math.max(4, Math.min(17, 2 + Math.ceil(Math.log10(Math.max(1, magnitude / step)))))
         return "%." + digits + "g"
     }
-    function validatePoints(source) {
+    function validatePoints(source, stepped = false) {
         if (!source || typeof source.length !== "number" || !Number.isInteger(source.length) || source.length < 0)
             return {points: [], markers: [], finiteCount: 0, gapCount: 0, error: qsTr("The plot data is invalid.")}
         if (source.length > 4096)
@@ -126,6 +127,12 @@ Pane {
                 || (point.valid && !Number.isFinite(point.y)))
                 return {points: [], markers: [], finiteCount: 0, gapCount: 0, error: qsTr("The plot data is invalid or out of order.")}
             previousX = point.x
+            // At most 8191 renderer vertices from 4096 owned observations.
+            // A synthetic corner is display geometry, never an extra sample.
+            // Hold up to a recorded gap boundary, then break; never connect
+            // from that gap to the following value.
+            if (stepped && i > 0 && source[i - 1].valid)
+                prepared.push(Qt.point(point.x, source[i - 1].y))
             prepared.push(Qt.point(point.x, point.valid ? point.y : NaN))
             if (point.valid) {
                 ++finiteCount
@@ -154,10 +161,11 @@ Pane {
                 || typeof row.name !== "string" || typeof row.visible !== "boolean"
                 || typeof row.color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(row.color)
                 || (typeof row.multiplier !== "undefined" && !Number.isFinite(row.multiplier))
-                || (typeof row.offset !== "undefined" && !Number.isFinite(row.offset)))
+                || (typeof row.offset !== "undefined" && !Number.isFinite(row.offset))
+                || (typeof row.step !== "undefined" && typeof row.step !== "boolean"))
                 return Object.assign(empty, {error: qsTr("The plot series metadata is invalid or duplicated.")})
             seen.add(row.key)
-            const values = validatePoints(row.points)
+            const values = validatePoints(row.points, row.step === true)
             if (values.error.length > 0)
                 return Object.assign(empty, {error: values.error})
             const multiplier = typeof row.multiplier === "number" ? row.multiplier : 1
@@ -165,6 +173,8 @@ Pane {
             rows.push({key: row.key, name: row.name,
                        label: typeof row.label === "string" ? row.label : row.name,
                        color: row.color, visible: row.visible, points: values.points, markers: values.markers,
+                       step: row.step === true,
+                       caption: typeof row.caption === "string" ? row.caption : "", // untranslated: JavaScript type discriminator and empty fallback, not UI copy.
                        multiplier: multiplier, offset: offset, transformed: multiplier !== 1 || offset !== 0})
             if (row.visible) {
                 ++visibleCount
@@ -204,9 +214,19 @@ Pane {
         return qsTr("Display only: y = %1 × recorded value %2 %3")
             .arg(String(trace.multiplier)).arg(trace.offset < 0 ? "−" : "+").arg(String(Math.abs(trace.offset)))
     }
+    function curveDescription(trace) {
+        const pieces = []
+        if (trace.step)
+            pieces.push(qsTr("Step: held between received samples; device transitions between samples are unknown."))
+        if (trace.transformed)
+            pieces.push(transformDescription(trace))
+        if (trace.caption.length)
+            pieces.push(trace.caption)
+        return pieces.join("\n")
+    }
     function traceAt(index) {
         return preparedTraces.traces[index] || {key: "", name: "", label: "", color: "#000000",
-            visible: false, points: [], markers: []}
+            visible: false, points: [], markers: [], step: false, caption: ""}
     }
     // A gap-only path contains no numeric sample. Keeping one in inactive
     // renderer slots avoids Qt Graphs 6.12's empty-line path reuse issue.
@@ -355,6 +375,15 @@ Pane {
                 font.pointSize: Type.body
                 color: Theme.textPrimary
             }
+            Label {
+                visible: !plot.traceMode && plot.step
+                text: qsTr("Step")
+                font.pointSize: Type.caption
+                color: Theme.textSecondary
+                ToolTip.visible: stepHover.hovered
+                ToolTip.text: qsTr("Held between received samples; device transitions between samples are unknown.")
+                HoverHandler { id: stepHover }
+            }
             Flickable {
                 id: legend
                 objectName: "historyPlotLegend"
@@ -433,11 +462,10 @@ Pane {
                                         implicitContentWidth + leftPadding + rightPadding)
                                     text: entry.trace.name
                                     Accessible.name: qsTr("Focus %1").arg(text)
-                                    Accessible.description: entry.trace.transformed ? plot.transformDescription(entry.trace) : ""
+                                    Accessible.description: plot.curveDescription(entry.trace)
                                     onClicked: plot.traceFocusRequested(entry.trace.key)
                                     onActiveFocusChanged: if (activeFocus) plot.revealLegendItem(entry)
-                                    ToolTip.text: entry.trace.label + (entry.trace.transformed
-                                        ? "\n" + plot.transformDescription(entry.trace) : "")
+                                    ToolTip.text: entry.trace.label + "\n" + plot.curveDescription(entry.trace) // untranslated: structural newline; the label and description are already localized.
                                     ToolTip.visible: hovered || activeFocus
                                     background: Rectangle {
                                         radius: Type.radius
@@ -458,6 +486,13 @@ Pane {
                                             color: entry.trace.visible ? Theme.textPrimary : Theme.textSecondary
                                             elide: Text.ElideRight
                                             verticalAlignment: Text.AlignVCenter
+                                        }
+                                        Label {
+                                            objectName: "historyTraceStep_" + entry.index
+                                            visible: entry.trace.step
+                                            text: qsTr("Step")
+                                            font.pointSize: Type.caption
+                                            color: Theme.textSecondary
                                         }
                                         Label {
                                             objectName: "historyTraceTransform_" + entry.index
