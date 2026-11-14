@@ -34,6 +34,12 @@ QVariantMap defaults(int interval = 1000, bool individual = false)
             {modeKey, individual ? QStringLiteral("individual") : QStringLiteral("readMany")}};
 }
 const QString memberKey = QStringLiteral("member");
+// How the Watchlist is shown, the view's only: {tree, folded}. An extra key,
+// so an older Client still opens the project and shows a list.
+const QString viewKey = QStringLiteral("view");
+const QString treeKey = QStringLiteral("tree");
+const QString foldedKey = QStringLiteral("folded");
+constexpr int foldLimit = 4096;
 // A saved row: {group, name} for a whole Field, {group, name, member} for a
 // value inside one ("Gain", "[3]", "Phase[2].Offset"); the member is saved
 // apart so names with dots stay unambiguous.
@@ -156,6 +162,9 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
 {
     if (changing_ || !usable()) return {};
     rememberWatch();
+    if (const auto* rows = provider_->watchRows())
+        watch_[viewKey] = QVariantMap{{treeKey, rows->property("tree").toBool()},
+                                      {foldedKey, QVariant(rows->property("folded").toStringList()).toList()}};
     QVariantList documents;
     for (int row = 0; row < files_->count(); ++row) {
         const auto index = files_->index(row);
@@ -220,6 +229,16 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
                 seen.contains(entry)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
             seen.push_back(entry);
         }
+        if (watch.contains(viewKey)) {
+            const auto view = watch.value(viewKey);
+            const auto folded = view.toMap().value(foldedKey);
+            bool valid = map(view) && QJsonValue::fromVariant(view.toMap().value(treeKey)).isBool() &&
+                         (list(folded) || folded.metaType().id() == QMetaType::QStringList) &&
+                         folded.toList().size() <= foldLimit;
+            for (const auto& path : folded.toList())
+                valid = valid && string(path);
+            if (!valid) return fail(tr("The saved Watchlist view is invalid."));
+        }
     }
     QVariantList documents;
     QSet<QString> paths;
@@ -247,6 +266,12 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         }
     }
     watch_ = watch;
+    // The view at once, connected or not: folds are kept by path.
+    if (auto* rows = provider_->watchRows()) {
+        const auto view = watch_.value(viewKey).toMap();
+        rows->setProperty("folded", view.value(foldedKey).toStringList());
+        rows->setProperty("tree", view.value(treeKey).toBool());
+    }
     documents_ = documents;
     missingFields_.clear();
     missingDocuments_.clear();

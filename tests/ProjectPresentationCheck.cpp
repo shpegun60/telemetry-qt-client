@@ -181,6 +181,28 @@ bool runProjectPresentationCheck(const QString& folder)
                 state.capture().value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("version")).toInt() == 1,
                 "whole Fields alone save version 1, as older Clients read");
     }
+    // The Watchlist's view - list or tree, and the tree's folds - is saved
+    // with it and comes back; an invalid one refuses before changing anything.
+    {
+        auto* rows = provider->watchRows();
+        const QStringList folds{QStringLiteral("device.Config")};
+        REQUIRE(rows && rows->setProperty("tree", true) && rows->setProperty("folded", folds),
+                "the Watchlist's rows take a view");
+        const auto viewed = state.capture();
+        const auto view = viewed.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap();
+        REQUIRE(view.value(QStringLiteral("tree")).toBool() && view.value(QStringLiteral("folded")).toStringList() == folds,
+                "the tree and its folds are saved");
+        REQUIRE(state.restore(first) && !rows->property("tree").toBool() && rows->property("folded").toStringList().isEmpty(),
+                "a project saved with the list shows the list");
+        REQUIRE(state.restore(viewed) && rows->property("tree").toBool() && rows->property("folded").toStringList() == folds,
+                "a saved tree comes back with its folds");
+        auto bad = viewed;
+        auto watch = bad.value(QStringLiteral("watchlist")).toMap();
+        watch[QStringLiteral("view")] = QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}};
+        bad[QStringLiteral("watchlist")] = watch;
+        REQUIRE(!state.restore(bad) && rows->property("tree").toBool(), "an invalid view refuses and changes nothing");
+        REQUIRE(state.restore(first) && !rows->property("tree").toBool(), "back to the list");
+    }
     const auto voltage = endpoint(*provider, "measure", "Voltage");
     const auto voltageId = provider->endpoints()->data(voltage, ux::EndpointModel::EndpointIdRole).toUInt();
     const auto fingerprint = QStringLiteral("0x%1").arg(session.storage()->schema.fingerprint(), 16, 16, QLatin1Char('0'));
