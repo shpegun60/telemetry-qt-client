@@ -183,7 +183,9 @@ void exactAndSessions(const QString& root)
     failed.disposition = FrameDisposition::Failed;
     for (auto& row : failed.rows) row.width = 0;
     CHECK(store.submit(failed) == RecordingStore::Submission::Queued);
-    CHECK(store.beginSession(session(2)));
+    auto changed = session(2);
+    changed.reason = QStringLiteral("watchlist"); // the Watchlist changed while recording
+    CHECK(store.beginSession(changed));
     auto drained = frame(4, 2);
     drained.disposition = FrameDisposition::Drained;
     CHECK(store.submit(drained) == RecordingStore::Submission::Queued);
@@ -214,6 +216,8 @@ void exactAndSessions(const QString& root)
         db.scalar(QStringLiteral("SELECT codec FROM batches WHERE sequence=3")).toInt() == 4 &&
         db.scalar(QStringLiteral("SELECT value_status FROM batches WHERE sequence=3")).toInt() == 3);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM events WHERE kind='gap'")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT reason FROM events WHERE kind='session' AND session=1")).toString() == QStringLiteral("admission") &&
+        db.scalar(QStringLiteral("SELECT reason FROM events WHERE kind='session' AND session=2")).toString() == QStringLiteral("watchlist"));
     // The gap marks and a session's batch ends are indexed, with no new
     // version an older Client would refuse; the gap lookup uses its index.
     CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);

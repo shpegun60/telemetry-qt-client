@@ -229,6 +229,59 @@ void members(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE operation=1 AND (SELECT count(*) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)=2 AND (SELECT min(field) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)>4294967295")).toInt() == 1);
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
 }
+// Fix 8: the Watchlist changes while it is recorded. Each read goes to the
+// session of the list it was asked for: a changed list begins a new session
+// (reason "watchlist"), and no sample names a field its session lacks.
+QVariantMap pathOf(const char* group, const char* name, const char* member = nullptr)
+{
+    QVariantMap binding{{QStringLiteral("group"), QString::fromLatin1(group)}, {QStringLiteral("name"), QString::fromLatin1(name)}};
+    if (member) binding.insert(QStringLiteral("member"), QString::fromLatin1(member));
+    return binding;
+}
+void checkSessions(const QString& path, int sessions)
+{
+    Database db(path);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sessions")).toInt() == sessions);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM events WHERE kind='session' AND reason='watchlist'")).toInt() == sessions - 1);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE session=?"), {sessions}).toInt() > 0);
+    CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
+}
+void changeWhileRecording(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(50);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 2; }));
+    const auto added = f.provider->addWatchBindings({pathOf("device", "Config", "Gain")});
+    CHECK(added.value(QStringLiteral("added")).toInt() == 1 && f.provider->watchActive() && f.recording->busy());
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    const auto split = f.recording->progress().committed;
+    CHECK(await([&] { return f.recording->progress().committed >= split + 2; }));
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }));
+    CHECK(!f.recording->hasUnsavedTerminal());
+    checkSessions(f.path, 2);
+    Database db(f.path);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE session=2")).toInt() == 3);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Gain'")).toInt() > 0);
+}
+void clearWhileRecording(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(50);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 1; }));
+    f.provider->clearWatch();
+    CHECK(f.provider->watchCount() == 0 && f.provider->watchActive() && f.recording->busy());
+    CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    const auto split = f.recording->progress().committed;
+    CHECK(await([&] { return f.recording->progress().committed >= split + 1; }));
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }));
+    checkSessions(f.path, 2);
+}
 void readOnce(const QString& root)
 {
     Fixture f(root);
@@ -362,6 +415,8 @@ int main(int argc, char** argv)
     stopWhenOpened(path("stop-opened"));
     readOnce(path("read-once"));
     members(path("members"));
+    changeWhileRecording(path("change-while-recording"));
+    clearWhileRecording(path("clear-while-recording"));
     stopAccepted(path("stop-accepted"));
     disconnectAccepted(path("disconnect-accepted"));
     fatalRefusal(path("fatal-refusal"));

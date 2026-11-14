@@ -6,6 +6,7 @@
 #include "RecordingStore.hpp"
 #include <Telemetry/UX/WatchFrame.hpp>
 #include <QtCore/QHash>
+#include <QtCore/QSet>
 #include <QtCore/QPointer>
 #include <optional>
 
@@ -60,6 +61,16 @@ Q_SIGNALS:
 private:
     bool current() const;
     bool prepare(RecordingContext& context);
+    // The watched rows as recorded fields, with each series' value type.
+    struct Described {
+        QVector<RecordedField> fields;
+        QHash<quint64, telemetry::ux::WatchValueType> types;
+    };
+    std::optional<Described> describe() const;
+    // The Watchlist changed while recording: its rows are described now, and
+    // become a new session when a read of them first arrives.
+    void follow();
+    qint64 sessionFor(quint64 membership);
     void ready();
     void capture(const telemetry::ux::WatchFrame& frame);
     void queueUpdate();
@@ -75,6 +86,13 @@ private:
     QHash<quint64, telemetry::ux::WatchValueType> fields_;
     telemetry::ux::WatchSourceSnapshot source_;
     quint64 membership_ = 0;
+    // The session each Watchlist membership is recorded under, the rows of a
+    // membership not read yet, and the session the last read went to.
+    QHash<quint64, qint64> sessionOf_;
+    QHash<quint64, Described> pending_;
+    qint64 sessionKey_ = 1;
+    QSet<quint64> sessionKeys_;
+    qint64 splitUtcMs_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;
     std::optional<telemetry::ux::WatchFrame> unsaved_;
     bool busy_ = false, polling_ = false, started_ = false, stopping_ = false;

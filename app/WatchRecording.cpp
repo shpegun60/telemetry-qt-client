@@ -7,6 +7,7 @@
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QDateTime>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -53,6 +54,7 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
     if (provider) {
         connect(provider, &ux::DynamicConfiguratorProvider::watchCompleted, this, &WatchRecording::capture);
         connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, &WatchRecording::queueUpdate);
+        connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, &WatchRecording::follow);
         connect(provider, &QObject::destroyed, this, [this] { halt(tr("Watchlist closed")); });
     }
     if (session) {
@@ -88,6 +90,10 @@ QString WatchRecording::status() const
     if (!error().isEmpty()) return tr("Recording stopped: %1").arg(error());
     if (starting()) return tr("Preparing project recording…");
     if (busy_ && stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
+    if (busy_ && sessionKey_ > 1)
+        return tr("Recording continues as session %1 from %2: the Watchlist changed · %3 saved / %4 accepted")
+            .arg(sessionKey_).arg(QDateTime::fromMSecsSinceEpoch(splitUtcMs_).toString(QStringLiteral("HH:mm:ss")),
+                                  committed(), accepted());
     if (busy_) return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
     if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
     return tr("Watch history is saved in the project.");
@@ -99,7 +105,7 @@ bool WatchRecording::current() const
     const auto storage = session_->storage();
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
     return storage && storage->schema.valid() && storage->inspector.isCurrent() && watched &&
-        watched->membership() == membership_ && storage->inspector.session() == source_.nativeSession &&
+        storage->inspector.session() == source_.nativeSession &&
         storage->schema.fingerprint() == source_.fingerprint && storage->schema.generation() == source_.schemaGeneration;
 }
 bool WatchRecording::prepare(RecordingContext& context)
@@ -131,7 +137,27 @@ bool WatchRecording::prepare(RecordingContext& context)
     qToLittleEndian<quint64>(source_.fingerprint, admission.fingerprint.data());
     admission.utcMs = now.utcMs;
     admission.monotonicNs = now.monotonicNs;
-    fields_.clear();
+    const auto described = describe();
+    if (!described) return false;
+    admission.fields = described->fields;
+    fields_ = described->types;
+    sessionOf_.clear();
+    pending_.clear();
+    sessionOf_.insert(membership_, 1);
+    sessionKey_ = 1;
+    splitUtcMs_ = 0;
+    sessionKeys_.clear();
+    for (const auto& field : admission.fields) sessionKeys_.insert(field.id);
+    return current();
+}
+
+std::optional<WatchRecording::Described> WatchRecording::describe() const
+{
+    if (!provider_ || !session_) return std::nullopt;
+    const auto storage = session_->storage();
+    const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    if (!storage || !storage->schema.valid() || !watched) return std::nullopt;
+    Described out;
     qsizetype enumBudget = 512 * 1024; // bounded optional labels across the admission
     const auto catalogs = storage->schema.catalogs(telemetry::descriptor::Category::Field);
     // A value inside a struct or array Field records its own type, found by
@@ -151,21 +177,21 @@ bool WatchRecording::prepare(RecordingContext& context)
             storage->schema.endpoints(telemetry::descriptor::Category::Field).end(), [id](const auto& item) { return item.id == id; });
         if (!type || endpoint == storage->schema.endpoints(telemetry::descriptor::Category::Field).end() ||
             endpoint->catalogIndex >= catalogs.size() ||
-            (type->kind != telemetry::TypeKind::Scalar && type->kind != telemetry::TypeKind::Enum)) return false;
+            (type->kind != telemetry::TypeKind::Scalar && type->kind != telemetry::TypeKind::Enum)) return std::nullopt;
         const bool enumeration = type->kind == telemetry::TypeKind::Enum;
         const auto* base = enumeration ? storage->schema.type(type->relatedTypeId) : type;
         const auto code = base && base->kind == telemetry::TypeKind::Scalar ? scalar(base->scalarCode) : std::nullopt;
-        if (!code) return false;
+        if (!code) return std::nullopt;
         // Explicit persistence mapping above; WatchScalar's declared format uses
         // the same named scalar vocabulary, never SDK enum ordinals.
         ux::WatchValueType value{type->id, ux::WatchScalar(quint8(*code)), quint8(type->wireBytes), enumeration};
-        if (!value.valid()) return false;
-        fields_.insert(key, value);
-        admission.fields.push_back({key, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
-        admission.fields.back().endpoint = id;
-        admission.fields.back().member = watched->member(row);
+        if (!value.valid()) return std::nullopt;
+        out.types.insert(key, value);
+        out.fields.push_back({key, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
+        out.fields.back().endpoint = id;
+        out.fields.back().member = watched->member(row);
         if (enumeration) {
-            auto& recorded = admission.fields.back();
+            auto& recorded = out.fields.back();
             const auto entries = storage->schema.enumEntries(type->id);
             recorded.labelsComplete = entries.size() <= 256;
             QSet<QByteArray> seen;
@@ -184,7 +210,65 @@ bool WatchRecording::prepare(RecordingContext& context)
             }
         }
     }
-    return current();
+    return out;
+}
+
+void WatchRecording::follow()
+{
+    if (!busy_ || stopping_ || !provider_) return;
+    const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    if (!watched || sessionOf_.contains(watched->membership()) || pending_.contains(watched->membership())) return;
+    // An empty list reads nothing, so it needs no session.
+    if (!watched->count()) return;
+    const auto described = describe();
+    if (!described) {
+        halt(tr("A watched value can't be recorded"));
+        return;
+    }
+    // A few lists may wait for their first read; older ones are never read.
+    if (pending_.size() >= 8) pending_.clear();
+    pending_.insert(watched->membership(), *described);
+}
+
+qint64 WatchRecording::sessionFor(quint64 membership)
+{
+    if (const auto known = sessionOf_.constFind(membership); known != sessionOf_.cend()) return *known;
+    auto waiting = pending_.find(membership);
+    if (waiting == pending_.end()) {
+        const auto* watched = provider_ ? qobject_cast<ux::WatchlistModel*>(provider_->watchlist()) : nullptr;
+        if (!watched || watched->membership() != membership) return 0;
+        follow();
+        waiting = pending_.find(membership);
+        if (waiting == pending_.end()) return 0;
+    }
+    auto described = std::move(*waiting);
+    pending_.erase(waiting);
+    QSet<quint64> keys;
+    for (const auto& field : described.fields) keys.insert(field.id);
+    // A change undone before the next read leaves the same series: no split.
+    if (keys == sessionKeys_) {
+        sessionOf_.insert(membership, sessionKey_);
+        return sessionKey_;
+    }
+    const auto now = ux::WatchTimestamp::now();
+    RecordedSession next;
+    next.key = sessionKey_ + 1;
+    next.nativeSession = QString::number(source_.nativeSession);
+    next.admission = QString::number(source_.schemaGeneration);
+    next.fingerprint.resize(8);
+    qToLittleEndian<quint64>(source_.fingerprint, next.fingerprint.data());
+    next.utcMs = now.utcMs;
+    next.monotonicNs = now.monotonicNs;
+    next.reason = QStringLiteral("watchlist");
+    next.fields = std::move(described.fields);
+    if (!store_.beginSession(std::move(next))) return 0;
+    ++sessionKey_;
+    splitUtcMs_ = now.utcMs;
+    sessionKeys_ = keys;
+    for (auto type = described.types.cbegin(); type != described.types.cend(); ++type)
+        fields_.insert(type.key(), type.value());
+    sessionOf_.insert(membership, sessionKey_);
+    return sessionKey_;
 }
 
 bool WatchRecording::begin(bool polling)
@@ -218,7 +302,7 @@ void WatchRecording::ready()
 {
     if (!busy_) return;
     if (stopping_ || !current() || !provider_ || provider_->busy() || !store_.hasCapacity()) {
-        halt(stopping_ ? stopReason_ : tr("The Watchlist changed before recording was ready"));
+        halt(stopping_ ? stopReason_ : tr("The connection changed before recording was ready"));
         return;
     }
     QPointer<WatchRecording> alive(this);
@@ -227,7 +311,7 @@ void WatchRecording::ready()
     // Opening the history is a public notification. Its receiver can Stop or
     // retire the session before any device read has been submitted.
     if (stopping_ || !current() || !provider_ || provider_->busy()) {
-        halt(stopping_ ? stopReason_ : tr("The Watchlist changed before recording started"));
+        halt(stopping_ ? stopReason_ : tr("The connection changed before recording started"));
         return;
     }
     started_ = true;
@@ -264,9 +348,18 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         halt(error_);
         return;
     }
+    // Each read goes to the session of the list it was asked for.
+    const auto session = sessionFor(frame.membership);
+    if (!session) {
+        if (!unsaved_) unsaved_ = frame;
+        error_ = tr("A completed Watch request could not be assigned to this recording.");
+        ++unrecorded_;
+        halt(error_);
+        return;
+    }
     binding_ = frame.sourceBinding;
     RecordedFrame out;
-    out.sequence = frame.sequence; out.session = 1; out.cycle = frame.cycle; out.portion = frame.portion;
+    out.sequence = frame.sequence; out.session = session; out.cycle = frame.cycle; out.portion = frame.portion;
     out.startedNs = frame.startedNs; out.completedNs = frame.completed.monotonicNs; out.utcMs = frame.completed.utcMs;
     out.status = frame.native.client; out.dispatch = frame.native.dispatch; out.endpointStatus = frame.native.endpoint;
     out.codec = frame.native.codec; out.valueStatus = frame.native.value;
