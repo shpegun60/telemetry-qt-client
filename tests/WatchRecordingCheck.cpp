@@ -208,6 +208,27 @@ void stopWhenOpened(const QString& root)
     QCoreApplication::processEvents();
     CHECK(f.device.requests() == requests && opened == 1 && finished == 1);
 }
+void members(const QString& root)
+{
+    // Two values of the struct device.Config, beside two whole Fields: one
+    // read of Config records two series of their own, keyed and named.
+    Fixture f(root);
+    const auto added = f.provider->addWatchBindings({
+        QVariantMap{{QStringLiteral("group"), QStringLiteral("device")}, {QStringLiteral("name"), QStringLiteral("Config")},
+                    {QStringLiteral("member"), QStringLiteral("Gain")}},
+        QVariantMap{{QStringLiteral("group"), QStringLiteral("device")}, {QStringLiteral("name"), QStringLiteral("Config")},
+                    {QStringLiteral("member"), QStringLiteral("Enabled")}}});
+    CHECK(added.value(QStringLiteral("added")).toInt() == 2 && f.provider->watchCount() == 4);
+    f.once();
+    Database db(f.path);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE member<>'' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE member<>''")).toInt() == 1);
+    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Gain'")).toString() == QStringLiteral("0000803F"));
+    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Enabled'")).toString() == QStringLiteral("01"));
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE operation=1 AND (SELECT count(*) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)=2 AND (SELECT min(field) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)>4294967295")).toInt() == 1);
+    CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
+}
 void readOnce(const QString& root)
 {
     Fixture f(root);
@@ -340,6 +361,7 @@ int main(int argc, char** argv)
     stopWhileStarting(path("stop-starting"));
     stopWhenOpened(path("stop-opened"));
     readOnce(path("read-once"));
+    members(path("members"));
     stopAccepted(path("stop-accepted"));
     disconnectAccepted(path("disconnect-accepted"));
     fatalRefusal(path("fatal-refusal"));

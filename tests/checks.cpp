@@ -2079,14 +2079,15 @@ int main(int argc, char** argv)
                                    undo->isVisible();
                     groupStates = device.watchState(signalGroup) == Qt::Checked &&
                                   device.watchState(fields) == Qt::PartiallyChecked &&
-                                  device.watchState(measure) == Qt::Unchecked && device.watchState(config) == -1;
+                                  device.watchState(measure) == Qt::Unchecked && device.watchState(config) == Qt::Unchecked;
                     undone = click(undo) && device.watchCount() == 0 &&
                              device.watchState(signalGroup) == Qt::Unchecked && !undo->isVisible();
-                    // Every Field the Watchlist can hold (Config, a struct, it cannot), then none.
-                    allAndNone = toggle(fields) && device.watchCount() == 69 &&
+                    // Everything the Watchlist can hold: 69 Fields and Config's
+                    // 3 values (S3-A), then none.
+                    allAndNone = toggle(fields) && device.watchCount() == 72 &&
                                  device.watchState(fields) == Qt::Checked && toggle(fields) &&
                                  device.watchCount() == 0 &&
-                                 statusText() == QStringLiteral("Removed 69");
+                                 statusText() == QStringLiteral("Removed 72");
                     // For the designer: measure ticked, the Fields opened by hand.
                     toggle(measure);
                     if (view)

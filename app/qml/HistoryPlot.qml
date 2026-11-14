@@ -80,7 +80,7 @@ Pane {
         for (let i = 0; i < cursorResult.samples.length; ++i) {
             const sample = cursorResult.samples[i]
             if (sample && Number(sample.utcMs) > 0 && Number.isFinite(sample.sampleX)) {
-                clock = Qt.formatTime(new Date(Number(sample.utcMs) + (x - sample.sampleX) * 1000), "HH:mm:ss.zzz")
+                clock = Qt.formatTime(new Date(Number(sample.utcMs) + (x - sample.sampleX) * 1000), "HH:mm:ss.zzz") // untranslated: a time format pattern, not words
                 break
             }
         }
