@@ -21,6 +21,7 @@
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <QtCore/QDateTime>
+#include <QtGui/QWheelEvent>
 
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QDir>
@@ -143,6 +144,59 @@ QQuickItem* findVisibleItem(const QString& name)
             if (auto* found = search(quick->contentItem()))
                 return found;
     return nullptr;
+}
+
+// Every view in the window with more than it shows moves under the wheel.
+// Returns those that do not, by name; prints which were tried.
+QStringList stuckViews(QQuickWindow& window)
+{
+    QStringList stuck, triedNames;
+    int tried = 0;
+    const auto nameOf = [](QQuickItem* item) {
+        QString path;
+        for (auto* at = item; at && path.size() < 200; at = at->parentItem())
+            if (!at->objectName().isEmpty())
+                path = path.isEmpty() ? at->objectName() : at->objectName() + QLatin1Char('/') + path;
+        return path.isEmpty() ? QString::fromLatin1(item->metaObject()->className()) : path;
+    };
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+        if (!item->isVisible())
+            return;
+        // What of it can be seen: its rectangle cut by every clipping parent
+        // and the window. A view as tall as all its rows but cut off is the
+        // case that matters: it has more than it shows and must scroll.
+        QRectF seen = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+        for (auto* at = item->parentItem(); at; at = at->parentItem())
+            if (at->clip())
+                seen = seen.intersected(at->mapRectToScene(QRectF(0, 0, at->width(), at->height())));
+        seen = seen.intersected(QRectF(QPointF{}, window.size()));
+        if (item->inherits("QQuickFlickable") && seen.width() > 20 && seen.height() > 20 &&
+            item->property("contentHeight").toReal() > seen.height() + 4) {
+            ++tried;
+            triedNames << nameOf(item);
+            const auto before = item->property("contentY").toReal();
+            const QPointF centre = seen.center();
+            const auto turn = [&](int dy) {
+                QWheelEvent wheel(centre, window.mapToGlobal(centre), QPoint(), QPoint(0, dy), Qt::NoButton,
+                                  Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(&window, &wheel);
+                wait(80);
+            };
+            turn(-360);
+            if (qAbs(item->property("contentY").toReal() - before) < 0.5)
+                turn(360);  // at its end already: back the other way
+            if (qAbs(item->property("contentY").toReal() - before) < 0.5)
+                stuck << nameOf(item);
+            item->setProperty("contentY", before);
+        }
+        for (auto* child : item->childItems())
+            walk(child);
+    };
+    walk(window.contentItem());
+    std::printf("scrolling: %d views with more than they show (%s), %d stuck%s%s\n", tried,
+                qPrintable(triedNames.join(QStringLiteral(", "))), int(stuck.size()), stuck.isEmpty() ? "" : ": ",
+                qPrintable(stuck.join(QStringLiteral(", "))));
+    return stuck;
 }
 
 // Typing into the focused item, one key at a time, as a keyboard would.
@@ -2042,7 +2096,7 @@ int main(int argc, char** argv)
             // A group's box watches every Field under it at once and says so,
             // with Undo; a box shows all, some or none; unticked, the Fields go.
             bool treeClosed = false, groupWatched = false, groupStates = false, undone = false,
-                 allAndNone = false, rowsAgree = true, pollingSaid = false;
+                 allAndNone = false, rowsAgree = true, pollingSaid = false, scrollsEverywhere = false;
             {
                 using Model = telemetry::ux::EndpointModel;
                 auto* model = device.endpoints();
@@ -2084,9 +2138,18 @@ int main(int argc, char** argv)
                              device.watchState(signalGroup) == Qt::Unchecked && !undo->isVisible();
                     // Everything the Watchlist can hold: 69 Fields and Config's
                     // 3 values (S3-A), then none.
-                    allAndNone = toggle(fields) && device.watchCount() == 72 &&
-                                 device.watchState(fields) == Qt::Checked && toggle(fields) &&
-                                 device.watchCount() == 0 &&
+                    const bool all = toggle(fields) && device.watchCount() == 72 &&
+                                     device.watchState(fields) == Qt::Checked;
+                    // With 72 values watched and the whole tree open, every
+                    // view that has more than it shows scrolls under the wheel.
+                    if (view)
+                        QMetaObject::invokeMethod(view, "expandRecursively");
+                    wait(300);
+                    scrollsEverywhere = all && stuckViews(window).isEmpty();
+                    if (view)
+                        QMetaObject::invokeMethod(view, "collapseRecursively");
+                    wait(100);
+                    allAndNone = all && toggle(fields) && device.watchCount() == 0 &&
                                  statusText() == QStringLiteral("Removed 72");
                     // For the designer: measure ticked, the Fields opened by hand.
                     toggle(measure);
@@ -2281,7 +2344,7 @@ int main(int argc, char** argv)
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
             return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
-                   undone && allAndNone && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
+                   undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
                    remembered;
         }
         if (connectionCheck) {
