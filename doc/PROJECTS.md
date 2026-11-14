@@ -117,6 +117,13 @@ the project, and 2 once it holds a value inside a Field:
 `{"group": "device", "name": "Config", "member": "Gain"}`. Version 1 entries have
 two keys; version 2 entries two or three, the member a non-empty string.
 
+How the Watchlist is shown is saved beside it as `view`:
+`{"tree": true, "folded": ["device.Config"]}`. `tree` chooses the list of whole
+paths or the tree grouped by path; `folded` holds the paths of the tree's folded
+nodes, at most 4 096, kept whether or not those nodes have rows now. The view
+is applied as soon as the project opens, connected or not, and changes neither
+the version nor the rows; an older Client ignores it and shows a list.
+
 Unavailable local documents and unresolved bindings remain saved. Opening the
 project offline retains the desired names while waiting for a device; it does
 not treat every offline Field as missing. Project settings can forget confirmed
@@ -144,7 +151,8 @@ changes the Details selection or applies its draft.
       "version": 1,
       "fields": [{"group": "measure", "name": "Voltage"}],
       "intervalMs": 100,
-      "mode": "readMany"
+      "mode": "readMany",
+      "view": {"tree": false, "folded": []}
     },
     "openFiles": [
       {"path": "imports/capture.bin", "devicePath": "", "viewMode": "hex"}

@@ -2142,11 +2142,13 @@ int main(int argc, char** argv)
                         const QFileInfo file(path);
                         window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-tree.png")));
                     }
-                    // While it polls the boxes are off, and the line says why.
+                    // While it polls the boxes still work: the Watchlist takes
+                    // changes between two reads (fix 8), and no line says to stop.
                     device.startWatch();
                     wait(300);
-                    pollingSaid = statusText() == QStringLiteral("Stop polling to change the Watchlist.") && !undo->isVisible();
-                    pollingSaid = !toggle(signalGroup) && pollingSaid && device.watchCount() == 4;
+                    const int beforePolling = device.watchCount();
+                    pollingSaid = statusText() != QStringLiteral("Stop polling to change the Watchlist.");
+                    pollingSaid = toggle(signalGroup) && pollingSaid && device.watchCount() != beforePolling;
                     if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                         const QFileInfo file(path);
                         window.grabWindow().save(
@@ -2160,7 +2162,7 @@ int main(int argc, char** argv)
                     wait(50);
                 }
                 std::printf("tree: closed=%d group watched=%d all, some, none=%d undo=%d every Field and none=%d "
-                            "rows show their node's box=%d off while polling=%d\n",
+                            "rows show their node's box=%d boxes while polling=%d\n",
                             treeClosed, groupWatched, groupStates, undone, allAndNone, rowsAgree, pollingSaid);
             }
             // Disconnect with a read in flight, then Connect again. The session may
