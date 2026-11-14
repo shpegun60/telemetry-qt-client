@@ -500,7 +500,8 @@ Pane {
                                     textFormat: Text.PlainText
                                     font.pointSize: Type.body
                                             color: entry.trace.visible ? Theme.textPrimary : Theme.textSecondary
-                                    elide: Text.ElideRight
+                                    // A long path keeps both of its ends.
+                                    elide: Text.ElideMiddle
                                     verticalAlignment: Text.AlignVCenter
                                 }
                                 Label {
