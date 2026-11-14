@@ -51,6 +51,7 @@ qint64 cost(const RecordedSession& session)
     if (!add(std::max(session.fingerprint.size(), session.fingerprint.capacity()), 1) ||
         !add(std::max(session.nativeSession.size(), session.nativeSession.capacity()), 2) ||
         !add(std::max(session.admission.size(), session.admission.capacity()), 2) ||
+        !add(std::max(session.reason.size(), session.reason.capacity()), 2) ||
         !add(std::max(session.fields.size(), session.fields.capacity()), sizeof(RecordedField))) return maxMetadata + 1;
     for (const auto& field : session.fields) {
         if (!add(std::max(field.group.size(), field.group.capacity()), 2) ||
@@ -73,6 +74,7 @@ bool valid(const RecordedSession& session)
     if (session.key <= 0 || session.utcMs < 0 || session.monotonicNs < 0 ||
         session.nativeSession.isEmpty() || session.nativeSession.size() > 128 ||
         session.admission.isEmpty() || session.admission.size() > 128 ||
+        session.reason.isEmpty() || session.reason.size() > 64 ||
         session.fingerprint.isEmpty() || session.fingerprint.size() > 64 ||
         session.fields.isEmpty() || session.fields.size() > 4096)
         return false;
@@ -136,6 +138,7 @@ void freeze(RecordedSession& session)
     // buffer. Copy the actual characters/bytes before crossing the thread.
     session.nativeSession = owned(session.nativeSession);
     session.admission = owned(session.admission);
+    session.reason = owned(session.reason);
     session.fingerprint = QByteArray(session.fingerprint.constData(), session.fingerprint.size());
     QVector<RecordedField> fields;
     fields.reserve(session.fields.size());
@@ -260,8 +263,8 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session,
             }
         }
     }
-    sql.query(QStringLiteral("INSERT INTO events(run,session,kind,reason) VALUES(?,?,'session','admission')"),
-        {run, session.key});
+    sql.query(QStringLiteral("INSERT INTO events(run,session,kind,reason) VALUES(?,?,'session',?)"),
+        {run, session.key, session.reason});
 }
 void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame, const FieldWidths& widths)
 {

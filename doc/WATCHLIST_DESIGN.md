@@ -10,9 +10,10 @@ in [ROADMAP.md](ROADMAP.md).
 
 ## Decisions taken with the spec
 
-- Changing the Watchlist while it polls (the "+" row, tree boxes) needs the
-  Watchlist to take changes between two reads first (the Details family's
-  fix 8); until then "Stop polling to change the Watchlist." stays.
+- Changing the Watchlist while it polls (the Details family's fix 8) is built
+  (14 November 2026): boxes, add, remove, Undo and Clear work between two
+  reads; a new row shows "Next read"; a recording carries on as a new session
+  ("Recording continues as session 2 from 12:04:31: the Watchlist changed.").
 - Ticking a large array adds every element at once, with Undo as the guard,
   no question first; the row limit still applies.
 - Ctrl+C in the Watchlist copies `path = value` (Details' rule); values.bin's

@@ -37,6 +37,9 @@ struct RecordedField {
 struct RecordedSession {
     qint64 key = 0;
     QString nativeSession, admission;
+    // Why it begins: "admission" (a device admitted), "watchlist" (the
+    // Watchlist changed while recording); saved as the session's event.
+    QString reason = QStringLiteral("admission");
     QByteArray fingerprint;
     qint64 utcMs = 0, monotonicNs = 0;
     QVector<RecordedField> fields;
