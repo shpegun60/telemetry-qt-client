@@ -43,7 +43,8 @@ Popup {
 
     parent: hostWindow.contentItem
     x: Math.max(outerMargin, Math.round((parent.width - width) / 2))
-    y: outerMargin
+    // Flush under the header: the docks' titles stay whole.
+    y: 0
     width: Math.min(Math.round(Type.bodyPixels * 48), Math.max(0, parent.width - 2 * outerMargin))
     height: Math.min(Math.max(0, parent.height - 2 * outerMargin),
                      2 * padding + searchHeight + 2 * Type.spacing + footer.implicitHeight
@@ -242,12 +243,6 @@ Popup {
                     contentItem: RowLayout {
                         spacing: Type.padding
                         Label {
-                            Layout.preferredWidth: Type.iconSize
-                            text: row.modelData.action && row.modelData.action.checkable && row.modelData.action.checked ? "✓" : ""
-                            color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
-                                 : row.enabled ? Theme.textPrimary : Theme.textDisabled
-                        }
-                        Label {
                             objectName: "commandPaletteLabel_" + row.modelData.key
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
@@ -266,13 +261,22 @@ Popup {
                             color: row.selected && row.enabled ? Theme.selectedForeground : Theme.textMuted
                             font.pointSize: Type.caption
                         }
+                        // A switch that is on says so after its words.
+                        Label {
+                            visible: text.length > 0
+                            Layout.alignment: Qt.AlignBaseline
+                            text: row.modelData.action && row.modelData.action.checkable && row.modelData.action.checked ? "✓" : ""
+                            color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
+                                 : row.enabled ? Theme.textPrimary : Theme.textDisabled
+                        }
                         Label {
                             objectName: "commandPaletteShortcut_" + row.modelData.key
                             Layout.alignment: Qt.AlignBaseline
+                            Layout.leftMargin: Type.groupSpacing - Type.padding
                             Layout.preferredWidth: Math.min(implicitWidth, locator.width * 0.24)
                             text: shortcutText.nativeText
                             color: row.selected ? row.enabled ? Theme.selectedForeground : Theme.textSecondary
-                                 : row.enabled ? Theme.textMuted : Theme.textDisabled
+                                 : row.enabled ? Theme.textSecondary : Theme.textDisabled
                             font.pointSize: Type.caption
                             elide: Text.ElideRight
                             visible: text.length > 0

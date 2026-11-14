@@ -318,8 +318,8 @@ int main(int argc, char** argv)
                 CHECK(item(panel, QStringLiteral("valueTableHeader")) &&
                       item(panel, QStringLiteral("definitionUnreadNote")),
                       "Unread metadata uses the same explicit table header and compact unread state");
-                CHECK(item(panel, QStringLiteral("endpointHelp")) && !item(panel, QStringLiteral("endpointNote")),
-                      "Operation help is available on demand without a permanent prose block");
+                CHECK(!item(panel, QStringLiteral("endpointHelp"), {}, false) && !item(panel, QStringLiteral("endpointNote")),
+                      "No lone help button and no permanent prose block: the help is in the rows' tooltips");
                 const auto edit = item(panel, QStringLiteral("editButton"));
                 CHECK(edit && !edit->isEnabled(), "An unread writable Field keeps Edit visible but requires an initial Read");
                 if (width == 320)

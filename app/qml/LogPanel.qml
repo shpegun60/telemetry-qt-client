@@ -108,7 +108,7 @@ Rectangle {
                 iconName: "copy"
                 text: qsTr("Copy the selected events")
                 shortcutText: qsTr("Ctrl+C")
-                enabled: list.currentIndex >= 0
+                enabled: list.count > 0 && list.currentIndex >= 0
                 onClicked: panel.copyCurrent()
             }
             IconToolButton {

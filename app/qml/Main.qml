@@ -360,6 +360,9 @@ ApplicationWindow {
                     framed: false
                     openOnLoad: false
                     selectionHandler: function(index) { return endpointSelection.request(index) }
+                    emptyText: connectionController.recoveryPending
+                        ? qsTr("Reconnect to see the device's Fields, Commands and Services.")
+                        : qsTr("Connect to see the device's Fields, Commands and Services.")
                 }
                 Label {
                     objectName: "filesOnlyTreeHint"
@@ -385,7 +388,10 @@ ApplicationWindow {
                 color: Theme.surfaceWindow
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: TrendContent { onShowWatchlistRequested: workspaceViews.show("watch") }
+                    sourceComponent: TrendContent {
+                        watchlistShown: watchDock.isOpen
+                        onShowWatchlistRequested: workspaceViews.show("watch")
+                    }
                 }
                 Label {
                     objectName: "filesOnlyTrendHint"
@@ -580,6 +586,8 @@ ApplicationWindow {
                         id: viewerTabs
                         objectName: "viewerTabs"
                         Layout.fillWidth: true
+                        // Scrolled tabs stay inside the Viewer, never over its neighbours.
+                        clip: true
                         Repeater {
                             id: viewerTabRepeater
                             model: openFiles
@@ -606,19 +614,30 @@ ApplicationWindow {
                                                : unsaved ? qsTr("%1, not saved").arg(shownName) : shownName
                                 width: implicitWidth
                                 // Two open files of one name: each says its folder, muted.
+                                // The device's own file says "device"; a copy here, the
+                                // nearest folder where its path and the other's part.
+                                readonly property string wholePath: devicePath.length > 0 ? devicePath
+                                    : (content ? String(content.localFile).replace(/\\/g, "/") : "")
                                 suffix: {
                                     void openFiles.count
-                                    let same = false
+                                    let other = null
                                     for (let i = 0; i < viewerTabRepeater.count; ++i) {
-                                        const other = viewerTabRepeater.itemAt(i)
-                                        if (other && other !== viewerTab && other.shownName === viewerTab.shownName)
-                                            same = true
+                                        const tab = viewerTabRepeater.itemAt(i)
+                                        if (tab && tab !== viewerTab && tab.shownName === viewerTab.shownName)
+                                            other = tab
                                     }
-                                    if (!same)
+                                    if (!other)
                                         return ""
-                                    const path = devicePath.length > 0 ? devicePath : (content ? String(content.localFile) : "")
-                                    const parts = path.split("/").filter(function(part) { return part.length > 0 })
-                                    return parts.length > 1 ? parts[parts.length - 2] : qsTr("here")
+                                    if (devicePath.length > 0 && other.devicePath.length === 0)
+                                        return qsTr("device")
+                                    const mine = wholePath.split("/").filter(function(part) { return part.length > 0 })
+                                    const theirs = String(other.wholePath).split("/").filter(function(part) { return part.length > 0 })
+                                    for (let k = 2; k <= mine.length; ++k) {
+                                        const folder = mine[mine.length - k]
+                                        if (theirs.length < k || theirs[theirs.length - k] !== folder)
+                                            return folder
+                                    }
+                                    return devicePath.length > 0 ? qsTr("device") : qsTr("here")
                                 }
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8

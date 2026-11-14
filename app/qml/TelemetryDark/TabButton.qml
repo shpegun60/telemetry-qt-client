@@ -21,6 +21,9 @@ T.TabButton {
     readonly property var parts: {
         if (tab.suffix.length > 0)
             return [tab.text, tab.suffix]
+        // A file's name may end in a number ("log 2"): only a dock's title has a count.
+        if (tab.documentTab)
+            return [tab.text, ""]
         const found = /^(.*\S)\s+(\d[\d.,]*)$/.exec(tab.text)
         return found ? [found[1], found[2]] : [tab.text, ""]
     }

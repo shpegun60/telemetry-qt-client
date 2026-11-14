@@ -11,6 +11,8 @@ Pane {
     required property var history
     required property var recorder
     signal showWatchlistRequested()
+    // Whether the Watchlist is in sight: Open Watchlist only when it is not.
+    property bool watchlistShown: false
     readonly property var selected: history.selectedIndex >= 0 && history.selectedIndex < history.series.length
         ? history.series[history.selectedIndex] : null
     readonly property string selectedName: selected && typeof selected.name === "string" ? selected.name : ""
@@ -141,9 +143,11 @@ Pane {
                     }
                 }
             }
+            // Following and refreshing mean something only with a recording.
             RowLayout {
                 Layout.columnSpan: content.narrowHeader ? 2 : 1
                 Layout.alignment: Qt.AlignRight
+                visible: content.history.hasDatabase
                 spacing: Type.spacing
                 CheckBox {
                     objectName: "historyFollow"
@@ -230,9 +234,10 @@ Pane {
             font.pointSize: Type.caption
             color: Theme.textSecondary
         }
+        // Only when the Watchlist is out of sight: it is what records.
         Button {
             objectName: "historyOpenWatchlist"
-            visible: !content.history.hasDatabase
+            visible: !content.history.hasDatabase && !content.watchlistShown
             text: qsTr("Open Watchlist")
             onClicked: content.showWatchlistRequested()
         }

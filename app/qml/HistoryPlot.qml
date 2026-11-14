@@ -371,8 +371,9 @@ Pane {
         RowLayout {
             Layout.fillWidth: true
             spacing: Type.spacing
+            // One series' name and mark, once there is one to show.
             Rectangle {
-                visible: !plot.traceMode
+                visible: !plot.traceMode && plot.hasData
                 Layout.preferredWidth: Type.tight * 3
                 Layout.preferredHeight: 2
                 color: Theme.accent
@@ -380,7 +381,7 @@ Pane {
             }
             Label {
                 objectName: "historyPlotSeries"
-                visible: !plot.traceMode
+                visible: !plot.traceMode && plot.hasData
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: plot.seriesName.length ? plot.seriesName : qsTr("History")
@@ -444,7 +445,8 @@ Pane {
                     id: entry
                     required property int index
                     readonly property var trace: plot.traceAt(index)
-                    width: entryControls.implicitWidth + Type.tight * 2
+                    // Never wider than the legend: a narrow dock elides the name.
+                    width: Math.min(entryControls.implicitWidth + Type.tight * 2, legendEntries.width)
                     height: Type.controlHeight
                     radius: Type.radius
                     color: trace.key === plot.focusedKey ? Theme.stateSelectedInactive : "transparent"
@@ -592,8 +594,10 @@ Pane {
                 axisX: ValueAxis {
                     id: timeAxis
                     objectName: "historyPlotTimeAxis"
-                    // Ticks on round numbers (0, 2, 4 s), not counted from the edge.
-                    tickAnchor: 0
+                    // Ticks on round numbers (0, 2, 4 s), anchored on the first
+                    // round tick inside the shown range (QtGraphs 6.12 misplaces
+                    // an anchor outside it).
+                    tickAnchor: tickInterval > 0 ? Math.ceil(min / tickInterval) * tickInterval : min
                     min: plot.validBounds ? plot.viewportMinimum : 0
                     max: plot.validBounds ? plot.viewportMaximum : 1
                     tickInterval: plot.tickStep(max - min, Math.max(2, plot.width / 85))
@@ -603,8 +607,9 @@ Pane {
                 axisY: ValueAxis {
                     id: valueAxis
                     objectName: "historyPlotValueAxis"
-                    // QtGraphs 6.12 misplaces the value axis's ticks and labels
-                    // for an anchor outside the shown range: from its minimum.
+                    // QtGraphs 6.12 places the value axis's labels apart from its
+                    // grid for any other anchor (seen in history-plot-compact):
+                    // from its minimum. Round values come with TR-2's labels.
                     tickAnchor: valueAxis.min
                     min: plot.validBounds ? plot.yMinimum : -1
                     max: plot.validBounds ? plot.yMaximum : 1
@@ -768,7 +773,8 @@ Pane {
                     : plot.hasData ? plot.gapCount === 0 ? qsTr("Wheel to zoom · drag to pan")
                         : plot.gapCount === 1 ? qsTr("Wheel to zoom · drag to pan · 1 gap")
                         : qsTr("Wheel to zoom · drag to pan · %L1 gaps").arg(plot.gapCount)
-                    : qsTr("Nothing recorded here yet: polling the Watchlist records it.")
+                    // Without data the empty text in the middle says it once.
+                    : ""
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 font.pointSize: Type.caption

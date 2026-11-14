@@ -10,9 +10,9 @@ import Telemetry.UX
 Basic.ComboBox {
     id: control
     implicitHeight: Type.controlHeight
-    // As wide as its widest choice: a bar with a combo in it never moves, and
-    // a short choice ("All") does not sit in a wide empty box.
-    implicitContentWidthPolicy: T.ComboBox.WidestText
+    // As wide as its current text; a combo whose bar must not move sets
+    // WidestText itself (measuring every choice is costly where the model
+    // changes with each sample).
     // A field, as a text field is: the window's fill and a visible border,
     // the focus border in teal. Its own minimum is the content's, not Basic's.
     background: Rectangle {

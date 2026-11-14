@@ -26,6 +26,9 @@ Rectangle {
     implicitHeight: Type.rowHeight
     color: Theme.surfaceBar
 
+    function intervalText(ms) {
+        return ms % 1000 === 0 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%L1 ms").arg(ms)
+    }
     component StatusLabel: Label {
         color: Theme.textSecondary
         font.pointSize: Type.caption
@@ -36,7 +39,8 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: Type.groupSpacing
         anchors.rightMargin: Type.groupSpacing
-        spacing: Type.groupSpacing
+        // Groups apart: "via …", the Watchlist, a passing status.
+        spacing: Type.groupSpacing * 2
         // Not connected, connecting or dropped: the chip says so, once.
         StatusLabel {
             objectName: "statusLink"
@@ -52,7 +56,10 @@ Rectangle {
             visible: text.length > 0
             // Polling, its latest result; stopped, simply that.
             text: bar.provider.watchCount === 0 ? ""
-                : bar.provider.watchActive ? qsTr("%n watched · %1", "", bar.provider.watchCount).arg(bar.provider.watchStatus)
+                : bar.provider.watchActive
+                    ? (bar.provider.watchIntervalMs > 0
+                       ? qsTr("%n watched · polling every %1", "", bar.provider.watchCount).arg(bar.intervalText(bar.provider.watchIntervalMs))
+                       : qsTr("%n watched · polling continuously", "", bar.provider.watchCount))
                 : qsTr("%n watched · not polling", "", bar.provider.watchCount)
             elide: Text.ElideRight
             Layout.maximumWidth: 360

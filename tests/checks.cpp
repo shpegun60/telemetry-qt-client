@@ -1402,7 +1402,7 @@ int main(int argc, char** argv)
                         deviceLayer = content->property("hasReference").toBool() &&
                                       content->property("referenceDiffers").toLongLong() == 1 && state &&
                                       state->property("text").toString() ==
-                                          QStringLiteral("Saved here · 1 byte differs from the device");
+                                          QStringLiteral("Saved locally · 1 byte differs from device");
                         if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-device-layer.png")));
@@ -2402,7 +2402,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Compare"), QStringLiteral("&Your own panel"),
                 QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
                 QStringLiteral("Command &palette…"),
-                QStringLiteral("&Find endpoint"), QStringLiteral("&Reset perspective"),
+                QStringLiteral("&Find in Device tree"), QStringLiteral("&Reset perspective"),
                 QStringLiteral("&Zoom"), QStringLiteral("Zoom &in"), QStringLiteral("Zoom &out"),
                 QStringLiteral("&Reset zoom (100 %)"), QStringLiteral("&Device"),
                 QStringLiteral("&Read all now"), QStringLiteral("&Start polling"),
