@@ -1,0 +1,46 @@
+Internal ctest changing into directory: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+UpdateCTestConfiguration  from :/mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/DartConfiguration.tcl
+UpdateCTestConfiguration  from :/mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/DartConfiguration.tcl
+Test project /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+Constructing a list of tests
+Done constructing a list of tests
+Updating test list for fixtures
+Added 0 tests to meet fixture requirements
+Checking test dependency graph...
+Checking test dependency graph end
+test 1
+    Start 1: HistoryView
+
+1: Test command: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/HistoryViewCheck
+1: Working Directory: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+1: Test timeout computed to be: 10000000
+1: HistoryView: 1235 checks, 0 failures, 0 Qt warnings
+1/4 Test #1: HistoryView ......................   Passed    2.56 sec
+test 2
+    Start 2: RecordingHistory
+
+2: Test command: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/RecordingHistoryCheck
+2: Working Directory: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+2: Test timeout computed to be: 10000000
+2: history-reader: 745 checks, 0 failures, 0 Qt warnings
+2/4 Test #2: RecordingHistory .................   Passed    1.98 sec
+test 3
+    Start 3: RecordingStore
+
+3: Test command: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/RecordingStoreCheck
+3: Working Directory: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+3: Test timeout computed to be: 10000000
+3: recording-store: 351 checks, 0 failures, 0 Qt warnings
+3/4 Test #3: RecordingStore ...................   Passed    2.53 sec
+test 4
+    Start 4: ProjectState
+
+4: Test command: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build/ProjectStateCheck
+4: Working Directory: /mnt/c/Users/admin/.codex/artifacts/telemetry-history-sanitizers-2026-11-14-01/linux-build
+4: Test timeout computed to be: 10000000
+4: ProjectState: 78 checks, 0 failures
+4/4 Test #4: ProjectState .....................   Passed    0.12 sec
+
+100% tests passed, 0 tests failed out of 4
+
+Total Test time (real) =   7.24 sec

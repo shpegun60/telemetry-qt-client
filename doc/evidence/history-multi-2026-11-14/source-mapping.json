@@ -1,0 +1,136 @@
+{
+  "b8be007ff9b7d693c204f6c7f3b28d6e5df0ff75": {
+    "app/HistoryView.cpp": {
+      "receiptSha256": "6533775dc4b217b957a3814ce7b8fc88acdfc24af2ea5ad90521ea98fc36b234",
+      "gitBlobSha256": "6533775dc4b217b957a3814ce7b8fc88acdfc24af2ea5ad90521ea98fc36b234",
+      "mapping": "exact Git blob"
+    },
+    "app/HistoryView.hpp": {
+      "receiptSha256": "76c2e46b8502f190b7ef1b12546f2c301f096ec7a279538e5018926976684e0d",
+      "gitBlobSha256": "58a50106a694042541da8f76e2b62f71c68f7c839798ba451ed3b969668bfa72",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingHistory.cpp": {
+      "receiptSha256": "0fb4e92a8481f6a9f5c3a3fe96487a1b38adb052e2155962bb0853ca9a627c08",
+      "gitBlobSha256": "7f0933f5d0f02f5bc2135f911e62ec3dde9584106c51c488322fe0bd0231557a",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingHistory.hpp": {
+      "receiptSha256": "202a56fff6edb02efd2d4e77ef7f8d82aa3cca3b22c62a56832b397a2bedd91c",
+      "gitBlobSha256": "c5220fb9f7dddd01a9c85e52bde9fbb1ad9817f6033c39f833a3756a7d42a8ec",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingStore.cpp": {
+      "receiptSha256": "43fa08de7058372e43ffbe064a4b4c3bf9ae669c39821f14cea5d0c18903a127",
+      "gitBlobSha256": "609d53c1ebdc0b155aae9e6999f592726a8df860a30a505f9861ec2f3c151353",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingStore.hpp": {
+      "receiptSha256": "a93f4eda400eb4f346c8b646e8b6c4ff83a4793ef455b8367e897f7ac38c66a3",
+      "gitBlobSha256": "c46491ee4ada22702631790f69e3f288027a29a366c7f0ed4f956ec4b2fbaf39",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/ProjectState.cpp": {
+      "receiptSha256": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+      "gitBlobSha256": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+      "mapping": "exact Git blob"
+    },
+    "app/ProjectState.hpp": {
+      "receiptSha256": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+      "gitBlobSha256": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+      "mapping": "exact Git blob"
+    },
+    "tests/HistoryViewCheck.cpp": {
+      "receiptSha256": "32ee63599b8fa2fe3f23ba0d3683e3db0c2e1ea1a3414c369343cbbcda3b9410",
+      "gitBlobSha256": "4e53bf22290db4e06cccbdaed7ebd5b3d03759ef47ab9d9cbefc04ca1cad8f58",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/RecordingHistoryCheck.cpp": {
+      "receiptSha256": "7b85c65cfdc527ec4f8a3161bd028df5740e7604c074c23b6afe70feff031713",
+      "gitBlobSha256": "6201b0beab0551a63dc75ebbf8dc5f48652c10799c8940d80df8cd9fa2a0ecef",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/RecordingStoreCheck.cpp": {
+      "receiptSha256": "42aa1840f34778faa6b73c672d5e40d3f3397b3b0f95c67acab295e4f9453df0",
+      "gitBlobSha256": "04b26c16b090669fbeb105dab54af7e7cb9a4cb96ceadd9c515402528c5c946f",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/ProjectStateCheck.cpp": {
+      "receiptSha256": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+      "gitBlobSha256": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+      "mapping": "exact Git blob"
+    },
+    "tests/MultiHistoryFixture.hpp": {
+      "receiptSha256": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985",
+      "gitBlobSha256": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985",
+      "mapping": "exact Git blob"
+    }
+  },
+  "1bcb9fefdb393cf32c33ab39b78d5370b391eb23": {
+    "app/HistoryView.cpp": {
+      "receiptSha256": "cd803622eb2ad66aaddd9466d21839bbc4d38d578870c6ea71f805bb14b81f6d",
+      "gitBlobSha256": "cd803622eb2ad66aaddd9466d21839bbc4d38d578870c6ea71f805bb14b81f6d",
+      "mapping": "exact Git blob"
+    },
+    "app/HistoryView.hpp": {
+      "receiptSha256": "76c2e46b8502f190b7ef1b12546f2c301f096ec7a279538e5018926976684e0d",
+      "gitBlobSha256": "58a50106a694042541da8f76e2b62f71c68f7c839798ba451ed3b969668bfa72",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingHistory.cpp": {
+      "receiptSha256": "0fb4e92a8481f6a9f5c3a3fe96487a1b38adb052e2155962bb0853ca9a627c08",
+      "gitBlobSha256": "7f0933f5d0f02f5bc2135f911e62ec3dde9584106c51c488322fe0bd0231557a",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingHistory.hpp": {
+      "receiptSha256": "202a56fff6edb02efd2d4e77ef7f8d82aa3cca3b22c62a56832b397a2bedd91c",
+      "gitBlobSha256": "c5220fb9f7dddd01a9c85e52bde9fbb1ad9817f6033c39f833a3756a7d42a8ec",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingStore.cpp": {
+      "receiptSha256": "43fa08de7058372e43ffbe064a4b4c3bf9ae669c39821f14cea5d0c18903a127",
+      "gitBlobSha256": "609d53c1ebdc0b155aae9e6999f592726a8df860a30a505f9861ec2f3c151353",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/RecordingStore.hpp": {
+      "receiptSha256": "a93f4eda400eb4f346c8b646e8b6c4ff83a4793ef455b8367e897f7ac38c66a3",
+      "gitBlobSha256": "c46491ee4ada22702631790f69e3f288027a29a366c7f0ed4f956ec4b2fbaf39",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "app/ProjectState.cpp": {
+      "receiptSha256": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+      "gitBlobSha256": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+      "mapping": "exact Git blob"
+    },
+    "app/ProjectState.hpp": {
+      "receiptSha256": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+      "gitBlobSha256": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+      "mapping": "exact Git blob"
+    },
+    "tests/HistoryViewCheck.cpp": {
+      "receiptSha256": "d26f4168cee37d079d7a9c43bbeefa8ecd048b6c0218e7b48f250763106a69d8",
+      "gitBlobSha256": "9bee83aeed55d4319cf712cd6340cef4e599a6b656f62262f8c17f42138d9341",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/RecordingHistoryCheck.cpp": {
+      "receiptSha256": "7b85c65cfdc527ec4f8a3161bd028df5740e7604c074c23b6afe70feff031713",
+      "gitBlobSha256": "6201b0beab0551a63dc75ebbf8dc5f48652c10799c8940d80df8cd9fa2a0ecef",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/RecordingStoreCheck.cpp": {
+      "receiptSha256": "42aa1840f34778faa6b73c672d5e40d3f3397b3b0f95c67acab295e4f9453df0",
+      "gitBlobSha256": "04b26c16b090669fbeb105dab54af7e7cb9a4cb96ceadd9c515402528c5c946f",
+      "mapping": "Git blob with Windows CRLF checkout"
+    },
+    "tests/ProjectStateCheck.cpp": {
+      "receiptSha256": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+      "gitBlobSha256": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+      "mapping": "exact Git blob"
+    },
+    "tests/MultiHistoryFixture.hpp": {
+      "receiptSha256": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985",
+      "gitBlobSha256": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985",
+      "mapping": "exact Git blob"
+    }
+  }
+}

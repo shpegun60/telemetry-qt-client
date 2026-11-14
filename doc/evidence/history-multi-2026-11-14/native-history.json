@@ -1,0 +1,8 @@
+{
+    "checks": 74,
+    "failures": 0,
+    "native": true,
+    "qtVersion": "6.12.0",
+    "qtWarnings": 0,
+    "sqlBacked": true
+}

@@ -24,7 +24,7 @@ bounded backpressure and project-owned paths. See
 ## Recorded-history rendering
 
 `telemetry-history-plot-checks <output-prefix>` and
-`telemetry-history-content-checks <output-prefix>` load the client?s actual
+`telemetry-history-content-checks <output-prefix>` load the client's actual
 `HistoryPlot.qml`, `HistoryContent.qml` and style resources. They use native Qt
 Graphs and public Qt Test pointer/key events with bounded offline fixture data.
 The first checks zoom, pan, axis alignment after resize, gaps, exact cursor text,
@@ -41,6 +41,10 @@ rendering fixtures alone do not establish end-to-end database behaviour.
 `RecordingStore`, SQLite and `HistoryView` with the production `HistoryContent`
 and Qt Graphs renderer. It drives Add, visibility, focus, removal and zoom,
 checks exact per-series cursor strings and gaps, and captures narrow layouts.
+It also enters color and `k*x+b` settings through real input events, checks
+Apply/Cancel and restored settings, and verifies that both curves remain drawn
+after repeated visibility changes. These automated input checks are separate
+from a manual Qt Creator launch.
 The headless `telemetry-history-view-checks` also checks the 16-series bound,
 run/session refusal, identity-based restore, common Follow tail, stale replies
 and atomic publication when a later curve query fails. Both are offline checks;

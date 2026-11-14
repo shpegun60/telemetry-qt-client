@@ -1,0 +1,62 @@
+{
+  "schema": "telemetry-history-independent-sanitizers-v1",
+  "createdUtc": "2026-11-14T00:21:44.052463+00:00",
+  "clientHead": "4b25ee0cb337e4d04c8bbe983c7db2fee3f641c9",
+  "scope": "Current working-tree HistoryView, RecordingHistory, RecordingStore and ProjectState with their actual headless tests",
+  "toolchain": {
+    "os": "Ubuntu 24.04 WSL2 x86_64",
+    "compiler": "GCC 13.3.0",
+    "qt": "6.4.2 Core/Sql",
+    "configuration": "Debug with -O1",
+    "sanitizers": [
+      "address",
+      "undefined"
+    ],
+    "asanOptions": "detect_leaks=1:abort_on_error=1",
+    "ubsanOptions": "halt_on_error=1:print_stacktrace=1",
+    "suppressions": false
+  },
+  "suites": {
+    "HistoryView": 1235,
+    "RecordingHistory": 745,
+    "RecordingStore": 351,
+    "ProjectState": 78
+  },
+  "passed": true,
+  "sourceInputsUnchanged": true,
+  "sourceFileCount": 13,
+  "sourceSha256": {
+    "app/HistoryView.cpp": "6533775dc4b217b957a3814ce7b8fc88acdfc24af2ea5ad90521ea98fc36b234",
+    "app/HistoryView.hpp": "76c2e46b8502f190b7ef1b12546f2c301f096ec7a279538e5018926976684e0d",
+    "app/RecordingHistory.cpp": "0fb4e92a8481f6a9f5c3a3fe96487a1b38adb052e2155962bb0853ca9a627c08",
+    "app/RecordingHistory.hpp": "202a56fff6edb02efd2d4e77ef7f8d82aa3cca3b22c62a56832b397a2bedd91c",
+    "app/RecordingStore.cpp": "43fa08de7058372e43ffbe064a4b4c3bf9ae669c39821f14cea5d0c18903a127",
+    "app/RecordingStore.hpp": "a93f4eda400eb4f346c8b646e8b6c4ff83a4793ef455b8367e897f7ac38c66a3",
+    "app/ProjectState.cpp": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+    "app/ProjectState.hpp": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+    "tests/HistoryViewCheck.cpp": "32ee63599b8fa2fe3f23ba0d3683e3db0c2e1ea1a3414c369343cbbcda3b9410",
+    "tests/RecordingHistoryCheck.cpp": "7b85c65cfdc527ec4f8a3161bd028df5740e7604c074c23b6afe70feff031713",
+    "tests/RecordingStoreCheck.cpp": "42aa1840f34778faa6b73c672d5e40d3f3397b3b0f95c67acab295e4f9453df0",
+    "tests/ProjectStateCheck.cpp": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+    "tests/MultiHistoryFixture.hpp": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985"
+  },
+  "boundary": "No QML, Qt 6.12, GUI, SDK/UX transport or hardware qualification. Prebuilt Qt libraries are uninstrumented. Three history/store suites intercept Qt warnings; ProjectState has no warning counter.",
+  "logs": {
+    "configure.log": "3f1f4f10439468d61ede7d58b36efb79aed2c2f634ecc65638959f1ee4c5afa8",
+    "build.log": "c9daaa4ea000567b6639f4c53f9f18cfbfef61df7ae5b8a8f03a8488a6634bd2",
+    "tests.log": "4a105b4b011afaa73419f791a767185a322cf71cb9e5825028b5a5362f4c7482",
+    "toolchain.log": "0e63ac7f5616f3d4e7259022074b0e25531224bfaa2641d72d218640d4ee7483",
+    "CMakeLists.txt": "81b8a31091ac41841703e34f9f2424dbf0944f1fbbb27dbffd375845963717ee",
+    "run-persistent.sh": "00b6fc8c07d6f563883ff7ab9214825101be0e5464ab4c7db952bd4de5e54e23",
+    "toolchain.sh": "0f7ea851b6dec9e1558b524e755acab94cf700d334c39c9dfa7ddb6f8777e302",
+    "linux-build/compile_commands.json": "bd254271a79e050d3cc0521d63c78bfd527ee9f4b650538e5b8f916a0b806ad0",
+    "inputs-before.json": "2dd112dea39d0df1f158956553ac2d6e38c12329033c2e0563381b3177e38a7b",
+    "inputs-after.json": "2dd112dea39d0df1f158956553ac2d6e38c12329033c2e0563381b3177e38a7b"
+  },
+  "executablesSha256": {
+    "HistoryView": "260b0a3dc90066cf534ec0f0d4f867672738016ce6e33eda81e364fd882e8f5d",
+    "RecordingHistory": "29ff38f308c8e5cc4b3ef365e26a4a98d5596200c3f10ceafd81a5297c26c219",
+    "RecordingStore": "ba17b57b4097e3eafb214b3da9c69a5d61596b6300d24e5cfdce3ba235af1835",
+    "ProjectState": "dd8e9ab801f2fffe3be6f5ff384b7a96210f1f64182e59792fc1e6bb2c7cfdf5"
+  }
+}

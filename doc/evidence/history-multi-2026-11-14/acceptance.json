@@ -1,0 +1,100 @@
+{
+  "schema": "telemetry-client-history-acceptance-v1",
+  "featureCommit": "b8be007ff9b7d693c204f6c7f3b28d6e5df0ff75",
+  "wordingFollowupCommit": "1bcb9fefdb393cf32c33ab39b78d5370b391eb23",
+  "sdkCommit": "8af1f45e882c1afe00f68051bb1a2d80b641eee5",
+  "uxCommit": "a182de6779dd51c022cfef3158fcfacb915956fb",
+  "status": "Local verification passed; remote CI and physical hardware not claimed",
+  "windows": {
+    "qt": "6.12.0",
+    "compiler": "MinGW 15.1",
+    "fullRunner": {
+      "sourceCommit": "b8be007ff9b7d693c204f6c7f3b28d6e5df0ff75",
+      "passedGroups": 42,
+      "totalGroups": 42
+    },
+    "nativeMultiHistory": {
+      "checks": 74,
+      "failures": 0,
+      "qtWarnings": 0,
+      "sqlBacked": true,
+      "realWindow": true
+    },
+    "wordingFollowup": {
+      "sourceCommit": "1bcb9fefdb393cf32c33ab39b78d5370b391eb23",
+      "HistoryViewChecks": 1247,
+      "failures": 0,
+      "qtWarnings": 0,
+      "fullRunnerRepeated": false
+    },
+    "normalDebugBuild": {
+      "passed": true,
+      "checksEnabled": false,
+      "internalPinnedThirdParty": true
+    },
+    "releaseBuildAfterFollowup": {
+      "passed": true,
+      "executionRepeated": false
+    },
+    "creatorRepeatThisTurn": "Not confirmed: Computer Use stopped by physical Escape. Earlier standard-kit journey is recorded separately in ROADMAP.md."
+  },
+  "linux": {
+    "os": "Ubuntu 24.04 WSL2",
+    "compiler": "GCC 13.3.0",
+    "qt": "6.4.2 Core/Sql",
+    "sanitizers": [
+      "address",
+      "undefined",
+      "leak detection"
+    ],
+    "initial": {
+      "mappedSourceCommit": "b8be007ff9b7d693c204f6c7f3b28d6e5df0ff75",
+      "HistoryView": 1235,
+      "RecordingHistory": 745,
+      "RecordingStore": 351,
+      "ProjectState": 78,
+      "failures": 0
+    },
+    "wordingFollowup": {
+      "mappedSourceCommit": "1bcb9fefdb393cf32c33ab39b78d5370b391eb23",
+      "HistoryView": 1247,
+      "failures": 0
+    },
+    "sourceMapping": "Each sourceSha256 matched its Git blob or Windows CRLF checkout; see source-mapping.json. Original receipts preserve HEAD before tested working-tree changes were committed.",
+    "boundary": "No Qt 6.12/QML/GUI qualification on Linux; prebuilt Qt libraries are uninstrumented."
+  },
+  "parallelReview": {
+    "client": "96 first-party production files under app/demo-device/cmake plus root CMake",
+    "sdkCpp": "159 first-party C++ lib files excluding vendored boost_pfr, magic_enum and separately maintained delegate",
+    "sdkWebGenerators": "24 maintained source/declaration files; generated JS not counted again; Session/WebSocket separately read by root",
+    "ux": "130 first-party production files in lib/web/tools/packaging/python",
+    "boundary": "Tests and documentation selectively reviewed; not a claim that every repository/vendor/test line was audited."
+  },
+  "limits": [
+    "Grafana integration is deferred by the owner.",
+    "Lazy Device-tree previews, absolute-clock axis, separate lanes/axes, statistics, export, saved viewport and retention remain separate roadmap items.",
+    "No physical STM32 or firmware qualification was performed for this slice.",
+    "A configured Follow period is not a guaranteed SQL completion rate.",
+    "The full 42-group runner predates the two-file wording followup; targeted host and sanitizer checks cover that followup."
+  ],
+  "windowsLogEncoding": "PowerShell UTF-16 originals were converted to UTF-8 LF for readable Git evidence; original byte hashes are retained below.",
+  "originalEvidenceSha256": {
+    "windows-full-run.log": "5393ea710b732d45a48d282daa3bffd88888ab8c3a9cc5e00f81285c88f38ccc",
+    "windows-wording-host.log": "6cb05718b77c4f89dcf63e00aba6963ea80d905a4f325f3369b30bec3c6496df",
+    "native-history.json": "cd57a6b647c528c334f01febdce57c47fe04a384f58924eb2d5245057fa5407d",
+    "linux-core.log": "4a105b4b011afaa73419f791a767185a322cf71cb9e5825028b5a5362f4c7482",
+    "linux-wording.log": "7614b80e456fa9ea1d4d65dcce4dd84eeef26a7b065450cfdd0b8c1ddf23ae62",
+    "linux-initial.json": "6cbe996112fbeec99370748aec2dea59f2ee1dc9e254f92227c035c12da0159c",
+    "linux-wording.json": "b6fd2eecee05efa846e3947fa930c156d3586442e24c1dcbf95c5416beb756f8"
+  },
+  "evidenceSha256": {
+    "windows-full-run.log": "7408955fd750db359e84eeaf9cd84cd1f125a0860db0e36c57f68a6d0951dddd",
+    "windows-wording-host.log": "7614b80e456fa9ea1d4d65dcce4dd84eeef26a7b065450cfdd0b8c1ddf23ae62",
+    "native-history.json": "cd57a6b647c528c334f01febdce57c47fe04a384f58924eb2d5245057fa5407d",
+    "linux-core.log": "4a105b4b011afaa73419f791a767185a322cf71cb9e5825028b5a5362f4c7482",
+    "linux-wording.log": "7614b80e456fa9ea1d4d65dcce4dd84eeef26a7b065450cfdd0b8c1ddf23ae62",
+    "linux-initial.json": "6cbe996112fbeec99370748aec2dea59f2ee1dc9e254f92227c035c12da0159c",
+    "linux-wording.json": "b6fd2eecee05efa846e3947fa930c156d3586442e24c1dcbf95c5416beb756f8",
+    "source-mapping.json": "519db82adf5fa406bb1760ec48e81cfead806128742111bc2dc81bf8e62764ff"
+  }
+}

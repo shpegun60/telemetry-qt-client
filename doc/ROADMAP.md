@@ -22,18 +22,26 @@ Related documents: the [client symmetry decision](CLIENT_SYMMETRY.md), the
 [market comparison](MARKET_COMPARISON.md), the [window design](WINDOW_DESIGN.md) and
 the [connection methods](CONNECTION_METHODS.md).
 
-## Current checkpoint — 13 November 2026
+## Current checkpoint — 14 November 2026
 
 **The whole roadmap is not complete.** P-1's explicit project workspace is
 implemented, followed by coordinated endpoint selection and the more compact
 default dock arrangements (`78968bf`). Project-owned recording storage is in
-`f9b7ac9`; the first integrated window recording/history slice now adds Start/Stop,
+`f9b7ac9`; the first integrated window recording/history slice added Start/Stop,
 draining and commit acknowledgement, offline history selection, and the Qt Graphs
-Trend with zoom, pan, exact cursor lookup and Follow latest. The integrated
-Windows suite passed 39/39 groups with unchanged inputs. The Core/Sql storage,
-reader and presentation also passed Linux ASan/UBSan checks. These are local
-results, separate from remote CI and hardware; source hashes and limits are in
-the [acceptance receipt](evidence/history-2026-11-13/acceptance.json).
+Trend with zoom, pan, exact cursor lookup and Follow latest. Its original
+[acceptance receipt](evidence/history-2026-11-13/acceptance.json) remains unchanged.
+
+The multi-series slice (`b8be007`) now supports up to 16 historical curves, saved
+colors/visibility/focus and per-curve `y = k*x + b` display settings. These settings
+reproject the bounded local numeric cache; they do not change stored raw values
+or send device requests. The full Windows runner passed 42/42 groups, including
+74 native SQL/QML multi-history checks with no Qt warnings. The two-file wording
+followup (`1bcb9fe`) separately passed 1247 HistoryView checks on Windows and
+Linux ASan/UBSan with leak detection. The full 42-group run was not repeated for
+that followup. Debug and Release builds also passed. These are local results,
+separate from remote CI and hardware; see the new
+[acceptance and source mapping](evidence/history-multi-2026-11-14/README.md).
 
 The maintained checks under `tests/` cover project ownership and restoration,
 endpoint activation, recording storage, readonly historical queries, history
@@ -98,10 +106,17 @@ preparation group passed its seven contracts separately. The combined runner
 now contains 41 groups; a complete 41-group run is not claimed for this slice.
 These are local results, not client CI or hardware qualification.
 
+The setup-only 40/40 and separate dependency results above are historical. The
+later multi-series slice passed the full expanded 42-group runner as recorded
+at the current checkpoint.
+
 An earlier Creator session became unresponsive during repeated UI automation;
 its cause is unconfirmed. The clean standard-kit Build/Run above remained
-responsive. No accessibility or code model feature was disabled. Items 4–5
-remain next.
+responsive. No accessibility or code model feature was disabled. Item 4 is now
+implemented within its stated overlay scope; item 5 remains next. A repeat
+Creator check after the multi-series slice was stopped by physical Escape in
+Computer Use, so that repeat UI journey is not claimed as passed. The normal
+Debug build itself passed.
 
 1. **Make the Qt Creator journey reproducible.** Open the root CMake project with
    the Qt 6.12 desktop kit, configure a short Debug build, build and run the real

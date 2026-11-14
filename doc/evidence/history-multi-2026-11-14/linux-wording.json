@@ -1,0 +1,55 @@
+{
+  "schema": "telemetry-history-wording-followup-v1",
+  "createdUtc": "2026-11-14T00:32:37.567019+00:00",
+  "clientHead": "b8be007ff9b7d693c204f6c7f3b28d6e5df0ff75",
+  "scope": "Targeted HistoryViewCheck rerun after two-file unsafe-finite-value wording regression fix",
+  "toolchain": {
+    "os": "Ubuntu 24.04 WSL2 x86_64",
+    "compiler": "GCC 13.3.0",
+    "qt": "6.4.2 Core/Sql",
+    "configuration": "Debug with -O1",
+    "sanitizers": [
+      "address",
+      "undefined"
+    ],
+    "asanOptions": "detect_leaks=1:abort_on_error=1",
+    "ubsanOptions": "halt_on_error=1:print_stacktrace=1",
+    "suppressions": false
+  },
+  "passed": true,
+  "checks": 1247,
+  "failures": 0,
+  "qtWarnings": 0,
+  "sourceInputsUnchanged": true,
+  "sourceSha256": {
+    "app/HistoryView.cpp": "cd803622eb2ad66aaddd9466d21839bbc4d38d578870c6ea71f805bb14b81f6d",
+    "app/HistoryView.hpp": "76c2e46b8502f190b7ef1b12546f2c301f096ec7a279538e5018926976684e0d",
+    "app/RecordingHistory.cpp": "0fb4e92a8481f6a9f5c3a3fe96487a1b38adb052e2155962bb0853ca9a627c08",
+    "app/RecordingHistory.hpp": "202a56fff6edb02efd2d4e77ef7f8d82aa3cca3b22c62a56832b397a2bedd91c",
+    "app/RecordingStore.cpp": "43fa08de7058372e43ffbe064a4b4c3bf9ae669c39821f14cea5d0c18903a127",
+    "app/RecordingStore.hpp": "a93f4eda400eb4f346c8b646e8b6c4ff83a4793ef455b8367e897f7ac38c66a3",
+    "app/ProjectState.cpp": "476ac8ade067b4bacec214f8fdc34d998db8e5b07396aef079474f2d36f6337d",
+    "app/ProjectState.hpp": "45f20cb8bd857c0418cc187d2a51e9ccc735e6abcb55b4aa43299b5b91914ebb",
+    "tests/HistoryViewCheck.cpp": "d26f4168cee37d079d7a9c43bbeefa8ecd048b6c0218e7b48f250763106a69d8",
+    "tests/RecordingHistoryCheck.cpp": "7b85c65cfdc527ec4f8a3161bd028df5740e7604c074c23b6afe70feff031713",
+    "tests/RecordingStoreCheck.cpp": "42aa1840f34778faa6b73c672d5e40d3f3397b3b0f95c67acab295e4f9453df0",
+    "tests/ProjectStateCheck.cpp": "d5bb04f3190f9b6c5fda6316208027fc74485db8557ea2eb8db0f7bb91e00c96",
+    "tests/MultiHistoryFixture.hpp": "700f15c2a2bbac0e309c67d6907e711a56f0fc643cd09edf382a7e48e9114985"
+  },
+  "changedSinceOriginal": [
+    "app/HistoryView.cpp",
+    "tests/HistoryViewCheck.cpp"
+  ],
+  "originalAcceptanceSha256": "6cbe996112fbeec99370748aec2dea59f2ee1dc9e254f92227c035c12da0159c",
+  "originalAcceptanceUnchanged": true,
+  "evidenceSha256": {
+    "build.log": "d54020ff0fe9944e51176f8536d2e2b443d5f8e411de8eeddd94a59cf2d83d61",
+    "tests.log": "7614b80e456fa9ea1d4d65dcce4dd84eeef26a7b065450cfdd0b8c1ddf23ae62",
+    "toolchain.log": "de9a4125e8214ce5be7b0e8e96fe795ba2b9de17c6cf9c635e83a6dbe515f0cd",
+    "run.sh": "be306869f1620238d4f8cb9bc3b42b7286068df0e6979ce892bf9accff4d1381",
+    "inputs-before.json": "f62312cb2783ee7c5d507898661b6f02df86e94cc15286b31c0367abb1b8840f",
+    "inputs-after.json": "f62312cb2783ee7c5d507898661b6f02df86e94cc15286b31c0367abb1b8840f",
+    "HistoryViewCheck": "8d7b5c047294de1f8ff7bc9e5122b425805b96020e63f49bda34658d5d55e94b"
+  },
+  "boundary": "Only HistoryViewCheck was rebuilt/run; the earlier 4-suite acceptance JSON/logs remain unchanged. The shared build directory now contains this follow-up ELF, retained separately here. Core/Sql Qt 6.4.2 only; no GUI, QML 6.12, transport or hardware qualification. Prebuilt Qt libraries are uninstrumented."
+}
