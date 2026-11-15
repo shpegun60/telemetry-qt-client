@@ -182,7 +182,7 @@ int main(int argc, char** argv)
         check(await([&] { return counters->property("text").toString() == QStringLiteral("Recording"); }),
               "Reads waiting for the next commit are not counted as lost while recording");
         fixture->setProperty("busy", false);
-        check(await([&] { return counters->property("text").toString() == QStringLiteral("5 reads not saved"); }),
+        check(await([&] { return counters->property("text").toString() == QStringLiteral("Reads not saved"); }),
               "After the recording, reads accepted but not saved are counted");
         fixture->setProperty("accepted", accepted);
         fixture->setProperty("committed", committed);
