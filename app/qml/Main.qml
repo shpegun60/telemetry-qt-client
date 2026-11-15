@@ -1707,14 +1707,6 @@ ApplicationWindow {
     // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
-    // Save a copy as…: what the tab shows, edits not saved included, where a
-    // save dialog says (the viewer's own).
-    function saveViewerFileAs(localFile) {
-        const row = localFile ? openFiles.rowOf(localFile) : -1
-        const viewer = row >= 0 ? viewerPages.itemAt(row) : null
-        if (viewer)
-            viewer.saveCopy()
-    }
     // Read again from the device: the same device file read again, by its path.
     function reopenDeviceFile(devicePath) {
         const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
