@@ -15,8 +15,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     Qml
     Quick
     QuickControls2
-    Sql
-    Graphs)
+    Sql)
 # KDDockWidgets links Qt's private targets, which Qt ships as packages of their
 # own; one not found here, at the top, makes every executable warn "GuiPrivate
 # ... mentioned as a dependency ... but not declared".

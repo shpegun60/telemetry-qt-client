@@ -1,11 +1,20 @@
-// Native user journeys over RecordingStore -> SQLite -> HistoryView -> real QML. MIT.
+// The Trend's analysis in a native window (TR-2): a real recording read by
+// RecordedTraces into the production Trend, everything the Plot has used on
+// it - values added with + Value, numbers and lanes, the cursor and the
+// reference, the end pin and Measure, copy and CSV, box zoom and Back, find,
+// the curve dialog, points, the axis switch, × - and the saved Trend restored
+// after the window closes. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
+#include "RecordedTraces.hpp"
 #include "WatchRecording.hpp"
+#include <Telemetry/UX/QmlTypes.hpp>
+#include <Telemetry/UX/WatchTraces.hpp>
+#include <QClipboard>
+#include <QDir>
 #include <QFile>
 #include <QFont>
 #include <QGuiApplication>
-#include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QQmlApplicationEngine>
@@ -13,344 +22,269 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest/QTest>
-#include <QtGraphs/QLineSeries>
-#include <QtGraphs/QValueAxis>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 
 using namespace telemetry_client;
 namespace {
 int checkCount = 0, failures = 0;
-bool check(bool value, const char *description) {
-  ++checkCount;
-  if (!value) {
-    ++failures;
-    std::fprintf(stderr, "Multi-history check %d: %s\n", checkCount, description);
-  }
-  return value;
+bool check(bool value, const char* description)
+{
+    ++checkCount;
+    if (!value) {
+        ++failures;
+        std::fprintf(stderr, "Multi-history check %d: %s\n", checkCount, description);
+    }
+    return value;
 }
-bool idle(HistoryView &history) {
-  return checks::waitHistory([&] { return !history.busy(); }) && history.error().isEmpty();
+// A shown item by its objectName, through the scene as the pointer finds it.
+QQuickItem* item(QQuickWindow* window, const QString& name, QQuickItem* from = nullptr)
+{
+    const std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* node) -> QQuickItem* {
+        if (!node->isVisible())
+            return nullptr;
+        if (node->objectName() == name)
+            return node;
+        for (auto* child : node->childItems())
+            if (auto* found = find(child))
+                return found;
+        return nullptr;
+    };
+    return window ? find(from ? from : window->contentItem()) : nullptr;
 }
-QQuickItem *item(QQuickWindow *window, const QString &name) {
-  // Repeater delegates have visual parents that need not be their QObject
-  // parents. Follow the actual scene, as the user's pointer does.
-  const std::function<QQuickItem *(QQuickItem *)> find = [&](QQuickItem *node) -> QQuickItem * {
-    if (node->objectName() == name) return node;
-    for (auto *child : node->childItems())
-      if (auto *found = find(child)) return found;
-    return nullptr;
-  };
-  return window ? find(window->contentItem()) : nullptr;
+// A part of the chip of path: its value, its ×, its settings.
+QQuickItem* chipPart(QQuickWindow* window, const QString& path, const QString& part)
+{
+    QQuickItem* found = nullptr;
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* node) {
+        if (found || !node->isVisible())
+            return;
+        if (node->objectName() == QStringLiteral("plotChip")) {
+            auto* name = item(window, QStringLiteral("plotChipName"), node);
+            if (name && name->property("text").toString() == path)
+                found = item(window, part, node);
+            return;
+        }
+        for (auto* child : node->childItems())
+            walk(child);
+    };
+    walk(window->contentItem());
+    return found;
 }
-bool click(QQuickWindow *window, QQuickItem *control) {
-  QList<QQuickItem *> chain;
-  for (auto *parent = control; parent; parent = parent->parentItem()) chain.prepend(parent);
-  for (auto *parent : chain) parent->ensurePolished();
-  if (!control || !control->isVisible() || !control->isEnabled() ||
-      control->width() <= 0 || control->height() <= 0)
-    return false;
-  const auto point = control->mapToScene(QPointF(control->width() / 2, control->height() / 2));
-  if (!QRectF(0, 0, window->width(), window->height()).contains(point)) return false;
-  QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
-  return true;
-}
-bool choose(QQuickWindow *window, QQuickItem *choice, int index) {
-  if (!choice || index < 0 || index >= choice->property("count").toInt()) return false;
-  choice->forceActiveFocus();
-  QTest::keyClick(window, Qt::Key_Home);
-  for (int i = 0; i < index; ++i) QTest::keyClick(window, Qt::Key_Down);
-  return checks::waitHistory([&] { return choice->property("currentIndex").toInt() == index; });
-}
-bool moveCursor(QQuickWindow *window, QQuickItem *pointer, HistoryView &history,
-                double second) {
-  if (!pointer || history.viewportMaximum() <= history.viewportMinimum()) return false;
-  const auto fraction = (second - history.viewportMinimum()) /
-                        (history.viewportMaximum() - history.viewportMinimum());
-  if (fraction <= 0 || fraction >= 1) return false;
-  const QPoint position = pointer->mapToScene(QPointF(pointer->width() * fraction,
-                                                     pointer->height() * .35)).toPoint();
-  QTest::mouseMove(window, position);
-  return checks::waitHistory([&] {
-    return !history.busy() &&
-           std::abs(history.cursorResult().value("requestX").toDouble() - second) < .1;
-  });
-}
-bool curvePixel(QQuickWindow *window, QQuickItem *plot, QLineSeries *series,
-                const QImage &image) {
-  auto *graph = item(window, QStringLiteral("historyPlotGraph"));
-  auto *axis = graph ? qobject_cast<QValueAxis *>(graph->property("axisY").value<QObject *>()) : nullptr;
-  if (!graph || !axis || !series || !series->isVisible()) return false;
-  const auto bounds = graph->property("plotArea").toRectF();
-  const double low = plot->property("viewportMinimum").toDouble();
-  const double span = plot->property("viewportMaximum").toDouble() - low;
-  if (span <= 0 || axis->visualMax() <= axis->visualMin()) return false;
-  const auto color = series->color();
-  for (qsizetype i = 0; i < series->count(); ++i) {
-    const auto point = series->at(i);
-    if (!std::isfinite(point.y()) || point.x() <= low || point.x() >= low + span) continue;
-    const auto scene = graph->mapToScene(QPointF(
-        bounds.x() + (point.x() - low) / span * bounds.width(),
-        bounds.y() + (axis->visualMax() - point.y()) /
-          (axis->visualMax() - axis->visualMin()) * bounds.height()));
-    const auto pixel = (scene * (double(image.width()) / window->width())).toPoint();
-    for (int dx = -5; dx <= 5; ++dx)
-      for (int dy = -5; dy <= 5; ++dy) {
-        const auto p = pixel + QPoint(dx, dy);
-        if (!image.rect().contains(p)) continue;
-        const auto actual = image.pixelColor(p);
-        if (std::abs(actual.red() - color.red()) < 45 &&
-            std::abs(actual.green() - color.green()) < 45 &&
-            std::abs(actual.blue() - color.blue()) < 45) return true;
-      }
-  }
-  return false;
+bool click(QQuickWindow* window, QQuickItem* control)
+{
+    if (!control || !control->isVisible() || !control->isEnabled() || control->width() <= 0 || control->height() <= 0)
+        return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      control->mapToScene(QPointF(control->width() / 2, control->height() / 2)).toPoint());
+    return true;
 }
 } // namespace
 
-int main(int argc, char **argv) {
-  QGuiApplication app(argc, argv);
-  const QString prefix = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("history-multi");
-  checks::NativeWarnings warnings;
-  auto font = app.font();
-  font.setPointSizeF(10);
-  app.setFont(font);
-  QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
-  QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
-  QTemporaryDir folder;
-  ProjectState project;
-  checks::MultiHistoryFixture fixture;
-  if (!check(folder.isValid() && project.create(folder.path() + "/project") &&
-                 fixture.create(project, QStringLiteral("native-multi")),
-             "Real independent SQLite fixture is committed")) return 2;
-  HistoryView history(&project);
-  WatchRecording recorder(&project, nullptr, nullptr);
-  if (!check(history.open(fixture.database, fixture.context.runId) && idle(history),
-             "Real asynchronous SQL catalog opens") ||
-      !check(history.select(fixture.index(history, 1)) && idle(history),
-             "Initial trace reads actual stored values")) return 2;
-  auto engine = std::make_unique<QQmlApplicationEngine>();
-  engine->addImportPath(QStringLiteral("qrc:/"));
-  engine->setInitialProperties({{"historyController", QVariant::fromValue(&history)},
-                               {"recordingController", QVariant::fromValue(&recorder)}});
-  engine->load(QUrl(QStringLiteral("qrc:/MultiHistoryWindowFixture.qml")));
-  if (!check(!engine->rootObjects().isEmpty(), "Production history window loads")) return 3;
-  auto *window = qobject_cast<QQuickWindow *>(engine->rootObjects().first());
-  auto *plot = window ? item(window, QStringLiteral("historyPlot")) : nullptr;
-  auto *pointer = window ? item(window, QStringLiteral("historyPlotPointer")) : nullptr;
-  auto *choice = window ? item(window, QStringLiteral("historySeries")) : nullptr;
-  if (!check(window && plot && pointer && choice, "Native controls expose real adapters")) return 3;
-  check(checks::waitHistory([&] { return window->isExposed() && pointer->width() > 100; }),
-        "Production graph has usable native geometry");
-  window->requestActivate();
-  check(checks::waitHistory([&] { return QGuiApplication::focusWindow() == window; }),
-        "Native window has keyboard focus");
-  const auto source = history.sourceKey();
-  for (quint32 field = 2; field <= 4; ++field) {
-    const auto previous = history.traces().size();
-    check(choose(window, choice, fixture.index(history, field)),
-          "Keyboard chooses another recorded Field without replacing basket");
-    check(history.traces().size() == previous,
-          "Picker navigation alone does not query or replace active traces");
-    check(click(window, item(window, QStringLiteral("historyAddSeries"))) &&
-              checks::waitHistory([&] { return history.traces().size() == previous + 1 && !history.busy(); }),
-          "Native Add uses real controller and SQLite for one additional curve");
-  }
-  check(history.error().isEmpty() && history.traces().size() == 4 && history.sourceKey() == source,
-        "Four real traces share one recorded domain and stable source identity");
-  check(history.viewport(1, 8) && idle(history), "Common time window is committed");
-  check(checks::waitHistory([&] { return plot->property("viewportMaximum").toDouble() == 8; }),
-        "SQL controller window is applied to real renderer");
-  const auto fullSpan = history.viewportMaximum() - history.viewportMinimum();
-  pointer->forceActiveFocus();
-  QTest::keyClick(window, Qt::Key_Plus);
-  check(checks::waitHistory([&] {
-    return !history.busy() && history.viewportMaximum() - history.viewportMinimum() < fullSpan;
-  }), "Native keyboard zoom requests a bounded real SQL window");
-  const auto zoomMin = history.viewportMinimum(), zoomMax = history.viewportMaximum();
-  const auto secondKey = fixture.key(history, fixture.index(history, 2));
-  check(click(window, item(window, QStringLiteral("historyTraceVisible_1"))) && idle(history),
-        "Native legend hides the second curve");
-  check(!fixture.trace(history, secondKey).value("visible").toBool(),
-        "Visibility is stored authoritatively in controller");
-  check(click(window, item(window, QStringLiteral("historyTraceFocus_1"))) && idle(history),
-        "Native legend focuses a hidden trace");
-  check(history.selectedIndex() == fixture.index(history, 2) &&
-            !fixture.trace(history, secondKey).value("visible").toBool() &&
-            history.viewportMinimum() == zoomMin && history.viewportMaximum() == zoomMax &&
-            history.sourceKey() == source,
-        "Focus neither unhides the trace nor resets source or zoom");
-  check(click(window, item(window, QStringLiteral("historyTraceVisible_1"))) && idle(history),
-        "Native legend explicitly restores curve visibility");
-  check(history.viewport(1, 8) && idle(history), "Cursor inspection uses common recorded time");
-  check(checks::waitHistory([&] { return plot->property("viewportMinimum").toDouble() == 1; }),
-        "Real chart has committed cursor range");
-  check(moveCursor(window, pointer, history, 4), "Native pointer drives exact asynchronous cursor lookup");
-  auto samples = history.cursorResult().value("samples").toList();
-  bool u64 = false, s64 = false;
-  for (const auto &entry : samples) {
-    const auto row = entry.toMap();
-    u64 |= row.value("text").toString().contains(QStringLiteral("18446744073709551615"));
-    s64 |= row.value("text").toString().contains(QStringLiteral("-9223372036854775808"));
-  }
-  check(samples.size() == 4 && u64 && s64,
-        "Visible SQL cursor rows keep exact U64/S64 strings outside JavaScript Number");
-  check(checks::waitHistory([&] {
-    auto *rows = item(window, QStringLiteral("historyPlotCursorSamples"));
-    return rows && rows->isVisible();
-  }), "Real QML shows bounded multi-series cursor rows");
-  check(checks::waitHistory([&] {
-    auto *scroll = item(window, QStringLiteral("historyCursorVerticalScroll"));
-    return scroll && scroll->isVisible();
-  }), "Overflowing exact cursor rows have a discoverable scrollbar at rest");
-  check(window->grabWindow().save(prefix + QStringLiteral("-cursor.png")),
-        "Exact multi-series cursor is captured from the real window");
-  auto *reader = history.findChild<RecordingHistory *>();
-  int queries = 0;
-  if (reader) QObject::connect(reader, &RecordingHistory::changed, &app, [&] {
-    if (reader->busy()) ++queries;
-  });
-  // With Follow off, a stationary pointer must not create another read cycle
-  // just because a cursor response published ordinary controller state.
-  const auto stableToken = history.cursorResult().value("token").toString();
-  QTest::qWait(180);
-  check(reader && queries == 0 && history.cursorResult().value("token").toString() == stableToken,
-        "Stationary cursor has no query/publication feedback loop");
-  check(moveCursor(window, pointer, history, 5), "Native pointer can inspect a status gap");
-  bool gap = false;
-  for (const auto &entry : history.cursorResult().value("samples").toList())
-    gap |= entry.toMap().value("key") == secondKey &&
-           entry.toMap().value("state") == QStringLiteral("gap");
-  check(gap, "SQL gap status remains distinct from a numeric sample");
-  for (int i = 0; i < 4; ++i)
-    check(click(window, item(window, QStringLiteral("historyTraceVisible_%1").arg(i))) && idle(history),
-          "Native legend permits hiding every trace");
-  check(checks::waitHistory([&] { return !plot->property("canInspect").toBool(); }),
-        "All-hidden chart has an explicit non-inspectable state");
-  check(history.traces().size() == 4, "All-hidden keeps the basket available for recovery");
-  for (int i = 0; i < 2; ++i)
-    check(click(window, item(window, QStringLiteral("historyTraceVisible_%1").arg(i))) && idle(history),
-          "Hidden chart recovers through ordinary native legend controls");
-  const auto firstKey = fixture.key(history, fixture.index(history, 1));
-  const auto initialSettings = history.capture();
-  check(click(window, item(window, QStringLiteral("historyTraceSettings_0"))),
-        "Native color swatch opens curve settings");
-  auto *multiplier = item(window, QStringLiteral("historyTraceMultiplier"));
-  auto *offset = item(window, QStringLiteral("historyTraceOffset"));
-  auto *apply = item(window, QStringLiteral("historyTraceSettingsApply"));
-  check(multiplier && offset && apply && checks::waitHistory([&] { return multiplier->isVisible(); }),
-        "Curve settings expose multiplier, offset and explicit Apply");
-  check(apply && apply->property("accented").toBool(),
-        "Curve settings have a visibly primary Apply action");
-  if (multiplier && offset && apply) {
-    multiplier->forceActiveFocus();
-    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-    QTest::keyClick(window, Qt::Key_Plus);
-    check(!apply->isEnabled() && history.capture() == initialSettings,
-          "Incomplete coefficient is refused without changing the plotted data");
-    check(click(window, item(window, QStringLiteral("historyTraceSettingsCancel"))),
-          "Cancel abandons local curve settings");
-    check(history.capture() == initialSettings, "Cancelled settings preserve saved state");
-    check(click(window, item(window, QStringLiteral("historyTraceSettings_0"))),
-          "Settings can be reopened through normal legend interaction");
-    multiplier->forceActiveFocus();
-    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-    QTest::keyClick(window, Qt::Key_2);
-    offset->forceActiveFocus();
-    QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
-    QTest::keyClick(window, Qt::Key_Minus);
-    QTest::keyClick(window, Qt::Key_5);
-    check(click(window, item(window, QStringLiteral("historyTraceColorPreset_2"))) &&
-              history.capture() == initialSettings,
-          "Color and coefficients remain local until explicit Apply");
-    window->resize(320, 680);
-    window->contentItem()->ensurePolished();
+int main(int argc, char** argv)
+{
+    QGuiApplication app(argc, argv);
+    telemetry::ux::registerQmlTypes();
+    const QString prefix = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("history-multi");
+    checks::NativeWarnings warnings;
+    auto font = app.font();
+    font.setPointSizeF(10);
+    app.setFont(font);
+    QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
+    QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
+    QTemporaryDir folder;
+    ProjectState project;
+    checks::MultiHistoryFixture fixture;
+    if (!check(folder.isValid() && project.create(folder.path() + "/project") && fixture.create(project, QStringLiteral("native-multi")),
+               "Real independent SQLite fixture is committed"))
+        return 2;
+    RecordedTraces history(&project);
+    WatchRecording recorder(&project, nullptr, nullptr);
+    const auto settled = [&] { return checks::waitHistory([&] { return !history.busy() && !history.loading(); }) && history.error().isEmpty(); };
+    if (!check(history.open(fixture.database, fixture.context.runId) && settled(), "The recording's runs are read"))
+        return 2;
+    int first = -1;
+    for (int i = 0; i < history.runs().size(); ++i) {
+        const auto row = history.runs()[i].toMap();
+        if (row.value("runId").toString() == fixture.context.runId && row.value("session").toLongLong() == 1)
+            first = i;
+    }
+    check(history.selectRun(first), "Session 1 is chosen");
+    auto engine = std::make_unique<QQmlApplicationEngine>();
+    engine->addImportPath(QStringLiteral("qrc:/"));
+    engine->setInitialProperties({{"historyController", QVariant::fromValue(&history)},
+                                  {"recordingController", QVariant::fromValue(&recorder)}});
+    engine->load(QUrl(QStringLiteral("qrc:/MultiHistoryWindowFixture.qml")));
+    if (!check(!engine->rootObjects().isEmpty(), "Production Trend window loads"))
+        return 3;
+    auto* window = qobject_cast<QQuickWindow*>(engine->rootObjects().first());
+    auto* plot = window ? window->findChild<QObject*>(QStringLiteral("trendPlot")) : nullptr;
+    auto* view = window ? window->findChild<QQuickItem*>(QStringLiteral("plotView")) : nullptr;
+    if (!check(window && plot && view && QTest::qWaitForWindowExposed(window), "The Trend is a TracePlot in a real window"))
+        return 3;
+    window->requestActivate();
+    check(checks::waitHistory([&] { return QGuiApplication::focusWindow() == window; }), "Native window has keyboard focus");
+
+    // + Value, four times: two numbers and two states.
+    const QStringList chosen{QStringLiteral("measure.Signal 01"), QStringLiteral("measure.Signal 02"), QStringLiteral("measure.Ready"),
+                             QStringLiteral("measure.Mode")};
+    for (const auto& path : chosen) {
+        check(click(window, item(window, QStringLiteral("trendAddValue"))) &&
+                  checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) != nullptr; }),
+              "+ Value opens the run's values");
+        auto* filter = item(window, QStringLiteral("trendValueFilter"));
+        if (filter) {
+            filter->forceActiveFocus();
+            for (const auto c : path.section(QLatin1Char('.'), 1))
+                QTest::keyClick(window, c.toLatin1());
+        }
+        auto* list = item(window, QStringLiteral("trendValues"));
+        check(list && checks::waitHistory([&] { return list->property("count").toInt() == 1; }) &&
+                  click(window, item(window, QStringLiteral("trendValue_0"))) &&
+                  checks::waitHistory([&] { return history.watchTraces().isPlotted(path); }),
+              "A tick in + Value plots the value");
+        QTest::keyClick(window, Qt::Key_Escape);
+        checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) == nullptr; });
+    }
+    check(settled() && history.watchTraces().plotted() == chosen, "Four values plotted, in the order chosen");
     check(checks::waitHistory([&] {
-      const auto center = apply->mapToScene(QPointF(apply->width()/2, apply->height()/2));
-      return window->width() == 320 && plot->width() <= 320 && apply->isVisible() &&
-             apply->width() > 0 && QRectF(0, 0, 320, window->height()).contains(center);
-    }) &&
-              window->grabWindow().save(prefix + QStringLiteral("-settings.png")),
-          "Real settings dialog remains usable in a narrow panel");
-    check(click(window, apply) && idle(history), "Native Apply commits curve settings atomically");
-    const auto configured = fixture.trace(history, firstKey);
-    check(configured.value("multiplier").toDouble() == 2 && configured.value("offset").toDouble() == -5 &&
-              configured.value("color") == QStringLiteral("#56c8a0"),
-          "Actual keyboard and swatch input reach the history controller");
-    check(configured.value("points").toList().first().toMap().value("y").toDouble() == 17,
-          "Native curve projects stored eleven through 2*x-5 without replacing raw data");
-  }
-  const auto pool = window->findChildren<QLineSeries *>();
-  for (int cycle = 0; cycle < 6; ++cycle) {
-    check(history.setSeriesVisible(firstKey, false) && idle(history) &&
-              history.setSeriesVisible(firstKey, true) && idle(history),
-          "Repeated curve visibility survives ordinary asynchronous SQL cycles");
-  }
-  check(window->findChildren<QLineSeries *>() == pool && pool.size() == 17,
-        "Renderer has one fixed bounded line pool with no visibility allocation churn");
-  int frames = 0;
-  QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&] { ++frames; });
-  for (const int width : {480, 320}) {
-    window->resize(width, 680);
-    window->contentItem()->ensurePolished();
-    const int before = frames;
-    window->requestUpdate();
+              return view->property("drawnCurves").toInt() == 4 &&
+                     view->property("laneLabels").toStringList() == (QStringList{QStringLiteral("Ready"), QStringLiteral("Mode")});
+          }),
+          "Two numbers on the value axis, the bool and the enum in lanes of their own");
+    check(checks::waitHistory([&] { return view->property("laneStates").toStringList().contains(QStringLiteral("Running")); }),
+          "The enum's lane names its states");
+
+    // The cursor, the reference and the end: All runs from 1 s to 8 s.
+    const auto at = [&](double second) {
+        const auto area = view->property("plotArea").toRectF();
+        return view->mapToScene(QPointF(area.left() + (second - 1) / 7 * area.width(), area.top() + area.height() * 0.3)).toPoint();
+    };
+    QTest::mouseMove(window, at(2));
+    check(checks::waitHistory([&] { return view->property("cursorShown").toBool(); }), "The pointer shows the cursor");
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, at(2));
+    check(checks::waitHistory([&] { return view->property("referenceShown").toBool(); }), "A click pins the reference");
+    QTest::mouseMove(window, at(5));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, at(5));
+    check(checks::waitHistory([&] { return view->property("endShown").toBool(); }), "Shift and a click pin the end");
+    auto* delta = chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipDelta"));
+    check(delta && delta->property("text").toString() == QStringLiteral("Δ +3"), "The chip gives the difference from the reference");
+    view->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_M);
+    check(checks::waitHistory([&] { return item(window, QStringLiteral("plotMeasure")) != nullptr; }), "M shows the Measure table");
+    auto* range = item(window, QStringLiteral("plotMeasureRange"));
+    check(range && checks::waitHistory([&] { return range->property("text").toString().startsWith(QStringLiteral("Reference to end")); }),
+          "Measure measures from the reference to the end");
+    QVariantMap stats;
+    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure.Signal 01")));
+    check(stats.value("count").toInt() == 4 && stats.value("min").toDouble() == 12 && stats.value("max").toDouble() == 15 &&
+              stats.value("mean").toDouble() == 13.5,
+          "Its statistics come from the readings as recorded");
+    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure.Signal 02")));
+    check(stats.value("count").toInt() == 2 && stats.value("failed").toInt() == 1, "A failed read counts as failed, not as a number");
+    check(window->grabWindow().save(prefix + QStringLiteral("-measure.png")), "Measure screenshot saved");
+
+    // Copy and save the range.
+    view->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
+    const auto copied = QGuiApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    check(copied.size() == 5 && copied.first() == QStringLiteral("Time of day\tSeconds from start\tmeasure.Signal 01\tmeasure.Signal 02\t"
+                                                                 "measure.Ready\tmeasure.Mode"),
+          "Copy values: the range's readings, a row per time, with tabs");
+    check(copied.size() == 5 && copied[1].endsWith(QStringLiteral("\tfalse\tFault")) && copied[2].contains(QStringLiteral("\t23\t")),
+          "States in words, numbers as read");
+    const auto csv = QDir(folder.path()).filePath(QStringLiteral("trend.csv"));
+    QVariant saved;
+    QMetaObject::invokeMethod(plot, "saveValuesTo", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, QUrl::fromLocalFile(csv)));
+    QFile written(csv);
+    check(saved.toBool() && written.open(QIODevice::ReadOnly) &&
+              written.readAll().startsWith("Time of day,Seconds from start,measure.Signal 01,measure.Signal 02"),
+          "Save values as CSV writes the range");
+    QTest::keyClick(window, Qt::Key_M);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTest::keyClick(window, Qt::Key_Escape);
+    check(checks::waitHistory([&] { return !view->property("endShown").toBool() && !view->property("referenceShown").toBool(); }),
+          "Esc takes the end, then the reference away");
+
+    // Box zoom and Back.
+    QTest::mousePress(window, Qt::LeftButton, Qt::ControlModifier, at(3));
+    QTest::mouseMove(window, at(3.5));
+    QTest::mouseMove(window, at(4.2));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::ControlModifier, at(4.2));
     check(checks::waitHistory([&] {
-      window->requestUpdate();
-      return frames > before + 1 && pointer->width() > 100;
-    }),
-          "Compact native multi-series chart remains usable");
-    QImage rendered;
-    // Qt Graphs builds its curve shapes asynchronously. A presented grid or
-    // populated QLineSeries is not evidence that both curve shapes are ready.
-    // Wait for actual pixels at known sample coordinates, with a hard deadline.
+              return !view->property("showAll").toBool() && view->property("spanSeconds").toDouble() < 1.5 &&
+                     view->property("canGoBack").toBool();
+          }),
+          "Ctrl and a drag zoom to the box");
+    view->forceActiveFocus();
+    QTest::keyClick(window, Qt::Key_Backspace);
+    check(checks::waitHistory([&] { return view->property("showAll").toBool(); }), "Back returns to the whole run");
+    // Find: the next change of a lane.
+    QTest::mouseMove(window, at(2.5));
+    checks::waitHistory([&] { return view->property("cursorShown").toBool(); });
+    QTest::keyClick(window, Qt::Key_Right, Qt::ControlModifier);
     check(checks::waitHistory([&] {
-      window->requestUpdate();
-      rendered = window->grabWindow();
-      int visibleLines = 0, drawnLines = 0;
-      for (auto *line : window->findChildren<QLineSeries *>()) {
-        if (!line->objectName().startsWith(QStringLiteral("historyPlotTraceLine_")) ||
-            !line->isVisible()) continue;
-        ++visibleLines;
-        if (curvePixel(window, plot, line, rendered)) ++drawnLines;
-      }
-      return visibleLines == 2 && drawnLines == 2;
-    }),
-          "Both restored curves are actually rendered at their sample/axis coordinates");
-    check(rendered.save(prefix + QStringLiteral("-%1.png").arg(width)),
-          "Actual compact production chart screenshot is saved");
-  }
-  auto *remove = item(window, QStringLiteral("historyTraceRemove_0"));
-  if (remove) remove->forceActiveFocus(Qt::TabFocusReason); // reveal a clipped legend entry
-  QCoreApplication::processEvents();
-  check(click(window, remove) && checks::waitHistory([&] {
-    return history.traces().size() == 3 && !history.busy();
-  }),
-        "Native legend removes one member without replacing remaining curves");
-  check(history.traces().size() == 3 && history.sourceKey() == source,
-        "Removal preserves the recorded domain and remaining basket");
-  const auto saved = history.capture();
-  window->close();
-  engine.reset();
-  QCoreApplication::processEvents();
-  check(history.capture() == saved, "Closing presentation leaves owned history state intact");
-  HistoryView reopened(&project);
-  check(reopened.restore(saved) && idle(reopened) && reopened.capture() == saved,
-        "Saved multi-series state restores from real SQL after window closes");
-  check(warnings.count() == 0, "Native journey has zero QML or SQL lifecycle warnings");
-  QFile receipt(prefix + QStringLiteral(".json"));
-  const bool opened = receipt.open(QIODevice::WriteOnly);
-  check(opened, "Native receipt can be saved");
-  if (opened) {
-    const QJsonObject json{{"checks", checkCount}, {"failures", failures},
-                           {"qtWarnings", int(warnings.count())},
-                           {"sqlBacked", true}, {"native", true},
-                           {"qtVersion", QString::fromLatin1(qVersion())}};
-    const auto bytes = QJsonDocument(json).toJson(QJsonDocument::Indented);
-    if (receipt.write(bytes) != bytes.size()) ++failures;
-  }
-  std::printf("History multi native: %d checks, %d failures, %u warnings\n", checkCount, failures, warnings.count());
-  return failures ? 1 : 0;
+              const double second = (view->property("cursorUtcMs").toDouble() - double(fixture.context.startedUtcMs)) / 1000;
+              return std::abs(second - 3) < 0.01;
+          }),
+          "Ctrl+Right puts the cursor on the next change of a lane");
+    QTest::mouseMove(window, QPoint(2, 2));
+
+    // The curve dialog: colour, k and b, for display only.
+    check(click(window, chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipSettings"))) &&
+              checks::waitHistory([&] { return item(window, QStringLiteral("plotCurveMultiplier")) != nullptr; }),
+          "The chip's colour mark opens the curve dialog");
+    auto* multiplier = item(window, QStringLiteral("plotCurveMultiplier"));
+    auto* offset = item(window, QStringLiteral("plotCurveOffset"));
+    if (multiplier && offset) {
+        multiplier->setProperty("text", QStringLiteral("2"));
+        offset->setProperty("text", QStringLiteral("-5"));
+    }
+    check(click(window, item(window, QStringLiteral("plotCurveApply"))) &&
+              checks::waitHistory([&] { return history.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 2; }),
+          "Apply draws the curve as 2 x reading - 5");
+    check(history.watchTraces().offset(QStringLiteral("measure.Signal 01")) == -5 &&
+              history.watchTraces().readings(QStringLiteral("measure.Signal 01"))->front().value == 11,
+          "The readings stay as recorded");
+    // Points.
+    history.watchTraces().setShowPoints(true);
+    check(checks::waitHistory([&] { return view->property("drawnDots").toInt() > 0; }), "Measurement points are drawn on the readings");
+    // The axis switch.
+    check(click(window, item(window, QStringLiteral("plotTimeTitle"))) &&
+              checks::waitHistory([&] { return item(window, QStringLiteral("plotAxisTimeOfDay")) != nullptr; }) &&
+              click(window, item(window, QStringLiteral("plotAxisTimeOfDay"))) &&
+              checks::waitHistory([&] { return !history.fromStart(); }),
+          "The axis switches to the time of day, and the Trend keeps it");
+    check(window->grabWindow().save(prefix + QStringLiteral("-analysis.png")), "Analysis screenshot saved");
+    // ×: off the Trend, the recording unchanged.
+    check(click(window, chipPart(window, QStringLiteral("measure.Signal 02"), QStringLiteral("plotChipRemove"))) &&
+              checks::waitHistory([&] { return history.watchTraces().plotted().size() == 3; }),
+          "× takes a curve off the Trend");
+
+    const auto savedState = history.capture();
+    window->close();
+    engine.reset();
+    QCoreApplication::processEvents();
+    check(history.capture() == savedState, "Closing the window leaves the Trend's state intact");
+    RecordedTraces reopened(&project);
+    check(reopened.restore(savedState) &&
+              checks::waitHistory([&] { return !reopened.busy() && !reopened.loading() && reopened.watchTraces().plotted().size() == 3; }) &&
+              reopened.capture() == savedState && reopened.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 2 &&
+              !reopened.fromStart(),
+          "The saved Trend restores from the recording after the window closes");
+    check(warnings.count() == 0, "No Qt, QML or SQL warning");
+    QFile receipt(prefix + QStringLiteral(".json"));
+    const bool opened = receipt.open(QIODevice::WriteOnly);
+    check(opened, "Native receipt can be saved");
+    if (opened) {
+        const QJsonObject json{{"checks", checkCount}, {"failures", failures}, {"qtWarnings", int(warnings.count())},
+                               {"sqlBacked", true}, {"native", true}, {"qtVersion", QString::fromLatin1(qVersion())}};
+        receipt.write(QJsonDocument(json).toJson(QJsonDocument::Indented));
+    }
+    std::printf("History multi native: %d checks, %d failures, %u warnings\n", checkCount, failures, warnings.count());
+    return failures ? 1 : 0;
 }

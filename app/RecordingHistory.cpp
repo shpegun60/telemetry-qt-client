@@ -163,7 +163,8 @@ QString seriesSql(int version)
     return QStringLiteral(
         "SELECT f.run,f.session,f.id,r.source,r.confidence,s.native,s.admission,s.fingerprint,f.grp,f.name,f.enumeration,f.scalar,f.width,r.origin_ns,"
         "(SELECT min(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),"
-        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),%1 "
+        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),%1,"
+        "r.utc,r.state,s.utc,s.mono_ns "
         "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ")
         .arg(version >= 4 ? QStringLiteral("f.endpoint,f.member AS mbr") : QStringLiteral("f.id,'' AS mbr"));
 }
@@ -194,6 +195,10 @@ HistorySeries series(QSqlQuery& query, int version)
         fail(QStringLiteral("Unknown recording scalar code."));
     result.enumeration = enumeration == 1; result.scalar = RecordedScalar(scalarCode); result.width = query.value(12).toInt();
     result.runMonotonicOriginNs = query.value(13).toLongLong();
+    result.runUtcMs = query.value(18).toLongLong();
+    result.runState = query.value(19).toString().left(32);
+    result.sessionUtcMs = query.value(20).toLongLong();
+    result.sessionMonotonicNs = query.value(21).toLongLong();
     result.hasSamples = !query.value(14).isNull();
     if (result.hasSamples) { result.firstSampleNs = query.value(14).toLongLong(); result.lastSampleNs = query.value(15).toLongLong(); }
     if (result.sourceId.isEmpty() || result.sourceId.size() > 256 ||
@@ -201,7 +206,8 @@ HistorySeries series(QSqlQuery& query, int version)
         result.nativeSession.isEmpty() || result.nativeSession.size() > 128 || result.admission.isEmpty() || result.admission.size() > 128 ||
         result.fingerprint.isEmpty() || result.fingerprint.size() > 64 || result.group.size() > 256 ||
         result.name.isEmpty() || result.name.size() > 256 || (enumeration != 0 && enumeration != 1) ||
-        result.runMonotonicOriginNs < 0 ||
+        result.runMonotonicOriginNs < 0 || result.runUtcMs < 0 || result.sessionUtcMs < 0 || result.sessionMonotonicNs < 0 ||
+        result.runState.isEmpty() ||
         (result.hasSamples && (result.firstSampleNs < 0 || result.lastSampleNs < result.firstSampleNs)) ||
         !width(result.scalar) || width(result.scalar) != result.width ||
         (result.enumeration && (result.scalar == RecordedScalar::Boolean || result.scalar == RecordedScalar::F32 || result.scalar == RecordedScalar::F64)))
@@ -407,8 +413,14 @@ void readHistory(QSqlDatabase& db, HistoryRequest request, int version, const st
         // An extrema envelope can erase a non-extreme enum state.
         // Categorical history retains every returned observation in
         // order and reports partial when the existing point cap fills.
-        const bool categorical = events && (result.series.enumeration || result.series.scalar == RecordedScalar::Boolean);
+        // Every asks the same of a number; Changes leaves out a state's
+        // reading equal to the one before it, never the range's last.
+        const bool state = result.series.enumeration || result.series.scalar == RecordedScalar::Boolean;
+        const bool categorical = events && (state || request.detail == HistoryRequest::Detail::Every);
         const bool plot = events && !categorical;
+        const bool changes = categorical && state && request.detail == HistoryRequest::Detail::Changes;
+        std::optional<HistoryPoint> unchanged; // the last reading left out, until one is kept
+        std::optional<double> kept;            // the last kept reading's value, a gap none
         HistoryKey after = request.after, emitted;
         QVector<HistoryPoint> envelope;
         qint64 bucket = -1;
@@ -453,6 +465,8 @@ void readHistory(QSqlDatabase& db, HistoryRequest request, int version, const st
             return true;
         };
         if (categorical) boundary(true);
+        if (changes && !result.points.isEmpty())
+            kept = result.points.back().gap == HistoryPoint::Gap::None ? result.points.back().plot : std::nullopt;
         while (!done && !cancelled.load(std::memory_order_relaxed)) {
             auto values = rowValues(request, events);
             values.append(QVariantList{request.fromNs, request.throughNs,
@@ -467,11 +481,15 @@ void readHistory(QSqlDatabase& db, HistoryRequest request, int version, const st
                 if (cancelled.load(std::memory_order_relaxed)) { done = true; break; }
                 if (result.scannedRows == request.maximumScannedRows) { result.truncated = true; done = true; break; }
                 auto current = point(rows, result.series);
-                if (!plot) {
+                if (changes && current.gap == HistoryPoint::Gap::None && kept && current.plot == kept) {
+                    unchanged = current;
+                } else if (!plot) {
                     if (result.points.size() == request.maximumPoints) { result.truncated = true; done = true; break; }
                     current.breakBefore = breakNext || current.gap != HistoryPoint::Gap::None;
                     breakNext = current.gap != HistoryPoint::Gap::None;
                     result.points.push_back(current); emitted = current.key;
+                    kept = current.gap == HistoryPoint::Gap::None ? current.plot : std::nullopt;
+                    unchanged.reset();
                 } else {
                     const qint64 nextBucket = request.throughNs == request.fromNs ? 0 : qMin(qint64(request.buckets - 1),
                         qint64((static_cast<long double>(current.key.monotonicNs - request.fromNs) * request.buckets) /
@@ -496,11 +514,20 @@ void readHistory(QSqlDatabase& db, HistoryRequest request, int version, const st
             if (count == 0) done = true;
         }
         if (!flush()) result.truncated = true;
+        // The range's last reading, even unchanged: a lane holds to it.
+        if (unchanged && !result.truncated && !cancelled.load(std::memory_order_relaxed)) {
+            // No room for it: the next page reads the unchanged ones again.
+            if (result.points.size() == request.maximumPoints) { result.truncated = true; after = emitted; }
+            else { unchanged->breakBefore = false; result.points.push_back(*unchanged); emitted = unchanged->key; }
+        }
         // Never skip an unreturned in-range state just to obtain the
         // right anchor. On a capped query, continuation resumes with
         // that state before considering the actual successor.
         if (categorical && !result.truncated) boundary(false);
-        result.next = result.truncated ? emitted : HistoryKey{};
+        // Changes resumes after the last row read, kept or not: a long run of
+        // one state that fills the scan budget would otherwise be read again
+        // from its first reading on every page.
+        result.next = result.truncated ? (changes ? after : emitted) : HistoryKey{};
     }
     }
 }
@@ -530,7 +557,9 @@ bool admissible(const HistoryRequest& request)
         (request.after.valid && (request.after.monotonicNs < 0 || request.after.sequence <= 0 || request.after.ordinal < -1 || request.after.ordinal > 31)) ||
         (request.mode != HistoryRequest::Mode::RawRange && request.mode != HistoryRequest::Mode::Nearest && request.mode != HistoryRequest::Mode::AtOrBefore &&
             request.mode != HistoryRequest::Mode::PlotRange && request.mode != HistoryRequest::Mode::LatestPlot && request.mode != HistoryRequest::Mode::Catalog) ||
-        (request.shape != HistoryRequest::Shape::Points && request.shape != HistoryRequest::Shape::Columns));
+        (request.shape != HistoryRequest::Shape::Points && request.shape != HistoryRequest::Shape::Columns) ||
+        (request.detail != HistoryRequest::Detail::Envelope && request.detail != HistoryRequest::Detail::Every &&
+            request.detail != HistoryRequest::Detail::Changes));
 }
 } // namespace
 

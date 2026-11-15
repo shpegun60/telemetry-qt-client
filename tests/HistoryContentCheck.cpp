@@ -1,11 +1,17 @@
-// Native checks over the actual client history QML and style. MIT.
+// The Trend's composition in a native window (TR-2): the production
+// HistoryContent and TracePlot over a real recording read by RecordedTraces -
+// the header row and its run picker, + Value, the Trend's words, its empty
+// states, a run switched, and the share of the dock the graph gets. MIT.
+#include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
+#include "RecordedTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
+#include <Telemetry/UX/WatchTraces.hpp>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
 #include <QGuiApplication>
-#include <QImage>
+#include <QClipboard>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,16 +21,17 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QThread>
-#include <QVariantList>
-#include <QVariantMap>
-#include <QWheelEvent>
 #include <QtTest/QTest>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <memory>
-static bool await(const std::function<bool()>& p, int timeout = 5000)
+
+using namespace telemetry_client;
+namespace {
+bool await(const std::function<bool()>& p, int timeout = 10000)
 {
     QElapsedTimer e;
     e.start();
@@ -34,18 +41,60 @@ static bool await(const std::function<bool()>& p, int timeout = 5000)
     }
     return p();
 }
-static bool click(QQuickWindow* w, QQuickItem* item)
+// A shown item by its objectName, through the scene as the pointer finds it.
+QQuickItem* item(QQuickWindow* window, const QString& name)
 {
-    if (!item || !item->isVisible() || !item->isEnabled() || item->width() <= 0 || item->height() <= 0)
+    const std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* node) -> QQuickItem* {
+        if (!node->isVisible())
+            return nullptr;
+        if (node->objectName() == name)
+            return node;
+        for (auto* child : node->childItems())
+            if (auto* found = find(child))
+                return found;
+        return nullptr;
+    };
+    return window ? find(window->contentItem()) : nullptr;
+}
+bool click(QQuickWindow* w, QQuickItem* target, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
+{
+    if (!target || !target->isVisible() || !target->isEnabled() || target->width() <= 0 || target->height() <= 0)
         return false;
-    QTest::mouseClick(w, Qt::LeftButton, Qt::NoModifier,
-                      item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    QTest::mouseClick(w, Qt::LeftButton, modifiers, target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
     return true;
 }
+double centreY(QQuickItem* target)
+{
+    return target ? target->mapToScene(QPointF(0, target->height() / 2)).y() : -1;
+}
+// A chip's value by its curve's path.
+QString chipValue(QQuickWindow* window, const QString& path)
+{
+    QString shown;
+    const std::function<void(QQuickItem*)> walk = [&](QQuickItem* node) {
+        if (node->objectName() == QStringLiteral("plotChip") && node->isVisible()) {
+            QString name, value;
+            for (auto* child : node->findChildren<QQuickItem*>()) {
+                if (child->objectName() == QStringLiteral("plotChipName"))
+                    name = child->property("text").toString();
+                if (child->objectName() == QStringLiteral("plotChipValue"))
+                    value = child->property("text").toString();
+            }
+            if (name == path)
+                shown = value;
+        }
+        for (auto* child : node->childItems())
+            walk(child);
+    };
+    walk(window->contentItem());
+    return shown;
+}
+} // namespace
+
 int main(int argc, char** argv)
 {
     QGuiApplication app(argc, argv);
-    // As the program does: the plot's pictograms are the library's C++ types.
+    // As the program does: the plot's own types are the library's C++ types.
     telemetry::ux::registerQmlTypes();
     QFont f = app.font();
     f.setPointSizeF(10);
@@ -53,9 +102,6 @@ int main(int argc, char** argv)
     telemetry_client::checks::NativeWarnings warnings;
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
-    auto ownedEngine = std::make_unique<QQmlApplicationEngine>();
-    auto& engine = *ownedEngine;
-    engine.addImportPath(QStringLiteral("qrc:/"));
     QJsonArray results;
     int failures = 0;
     auto check = [&](bool p, const char* s) {
@@ -66,127 +112,187 @@ int main(int argc, char** argv)
             ++failures;
         return p;
     };
+    const QString prefix = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("composite");
+
+    QTemporaryDir folder;
+    ProjectState project;
+    checks::MultiHistoryFixture fixture;
+    if (!check(folder.isValid() && project.create(folder.path() + QStringLiteral("/project")) &&
+                   fixture.create(project, QStringLiteral("content")),
+               "A real recording of two runs is committed"))
+        return 2;
+    RecordedTraces history(&project);
+    check(history.open(fixture.database, fixture.context.runId) &&
+              await([&] { return !history.busy() && history.runIndex() >= 0; }),
+          "RecordedTraces opens the recording at the run asked for");
+    int first = -1;
+    for (int i = 0; i < history.runs().size(); ++i) {
+        const auto row = history.runs()[i].toMap();
+        if (row.value("runId").toString() == fixture.context.runId && row.value("session").toLongLong() == 1)
+            first = i;
+    }
+    check(history.selectRun(first), "Session 1 of the run is chosen");
+
+    auto ownedEngine = std::make_unique<QQmlApplicationEngine>();
+    auto& engine = *ownedEngine;
+    engine.addImportPath(QStringLiteral("qrc:/"));
+    engine.setInitialProperties({{"historyController", QVariant::fromValue(&history)}});
     engine.load(QUrl(QStringLiteral("qrc:/HistoryContentFixture.qml")));
-    if (!check(!engine.rootObjects().isEmpty(), "Composite loads current HistoryView/recorder contract"))
+    if (!check(!engine.rootObjects().isEmpty(), "The Trend loads over the real adapter"))
         return 2;
     auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().first());
-    if (!check(window != nullptr, "Composite fixture owns a real Quick window"))
+    auto* content = window ? window->findChild<QQuickItem*>(QStringLiteral("historyContent")) : nullptr;
+    if (!check(window && content && QTest::qWaitForWindowExposed(window), "The fixture is a real exposed Quick window"))
         return 3;
-    auto* content = window->findChild<QQuickItem*>(QStringLiteral("historyContent"));
-    auto* history = window->findChild<QObject*>(QStringLiteral("historyFixture"));
-    auto* recorder = window->findChild<QObject*>(QStringLiteral("recordingFixture"));
-    auto* plot = window->findChild<QQuickItem*>(QStringLiteral("historyPlot"));
-    auto* pointer = window->findChild<QQuickItem*>(QStringLiteral("historyPlotPointer"));
-    if (!check(window && content && history && recorder && plot && pointer,
-               "Host composite exposes graph and two borrowed adapters"))
-        return 3;
-    QVariantList data;
-    for (int i = 0; i <= 200; ++i)
-        data.append(
-            QVariantMap{{"x", i / 20.}, {"y", std::sin(i / 20. * 2.1)}, {"valid", !(i >= 80 && i <= 100)}});
-    history->setProperty("points", data);
-    QMetaObject::invokeMethod(history, "changed");
-    check(await([&] {
-              return window->isExposed() && plot->property("plottedPointCount").toInt() == 201 &&
-                     pointer->width() > 100;
-          }),
-          "Composite renders real bounded graph points");
-    check(history->property("selectionCalls").toInt() == 0 && history->property("viewportCalls").toInt() == 0,
-          "Opening composite does not select or request a range automatically");
-    // The counts moved into the recording tag's detail (its tooltip and its
-    // accessible description): grouped in thousands, every digit kept.
+    auto* plot = window->findChild<QObject*>(QStringLiteral("trendPlot"));
+    auto* view = window->findChild<QQuickItem*>(QStringLiteral("plotView"));
+    check(plot && view && history.view() == view, "The Trend is a TracePlot, and the adapter reads its view");
+
+    // One header row: the run, + Value, then the Plot's own controls.
+    auto* picker = item(window, QStringLiteral("trendRunPicker"));
+    auto* addValue = item(window, QStringLiteral("trendAddValue"));
+    auto* presets = item(window, QStringLiteral("plotPresets"));
+    check(await([&] { return item(window, QStringLiteral("trendRunPicker")) && item(window, QStringLiteral("trendAddValue")) &&
+                             item(window, QStringLiteral("plotPresets")); }) &&
+              std::abs(centreY(picker) - centreY(presets)) < 4 && std::abs(centreY(addValue) - centreY(presets)) < 4 &&
+              picker->mapToScene(QPointF()).x() < addValue->mapToScene(QPointF()).x() &&
+              addValue->mapToScene(QPointF()).x() < presets->mapToScene(QPointF()).x(),
+          "Run picker and + Value head the Plot's header row");
+    check(picker && picker->property("text").toString() == history.run().value("label").toString() &&
+              picker->width() >= 100 && picker->width() <= 262,
+          "The run picker says the run in 120 to 260 px");
+    check(!item(window, QStringLiteral("plotFollow")) && !item(window, QStringLiteral("plotBehind")),
+          "A finished run offers no Follow");
+    check(await([&] { return item(window, QStringLiteral("plotEmpty")) != nullptr; }) &&
+              plot->property("emptyText").toString() == QStringLiteral("Choose + Value to plot a value recorded in this run."),
+          "Nothing plotted: the Trend says how to plot");
+    // The counts are in the tag's detail, exact, grouped in thousands.
     auto* counters = window->findChild<QObject*>(QStringLiteral("historyRecordingProgress"));
-    const auto digits = counters->property("detail").toString().remove(QLocale().groupSeparator());
-    check(digits.contains(QStringLiteral("18446744073709551615")) &&
-              digits.contains(QStringLiteral("18446744073709551614")),
-          "Accepted and committed counts retain exact20digit strings");
+    const auto digits = counters ? counters->property("detail").toString().remove(QLocale().groupSeparator()) : QString();
+    check(digits.contains(QStringLiteral("18446744073709551615")) && digits.contains(QStringLiteral("18446744073709551614")),
+          "Accepted and committed counts keep their twenty digits");
+
+    // + Value: filter, tick, plotted.
+    check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendValueFilter")) != nullptr; }),
+          "+ Value opens the run's values");
+    auto* filter = item(window, QStringLiteral("trendValueFilter"));
+    if (filter) {
+        filter->forceActiveFocus();
+        for (const auto c : QStringLiteral("signal 01"))
+            QTest::keyClick(window, c.toLatin1());
+    }
+    auto* list = item(window, QStringLiteral("trendValues"));
+    check(filter && list && await([&] { return list->property("count").toInt() == 1; }), "The filter narrows the values");
+    check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
+              await([&] { return history.watchTraces().isPlotted(QStringLiteral("measure.Signal 01")); }),
+          "A tick plots the value");
+    QTest::keyClick(window, Qt::Key_Escape);
+    check(history.add(QStringLiteral("measure.Ready")).isEmpty() &&
+              await([&] { return !history.loading() && view->property("laneLabels").toStringList() == QStringList{QStringLiteral("Ready")}; }),
+          "A bool is drawn in a lane of its own");
+    check(await([&] { return view->isVisible() && view->property("drawnCurves").toInt() == 2; }), "Both are drawn from the recording");
+    check(await([&] { return chipValue(window, QStringLiteral("measure.Ready")) == QStringLiteral("false"); }),
+          "A bool's chip says its state in words, never \"not read\"");
+    std::printf("ready chip: %s, watched %d\n", qPrintable(chipValue(window, QStringLiteral("measure.Ready"))),
+                int(history.watchTraces().watched(QStringLiteral("measure.Ready"))));
+    auto* axis = item(window, QStringLiteral("plotTimeTitle"));
+    check(axis && axis->property("text").toString().startsWith(QStringLiteral("From run start (s)")),
+          "The axis counts from the run's start");
+    check(await([&] { return chipValue(window, QStringLiteral("measure.Signal 01")) == QStringLiteral("16"); }),
+          "The chip gives the reading at the right edge");
+    // The cursor: from the run's start, then the time of day.
+    const auto area = view->property("plotArea").toRectF();
+    QTest::mouseMove(window, view->mapToScene(QPointF(area.left() + area.width() * 0.5, area.top() + area.height() * 0.3)).toPoint());
+    auto* cursor = window->findChild<QQuickItem*>(QStringLiteral("plotCursorText"));
+    check(cursor && await([&] { return cursor->property("text").toString().contains(QStringLiteral(" s · ")); }),
+          "The cursor chip says the time from the run's start and the time of day");
+    QTest::mouseMove(window, QPoint(2, 2));
+    // Zoomed to where nothing was read: the Trend says so.
+    QMetaObject::invokeMethod(view, "choosePreset", Q_ARG(int, 10));
+    QMetaObject::invokeMethod(view, "zoom", Q_ARG(qreal, 0.01), Q_ARG(qreal, 0.85));
+    check(await([&] { return item(window, QStringLiteral("plotMessage")) != nullptr; }) &&
+              plot->property("message").toString() == QStringLiteral("No readings here. Press All to see the whole run."),
+          "No readings in the view: press All");
+    QMetaObject::invokeMethod(view, "choosePreset", Q_ARG(int, 0));
+    check(await([&] { return item(window, QStringLiteral("plotMessage")) == nullptr; }), "All brings the run back");
     int frames = 0;
     QObject::connect(window, &QQuickWindow::frameSwapped, &app, [&] { ++frames; });
     window->requestUpdate();
-    check(await([&] { return frames > 0; }), "Native composite frame is presented");
-    const QString prefix = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QStringLiteral("composite");
-    check(window->grabWindow().save(prefix + QStringLiteral("-normal.png")),
-          "Normal composite screenshot saved");
-    window->requestActivate();
-    check(await([&] { return QGuiApplication::focusWindow() == window; }), "Native composite receives focus");
-    const QPointF p = pointer->mapToScene(QPointF(pointer->width() * .5, pointer->height() * .5));
-    QWheelEvent wheel(p, window->mapToGlobal(p.toPoint()), QPoint(), QPoint(0, 120), Qt::NoButton,
-                      Qt::NoModifier, Qt::NoScrollPhase, false);
-    QCoreApplication::sendEvent(window, &wheel);
-    QMetaObject::invokeMethod(history, "changed");
-    check(await([&] { return history->property("viewportCalls").toInt() == 1; }),
-          "Unrelated sharedchanged signal does not erase pending user zoom");
-    check(!history->property("follow").toBool(),
-          "User range request pauses Follow through authoritative adapter");
-    auto* follow = window->findChild<QQuickItem*>(QStringLiteral("historyFollow"));
-    const int followCalls = history->property("followCalls").toInt();
-    check(click(window, follow) && await([&] {
-              return history->property("followCalls").toInt() == followCalls + 1 &&
-                     history->property("follow").toBool();
+    check(await([&] { return frames > 0; }), "A native frame is presented");
+    check(window->grabWindow().save(prefix + QStringLiteral("-normal.png")), "Normal screenshot saved");
+
+    // The run picker: every run, its file, another run chosen.
+    check(click(window, picker) && await([&] { return item(window, QStringLiteral("trendRuns")) != nullptr; }),
+          "The run picker opens the recording's runs");
+    auto* runs = item(window, QStringLiteral("trendRuns"));
+    auto* path = item(window, QStringLiteral("trendRunPath"));
+    check(runs && await([&] { return runs->property("count").toInt() == 3; }) && path &&
+              path->property("text").toString() == history.databasePath(),
+          "Three runs and sessions, and the file's path at the foot");
+    check(window->grabWindow().save(prefix + QStringLiteral("-runs.png")), "Run picker screenshot saved");
+    check(click(window, item(window, QStringLiteral("trendCopyPath"))) &&
+              await([&] { return QGuiApplication::clipboard()->text() == history.databasePath(); }),
+          "Copy path puts the file's path on the clipboard");
+    check(click(window, picker) && await([&] { return item(window, QStringLiteral("trendRun_0")) != nullptr; }) &&
+              click(window, item(window, QStringLiteral("trendRun_0"))) &&
+              await([&] { return history.runIndex() == 0 && !history.loading(); }),
+          "Another run is chosen from its row");
+    check(history.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")} &&
+              await([&] { return history.watchTraces().count(QStringLiteral("measure.Signal 01")) == 1; }),
+          "The value it recorded stays plotted; the one it did not leaves");
+    check(await([&] { return picker->property("text").toString() == history.run().value("label").toString(); }),
+          "The picker says the new run");
+    history.selectRun(first);
+    history.add(QStringLiteral("measure.Ready"));
+    await([&] { return !history.loading(); });
+
+    // The graph's share of the dock, and the narrow rules.
+    const auto share = [&] { return view->height() / content->height(); };
+    window->resize(760, 520);
+    await([&] { return std::abs(content->width() - 760) < 1; });
+    QTest::qWait(300);
+    const double wide = share();
+    std::printf("graph share: %.1f %% at 760x520\n", wide * 100);
+    check(wide >= 0.85, "The graph takes most of a 760 x 520 dock");
+    window->resize(420, 320);
+    await([&] { return std::abs(content->width() - 420) < 1; });
+    QTest::qWait(300);
+    const double narrow = share();
+    std::printf("graph share: %.1f %% at 420x320\n", narrow * 100);
+    check(narrow >= 0.75, "The graph takes most of a 420 x 320 dock");
+    check(item(window, QStringLiteral("plotPresetChoice")) && !item(window, QStringLiteral("plotPresets")) &&
+              std::abs(centreY(item(window, QStringLiteral("trendRunPicker"))) - centreY(item(window, QStringLiteral("plotPresetChoice")))) < 4,
+          "A narrow dock keeps one header row, the spans a list");
+    check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")), "Compact screenshot saved");
+    window->resize(960, 570);
+
+    // The Trend's empty states.
+    content->setProperty("projectOpen", false);
+    history.closeDatabase();
+    auto* emptyText = window->findChild<QQuickItem*>(QStringLiteral("trendEmptyText"));
+    check(emptyText && await([&] {
+              return emptyText->isVisible() && emptyText->property("text").toString() == QStringLiteral("Open a project to see its recordings.");
           }),
-          "Native Follow checkbox invokes adapter exactlyonce");
-    // Refresh lives in the series' ⋯ menu.
-    const int beforeRefresh = history->property("refreshCalls").toInt();
-    auto* refresh = window->findChild<QObject*>(QStringLiteral("historyRefresh"));
-    check(refresh && QMetaObject::invokeMethod(refresh, "triggered") &&
-              await([&] { return history->property("refreshCalls").toInt() == beforeRefresh + 1; }),
-          "Native Refresh invokes one existing adapter request");
-    const int beforeViewport = history->property("viewportCalls").toInt();
-    history->setProperty("viewportMinimum", 2.);
-    history->setProperty("viewportMaximum", 7.);
-    QMetaObject::invokeMethod(history, "changed");
-    check(await([&] {
-              return plot->property("viewportMinimum").toDouble() == 2. &&
-                     plot->property("viewportMaximum").toDouble() == 7.;
-          }),
-          "Committed host viewport applies without resettingglobal extent");
-    QTest::qWait(120);
-    check(history->property("viewportCalls").toInt() == beforeViewport,
-          "Committed viewport does not feed back another query");
-    QTest::mouseMove(window,
-                     pointer->mapToScene(QPointF(pointer->width() * .7, pointer->height() * .3)).toPoint());
-    auto* cursor = window->findChild<QObject*>(QStringLiteral("historyPlotCursor"));
-    check(
-        await([&] { return cursor->property("text").toString() == QStringLiteral("18446744073709551615"); }),
-        "Composite cursor uses exact host text and stringtoken");
-    const int previous = frames;
-    window->resize(480, 400);
-    window->requestUpdate();
-    check(await([&] { return frames > previous && pointer->width() > 100; }),
-          "Compact composite keeps usable chart geometry");
-    window->contentItem()->ensurePolished();
-    window->requestUpdate();
-    const int polished = frames;
-    await([&] { return frames > polished; });
-    check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")),
-          "Compact composite screenshot saved");
-    history->setProperty("hasDatabase", false);
-    history->setProperty("points", QVariantList{});
-    history->setProperty("series", QVariantList{});
-    history->setProperty("selectedIndex", -1);
-    history->setProperty("databasePath", QString{});
-    history->setProperty("status", QString{});
-    recorder->setProperty("databasePath", QString{});
-    QMetaObject::invokeMethod(history, "changed");
+          "No project: open one");
+    content->setProperty("projectOpen", true);
     auto* openWatch = window->findChild<QQuickItem*>(QStringLiteral("historyOpenWatchlist"));
     QSignalSpy watchRequested(content, SIGNAL(showWatchlistRequested()));
-    check(await([&] { return openWatch->isVisible() && !plot->property("canInspect").toBool(); }),
-          "Empty project has an explicit Watchlist action and no fake graph");
-    check(click(window, openWatch) && await([&] { return watchRequested.count() == 1; }),
-          "Empty-state action only asks host to showWatchlist");
-    check(window->grabWindow().save(prefix + QStringLiteral("-empty.png")),
-          "Empty project native screenshot saved");
+    check(await([&] {
+              return emptyText->property("text").toString() == QStringLiteral("Nothing recorded yet. Polling the Watchlist records its values.") &&
+                     openWatch && openWatch->isVisible() && !item(window, QStringLiteral("trendPlot"));
+          }),
+          "Nothing recorded: what records, and no empty graph");
+    check(click(window, openWatch) && await([&] { return watchRequested.count() == 1; }), "Open Watchlist asks the host");
+    check(window->grabWindow().save(prefix + QStringLiteral("-empty.png")), "Empty screenshot saved");
     window->close();
     ownedEngine.reset();
     QCoreApplication::processEvents();
-    check(warnings.count() == 0, "Composite strict Qt/QML/native warning count "
-                                 "including teardown is zero");
+    check(warnings.count() == 0, "No Qt, QML or native warning, teardown included");
     QFile out(prefix + QStringLiteral("-receipt.json"));
     if (!out.open(QIODevice::WriteOnly))
         return 4;
-    out.write(
-        QJsonDocument(
-            QJsonObject{{"checks", results}, {"failures", failures}, {"warnings", int(warnings.count())}})
-            .toJson());
+    out.write(QJsonDocument(QJsonObject{{"checks", results}, {"failures", failures}, {"warnings", int(warnings.count())},
+                                        {"graphShare760x520", wide}, {"graphShare420x320", narrow}})
+                  .toJson());
     return failures ? 1 : 0;
 }

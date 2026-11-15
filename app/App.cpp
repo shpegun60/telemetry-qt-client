@@ -428,16 +428,20 @@ App::App(const Options& options)
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
-    historyView_ = std::make_unique<HistoryView>(&project_, &historyReader_);
-    projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), historyView_.get(), &historyReader_);
-    QObject::connect(watchRecording_.get(), &WatchRecording::opened, historyView_.get(),
+    recordedTraces_ = std::make_unique<RecordedTraces>(&project_, &historyReader_);
+    projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
+    QObject::connect(watchRecording_.get(), &WatchRecording::opened, recordedTraces_.get(),
         [this](const QString& path, const QString& run) {
-            // Keep an intentionally selected historical range until the user
-            // follows again. A first recording opens its own project history.
-            if (!historyView_->hasDatabase() || historyView_->follow()) {
-                if (historyView_->open(path, run)) historyView_->setFollow(true);
-            }
+            // The Trend follows a new run when it showed none, or the run
+            // before it as it was written; an earlier run chosen stays, and
+            // the new one waits in its run picker.
+            const bool following = recordedTraces_->showsLiveRun();
+            recordedTraces_->setLiveRunId(run);
+            if (!recordedTraces_->hasDatabase() || following)
+                recordedTraces_->open(path, run);
         });
+    QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
+        [this](const QString&) { recordedTraces_->setLiveRunId({}); });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
@@ -474,7 +478,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
-    context->setContextProperty(QStringLiteral("historyView"), historyView_.get());
+    context->setContextProperty(QStringLiteral("recordedTraces"), recordedTraces_.get());
     context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);

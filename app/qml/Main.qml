@@ -439,7 +439,7 @@ ApplicationWindow {
                     width: parent.width - 2 * Type.groupSpacing
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    visible: connection.filesOnly && !historyView.hasDatabase
+                    visible: connection.filesOnly && !recordedTraces.hasDatabase
                     // The Watchlist's card explains; the other docks say it once, quietly.
                     text: qsTr("No telemetry on this device.")
                     font.pointSize: Type.caption
@@ -1154,7 +1154,7 @@ ApplicationWindow {
             return false
         }
         Object.assign(state, presentation)
-        state.recordingView = historyView.capture()
+        state.recordingView = recordedTraces.capture()
         // The live Plot (LP-1f): the curves chosen, in order, and their looks.
         state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
         state.filesExplorer = filesExplorer.state()
@@ -1190,8 +1190,8 @@ ApplicationWindow {
         const state = project.state
         filesExplorer.restoreState(state.filesExplorer)
         restoreDevicePreviews(state.devicePreviews)
-        if (!historyView.restore(state.recordingView || ({})))
-            projectProblem(historyView.error)
+        if (!recordedTraces.restore(state.recordingView || ({})))
+            projectProblem(recordedTraces.error)
         if (keepCurrentWatch === true) {
             // A new project adopts the Fields already chosen by its user. It
             // must not clear them in the middle of Start -> Choose project.
@@ -1784,8 +1784,8 @@ ApplicationWindow {
             return -1
         }
         if (localFile.toLowerCase().endsWith(".sqlite")) {
-            if (historyView.open(localFile)) workspaceViews.show("trend")
-            else projectProblem(historyView.error)
+            if (recordedTraces.open(localFile)) workspaceViews.show("trend")
+            else projectProblem(recordedTraces.error)
             return -1
         }
         // Activating a file already open must focus its existing draft, never

@@ -1,0 +1,165 @@
+// The Trend's run picker (TR-2): the run and session shown, "Today 22:26 ·
+// session 1", and in its popup every run of the recording, newest first - its
+// span, or "now · Recording" while it is written - with the file's path, Copy
+// path and Show in folder at its foot. MIT.
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Telemetry.UX
+
+Button {
+    id: picker
+    objectName: "trendRunPicker"
+    required property var history
+    // The recording's counts while it is written, from the host.
+    property string recordingDetail: ""
+    signal showInFolderRequested(string localPath)
+    readonly property var current: history.run
+    readonly property string tooltip: current && current.tooltip
+                                      ? current.tooltip + (history.writing && recordingDetail.length > 0 ? "\n" + recordingDetail : "")
+                                      : ""
+    Layout.fillWidth: true
+    Layout.minimumWidth: Math.min(120, implicitWidth)
+    Layout.maximumWidth: 260
+    flat: true
+    focusPolicy: Qt.TabFocus
+    text: current && current.label ? current.label : qsTr("No run")
+    contentItem: RowLayout {
+        spacing: Type.tight
+        Text {
+            Layout.fillWidth: true
+            text: picker.text
+            font: picker.font
+            color: Theme.textPrimary
+            elide: Text.ElideRight
+            verticalAlignment: Text.AlignVCenter
+            Accessible.ignored: true
+        }
+        Text {
+            text: "▾" // untranslated: a pictogram
+            font: picker.font
+            color: Theme.textSecondary
+            Accessible.ignored: true
+        }
+    }
+    Accessible.name: qsTr("Run")
+    Accessible.description: tooltip
+    ToolTip.visible: hovered && !runs.visible && tooltip.length > 0
+    ToolTip.delay: 700
+    ToolTip.text: tooltip
+    onClicked: {
+        picker.history.refresh()
+        runs.open()
+    }
+
+    Popup {
+        id: runs
+        objectName: "trendRunPopup"
+        y: picker.height
+        width: Math.max(picker.width, Math.min(380, (Overlay.overlay ? Overlay.overlay.width : 380) - 2 * Type.padding))
+        margins: Type.padding
+        padding: Type.tight
+        focus: true
+        background: Rectangle {
+            color: Theme.surface
+            radius: Type.radius
+            border.color: Theme.outline
+        }
+        onOpened: {
+            list.currentIndex = picker.history.runIndex
+            list.forceActiveFocus(Qt.PopupFocusReason)
+        }
+        contentItem: ColumnLayout {
+            spacing: Type.tight
+            ListView {
+                id: list
+                objectName: "trendRuns"
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, Type.rowHeight * 2 * 8)
+                clip: true
+                model: picker.history.runs
+                keyNavigationEnabled: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Runs of this recording")
+                Keys.onReturnPressed: list.choose(list.currentIndex)
+                Keys.onEnterPressed: list.choose(list.currentIndex)
+                function choose(index) {
+                    if (index >= 0)
+                        picker.history.selectRun(index)
+                    runs.close()
+                }
+                delegate: ItemDelegate {
+                    id: row
+                    required property var modelData
+                    required property int index
+                    objectName: "trendRun_" + index
+                    width: ListView.view.width
+                    highlighted: ListView.isCurrentItem
+                    padding: Type.tight
+                    leftPadding: Type.padding
+                    contentItem: ColumnLayout {
+                        spacing: 0
+                        Text {
+                            Layout.fillWidth: true
+                            text: row.modelData.title
+                            elide: Text.ElideRight
+                            font.bold: row.index === picker.history.runIndex
+                            color: row.modelData.unclean ? Theme.warning : Theme.textPrimary
+                            Accessible.ignored: true
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: row.modelData.detail
+                            elide: Text.ElideRight
+                            font.pointSize: Type.caption
+                            color: Theme.textMuted
+                            Accessible.ignored: true
+                        }
+                    }
+                    Accessible.name: row.modelData.title + ", " + row.modelData.detail
+                    Accessible.description: row.modelData.tooltip
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 700
+                    ToolTip.text: row.modelData.tooltip
+                    onClicked: list.choose(row.index)
+                }
+            }
+            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.outlineVariant }
+            Label {
+                objectName: "trendRunPath"
+                Layout.fillWidth: true
+                leftPadding: Type.tight
+                text: picker.history.databasePath
+                textFormat: Text.PlainText
+                elide: Text.ElideMiddle
+                font.pointSize: Type.caption
+                color: Theme.textSecondary
+                Accessible.name: qsTr("Recording file %1").arg(picker.history.databasePath)
+            }
+            RowLayout {
+                spacing: Type.spacing
+                Button {
+                    objectName: "trendCopyPath"
+                    flat: true
+                    text: qsTr("Copy path")
+                    onClicked: {
+                        Clipboard.setText(picker.history.databasePath)
+                        runs.close()
+                    }
+                }
+                Button {
+                    objectName: "trendShowInFolder"
+                    flat: true
+                    text: qsTr("Show in folder")
+                    onClicked: {
+                        picker.showInFolderRequested(picker.history.databasePath)
+                        runs.close()
+                    }
+                }
+            }
+        }
+    }
+}

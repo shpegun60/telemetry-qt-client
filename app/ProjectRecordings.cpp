@@ -1,6 +1,6 @@
 // Clear recordings: the open project's recordings, surveyed and removed. MIT.
 #include "ProjectRecordings.hpp"
-#include "HistoryView.hpp"
+#include "RecordedTraces.hpp"
 #include "ProjectState.hpp"
 #include "RecordingHistory.hpp"
 #include "RecordingStore.hpp"
@@ -76,7 +76,7 @@ QString sizeText(qint64 bytes)
 }
 } // namespace
 
-ProjectRecordings::ProjectRecordings(ProjectState* project, WatchRecording* recording, HistoryView* history,
+ProjectRecordings::ProjectRecordings(ProjectState* project, WatchRecording* recording, RecordedTraces* history,
                                      HistoryReader* reader, QObject* parent)
     : QObject(parent), project_(project), recording_(recording), history_(history), reader_(reader)
 {

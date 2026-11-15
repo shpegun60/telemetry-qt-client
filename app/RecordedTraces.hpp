@@ -1,0 +1,249 @@
+// The Trend's recorded runs, drawn by the live Plot's TracePlot (TR-2). MIT.
+#ifndef TELEMETRY_CLIENT_RECORDED_TRACES_HPP
+#define TELEMETRY_CLIENT_RECORDED_TRACES_HPP
+#pragma once
+#include "RecordingHistory.hpp"
+#include <Telemetry/UX/WatchTraces.hpp>
+#include <QtCore/QPointer>
+#include <QtCore/QStringList>
+#include <QtCore/QTimer>
+#include <QtCore/QVariantList>
+#include <QtCore/QVariantMap>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <vector>
+
+namespace telemetry_client {
+class ProjectState;
+
+// One run and session of a project's recording, its chosen values read into a
+// WatchTraces that TracePlot draws as it draws the live Plot: the cursor and
+// reference, the end pin and Measure, box zoom and Back, copy and CSV, lanes,
+// the curve dialog and find all work on it unchanged. GUI-thread owned; every
+// read goes through the program's one HistoryReader.
+//
+// Each plotted value is read whole first: every reading when the first page
+// of them holds the value (4,096), else first, lowest, highest and last per
+// bucket over the run, 2,048 buckets, so All draws at once; then every reading
+// again when the value has at most 65,536 of them. A state (a bool or an enum)
+// is read as its changes. Zoomed in to a span whose readings fit the same
+// 65,536, every reading of the span is read and merged in place of the
+// buckets there, so the lines, the cursor and Measure's statistics come from
+// the readings as recorded; a later view supersedes a read not yet done. A run
+// this program is writing (liveRunId) is followed: twice a second the readings
+// after the last one read are added.
+//
+// What a project keeps (capture/restore, "recordingView" in project.json):
+// the file, the run and session, the values plotted and their looks, and the
+// axis. The saved Trend of version 1 to 3 - a series by run, session and Field
+// id, a colour, a visibility and k and b - is read too: each visible series is
+// plotted by its path, its colour and k and b kept.
+class RecordedTraces final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QObject* traces READ traces CONSTANT)
+    Q_PROPERTY(bool hasDatabase READ hasDatabase NOTIFY changed)
+    Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
+    // The runs and sessions of the file, newest first, for the run picker:
+    // {key, runId, session, sessions, label, name, title, detail, tooltip,
+    // recording, unclean, startUtcMs, endUtcMs}.
+    Q_PROPERTY(QVariantList runs READ runs NOTIFY runsChanged)
+    Q_PROPERTY(int runIndex READ runIndex NOTIFY runsChanged)
+    Q_PROPERTY(QVariantMap run READ run NOTIFY runsChanged)
+    // The chosen run and session's recorded values: {path, states,
+    // hasSamples}, in the catalogue's order. Whether one is plotted is the
+    // traces' (plotted).
+    Q_PROPERTY(QVariantList values READ values NOTIFY runsChanged)
+    // The catalogue stopped at 4,096 series: earlier ones are not offered.
+    Q_PROPERTY(bool catalogLimited READ catalogLimited NOTIFY runsChanged)
+    // Reads in flight; a plotted value not read yet; a state with more
+    // changes than are kept (65,536).
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(bool partial READ partial NOTIFY changed)
+    // The chosen run is the one this program is writing: Follow is offered.
+    Q_PROPERTY(bool writing READ writing NOTIFY changed)
+    // Every plotted value is read and none has a reading in the view.
+    Q_PROPERTY(bool emptyView READ emptyView NOTIFY changed)
+    Q_PROPERTY(QString error READ error NOTIFY changed)
+    // The run WatchRecording writes now, or empty.
+    Q_PROPERTY(QString liveRunId READ liveRunId WRITE setLiveRunId NOTIFY changed)
+    // The time axis counts from the run's start (the default) or is the time
+    // of day; kept with the project.
+    Q_PROPERTY(bool fromStart READ fromStart WRITE setFromStart NOTIFY changed)
+    // The TraceView that draws the traces: its view decides what is read in full.
+    Q_PROPERTY(QObject* view READ view WRITE setView NOTIFY viewChanged)
+    // Values to plot when a run opens with none (the live Plot's), if recorded.
+    Q_PROPERTY(QStringList preferredPaths READ preferredPaths WRITE setPreferredPaths NOTIFY changed)
+public:
+    static constexpr int limit = telemetry::ux::WatchTraces::limit;
+    static constexpr int overviewBuckets = 2048; // two reads of the reader's 1,024
+    static constexpr qint64 wholeReadings = 65536;
+    static constexpr int followMs = 500;
+
+    explicit RecordedTraces(ProjectState* project, HistoryReader* reader = nullptr, QObject* parent = nullptr);
+    ~RecordedTraces() override;
+
+    QObject* traces() { return &traces_; }
+    telemetry::ux::WatchTraces& watchTraces() { return traces_; }
+    bool hasDatabase() const { return !database_.isEmpty(); }
+    QString databasePath() const { return database_; }
+    QVariantList runs() const { return runsCache_; }
+    int runIndex() const { return runIndex_; }
+    QVariantMap run() const;
+    QVariantList values() const { return valuesCache_; }
+    bool catalogLimited() const { return catalogLimited_; }
+    bool busy() const { return inFlight_ > 0; }
+    bool loading() const;
+    bool partial() const;
+    bool writing() const;
+    bool emptyView() const { return emptyView_; }
+    QString error() const { return error_; }
+    QString liveRunId() const { return liveRun_; }
+    void setLiveRunId(const QString& runId);
+    // The run shown is the one this program writes, or the last it wrote.
+    bool showsLiveRun() const;
+    bool fromStart() const { return fromStart_; }
+    void setFromStart(bool fromStart);
+    QObject* view() const { return view_; }
+    void setView(QObject* view);
+    QStringList preferredPaths() const { return preferred_; }
+    void setPreferredPaths(const QStringList& paths);
+
+    // Opens a recording of the open project, at preferredRun's newest session
+    // when given, else at the newest run.
+    Q_INVOKABLE bool open(const QString& absoluteDatabase, const QString& preferredRun = {});
+    // Lets the file go (before it is removed); the saved choice is untouched.
+    Q_INVOKABLE void closeDatabase();
+    // Reads the file's runs again.
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE bool selectRun(int index);
+    // + Value: plots a value of the chosen run; empty, or why not in words.
+    Q_INVOKABLE QString add(const QString& path);
+    Q_INVOKABLE void remove(const QString& path);
+    Q_INVOKABLE QVariantMap capture() const;
+    Q_INVOKABLE bool restore(const QVariantMap& state);
+    // "measure.Signal 04", "device.Config.Gain", "data.Samples[3]".
+    static QString pathOf(const HistorySeries& series);
+
+Q_SIGNALS:
+    void changed();
+    // The runs, the run chosen or its values changed: only then, so a list
+    // open on them keeps its place while the reads come in.
+    void runsChanged();
+    void viewChanged();
+    // Another run is shown: pins and the cursor on the old one mean nothing.
+    void runChanged();
+    // A Follow tick asks for what was recorded since the last (refreshing),
+    // and has it all (refreshed): the measurement's ends of a refresh.
+    void refreshing();
+    void refreshed();
+
+private Q_SLOTS:
+    void viewMoved();
+
+private:
+    struct RunRow {
+        QString runId, state;
+        qint64 session = 0, runUtcMs = 0, originNs = 0, sessionUtcMs = 0;
+        qint64 firstNs = 0, lastNs = 0; // the whole run's readings
+        bool any = false;
+        int sessions = 1;
+    };
+    struct Detail {
+        qint64 fromNs = 0, throughNs = 0;
+        std::vector<telemetry::ux::TraceReading> rows;
+    };
+    struct Curve {
+        HistorySeries series;
+        bool states = false;
+        int slot = 0;
+        quint64 generation = 0;
+        quint64 tickets[3] = {0, 0, 0};
+        // Read whole: every reading (exact) or the buckets, through this time.
+        bool loaded = false, exact = false, capped = false;
+        std::vector<telemetry::ux::TraceReading> overview;
+        qint64 overviewThroughNs = 0;
+        qint64 rows = 0;          // readings known of the value
+        // Every reading since overviewThroughNs, as Follow adds them.
+        std::vector<telemetry::ux::TraceReading> tail;
+        qint64 lastNs = 0;        // the newest reading read
+        std::optional<Detail> detail;
+        bool detailWanted = false, following = false;
+    };
+    enum Kind { Overview = 0, Range = 1, Tail = 2 };
+    struct Read {
+        HistoryRequest request;
+        quint64 generation = 0, ticket = 0;
+        std::vector<telemetry::ux::TraceReading> rows;
+        qint64 scanned = 0;
+        int pages = 0, maximumPages = 1;
+        bool capped = false;
+    };
+    using Finish = std::function<void(Curve*, Read&)>;  // null: the read was dropped
+
+    void clear();
+    HistoryRequest base() const;
+    void readCatalog();
+    void catalogArrived(HistoryResult result);
+    void rebuildRuns();
+    // The runs' and values' lists afresh; runsChanged() when they differ.
+    void refreshLists();
+    QVariantList listRuns() const;
+    QVariantList listValues() const;
+    bool choose(int index, bool keepPlotted);
+    const RunRow* chosen() const;
+    const HistorySeries* seriesOf(const QString& path) const;
+    void reconcile();
+    void startCurve(const QString& path);
+    void stopCurve(const QString& path);
+    void loadWhole(const QString& path);
+    void read(const QString& path, Kind kind, HistoryRequest request, int maximumPages, Finish finish);
+    void submitPage(const QString& path, Kind kind, std::shared_ptr<Read> state, Finish finish);
+    void publish(const QString& path);
+    // Reads what was recorded after each value's newest reading; force: also
+    // when the run is no longer written (its last readings).
+    void follow(bool force = false);
+    void updateFollowTimers();
+    void planRanges();
+    void requestRanges();
+    std::pair<qint64, qint64> viewNs() const;
+    void updateEmptyView();
+    void setError(const QString& text);
+    void applyPending();
+    void notify();
+
+    QPointer<ProjectState> project_;
+    std::unique_ptr<HistoryReader> owned_;
+    HistoryReader* reader_ = nullptr;
+    telemetry::ux::WatchTraces traces_;
+    QString root_, relative_, database_, error_, liveRun_, lastLiveRun_, preferredRun_;
+    qint64 preferredSession_ = 0;
+    QVector<HistorySeries> catalog_;
+    std::vector<RunRow> runs_;
+    QVariantList runsCache_, valuesCache_;
+    int runIndex_ = -1;
+    bool catalogLimited_ = false, emptyView_ = false, fromStart_ = true;
+    quint64 generation_ = 0, curveGeneration_ = 0, catalogTicket_ = 0;
+    int inFlight_ = 0, tailsOut_ = 0;
+    std::map<QString, Curve> curves_;
+    QTimer followTimer_, rangeTimer_, catalogTimer_;
+    QPointer<QObject> view_;
+    QStringList preferred_;
+    // A restore waiting for the file's catalogue.
+    struct Pending {
+        QString runId;
+        qint64 session = 0;
+        QStringList paths;
+        QVariantMap curves;
+        bool showPoints = false;
+        // Version 1 to 3: series by Field id, with a look each.
+        struct Old { qint64 field = 0; QString color; double multiplier = 1, offset = 0; };
+        std::vector<Old> fields;
+    };
+    std::optional<Pending> pending_;
+    bool switching_ = false, notifyQueued_ = false;
+};
+} // namespace telemetry_client
+#endif
