@@ -39,6 +39,8 @@ QtObject {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal saveProjectAsRequested()
+    signal closeProjectRequested()
     signal projectSettingsRequested()
     signal clearRecordingsRequested()
 
@@ -50,16 +52,22 @@ QtObject {
         { key: "redo", category: qsTr("Edit"), action: redoAction, shortcut: "Ctrl+Y", reason: router.redoReason },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
         { key: "newProject", category: qsTr("Project"), action: newProjectAction,
-          reason: newProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: newProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "openProject", category: qsTr("Project"), action: openProjectAction,
-          reason: openProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "saveProjectAs", category: qsTr("Project"), action: saveProjectAsAction,
+          reason: saveProjectAsAction.enabled ? "" : !commands.project.active ? qsTr("Create or open a project first.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
           reason: clearRecordingsAction.enabled ? "" : !commands.project.active
                   ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
+        { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
+          reason: closeProjectAction.enabled ? "" : !commands.project.active ? qsTr("No project is open.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -142,10 +150,22 @@ QtObject {
     }
     readonly property Action saveProjectAction: Action {
         objectName: "commandSaveProject"
-        text: qsTr("Save project &state")
+        text: qsTr("Sa&ve project")
         shortcut: "Ctrl+Alt+S"
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.saveProjectRequested()
+    }
+    readonly property Action saveProjectAsAction: Action {
+        objectName: "commandSaveProjectAs"
+        text: qsTr("Save project as…")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.saveProjectAsRequested()
+    }
+    readonly property Action closeProjectAction: Action {
+        objectName: "commandCloseProject"
+        text: qsTr("Close pro&ject")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.closeProjectRequested()
     }
     readonly property Action projectSettingsAction: Action {
         objectName: "commandProjectSettings"

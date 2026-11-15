@@ -150,6 +150,10 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) && required &&
         await([&] { return required->property("opened").toBool(); }),
         "native Watch Start requests a project before starting recording");
+    auto* requiredText = root->findChild<QObject*>(QStringLiteral("projectRequiredText"));
+    REQUIRE(requiredText && requiredText->property("text").toString() ==
+        QStringLiteral("Polling records its values into a project. Open or create one, and polling starts."),
+        "the question says polling waits for the project");
     REQUIRE(!recording.busy() && !provider.watchActive() && peer.requests() == requests && !app.project().active(),
         "the project decision sends zero TCP requests and creates no implicit project");
     REQUIRE(click(popupButton(required, QStringLiteral("Cancel"))) &&
@@ -187,7 +191,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     // Drive that actual QML entry without opening a platform-native file picker.
     QMetaObject::invokeMethod(required, "close");
     const auto project = QDir(artifactRoot).filePath(QStringLiteral("Recorded project"));
-    const bool activatedProject = !QFileInfo::exists(project) && call(root, "activateProject", project, true).toBool();
+    const bool activatedProject = !QFileInfo::exists(project) &&
+        call(root, "activateProject", project + QStringLiteral("/Recorded project.tproj"), true).toBool();
     const bool resumed = activatedProject && await([&] {
         return app.project().active() && !root->property("projectChanging").toBool() && recording.busy() && provider.watchActive();
     });
@@ -284,7 +289,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         QFileInfo::exists(database),
         "while recording, Clear recordings refuses with the reason and never stops the recording");
     const auto other = QDir(artifactRoot).filePath(QStringLiteral("Forbidden while recording"));
-    REQUIRE(!call(root, "activateProject", other, true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
+    REQUIRE(!call(root, "activateProject", other + QStringLiteral("/Forbidden while recording.tproj"), true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
         !QFileInfo::exists(other), "project change is refused while recording owns accepted work");
     auto* projectError = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
     REQUIRE(projectError && await([&] { return projectError->property("opened").toBool(); }) &&

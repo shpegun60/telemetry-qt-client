@@ -95,7 +95,7 @@ bool runProjectPresentationCheck(const QString& folder)
     const auto root = QDir(folder).filePath(QStringLiteral("presentation-project"));
     REQUIRE(!QFileInfo::exists(root), "fresh fixture");
     ProjectState project;
-    REQUIRE(project.create(root), "project created");
+    REQUIRE(project.create(root + QStringLiteral("/presentation-project.tproj")), "project created");
     const auto notes = project.filePath(QStringLiteral("files/notes.txt"));
     QFile file(notes);
     REQUIRE(file.open(QIODevice::WriteOnly) && file.write("original local notes") == 20, "local document created");

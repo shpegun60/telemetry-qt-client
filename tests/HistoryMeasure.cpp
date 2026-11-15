@@ -332,7 +332,7 @@ int main(int argc, char** argv)
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
     QTemporaryDir folder(QDir(output).filePath(QStringLiteral("history-measure-XXXXXX")));
     ProjectState project;
-    if (!folder.isValid() || !project.create(folder.filePath(QStringLiteral("project")))) { std::fprintf(stderr, "no project\n"); return 2; }
+    if (!folder.isValid() || !project.create(folder.filePath(QStringLiteral("project/project.tproj")))) { std::fprintf(stderr, "no project\n"); return 2; }
 
     QString digestText;
     int digestQueries = 0;

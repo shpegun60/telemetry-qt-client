@@ -10,6 +10,7 @@ set_property(GLOBAL PROPERTY AUTOGEN_TARGETS_FOLDER "Generated")
 # Check the complete desktop kit before downloading/building dependencies.
 find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
+    Concurrent
     Gui
     Network
     Qml

@@ -886,7 +886,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
     arguments.addOption({QStringLiteral("layout-file"), QStringLiteral("Layout checks: save and restore the layout in this file"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("settings-file"), QStringLiteral("Checks: isolated settings reused across restart processes"), QStringLiteral("path")});
-    arguments.addOption({QStringLiteral("project"), QStringLiteral("Checks: isolated project folder, created when missing"), QStringLiteral("folder")});
+    arguments.addOption({QStringLiteral("project"), QStringLiteral("Checks: an isolated project file (.tproj), created when missing"), QStringLiteral("file")});
     arguments.addOption({QStringLiteral("prepare-layout"), QStringLiteral("Layout check: move docks away from the default, save, exit")});
     arguments.addOption({QStringLiteral("expect-layout"), QStringLiteral("Layout check: the restored layout must be 'restored' or 'default'"), QStringLiteral("which")});
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
@@ -899,7 +899,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
     arguments.addOption({QStringLiteral("endpoint-selection-check"), QStringLiteral("Check endpoint selection and discard ownership through one real TCP session and two providers")});
     arguments.addOption({QStringLiteral("endpoint-selection-ui-check"), QStringLiteral("Check guarded endpoint activation through real menus, Cancel focus and independent panels")});
-    arguments.addOption({QStringLiteral("project-check"), QStringLiteral("Check project folders, settings, imports, local documents and restoration in the real window")});
+    arguments.addOption({QStringLiteral("project-check"), QStringLiteral("Check project files, New and Open, conversion, settings, imports, local documents and restoration in the real window")});
+    arguments.addOption({QStringLiteral("project-start-check"), QStringLiteral("Check that a project open in another window is refused at start with its own message and no main window")});
     arguments.addOption({QStringLiteral("project-presentation-check"), QStringLiteral("Check saved watch bindings and local files with a real TCP session")});
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
@@ -939,6 +940,7 @@ int main(int argc, char** argv)
                       int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
+                      int(arguments.isSet(QStringLiteral("project-start-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check"))) +
                       int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
@@ -972,11 +974,23 @@ int main(int argc, char** argv)
     options.saveLayoutOnClose = false;
     options.settingsFile = arguments.isSet(QStringLiteral("settings-file"))
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
+    // Never the user's own list of recent projects.
+    options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
     if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck) {
-        options.projectFolder = arguments.isSet(QStringLiteral("project"))
-            ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project"));
-        options.createProject = !QFileInfo::exists(QDir(options.projectFolder).filePath(QStringLiteral(".telemetry/project.json")));
+        options.project = arguments.isSet(QStringLiteral("project"))
+            ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
+        // A check's project file is made the first time it is named; the
+        // window then opens it as it would the user's.
+        if (!QFileInfo::exists(options.project)) {
+            telemetry_client::ProjectState made;
+            if (!made.create(options.project)) {
+                std::fprintf(stderr, "%s\n", qPrintable(made.error()));
+                return 1;
+            }
+        }
     }
+    if (arguments.isSet(QStringLiteral("project-start-check")))
+        return runProjectStartCheck(options, temporary.path()) && nativeWarnings.count() == 0 ? 0 : 1;
     if (connectionCheck) {
         // A history from an earlier run: a TCP device at a documentation address
         // (never contacted) and a method this build does not have.
@@ -2711,8 +2725,9 @@ int main(int argc, char** argv)
             const auto redoName = router ? router->property("redoText").toString() : QString();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
-                QStringLiteral("Save project &state"), QStringLiteral("Project &settings…"),
-                QStringLiteral("Clear record&ings…"),
+                QStringLiteral("&Recent projects"), QStringLiteral("&Clear the list"),
+                QStringLiteral("Sa&ve project"), QStringLiteral("Save project as…"), QStringLiteral("Project &settings…"),
+                QStringLiteral("Clear record&ings…"), QStringLiteral("Close pro&ject"),
                 QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…"), QStringLiteral("&Save in the project\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),

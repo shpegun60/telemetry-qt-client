@@ -1,5 +1,6 @@
 // Client-only bounded read path; no transport/provider references. MIT.
 #include "RecordingHistory.hpp"
+#include "LocalPath.hpp"
 #include <QtCore/QDeadlineTimer>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
@@ -60,17 +61,6 @@ QVariant scalar(QSqlDatabase& db, const QString& text, const QVariantList& value
     if (!query.next()) fail(QStringLiteral("A required history row is missing."));
     return query.value(0);
 }
-bool linked(QString path)
-{
-    path = QFileInfo(path).absoluteFilePath();
-    for (;;) {
-        const QFileInfo file(path);
-        if (file.isSymbolicLink() || file.isJunction() || file.isShortcut() || file.isAlias()) return true;
-        const auto parent = file.absolutePath();
-        if (parent == path) return false;
-        path = parent;
-    }
-}
 bool token(const QString& text)
 {
     if (text.isEmpty() || text.size() > 80) return false;
@@ -94,14 +84,14 @@ bool recordingName(const QString& relative)
 QString checkedPath(const HistoryRequest& request)
 {
     const QFileInfo root(request.projectRoot);
-    if (!root.isDir() || linked(request.projectRoot) || root.canonicalFilePath().compare(request.projectRoot, pathCase) != 0)
+    if (!root.isDir() || linkedComponent(request.projectRoot) || root.canonicalFilePath().compare(request.projectRoot, pathCase) != 0)
         fail(QStringLiteral("The checked project root is unavailable or linked."));
     if (!recordingName(request.relativeDatabase))
         fail(QStringLiteral("Expected an existing devices/<source>/recordings/<name>.sqlite in this project."));
     const auto path = QDir(request.projectRoot).filePath(request.relativeDatabase);
-    if (!QFileInfo(path).isFile() || linked(path)) fail(QStringLiteral("The history database is missing, linked or not a file."));
+    if (!QFileInfo(path).isFile() || linkedComponent(path)) fail(QStringLiteral("The history database is missing, linked or not a file."));
     for (const auto* suffix : {"-wal", "-shm", "-journal"})
-        if (linked(path + QLatin1String(suffix))) fail(QStringLiteral("A SQLite history sidecar is linked."));
+        if (linkedComponent(path + QLatin1String(suffix))) fail(QStringLiteral("A SQLite history sidecar is linked."));
     return path;
 }
 int schema(QSqlDatabase& db)

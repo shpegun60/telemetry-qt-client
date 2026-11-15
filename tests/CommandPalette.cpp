@@ -175,8 +175,8 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     };
     window.resize(1024, 640);
     if (!check(open(window), "Ctrl+Shift+P opens search and gives it keyboard focus")) return false;
-    check(resultCount() == 35 && search() && search()->hasActiveFocus(),
-          "the catalog contains twenty-two shared commands, Undo and Redo among them, and thirteen panel routes");
+    check(resultCount() == 37 && search() && search()->hasActiveFocus(),
+          "the catalog contains twenty-four shared commands, Undo and Redo among them, and thirteen panel routes");
     check(expression(palette, QStringLiteral("filteredEntries[currentIndex].key")).toString() == QStringLiteral("find"),
           "opening selects Find endpoint as the initial safe host action");
     check(shot(QStringLiteral("-palette-compact")), "capture the actual compact palette when requested");

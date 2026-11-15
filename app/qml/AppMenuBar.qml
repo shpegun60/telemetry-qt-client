@@ -44,6 +44,9 @@ MenuBar {
     signal deviceMenuOpening()
     property bool downloadsExist: false
     signal aboutRequested()
+    // File > Recent projects: RecentProjects' entries, newest first.
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     // File › Open file…: a downloaded file, or any, in the Viewer.
     signal exitRequested()
 
@@ -69,9 +72,39 @@ MenuBar {
         title: qsTr("&File")
         MenuItem { objectName: "menuNewProject"; action: bar.commands.newProjectAction }
         MenuItem { objectName: "menuOpenProject"; action: bar.commands.openProjectAction }
+        Menu {
+            id: recentMenu
+            objectName: "menuRecentProjects"
+            title: qsTr("&Recent projects")
+            enabled: bar.commands.openProjectAction.enabled
+            // Asked again each time: a drive may have come or gone.
+            onAboutToShow: if (bar.recentProjects) bar.recentProjects.check()
+            Instantiator {
+                model: bar.recentProjects ? bar.recentProjects.entries : []
+                delegate: MenuItem {
+                    required property var modelData
+                    required property int index
+                    objectName: "menuRecentProject_" + index
+                    text: modelData.found === false ? qsTr("%1 — Not found · %2").arg(modelData.name).arg(modelData.folder)
+                                                    : qsTr("%1 — %2").arg(modelData.name).arg(modelData.folder)
+                    onTriggered: bar.recentProjectRequested(modelData.path)
+                }
+                onObjectAdded: function(index, object) { recentMenu.insertItem(index, object) }
+                onObjectRemoved: function(index, object) { recentMenu.removeItem(object) }
+            }
+            MenuSeparator {}
+            MenuItem {
+                objectName: "menuClearRecentProjects"
+                text: qsTr("&Clear the list")
+                enabled: !!bar.recentProjects && bar.recentProjects.entries.length > 0
+                onTriggered: bar.recentProjects.clear()
+            }
+        }
         MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
+        MenuItem { objectName: "menuSaveProjectAs"; action: bar.commands.saveProjectAsAction }
         MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
         MenuItem { objectName: "menuClearRecordings"; action: bar.commands.clearRecordingsAction }
+        MenuItem { objectName: "menuCloseProject"; action: bar.commands.closeProjectAction }
         MenuSeparator {}
         MenuItem {
             objectName: "menuConnect"

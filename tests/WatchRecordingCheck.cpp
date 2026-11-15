@@ -109,7 +109,7 @@ struct Fixture {
 
     explicit Fixture(const QString& root)
     {
-        CHECK(project.create(root));
+        CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
         options.paused = true;
         options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");

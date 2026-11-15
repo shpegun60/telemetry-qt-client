@@ -117,7 +117,7 @@ int main(int argc, char** argv)
     QTemporaryDir folder;
     ProjectState project;
     checks::MultiHistoryFixture fixture;
-    if (!check(folder.isValid() && project.create(folder.path() + QStringLiteral("/project")) &&
+    if (!check(folder.isValid() && project.create(folder.path() + QStringLiteral("/project/project.tproj")) &&
                    fixture.create(project, QStringLiteral("content")),
                "A real recording of two runs is committed"))
         return 2;

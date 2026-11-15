@@ -177,7 +177,7 @@ int main(int argc, char** argv)
     QTemporaryDir folder;
     ProjectState project;
     checks::MultiHistoryFixture multi;
-    CHECK(folder.isValid() && project.create(folder.path() + QStringLiteral("/project")));
+    CHECK(folder.isValid() && project.create(folder.path() + QStringLiteral("/project/project.tproj")));
     CHECK(multi.create(project, QStringLiteral("multi")));
     HistoryReader reader;
 

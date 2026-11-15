@@ -26,6 +26,47 @@ It checks exact raw values, independent numeric statuses, transaction failures,
 bounded backpressure and project-owned paths. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
 
+## Projects
+
+`telemetry-project-state-checks` uses Qt Core alone. It checks the `.tproj` in
+its folder: create, open by the file or the folder, the lock and its two
+sentences, two files in a folder, New's refusals in the designer's words, rename
+in place, a save that finds the file gone, a file opened without its folder,
+links refused at every boundary, and a project deeper than MAX_PATH whose lock
+(past 260 characters too) is released on close, so the same process opens it
+again while a second writer is still kept out.
+
+`telemetry-project-migration-checks` converts projects from before the file
+(`.telemetry/project.json`) in temporary folders: by the folder and by the
+manifest, with and without a display name, twice, under an earlier version's
+lock, after a write cut short and after a crash before the manifest went, and
+refused when the manifest cannot be converted. Its last case records a real
+SQLite history in a project whose lock also passes MAX_PATH, converts the
+project in the same process and requires every recording file byte for byte,
+then reads it again through `RecordedTraces`.
+
+In the window, `--project-check` drives New project with typed keys (the
+preview and every refusal), Project settings' rename, the hidden project file,
+the conversion question (Cancel, then Convert and open, and the Log's line), a
+file opened without its folder, Recent projects (a file gone and Project not
+found, Remove, ×, a row that opens), Close project and its released lock, the
+Start card's and Files' recent rows, Project file missing with Close without
+saving, and the connection the project keeps (made to the emulated device,
+selected again on open, never connected), and Save project as: its proposal and
+preview, the copy opened, Cancel with nothing left, and from Project file
+missing. The recent list is a temporary file.
+
+`telemetry-project-copy-checks` copies a project with a real recording: every
+file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
+holding the state; recordings left out with their `recordingView`; a folder that
+exists refused; Cancel at once and in the middle of a 96 MiB file removing every
+file and folder it made (folders above the new one included); a file another
+program holds open stopping the copy in the designer's words with nothing left;
+and a deep target whose recording and project lock pass MAX_PATH, opened again
+through `RecordedTraces`. `--project-start-check` holds a project, starts
+the program on it and requires no main window and the refusal in its own window.
+These use temporary folders only; they never open a project of the user's.
+
 ## The Trend (TR-2)
 
 `telemetry-recorded-traces-checks` reads real recordings through

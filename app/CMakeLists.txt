@@ -15,11 +15,15 @@ endif()
 
 set(client_app_sources
     App.cpp App.hpp
+    LocalPath.cpp LocalPath.hpp
     WorkspaceState.cpp WorkspaceState.hpp
     ProjectState.cpp ProjectState.hpp
+    ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
+    ProjectCopy.cpp ProjectCopy.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp
+    RecentProjects.cpp RecentProjects.hpp
     EndpointSelection.cpp EndpointSelection.hpp
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
@@ -41,6 +45,9 @@ set(client_ui_qml
     qml/ExplorerSection.qml
     qml/ProjectExplorer.qml
     qml/ProjectSettings.qml
+    qml/NewProjectDialog.qml
+    qml/StartProblem.qml
+    qml/RecentProjectRows.qml
     qml/EndpointDiscardDialog.qml
     qml/HistoryContent.qml
     qml/TrendRunPicker.qml
@@ -86,7 +93,7 @@ qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
 set_target_properties(telemetry_qt_client_app PROPERTIES FOLDER "Application/Window")
 # Root groups only claim composition files; a broad TREE here would shadow
 # the responsibility groups below in CMake's IDE model.
-source_group("C++" FILES App.cpp App.hpp)
+source_group("C++" FILES App.cpp App.hpp LocalPath.cpp LocalPath.hpp)
 source_group("QML" FILES qml/Main.qml)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "QML/Connection methods"
     FILES ${client_methods_qml})
@@ -94,9 +101,12 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "QML/Connection m
 source_group("C++\\Workspace" FILES WorkspaceState.cpp WorkspaceState.hpp)
 source_group("C++\\Project and files" FILES
     ProjectState.cpp ProjectState.hpp
+    ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
-    ProjectPresentation.cpp ProjectPresentation.hpp)
+    ProjectCopy.cpp ProjectCopy.hpp
+    ProjectPresentation.cpp ProjectPresentation.hpp
+    RecentProjects.cpp RecentProjects.hpp)
 source_group("C++\\History and recording" FILES
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
@@ -122,6 +132,9 @@ source_group("QML\\Project and files" FILES
     qml/ExplorerSection.qml
     qml/ProjectExplorer.qml
     qml/ProjectSettings.qml
+    qml/NewProjectDialog.qml
+    qml/StartProblem.qml
+    qml/RecentProjectRows.qml
     qml/WriteToDevice.qml)
 source_group("QML\\History and recording" FILES
     qml/TrendContent.qml
@@ -155,6 +168,7 @@ target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC
     TelemetryUX::qt_connection
     KDAB::kddockwidgets
+    Qt6::Concurrent
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Sql)

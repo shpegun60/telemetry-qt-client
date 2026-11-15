@@ -288,7 +288,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     const auto tip = reveal ? expression(reveal, QStringLiteral("ToolTip.text")).toString() : QString();
     const bool tipShown = reveal && expression(reveal, QStringLiteral("ToolTip.visible")).toBool();
     std::printf("tooltip: %s shown=%d\n", qPrintable(tip), tipShown);
-    check(tipShown && tip == QStringLiteral("Show the project folder (no project open)"),
+    check(tipShown && tip == QStringLiteral("Show the project file in its folder (no project open)"),
           "a disabled button's tooltip shows on hover with its reason in brackets");
     check(reveal && expression(reveal, QStringLiteral("Accessible.description")).toString() ==
                         QStringLiteral("no project open"),
@@ -301,7 +301,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     shot("-header-disabled.png");
     leave(window);
 
-    const auto project = folder + QStringLiteral("/Lifecycle bench");
+    const auto project = folder + QStringLiteral("/Lifecycle bench/Lifecycle bench.tproj");
     if (!check(call(root, "activateProject", project, true).toBool() &&
                    await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }),
                "a new project opens"))
@@ -326,7 +326,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "with a project the Project buttons act");
     reveal = visibleItem(QStringLiteral("projectFilesReveal"));
     check(reveal && expression(reveal, QStringLiteral("ToolTip.text")).toString() ==
-                        QStringLiteral("Show the project folder") &&
+                        QStringLiteral("Show the project file in its folder") &&
               expression(reveal, QStringLiteral("Accessible.description")).toString().isEmpty(),
           "an enabled button says no reason");
 

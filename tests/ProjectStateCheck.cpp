@@ -1,4 +1,4 @@
-// QtCore-only project ownership, refusal and metadata publication checks. MIT.
+// QtCore-only project file, ownership, refusal and state publication checks. MIT.
 #include "ProjectState.hpp"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
@@ -27,15 +27,21 @@ QByteArray read(const QString& path)
 }
 bool write(const QString& path, const QByteArray& bytes)
 {
+    QDir().mkpath(QFileInfo(path).absolutePath());
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
 }
-QString marker(const QString& root) { return QDir(root).filePath(QStringLiteral(".telemetry/project.json")); }
+QString native(const QString& path) { return QDir::toNativeSeparators(path); }
+QString canonical(const QString& path) { return QFileInfo(path).canonicalFilePath(); }
 QVariantMap withFile(const QString& path)
 {
     return {{QStringLiteral("openFiles"), QVariantList{QVariantMap{
         {QStringLiteral("path"), path}, {QStringLiteral("devicePath"), QStringLiteral("config/settings.bin")},
         {QStringLiteral("viewMode"), QStringLiteral("hex")}}}}};
+}
+QByteArray projectFile(int version, const QByteArray& state = "{}")
+{
+    return "{\"format\":\"telemetry-project\",\"version\":" + QByteArray::number(version) + ",\"state\":" + state + "}";
 }
 bool directoryLink(const QString& target, const QString& link)
 {
@@ -60,140 +66,265 @@ bool directoryLink(const QString& target, const QString& link)
 
 int main(int argc, char** argv)
 {
+    using telemetry_client::ProjectState;
     QCoreApplication app(argc, argv);
     QTemporaryDir fixture;
     if (!fixture.isValid())
         return 2;
-    const auto a = fixture.filePath(QStringLiteral("A"));
-    const auto b = fixture.filePath(QStringLiteral("B"));
-    const auto bad = fixture.filePath(QStringLiteral("bad"));
-    telemetry_client::ProjectState first;
-    check(!first.active() && first.rootPath().isEmpty() && first.documentsRoot().isEmpty() &&
-          first.deviceFilesRoot().isEmpty() && first.stateRoot().isEmpty(), "inactive creates no storage paths");
+    const auto home = canonical(fixture.path());
+    const auto a = home + QStringLiteral("/A");
+    const auto aFile = a + QStringLiteral("/A.tproj");
+    const auto b = home + QStringLiteral("/B");
+    const auto bFile = b + QStringLiteral("/B.tproj");
+    const auto alreadyOpen = QStringLiteral("A is already open in another Telemetry Client window. Switch to that window to work with it.");
+
+    // Nothing open: no paths, no saving, nothing made by a refused open.
+    ProjectState first;
+    int generations = 0;
+    QObject::connect(&first, &ProjectState::generationChanged, &app, [&] { ++generations; });
+    check(!first.active() && first.rootPath().isEmpty() && first.file().isEmpty() && first.name().isEmpty() &&
+          first.documentsRoot().isEmpty() && first.deviceFilesRoot().isEmpty() && first.stateRoot().isEmpty() &&
+          first.generation() == 0, "inactive creates no storage paths");
     check(!first.saveState({}) && !first.error().isEmpty(), "cannot save before choosing project");
-    check(!first.open(a) && !QFileInfo::exists(a), "opening missing project creates nothing");
-    check(first.create(a) && first.active() && first.name() == QLatin1String("A") && first.error().isEmpty(),
-          "new project becomes active");
-    const auto canonicalA = QFileInfo(a).canonicalFilePath();
-    check(first.rootPath() == canonicalA && QFileInfo(first.documentsRoot()).isDir() &&
-          QFileInfo(first.deviceFilesRoot()).isDir() && QFileInfo(first.stateRoot()).isDir(),
-          "all normal storage directories are under project");
-    const auto initial = QJsonDocument::fromJson(read(marker(a))).object();
+    check(!first.open(aFile) && !QFileInfo::exists(a) && first.error() == QStringLiteral("Could not find %1.").arg(native(aFile)),
+          "opening a missing project creates nothing and says so");
+    check(!first.open(home) && first.error() == QStringLiteral("%1 holds no Telemetry project.").arg(native(home)) &&
+          !QFileInfo::exists(home + QStringLiteral("/.telemetry")),
+          "a folder without a project is not opened, and nothing is made in it");
+
+    // Create: the file inside its folder, made with it.
+    check(!first.create(a) && !QFileInfo::exists(a), "create takes a .tproj, never a bare folder");
+    check(!first.create(home + QStringLiteral("/bad/a<b.tproj")) &&
+          first.error() == QStringLiteral("Use a name without \\ / : * ? \" < > |.") &&
+          !QFileInfo::exists(home + QStringLiteral("/bad")), "a name a file cannot carry is refused before anything is made");
+    check(first.create(aFile) && first.active() && first.name() == QLatin1String("A") && first.error().isEmpty() &&
+          first.generation() == 1 && generations == 1, "new project becomes active, in a new generation");
+    check(first.rootPath() == canonical(a) && first.file() == canonical(aFile) && QFileInfo(first.documentsRoot()).isDir() &&
+          QFileInfo(first.deviceFilesRoot()).isDir() && QFileInfo(first.stateRoot()).isDir() &&
+          QFileInfo(a + QStringLiteral("/imports")).isDir() && !first.alone(),
+          "the root is the file's folder, and every storage directory is under it");
+    const auto initial = QJsonDocument::fromJson(read(aFile)).object();
     check(initial.value(QStringLiteral("format")) == QJsonValue(QStringLiteral("telemetry-project")) &&
-          initial.value(QStringLiteral("version")).toInt() == 1 && initial.value(QStringLiteral("state")).isObject(),
-          "versioned marker is published");
-    check(QFileInfo::exists(first.filePath(QStringLiteral(".telemetry/project.lock"))), "session lock lives in project");
+          initial.value(QStringLiteral("version")).toInt() == 2 && initial.value(QStringLiteral("state")).isObject() &&
+          !QFileInfo::exists(a + QStringLiteral("/.telemetry/project.json")),
+          "the .tproj is published as version 2, and no project.json is made");
+    check(QFileInfo::exists(first.filePath(QStringLiteral(".telemetry/project.lock"))), "session lock lives in .telemetry");
     check(first.relativePath(first.filePath(QStringLiteral("files/a.bin"))) == QLatin1String("files/a.bin") &&
-          first.relativePath(fixture.filePath(QStringLiteral("outside.bin"))).isEmpty() &&
-          first.relativePath(first.filePath(QStringLiteral(".telemetry/project.json"))).isEmpty() &&
-          first.relativePath(QStringLiteral("files/a.bin")).isEmpty(),
-          "saved document paths are project-relative and exclude internal metadata");
+          first.relativePath(home + QStringLiteral("/outside.bin")).isEmpty() &&
+          first.relativePath(first.filePath(QStringLiteral(".telemetry/layout.json"))).isEmpty() &&
+          first.relativePath(first.file()).isEmpty() && first.relativePath(QStringLiteral("files/a.bin")).isEmpty(),
+          "saved document paths are project-relative and exclude the project file and .telemetry");
     const auto goodState = withFile(QStringLiteral("files/not-downloaded-yet.bin"));
-    check(first.saveState(goodState) && first.state() == goodState, "valid relative document metadata saved");
-    const auto saved = read(marker(a));
+    check(first.saveState(goodState) && first.state() == goodState && first.generation() == 1 && generations == 1,
+          "valid relative document state saved; saving keeps the generation");
+    const auto saved = read(aFile);
     for (const auto& path : {QStringLiteral("/outside.bin"), QStringLiteral("C:/outside.bin"),
              QStringLiteral("../outside.bin"), QStringLiteral("files/../../outside.bin"),
              QStringLiteral("files\\..\\outside.bin"), QStringLiteral("files//name.bin"),
              QStringLiteral("files/./name.bin"), QStringLiteral("files/name.bin:stream")}) {
         check(first.filePath(path).isEmpty(), "unsafe relative lookup refused");
-        check(!first.saveState(withFile(path)) && first.state() == goodState && read(marker(a)) == saved,
-              "unsafe document path leaves state and marker intact");
+        check(!first.saveState(withFile(path)) && first.state() == goodState && read(aFile) == saved,
+              "unsafe document path leaves state and file intact");
     }
     check(!first.saveState({{QStringLiteral("openFiles"), QStringLiteral("not an array")}}) &&
-          read(marker(a)) == saved, "wrong openFiles shape refused atomically");
+          read(aFile) == saved, "wrong openFiles shape refused atomically");
     check(!first.saveState({{QStringLiteral("openFiles"), QVariantList{QVariantMap{}}}}) &&
-          read(marker(a)) == saved, "missing document path refused atomically");
-    check(!first.saveState(withFile(QStringLiteral(".telemetry/project.json"))) && read(marker(a)) == saved,
-          "internal project marker cannot be restored as an editable document");
+          read(aFile) == saved, "missing document path refused atomically");
+    check(!first.saveState(withFile(QStringLiteral(".telemetry/project.lock"))) &&
+          !first.saveState(withFile(QStringLiteral("A.tproj"))) && read(aFile) == saved,
+          "neither .telemetry nor the project file can be restored as an editable document");
     check(!first.saveState({{QStringLiteral("large"), QString(1024 * 1024 + 1, QChar(u'x'))}}) &&
-          first.state() == goodState && read(marker(a)) == saved, "oversized save keeps previous bytes");
+          first.state() == goodState && read(aFile) == saved, "oversized save keeps previous bytes");
 
-    telemetry_client::ProjectState second;
+    // One writer: the lock, in the designer's words.
+    ProjectState second;
     check(QDir().rmdir(first.filePath(QStringLiteral("imports"))), "remove an unused ordinary directory while owner holds lock");
-    check(!second.open(a) && !second.active() && !second.error().isEmpty(), "another writer cannot open locked project");
+    check(!second.open(aFile) && !second.active() && second.error() == alreadyOpen,
+          "another writer cannot open a locked project, and is told where it is open");
+    check(!second.open(a) && second.error() == alreadyOpen, "nor through its folder");
     check(!QFileInfo::exists(first.filePath(QStringLiteral("imports"))),
           "refused second writer does not recreate ordinary project directories");
-    check(!second.create(a) && !second.active() && read(marker(a)) == saved, "create cannot overwrite existing project");
-    check(first.open(a) && first.state() == goodState, "owner can reopen its own locked project");
-    check(first.create(b) && first.name() == QLatin1String("B"), "new project switches only on success");
-    check(second.open(a) && second.state() == goodState, "switch releases previous project lock");
-    check(QDir().mkpath(QDir(bad).filePath(QStringLiteral(".telemetry"))), "prepare malformed fixture");
-    check(write(marker(bad), QByteArray("{broken")), "write malformed fixture");
-    check(!second.open(bad) && second.rootPath() == canonicalA && second.state() == goodState,
-          "malformed target leaves previous active project");
-    for (const auto& bytes : {QByteArray("[]"), QByteArray("{\"format\":\"other\",\"version\":1,\"state\":{}}"),
-             QByteArray("{\"format\":\"telemetry-project\",\"version\":2,\"state\":{}}"),
-             QByteArray("{\"format\":\"telemetry-project\",\"version\":true,\"state\":{}}"),
-             QByteArray("{\"format\":\"telemetry-project\",\"version\":1,\"state\":{\"openFiles\":[{\"path\":\"../evil\"}]}}")}) {
-        check(write(marker(bad), bytes) && !second.open(bad) && second.rootPath() == canonicalA,
-              "unsupported or escaping marker refused before publication");
+    check(!second.create(a + QStringLiteral("/Other.tproj")) && !second.active() && read(aFile) == saved &&
+          second.error() == QStringLiteral("%1 already holds a project.").arg(native(a)) &&
+          !QFileInfo::exists(a + QStringLiteral("/Other.tproj")), "create cannot put a second project in a project's folder");
+    check(!second.create(a + QStringLiteral("/files/inner/inner.tproj")) &&
+          second.error() == QStringLiteral("This location is inside the project A. Choose one outside it.") &&
+          !QFileInfo::exists(a + QStringLiteral("/files/inner")), "nor one inside a project's folder");
+    check(first.open(aFile) && first.state() == goodState && first.generation() == 2 && generations == 2,
+          "owner can reopen its own locked project, in a new generation");
+    check(first.create(bFile) && first.name() == QLatin1String("B") && first.generation() == 3,
+          "new project switches only on success");
+    check(second.open(a) && second.file() == canonical(aFile) && second.state() == goodState,
+          "switch releases previous project lock; a folder opens its one .tproj");
+
+    // What a folder holds: one .tproj, or a refusal naming them.
+    const auto two = home + QStringLiteral("/two");
+    check(write(two + QStringLiteral("/a.tproj"), projectFile(2)) && write(two + QStringLiteral("/b.tproj"), projectFile(2)),
+          "a folder with two project files");
+    for (const auto& path : {two, two + QStringLiteral("/a.tproj")}) {
+        check(!first.open(path) && first.rootPath() == canonical(b) &&
+              first.error() == QStringLiteral("%1 holds two project files, a.tproj and b.tproj. Open one of them.").arg(native(two)) &&
+              !QFileInfo::exists(two + QStringLiteral("/.telemetry")),
+              "two project files in one folder are refused, by the folder or by either file");
     }
-    check(write(marker(bad), QByteArray(1024 * 1024 + 1, 'x')) && !second.open(bad) &&
-          second.rootPath() == canonicalA, "oversized input refused before publication");
+    check(write(two + QStringLiteral("/c.tproj"), projectFile(2)) && !first.open(two) &&
+          first.error() == QStringLiteral("%1 holds 3 project files, a.tproj, b.tproj and c.tproj. Open one of them.").arg(native(two)),
+          "three are named too");
 
-    const auto backup = QDir(a).filePath(QStringLiteral(".telemetry/previous.json"));
-    check(QFile::rename(marker(a), backup) && QDir().mkpath(marker(a)), "prepare deterministic metadata write refusal");
-    check(!second.saveState({{QStringLiteral("changed"), true}}) && second.state() == goodState,
-          "failed QSaveFile does not publish in-memory state");
-    check(QDir().rmdir(marker(a)) && QFile::rename(backup, marker(a)) && read(marker(a)) == saved,
-          "previous durable marker remains available after write failure");
+    // A malformed or unsupported file leaves the open project.
+    const auto bad = home + QStringLiteral("/bad");
+    const auto badFile = bad + QStringLiteral("/bad.tproj");
+    check(write(badFile, QByteArray("{broken")), "write malformed fixture");
+    check(!first.open(badFile) && first.rootPath() == canonical(b) && first.generation() == 3,
+          "malformed target leaves previous active project");
+    for (const auto& bytes : {QByteArray("[]"), QByteArray("{\"format\":\"other\",\"version\":2,\"state\":{}}"),
+             projectFile(1), projectFile(3), QByteArray("{\"format\":\"telemetry-project\",\"version\":true,\"state\":{}}"),
+             projectFile(2, "{\"openFiles\":[{\"path\":\"../evil\"}]}")}) {
+        check(write(badFile, bytes) && !first.open(badFile) && first.rootPath() == canonical(b),
+              "unsupported or escaping project file refused before publication");
+    }
+    check(write(badFile, QByteArray(1024 * 1024 + 1, 'x')) && !first.open(badFile) &&
+          first.rootPath() == canonical(b), "oversized input refused before publication");
+    check(QFile::remove(badFile) && write(bad + QStringLiteral("/other.json"), "{}") &&
+          !first.open(bad + QStringLiteral("/other.json")), "a file that is not a project is refused");
 
-    const auto outside = fixture.filePath(QStringLiteral("outside"));
+    // Saving never makes a vanished file again.
+    const auto aside = home + QStringLiteral("/B-aside.tproj");
+    check(QFile::rename(canonical(bFile), aside), "the project file moved away");
+    check(!first.saveState({{QStringLiteral("changed"), true}}) && first.state().isEmpty() && !QFileInfo::exists(bFile) &&
+          first.error() == QStringLiteral("B.tproj is no longer in %1, so the project cannot be saved there. If you renamed or "
+                                          "moved it, close the project and open the file from its new place.").arg(native(canonical(b))),
+          "a save finds the file gone, writes nothing, and says what happened");
+    check(!first.rename(QStringLiteral("C")) && !QFileInfo::exists(b + QStringLiteral("/C.tproj")),
+          "nor can a vanished file be renamed");
+    check(QFile::rename(aside, bFile) && first.saveState({}), "back in place, it saves");
+
+    // Rename: the file, in place.
+    const auto renamed = b + QStringLiteral("/Bench B.tproj");
+    check(first.rename(QStringLiteral("  Bench B  ")) && first.name() == QStringLiteral("Bench B") &&
+          first.file() == canonical(renamed) && !QFileInfo::exists(bFile) && first.rootPath() == canonical(b) &&
+          first.generation() == 3, "rename trims the name and renames the file; the folder and generation stay");
+    for (const auto& invalid : {QString(), QStringLiteral("   "), QString(121, QChar(u'x')), QStringLiteral("bad/name"),
+             QStringLiteral("bad\nname"), QStringLiteral("bad\tname"), QStringLiteral("CON"), QStringLiteral("name."),
+             QStringLiteral("bad") + QChar(0x2028) + QStringLiteral("name")}) {
+        check(!first.rename(invalid) && first.name() == QStringLiteral("Bench B") && QFileInfo::exists(renamed),
+              "an invalid name keeps the file and its name");
+    }
+    check(write(b + QStringLiteral("/Taken.tproj"), projectFile(2)) &&
+          first.renameProblem(QStringLiteral("Taken")) == QStringLiteral("%1 already holds Taken.tproj.").arg(native(canonical(b))) &&
+          !first.rename(QStringLiteral("Taken")) && QFile::remove(b + QStringLiteral("/Taken.tproj")),
+          "a rename never replaces another file");
+    check(first.rename(QStringLiteral("bench b")) && first.file().endsWith(QStringLiteral("/bench b.tproj")) &&
+          ProjectState::projectFiles(b).size() == 1, "a rename that changes only the case");
+    check(first.rename(QStringLiteral("Bench B")) && first.file() == canonical(renamed), "and back");
+    const auto boundary = QString::fromUtf8("\xF0\x9F\x98\x80").repeated(60);
+    check(boundary.size() == 120 && first.renameProblem(boundary).isEmpty() &&
+          !first.renameProblem(boundary + QStringLiteral("x")).isEmpty(), "a name is at most 120 UTF-16 code units");
+
+    // Where New may put a project, in the designer's words.
+    const auto plan = [&](const QString& name, const QString& location, bool newFolder) {
+        return first.plan(name, location, newFolder);
+    };
+    const auto problem = QStringLiteral("problem");
+    check(plan(QString(), home, true).value(problem) == QStringLiteral("Enter a name."), "plan: a name first");
+    check(plan(QStringLiteral("x|y"), home, true).value(problem) == QStringLiteral("Use a name without \\ / : * ? \" < > |."),
+          "plan: a file's characters");
+    check(plan(QStringLiteral("rig"), QStringLiteral("relative"), true).value(problem) == QStringLiteral("Choose a location."),
+          "plan: an absolute location");
+    const auto good = plan(QStringLiteral("rig"), native(home), true);
+    check(good.value(QStringLiteral("file")) == native(home + QStringLiteral("/rig/rig.tproj")) && !good.contains(problem) &&
+          !QFileInfo::exists(home + QStringLiteral("/rig")), "plan: a folder of its own; asking makes nothing");
+    check(plan(QStringLiteral("rig"), native(home), false).value(QStringLiteral("file")) == native(home + QStringLiteral("/rig.tproj")),
+          "plan: in the location itself");
+    const auto held = plan(QStringLiteral("B"), home, true);
+    check(held.value(problem) == QStringLiteral("%1 already holds a project.").arg(native(canonical(b))) &&
+          held.value(QStringLiteral("openable")) == native(canonical(b)), "plan: a folder that holds a project, offered to open");
+    const auto location = plan(QStringLiteral("rig"), canonical(b), false);
+    check(location.value(problem) ==
+              QStringLiteral("%1 already holds the project Bench B. Choose another location.").arg(native(canonical(b))) &&
+          location.value(QStringLiteral("openable")) == native(canonical(b)), "plan: a location that holds a project names it");
+    check(plan(QStringLiteral("rig"), canonical(b), true).value(problem) ==
+              QStringLiteral("This location is inside the project Bench B. Choose one outside it.") &&
+          plan(QStringLiteral("rig"), b + QStringLiteral("/files"), false).value(problem) ==
+              QStringLiteral("This location is inside the project Bench B. Choose one outside it."),
+          "plan: no project inside a project's folder");
+
+    // A file without its folder.
+    const auto lone = home + QStringLiteral("/lone");
+    check(QDir().mkpath(lone) && QFile::copy(canonical(renamed), lone + QStringLiteral("/Bench B.tproj")),
+          "a project file copied alone");
+    ProjectState third;
+    check(third.open(lone + QStringLiteral("/Bench B.tproj")) && third.alone() && third.name() == QStringLiteral("Bench B"),
+          "it opens, and knows it came without its folder");
+    check(third.open(lone) && !third.alone(), "once opened, its folders are there");
+
+    // Links: refused at every boundary.
+    const auto outside = home + QStringLiteral("/outside");
     check(QDir().mkpath(outside), "prepare outside directory");
-    const auto link = QDir(a).filePath(QStringLiteral("escape"));
+    const auto link = canonical(b) + QStringLiteral("/escape");
     check(directoryLink(outside, link), "create real directory link escape fixture");
-    check(second.filePath(QStringLiteral("escape/future.bin")).isEmpty() &&
-          !second.saveState(withFile(QStringLiteral("escape/future.bin"))) &&
-          second.relativePath(QDir(link).filePath(QStringLiteral("future.bin"))).isEmpty(),
+    check(first.filePath(QStringLiteral("escape/future.bin")).isEmpty() &&
+          !first.saveState(withFile(QStringLiteral("escape/future.bin"))) &&
+          first.relativePath(QDir(link).filePath(QStringLiteral("future.bin"))).isEmpty(),
           "existing junction or symlink cannot escape project for a nonexistent file");
-    check(!first.create(QDir(link).filePath(QStringLiteral("new-project"))) &&
-          !QFileInfo::exists(QDir(outside).filePath(QStringLiteral("new-project"))) && first.name() == QLatin1String("B"),
+    check(!third.create(QDir(link).filePath(QStringLiteral("new-project/new-project.tproj"))) &&
+          !QFileInfo::exists(QDir(outside).filePath(QStringLiteral("new-project"))),
           "creation refuses a linked ancestor before creating any outside folder");
 #ifdef Q_OS_WIN
     check(QDir().rmdir(link) && QFileInfo(outside).isDir(), "remove only fixture junction; target stays intact");
 #else
     check(QFile::remove(link) && QFileInfo(outside).isDir(), "remove only fixture symlink; target stays intact");
 #endif
-    // A failed target did not release A's lock.
-    telemetry_client::ProjectState third;
-    check(!third.open(a), "refused target keeps current writer lock");
-    const auto named = fixture.filePath(QStringLiteral("Named"));
-    const auto alias = QString::fromUtf8("Workbench \xCE\xB1");
+    // A failed target did not release the lock in use.
+    ProjectState fourth;
+    check(!fourth.open(renamed) && fourth.error() ==
+              QStringLiteral("Bench B is already open in another Telemetry Client window. Switch to that window to work with it."),
+          "refused target keeps current writer lock");
+    // A lock held on another computer: the designer's other words.
     {
-        telemetry_client::ProjectState project;
-        check(project.create(named) && project.name() == QLatin1String("Named"), "name defaults to folder basename");
-        const auto fixedRoot = project.rootPath();
-        check(project.setName(QStringLiteral("  ") + alias + QStringLiteral("  ")) && project.name() == alias &&
-              project.state().value(QStringLiteral("projectName")).toString() == alias &&
-              project.rootPath() == fixedRoot && QFileInfo(named).isDir(),
-              "display name is trimmed and saved without renaming folder");
-        check(project.open(named) && project.name() == alias, "display alias survives owner reopen");
-        const auto nameSaved = read(marker(named));
-        for (const auto& invalid : {QString(), QStringLiteral("   "), QString(121, QChar(u'x')),
-                 QStringLiteral("bad\nname"), QStringLiteral("bad\tname"), QStringLiteral("bad\0name"),
-                 QStringLiteral("name\n"), QStringLiteral("bad") + QChar(0x7f) + QStringLiteral("name"),
-                 QStringLiteral("bad") + QChar(0x2028) + QStringLiteral("name")}) {
-            check(!project.setName(invalid) && project.name() == alias && read(marker(named)) == nameSaved,
-                  "invalid display name preserves durable name and current alias");
-        }
-        check(!project.saveState({{QStringLiteral("projectName"), 123}}) && project.name() == alias &&
-              read(marker(named)) == nameSaved, "raw state cannot bypass display name validation");
-        const auto nameBackup = QDir(named).filePath(QStringLiteral(".telemetry/name-backup.json"));
-        check(QFile::rename(marker(named), nameBackup) && QDir().mkpath(marker(named)), "prepare rename metadata write refusal");
-        check(!project.setName(QStringLiteral("Not published")) && project.name() == alias && !project.error().isEmpty(),
-              "failed alias publication preserves name and reports error");
-        check(QDir().rmdir(marker(named)) && QFile::rename(nameBackup, marker(named)) && read(marker(named)) == nameSaved,
-              "previous named manifest survives failed rename");
-        const auto boundary = QString::fromUtf8("\xF0\x9F\x98\x80").repeated(60);
-        check(boundary.size() == 120 && project.setName(boundary) && project.name() == boundary,
-              "120 UTF-16 code units including paired emoji are accepted");
-        check(!project.setName(boundary + QStringLiteral("x")) && project.name() == boundary,
-              "name limit is 120 UTF-16 code units");
-        check(project.setName(alias), "restore expected display alias before independent open");
+        ProjectState released;
+        check(released.create(home + QStringLiteral("/remote/remote.tproj")), "a project to be held elsewhere");
     }
-    telemetry_client::ProjectState reopened;
-    check(reopened.open(named) && reopened.name() == alias && reopened.rootPath() == QFileInfo(named).canonicalFilePath(),
-          "new owner reads persisted alias after lock release");
+    check(write(home + QStringLiteral("/remote/.telemetry/project.lock"), "4242\nTelemetry Client\nBENCH-PC-2\n") &&
+          !fourth.open(home + QStringLiteral("/remote")) &&
+          fourth.error() == QStringLiteral("remote is open on BENCH-PC-2. Close it there, then open it here."),
+          "a project open on another computer names that computer");
+    // Close: the lock released, no paths, another generation; nothing saved.
+    const auto beforeClose = first.generation();
+    const auto closedBytes = read(first.file());
+    check(!first.fileMissing() && first.close() && !first.active() && first.file().isEmpty() && first.rootPath().isEmpty() &&
+          first.state().isEmpty() && first.generation() == beforeClose + 1 && read(renamed) == closedBytes &&
+          !QFileInfo::exists(b + QStringLiteral("/.telemetry/project.lock")),
+          "close releases the lock and every path, in a new generation, writing nothing");
+    check(first.close() && first.generation() == beforeClose + 1 && !first.fileMissing(), "closing nothing changes nothing");
+    check(fourth.open(renamed) && fourth.name() == QStringLiteral("Bench B"), "another owner may open it now");
+    check(QFile::rename(renamed, aside) && fourth.fileMissing() && QFile::rename(aside, renamed) && !fourth.fileMissing(),
+          "fileMissing follows the file on disk");
+    // A project past MAX_PATH: its lock, past 260 characters too, is taken and
+    // given back, so the same process opens it again (PF-1a).
+    auto deep = home + QStringLiteral("/deep");
+    while (deep.size() < 260)
+        deep += QStringLiteral("/a-folder-deep-in-the-measurements");
+    const auto deepFile = deep + QStringLiteral("/far/far.tproj");
+    const auto deepLock = deep + QStringLiteral("/far/.telemetry/project.lock");
+    {
+        ProjectState far;
+        check(deepLock.size() > 260 && far.create(deepFile) && QFileInfo::exists(deepLock) &&
+              far.saveState(withFile(QStringLiteral("files/deep.bin"))), "a project deeper than MAX_PATH is made and saved");
+        check(far.close() && !QFileInfo::exists(deepLock), "closing it removes its lock");
+        check(far.open(deepFile) && far.state() == withFile(QStringLiteral("files/deep.bin")),
+              "the same owner opens it again");
+    }
+    check(!QFileInfo::exists(deepLock), "its owner gone, no lock is left behind");
+    {
+        ProjectState again;
+        check(again.open(deep + QStringLiteral("/far")) && again.name() == QStringLiteral("far"),
+              "another owner in the same process opens it by its folder");
+        ProjectState third;
+        check(!third.open(deepFile) && third.error() ==
+                  QStringLiteral("far is already open in another Telemetry Client window. Switch to that window to work with it."),
+              "and the lock past MAX_PATH still keeps a second writer out");
+    }
     std::printf("ProjectState: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

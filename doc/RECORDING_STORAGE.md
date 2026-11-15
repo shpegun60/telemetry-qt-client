@@ -50,9 +50,11 @@ A project may lie at any depth. On Windows the writer and the reader hand SQLite
 the database as an extended-length path (`\\?\C:\...`, `\\?\UNC\server\...`) in
 a URI that selects SQLite's `win32-longpath` VFS, and name the ownership lock the
 same way; a plain path stops working once the database or a sidecar passes 260
-characters, and QLockFile then leaves its lock behind. The user still sees the
-plain path. RecordingHistoryCheck records twice into a project whose root alone
-is past 260 characters and reads both runs back.
+characters, and QLockFile then leaves its lock behind. The project's own lock,
+`.telemetry/project.lock`, is named the same way. Both spellings come from one
+place, `app/LocalPath.cpp`, with the one check for linked path components. The
+user still sees the plain path. RecordingHistoryCheck records twice into a
+project whose root alone is past 260 characters and reads both runs back.
 
 Runs, admissions, field definitions, request completions and samples have
 separate identities. A field uses separate group/name strings and its native ID,
