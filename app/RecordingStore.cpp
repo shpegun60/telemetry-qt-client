@@ -8,6 +8,7 @@
 #include <QtCore/QPointer>
 #include <QtCore/QSet>
 #include <QtCore/QThread>
+#include <QtCore/QUrl>
 #include <QtCore/QUuid>
 #include <QtCore/QVariant>
 #include <QtCore/QWaitCondition>
@@ -298,6 +299,45 @@ void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame, const
 }
 } // namespace
 
+// Qt's own file APIs reach past MAX_PATH because Qt hands Windows an
+// extended-length name (\\?\C:\... or \\?\UNC\server\share\...). SQLite opens
+// the name it is given, so a plain one fails once the database, or the -wal,
+// -shm or -journal name SQLite makes by appending to it, passes 260
+// characters. QLockFile creates its file under the extended name but deletes
+// it under the plain one, so past MAX_PATH it leaves the lock behind and the
+// next recording in that database finds it owned; given the extended name, it
+// deletes what it made. The path must be absolute and clean: Windows does not
+// normalise a name with this prefix. Always, not only when long: one spelling
+// for every recording, as Qt's own, rather than a threshold that the sidecar
+// suffixes would make easy to get wrong by a few characters.
+QString extendedLengthPath(const QString& path)
+{
+#ifdef Q_OS_WIN
+    const auto native = QDir::toNativeSeparators(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    if (native.startsWith(QLatin1String("\\\\")))
+        return QStringLiteral("\\\\?\\UNC\\") + native.mid(2);
+    return QStringLiteral("\\\\?\\") + native;
+#else
+    return path;
+#endif
+}
+// SQLite's default Windows VFS takes names up to 1040 bytes (a 1133-character
+// path failed with the prefix); its win32-longpath VFS, otherwise the same,
+// takes up to 65534 bytes, where Windows itself stops at 32767 characters. A
+// VFS is chosen by a URI, so the extended name is percent-encoded into one:
+// '#', '%' or '&' in a folder name stays part of the path.
+void nameRecordingDatabase(QSqlDatabase& db, const QString& path, const QString& options)
+{
+#ifdef Q_OS_WIN
+    db.setDatabaseName(QStringLiteral("file:") + QString::fromLatin1(QUrl::toPercentEncoding(extendedLengthPath(path))) +
+        QStringLiteral("?vfs=win32-longpath"));
+    db.setConnectOptions(options.isEmpty() ? QStringLiteral("QSQLITE_OPEN_URI") : options + QStringLiteral(";QSQLITE_OPEN_URI"));
+#else
+    db.setDatabaseName(path);
+    db.setConnectOptions(options);
+#endif
+}
+
 struct RecordingStore::Shared {
     QMutex mutex;
     QWaitCondition wake;
@@ -468,14 +508,13 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
         std::unique_ptr<QLockFile> owner;
         try {
             path = checkedDatabase(context);
-            owner = std::make_unique<QLockFile>(path + QStringLiteral(".lock"));
+            owner = std::make_unique<QLockFile>(extendedLengthPath(path) + QStringLiteral(".lock"));
             owner->setStaleLockTime(0);
             if (!owner->tryLock(0)) Sql::fail(QStringLiteral("Another writer owns %1.").arg(path));
             // Revalidate after acquiring ownership, before SQLite creates sidecars.
             if (checkedDatabase(context) != path) Sql::fail(QStringLiteral("The recording path changed."));
             db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connectionName);
-            db.setDatabaseName(path);
-            db.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=1000"));
+            nameRecordingDatabase(db, path, QStringLiteral("QSQLITE_BUSY_TIMEOUT=1000"));
             if (!db.open()) Sql::fail(db.lastError());
             Sql sql(db);
             const auto version = sql.scalar(QStringLiteral("PRAGMA user_version")).toInt();

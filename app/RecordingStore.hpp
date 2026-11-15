@@ -10,9 +10,16 @@
 #include <array>
 #include <memory>
 
+class QSqlDatabase;
 class QThread;
 
 namespace telemetry_client {
+// A recording may lie deeper than Windows' MAX_PATH (260). Qt's file APIs reach
+// it; SQLite and QLockFile's unlock need these names (RecordingStore.cpp says
+// why). Hand them only to SQLite and QLockFile; show and compare the plain path.
+QString extendedLengthPath(const QString& path);
+void nameRecordingDatabase(QSqlDatabase& db, const QString& path, const QString& options);
+
 // These values are the recording format, NOT casts of SDK enum ordinals.
 enum class RecordedScalar : quint8 { Boolean = 1, U8, S8, U16, S16, U32, S32, U64, S64, F32, F64 };
 enum class FrameDisposition : quint8 { Applied = 1, Failed, Drained };

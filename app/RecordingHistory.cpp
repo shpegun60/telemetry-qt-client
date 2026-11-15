@@ -358,8 +358,7 @@ void RecordingHistory::execute(const std::shared_ptr<Work>& work, HistoryRequest
         try {
             const auto path = checkedPath(request);
             db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), connection);
-            db.setDatabaseName(path);
-            db.setConnectOptions(QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=1000"));
+            nameRecordingDatabase(db, path, QStringLiteral("QSQLITE_OPEN_READONLY;QSQLITE_BUSY_TIMEOUT=1000"));
             if (!db.open()) fail(db.lastError());
             sql(db, QStringLiteral("PRAGMA query_only=ON"));
             if (!db.transaction()) fail(db.lastError());

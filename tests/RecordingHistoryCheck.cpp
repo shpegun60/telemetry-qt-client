@@ -534,6 +534,75 @@ void legacyFile(const QString& root)
         CHECK(after.points[i].raw == before.points[i].raw && after.points[i].key.sequence == before.points[i].key.sequence);
 }
 
+// A project deep in the file system records and reads back like any other.
+// Its root alone passes MAX_PATH (260), so the database, its lock and every
+// sidecar SQLite derives from its name (-wal, -shm, -journal) lie past it on
+// Windows. One folder carries characters a URI reads as syntax, and letters
+// outside ASCII, so a name handed on as a URI must still be the same path.
+void deepProject(const QString& root)
+{
+    auto deep = QFileInfo(root).canonicalFilePath() + QStringLiteral("/odd #1 50% & a=b; тека");
+    for (int i = 0; deep.size() < 280; ++i)
+        deep += QStringLiteral("/deep-project-folder-") + QString::number(i) + QStringLiteral("-abcdefghijklmnopqrstuvwxyz");
+    CHECK(QDir().mkpath(deep));
+    const auto parameters = context(deep);
+    const auto path = QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);
+    CHECK(path.size() > 300);
+    const auto report = [](const char* stage, const QString& error) {
+        if (!error.isEmpty()) std::fprintf(stderr, "deep project, %s: %s\n", stage, qPrintable(error));
+    };
+    RecordingHistory reader;
+    // Two runs into the same database in one process: the second finds the
+    // first one's lock released, not left behind.
+    auto second = parameters;
+    second.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    for (const auto& [run, frames] : {std::pair{parameters, 20}, std::pair{second, 5}}) {
+        auto query = request(run);
+        query.mode = HistoryRequest::Mode::RawRange;
+        RecordingStore store;
+        CHECK(store.start(run));
+        CHECK(waitFor([&]{return store.progress().state!=RecordingStore::State::Starting;}));
+        report("start", store.progress().error);
+        CHECK(store.progress().state == RecordingStore::State::Recording);
+        for (int i = 1; i <= frames; ++i) CHECK(store.submit(frame(i, i)) == RecordingStore::Submission::Queued);
+        CHECK(waitFor([&]{return store.progress().committed==frames;}));
+        // The write-ahead log and its index sit beside the database under the
+        // plain name, and a reader opens the file while the writer holds them.
+        CHECK(QFileInfo(path + QStringLiteral("-wal")).isFile() && QFileInfo(path + QStringLiteral("-shm")).isFile());
+        const auto live = read(reader, query);
+        report("live read", live.error);
+        CHECK(live.error.isEmpty() && live.points.size() == frames);
+        CHECK(store.stop());
+        CHECK(waitFor([&]{const auto state=store.progress().state;
+            return state==RecordingStore::State::Finished || state==RecordingStore::State::Failed;}));
+        const auto done = store.progress();
+        report("stop", done.error);
+        // What the user is shown is the plain path, not SQLite's spelling of it.
+        CHECK(done.state == RecordingStore::State::Finished && done.committed == frames && done.databasePath == path);
+    }
+    CHECK(QFileInfo(path).isFile());
+    // Nothing beside the database but what SQLite keeps: no lock left behind.
+    const auto entries = QDir(QFileInfo(path).absolutePath()).entryList(QDir::Files | QDir::Hidden);
+    CHECK(entries.contains(QStringLiteral("history.sqlite")));
+    for (const auto& entry : entries)
+        CHECK(entry == u"history.sqlite" || entry == u"history.sqlite-wal" || entry == u"history.sqlite-shm");
+    for (const auto& [run, frames] : {std::pair{parameters, 20}, std::pair{second, 5}}) {
+        auto query = request(run);
+        query.mode = HistoryRequest::Mode::RawRange;
+        const auto result = read(reader, query);
+        report("read", result.error);
+        CHECK(result.error.isEmpty() && !result.truncated && result.points.size() == frames);
+        for (int i = 0; i < result.points.size(); ++i)
+            CHECK(result.points[i].key.sequence == i + 1 && result.points[i].plot == double(i + 1));
+    }
+    HistoryRequest catalog;
+    catalog.mode = HistoryRequest::Mode::Catalog;
+    catalog.projectRoot = parameters.projectRoot; catalog.relativeDatabase = parameters.relativeDatabase; catalog.generation = 89;
+    const auto series = read(reader, catalog);
+    report("catalog", series.error);
+    CHECK(series.error.isEmpty() && series.seriesList.size() == 12);
+}
+
 int main(int argc,char** argv)
 {
     QCoreApplication app(argc,argv);qInstallMessageHandler(messages);
@@ -543,7 +612,7 @@ int main(int argc,char** argv)
     const auto parameters=context(root.path());fixture(parameters);
     const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
     ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());categorical(root.path());categoricalBoundaries(root.path());
-    memberCatalogue(root.path());legacyFile(root.path());
+    memberCatalogue(root.path());legacyFile(root.path());deepProject(root.path());
     QCoreApplication::processEvents();CHECK(warnings==0);
     std::printf("history-reader: %d checks, %d failures, %d Qt warnings\n",checks,failures,warnings);return failures?1:0;
 }
