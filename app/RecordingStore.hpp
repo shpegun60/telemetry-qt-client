@@ -16,7 +16,9 @@ namespace telemetry_client {
 // These values are the recording format, NOT casts of SDK enum ordinals.
 enum class RecordedScalar : quint8 { Boolean = 1, U8, S8, U16, S16, U32, S32, U64, S64, F32, F64 };
 enum class FrameDisposition : quint8 { Applied = 1, Failed, Drained };
-enum class RecordedOperation : quint8 { FieldRead = 1, ReadMany };
+// Batch: one Field of a Batch of FieldReads (WL-6), its frame holding that
+// Field's values only, as a FieldRead's does; recorded from version 5.
+enum class RecordedOperation : quint8 { FieldRead = 1, ReadMany, Batch };
 struct RecordedEnumLabel {
     QByteArray raw; // exact declared-width little-endian code; no signed/JS conversion
     QString name;

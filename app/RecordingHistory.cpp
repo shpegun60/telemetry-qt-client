@@ -87,7 +87,7 @@ int schema(QSqlDatabase& db)
 {
     const int version = scalar(db, QStringLiteral("PRAGMA user_version")).toInt();
     if (scalar(db, QStringLiteral("PRAGMA application_id")).toInt() != applicationId ||
-        version < 1 || version > 4)
+        version < 1 || version > 5)
         fail(QStringLiteral("Unsupported history database application/version."));
     const std::pair<const char*, const char*> tables[] = {
         {"runs", "id,source,confidence,utc,origin_ns,state,reason"},
@@ -250,14 +250,15 @@ HistoryPoint point(QSqlQuery& row, const HistorySeries& definition)
     result.status = row.value(5).toInt(); result.dispatch = row.value(6).toInt(); result.endpointStatus = row.value(7).toInt();
     result.codec = row.value(8).toInt(); result.valueStatus = row.value(9).toInt();
     const int operation = row.value(10).toInt(), disposition = row.value(11).toInt();
-    if (operation < 1 || operation > 2 || disposition < 1 || disposition > 3)
+    if (operation < 1 || operation > 3 || disposition < 1 || disposition > 3)
         fail(QStringLiteral("Unknown history operation/disposition."));
     result.operation = RecordedOperation(operation); result.disposition = FrameDisposition(disposition);
     result.utcMs = row.value(12).toLongLong(); result.startedNs = row.value(13).toLongLong();
     const bool event = row.value(14).toBool();
     if (result.key.monotonicNs < 0 || result.key.sequence <= 0 || result.key.ordinal < -1 || result.key.ordinal > 31 ||
         result.startedNs < 0 || result.startedNs > result.key.monotonicNs || result.utcMs < 0 ||
-        (result.operation != RecordedOperation::FieldRead && result.operation != RecordedOperation::ReadMany) ||
+        (result.operation != RecordedOperation::FieldRead && result.operation != RecordedOperation::ReadMany &&
+            result.operation != RecordedOperation::Batch) ||
         (result.disposition != FrameDisposition::Applied && result.disposition != FrameDisposition::Failed && result.disposition != FrameDisposition::Drained) ||
         (row.value(16).toString() != u"null" && row.value(16).toString() != u"blob") ||
         (event && !result.raw.isEmpty()) || (!result.raw.isEmpty() && result.raw.size() != definition.width))

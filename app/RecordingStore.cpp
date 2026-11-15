@@ -109,9 +109,12 @@ bool valid(const RecordedFrame& frame)
     if (frame.sequence <= 0 || frame.session <= 0 || frame.cycle < 0 || frame.portion < 0 ||
         frame.startedNs < 0 || frame.completedNs < frame.startedNs || frame.utcMs < 0 ||
         !frame.count || frame.count > frame.rows.size() ||
-        (frame.operation != RecordedOperation::FieldRead && frame.operation != RecordedOperation::ReadMany) ||
-        // A FieldRead holds one Field, or up to 32 values of one struct or array.
-        (frame.operation == RecordedOperation::FieldRead && frame.count != 1 &&
+        (frame.operation != RecordedOperation::FieldRead && frame.operation != RecordedOperation::ReadMany &&
+            frame.operation != RecordedOperation::Batch) ||
+        // A FieldRead holds one Field, or up to 32 values of one struct or
+        // array; so does each frame of a Batch, one Field of it.
+        ((frame.operation == RecordedOperation::FieldRead || frame.operation == RecordedOperation::Batch) &&
+            frame.count != 1 &&
             !std::all_of(frame.rows.begin(), frame.rows.begin() + frame.count, [&frame](const RecordedRow& row) {
                 return row.field > 0xffffffffu && quint32(row.field) == quint32(frame.rows[0].field);
             })) ||
@@ -479,7 +482,7 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
             if (version == 0 && sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() == 0) {
                 if (sql.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'")).toInt())
                     Sql::fail(QStringLiteral("Refusing an unrelated database without a recording version."));
-            } else if (version < 1 || version > 4 || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
+            } else if (version < 1 || version > 5 || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
                 Sql::fail(QStringLiteral("Unsupported recording database format."));
             }
             // Validate ownership before this persistent pragma can modify an
@@ -527,6 +530,15 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 sql.query(QStringLiteral("ALTER TABLE fields ADD COLUMN member TEXT NOT NULL DEFAULT ''"));
                 sql.query(QStringLiteral("UPDATE fields SET endpoint=id"));
                 sql.query(QStringLiteral("PRAGMA user_version=4"));
+                sql.commit();
+            }
+            // Version 5 may hold operation 3, a Field of a Batch (WL-6). The
+            // tables are version 4's; a Client that knows only FieldRead and
+            // ReadMany refuses the file by its version instead of failing on
+            // a row.
+            if (version < 5) {
+                sql.begin();
+                sql.query(QStringLiteral("PRAGMA user_version=5"));
                 sql.commit();
             }
             // Indexes, made on every open and never a new version: a Client
