@@ -121,9 +121,21 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             !facts(1).value("accepted").toBool() && facts(2).value("succeeded").toBool() &&
             facts(3).value("succeeded").toBool(), "Each operation has its own checked result");
     REQUIRE(hasValue(2) && hasValue(3) && !hasValue(0) && !hasValue(1), "Only read and Service publish a value");
-    REQUIRE(provider.selectBatch(2) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0", "Read sees Command-disabled power");
+    auto* chosen = qobject_cast<ux::BatchItemDetails*>(provider.batchItem());
+    REQUIRE(chosen, "The Batch's selected item is shown as Details");
+    REQUIRE(provider.selectBatch(2) && chosen->values()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0", "Read sees Command-disabled power");
     REQUIRE(provider.selectBatch(3) &&
-            member(*provider.batchResponses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "6", "Structured Service result is copied and navigable");
+            member(*chosen->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "6", "Structured Service result is copied and navigable");
+    // A value set on the item, then the Batch executed again: the device
+    // takes the item as it stands now (BA-4a).
+    const auto factor = member(*chosen->values(), QStringLiteral("factor"));
+    REQUIRE(chosen->canEdit() && chosen->setScalarText(factor, QStringLiteral("4")) && chosen->line() == QStringLiteral("value=2 factor=4"),
+            "The Service item's factor is set on the item, its line follows");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 2 && !provider.batchPending(); }),
+            "The edited Batch runs once more");
+    REQUIRE(provider.selectBatch(3) &&
+            member(*chosen->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "8",
+            "The Service ran with the item's new factor");
     REQUIRE(provider.clearBatch() && readConfig(), "Next list starts from an explicit actual read");
     REQUIRE(member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Captured Gain2.5 reached device instead of later draft3.5");
     REQUIRE(provider.beginEdit() && set("Gain", "11") && provider.addBatch(QStringLiteral("write")), "Endpoint-refused Write captured canonically");
@@ -133,22 +145,22 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             provider.addBatch(QStringLiteral("service")), "Endpoint-refused Service captured canonically");
     REQUIRE(choose("Power") && provider.addBatch(QStringLiteral("read")) &&
             choose("Config") && provider.addBatch(QStringLiteral("read")), "Following scalar and Struct reads captured");
-    REQUIRE(provider.executeBatch() && await([&] { return completions == 2 && !provider.batchPending(); }), "Second Batch completes once");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }), "Second Batch completes once");
     REQUIRE(!facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
             !facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool() &&
             facts(4).value("succeeded").toBool(), "Endpoint refusal does not skip following steps");
-    REQUIRE(provider.selectBatch(3) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "1150", "Read observes retained Config and following successful Command");
+    REQUIRE(provider.selectBatch(3) && chosen->values()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "1150", "Read observes retained Config and following successful Command");
     REQUIRE(provider.selectBatch(4) &&
-            member(*provider.batchResponses(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Refused Write made no partial Config change");
+            member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Refused Write made no partial Config change");
     // Preserve final results through a genuine transport retirement and new admission.
     connection.disconnect();
-    REQUIRE(!provider.connected() && provider.batchResponses()->rowCount() == 0 &&
+    REQUIRE(!provider.connected() && chosen->values()->rowCount() == 0 && chosen->responses()->rowCount() == 0 &&
             facts(1).value("executed").toBool(), "Disconnect clears values but preserves confirmed execution facts");
     REQUIRE(rows->index(1, 0).data(roles.key("historical", -1)).toBool(), "Old result is explicitly historical");
     REQUIRE(connection.connectTcpReference(host, port) &&
             await([&] { return connection.ready() && provider.connected(); }), "Explicit reconnect completes");
-    REQUIRE(connection.workbench()->session() > session && completions == 2 &&
-            provider.batchResponses()->rowCount() == 0, "New session does not replay Batch or restore stale values");
+    REQUIRE(connection.workbench()->session() > session && completions == 3 &&
+            chosen->values()->rowCount() == 0 && chosen->responses()->rowCount() == 0, "New session does not replay Batch or restore stale values");
     provider.setAllowMutations(false);
     REQUIRE(readConfig() && member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Explicit readback after reconnect observes actual device");
     // By name or path (BA-1): reads go in from what is typed, every line of a
@@ -167,13 +179,13 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 QStringLiteral("refused") && provider.batchCount() == 0, "A paste with a missing path adds nothing");
     const auto added = provider.addBatchPaths(byPath);
     REQUIRE(added.value(QStringLiteral("status")) == QStringLiteral("ok") && added.value(QStringLiteral("added")).toInt() == 2 &&
-            provider.batchCount() == 2 && completions == 2, "Both paths added at once, nothing sent");
-    REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }),
+            provider.batchCount() == 2 && completions == 3, "Both paths added at once, nothing sent");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 4 && !provider.batchPending(); }),
             "The Batch built by path runs");
     REQUIRE(facts(0).value("succeeded").toBool() && facts(1).value("succeeded").toBool() && hasValue(0) && hasValue(1),
             "Each read added by path has its value");
     REQUIRE(provider.selectBatch(1) &&
-            member(*provider.batchResponses(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5",
+            member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5",
             "The Struct read by path shows the device's Config");
     // Values typed after the path (BA-2): checked as Details checks them, never
     // paired with arguments by order, and sent as the request typed.
@@ -196,23 +208,23 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     const QStringList typed{QStringLiteral("control.SetEnabled enabled=false"), byPath[0],
                             QStringLiteral("control.Scale value=2.5 factor=3"), byPath[1]};
     REQUIRE(provider.clearBatch() && provider.addBatchPaths(typed).value(QStringLiteral("added")).toInt() == 4 &&
-                provider.batchCount() == 4 && completions == 3,
+                provider.batchCount() == 4 && completions == 4,
             "A Command and a Service added with their values, nothing sent");
     REQUIRE(rows->index(0, 0).data(Qt::DisplayRole).toString().contains(typed[0]) &&
                 rows->index(2, 0).data(Qt::DisplayRole).toString().contains(typed[2]),
             "Each typed item is named with its values as typed");
     provider.setAllowMutations(false);
-    REQUIRE(!provider.executeBatch() && completions == 3, "The typed Command still needs changes allowed to run");
+    REQUIRE(!provider.executeBatch() && completions == 4, "The typed Command still needs changes allowed to run");
     provider.setAllowMutations(true);
-    REQUIRE(provider.executeBatch() && await([&] { return completions == 4 && !provider.batchPending(); }),
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 5 && !provider.batchPending(); }),
             "The typed Batch runs");
     REQUIRE(facts(0).value("executed").toBool() && facts(1).value("succeeded").toBool() &&
                 facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool(),
             "Each typed step succeeded");
-    REQUIRE(provider.selectBatch(1) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0",
+    REQUIRE(provider.selectBatch(1) && chosen->values()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0",
             "The typed false reached the device: power reads 0");
     REQUIRE(provider.selectBatch(2) &&
-                member(*provider.batchResponses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "7.5",
+                member(*chosen->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "7.5",
             "The typed 2.5 and 3 reached the Service");
     provider.setAllowMutations(false);
     if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
