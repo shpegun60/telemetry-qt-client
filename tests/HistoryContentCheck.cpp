@@ -171,6 +171,24 @@ int main(int argc, char** argv)
     const auto digits = counters ? counters->property("detail").toString().remove(QLocale().groupSeparator()) : QString();
     check(digits.contains(QStringLiteral("18446744073709551615")) && digits.contains(QStringLiteral("18446744073709551614")),
           "Accepted and committed counts keep their twenty digits");
+    // While it records, the reads waiting for the next commit are on their
+    // way, not lost: the tag says Recording. Once it has stopped, the same gap
+    // is reads not saved.
+    if (auto* fixture = window->findChild<QObject*>(QStringLiteral("recordingFixture")); fixture && counters) {
+        const auto accepted = fixture->property("accepted"), committed = fixture->property("committed");
+        fixture->setProperty("accepted", QStringLiteral("1005"));
+        fixture->setProperty("committed", QStringLiteral("1000"));
+        fixture->setProperty("busy", true);
+        check(await([&] { return counters->property("text").toString() == QStringLiteral("Recording"); }),
+              "Reads waiting for the next commit are not counted as lost while recording");
+        fixture->setProperty("busy", false);
+        check(await([&] { return counters->property("text").toString() == QStringLiteral("5 reads not saved"); }),
+              "After the recording, reads accepted but not saved are counted");
+        fixture->setProperty("accepted", accepted);
+        fixture->setProperty("committed", committed);
+    } else {
+        check(false, "The recording fixture and its tag are found");
+    }
 
     // + Value: filter, tick, plotted.
     check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendValueFilter")) != nullptr; }),

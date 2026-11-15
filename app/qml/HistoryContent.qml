@@ -30,14 +30,18 @@ Pane {
     function grouped(digits) {
         return String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator)
     }
-    // Reads the recording lost: accepted but not saved, plus those never
-    // queued; -1 when the counts are past what a number holds exactly.
+    // Reads the recording lost: those never queued, and, once the recording
+    // has stopped, those accepted but not saved; -1 when the counts are past
+    // what a number holds exactly. While it records, accepted runs ahead of
+    // committed by the reads waiting for the next commit (a disk flush, about
+    // 13 ms): they are on their way, not lost, and are not counted.
     readonly property real lostReads: {
         const accepted = String(recorder.accepted), committed = String(recorder.committed),
               unqueued = String(recorder.unrecorded)
+        const recording = recorder.busy === true
         if (accepted.length > 15 || committed.length > 15 || unqueued.length > 15)
-            return accepted === committed && unqueued === "0" ? 0 : -1
-        return Math.max(0, Number(accepted) - Number(committed)) + Number(unqueued)
+            return (recording || accepted === committed) && unqueued === "0" ? 0 : -1
+        return (recording ? 0 : Math.max(0, Number(accepted) - Number(committed))) + Number(unqueued)
     }
     implicitWidth: 480
     implicitHeight: 320
