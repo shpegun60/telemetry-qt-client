@@ -179,10 +179,19 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(expression(palette, QStringLiteral("filteredEntries[currentIndex].key")).toString() == QStringLiteral("find"),
           "opening selects Find endpoint as the initial safe host action");
     check(shot(QStringLiteral("-palette-compact")), "capture the actual compact palette when requested");
-    check(query(QStringLiteral("clear recordings")) && resultCount() == 1 &&
-              palette->property("currentKey").toString() == QStringLiteral("clearRecordings") &&
-              expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool(),
-          "Clear recordings is a Project command of the open project");
+    {
+        // The selection follows the filter a turn after the typed query.
+        const bool typed = query(QStringLiteral("clear recordings"));
+        const bool found = typed && await([&] {
+            return resultCount() == 1 && palette->property("currentKey").toString() == QStringLiteral("clearRecordings") &&
+                expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool();
+        });
+        if (!found)
+            std::printf("palette: typed=%d query=\"%s\" results=%d current=\"%s\"\n", typed,
+                qPrintable(palette->property("query").toString()), resultCount(),
+                qPrintable(palette->property("currentKey").toString()));
+        check(found, "Clear recordings is a Project command of the open project");
+    }
     query(QStringLiteral("open file"));
     auto* shortcutLabel = item(QStringLiteral("commandPaletteShortcut_openFile"));
     const auto openShortcut = shortcutLabel ? shortcutLabel->property("text").toString() : QString();
