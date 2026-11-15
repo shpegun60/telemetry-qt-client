@@ -54,11 +54,16 @@ Rectangle {
         StatusLabel {
             objectName: "statusWatch"
             visible: text.length > 0
-            // Polling, its latest result; stopped, simply that.
+            // Polling, its latest result; stopped, simply that. Behind, the
+            // period it reads at (WL-6), not the interval asked for.
+            readonly property var pace: bar.provider.watchPace !== undefined && bar.provider.watchPace !== null
+                                        ? bar.provider.watchPace : ({})
+            readonly property int everyMs: pace.behind === true && pace.polling === true
+                                           ? Math.round(pace.achievedPeriodMs) : bar.provider.watchIntervalMs
             text: bar.provider.watchCount === 0 ? ""
                 : bar.provider.watchActive
                     ? (bar.provider.watchIntervalMs > 0
-                       ? qsTr("%n watched · polling every %1", "", bar.provider.watchCount).arg(bar.intervalText(bar.provider.watchIntervalMs))
+                       ? qsTr("%n watched · polling every %1", "", bar.provider.watchCount).arg(bar.intervalText(everyMs))
                        : qsTr("%n watched · polling continuously", "", bar.provider.watchCount))
                 : qsTr("%n watched · not polling", "", bar.provider.watchCount)
             elide: Text.ElideRight
