@@ -34,11 +34,14 @@ QVariantMap defaults(int interval = 1000, bool individual = false)
             {modeKey, individual ? QStringLiteral("individual") : QStringLiteral("readMany")}};
 }
 const QString memberKey = QStringLiteral("member");
-// How the Watchlist is shown, the view's only: {tree, folded}. An extra key,
-// so an older Client still opens the project and shows a list.
+// How the Watchlist is shown, the view's only: {tree, folded, sorted,
+// format, rowFormats}. An extra key, so an older Client still opens the
+// project and shows a list; a key newer than this Client is ignored.
 const QString viewKey = QStringLiteral("view");
 const QString treeKey = QStringLiteral("tree");
 const QString foldedKey = QStringLiteral("folded");
+// The list by name A-Z (WL-2c); absent is the order added.
+const QString sortedKey = QStringLiteral("sorted");
 constexpr int foldLimit = 4096;
 // How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
 // by path, {"device.Config.Gain": "hex"}.
@@ -173,6 +176,7 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
     if (const auto* rows = provider_->watchRows())
         watch_[viewKey] = QVariantMap{{treeKey, rows->property("tree").toBool()},
                                       {foldedKey, QVariant(rows->property("folded").toStringList()).toList()},
+                                      {sortedKey, rows->property("sorted").toBool()},
                                       {formatKey, provider_->watchFormat()},
                                       {rowFormatsKey, provider_->watchRowFormats()}};
     QVariantList documents;
@@ -255,6 +259,9 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             const auto formats = rowFormats.toMap();
             for (auto at = formats.cbegin(); valid && at != formats.cend(); ++at)
                 valid = !at.key().isEmpty() && validFormat(at.value());
+            // The sort is newer still: absent is the order added.
+            const auto sorted = view.toMap().value(sortedKey);
+            valid = valid && (!sorted.isValid() || QJsonValue::fromVariant(sorted).isBool());
             if (!valid) return fail(tr("The saved Watchlist view is invalid."));
         }
     }
@@ -288,6 +295,8 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     if (auto* rows = provider_->watchRows()) {
         const auto view = watch_.value(viewKey).toMap();
         rows->setProperty("folded", view.value(foldedKey).toStringList());
+        // Before the view: the list is laid out once, in its order.
+        rows->setProperty("sorted", view.value(sortedKey, false).toBool());
         rows->setProperty("tree", view.value(treeKey).toBool());
         provider_->setWatchFormat(view.value(formatKey, QStringLiteral("original")).toString());
         provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());

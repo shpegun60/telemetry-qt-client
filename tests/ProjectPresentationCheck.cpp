@@ -227,7 +227,34 @@ bool runProjectPresentationCheck(const QString& folder)
         badWatch[QStringLiteral("view")] = badView;
         badFormat[QStringLiteral("watchlist")] = badWatch;
         REQUIRE(!state.restore(badFormat) && provider->watchFormat() == QStringLiteral("hex"), "an unknown format refuses");
-        REQUIRE(state.restore(first) && !rows->property("tree").toBool(), "back to the list");
+        // The list's sort by name (WL-2c) travels with the view; absent is the
+        // order added, a key this Client does not know is ignored.
+        REQUIRE(rows->setProperty("sorted", true), "the list takes a sort");
+        const auto sortedProject = state.capture();
+        const auto sortedView = sortedProject.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap();
+        REQUIRE(sortedView.value(QStringLiteral("sorted")).toBool(), "the sort is saved");
+        REQUIRE(state.restore(first) && !rows->property("sorted").toBool(), "a project saved unsorted shows the order added");
+        REQUIRE(state.restore(sortedProject) && rows->property("sorted").toBool(), "a saved sort comes back");
+        auto noSort = sortedProject;
+        auto noSortWatch = noSort.value(QStringLiteral("watchlist")).toMap();
+        auto noSortView = noSortWatch.value(QStringLiteral("view")).toMap();
+        noSortView.remove(QStringLiteral("sorted"));
+        noSortView[QStringLiteral("newerKey")] = QStringLiteral("from a newer Client");
+        noSortWatch[QStringLiteral("view")] = noSortView;
+        noSort[QStringLiteral("watchlist")] = noSortWatch;
+        REQUIRE(state.restore(noSort) && !rows->property("sorted").toBool() && rows->property("tree").toBool(),
+                "an older project's view, with a key from a newer Client, opens unsorted with its tree");
+        for (const QVariant wrong : {QVariant(QStringLiteral("yes")), QVariant(1)}) {
+            auto badSort = sortedProject;
+            auto badSortWatch = badSort.value(QStringLiteral("watchlist")).toMap();
+            auto badSortView = badSortWatch.value(QStringLiteral("view")).toMap();
+            badSortView[QStringLiteral("sorted")] = wrong;
+            badSortWatch[QStringLiteral("view")] = badSortView;
+            badSort[QStringLiteral("watchlist")] = badSortWatch;
+            REQUIRE(!state.restore(badSort) && !rows->property("sorted").toBool(), "a sort that is not a bool refuses");
+        }
+        REQUIRE(state.restore(first) && !rows->property("tree").toBool() && !rows->property("sorted").toBool(),
+                "back to the list, as added");
     }
     const auto voltage = endpoint(*provider, "measure", "Voltage");
     const auto voltageId = provider->endpoints()->data(voltage, ux::EndpointModel::EndpointIdRole).toUInt();
@@ -279,9 +306,12 @@ bool runProjectPresentationCheck(const QString& folder)
     invalid[QStringLiteral("openFiles")] = QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral(".telemetry/project.json")}}};
     REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid, "internal metadata cannot become a document");
     const auto dots = withFields(first, QVariantList{binding("a.b", "c"), binding("a", "b.c")});
+    // Both name the path a.b.c: the project keeps the two bindings, the
+    // Watchlist one row for the path the device lacks (telemetry-ux WL-4c
+    // keeps a missing path as a row once).
     REQUIRE(state.restore(dots) && held(state.capture()) == held(dots) && state.unresolved().size() == 1 &&
-            provider->watchCount() == 2,
-            "dot-containing group and endpoint names remain distinct bindings, kept as rows the device lacks");
+            provider->watchCount() == 1,
+            "dot-containing group and endpoint names remain distinct bindings, kept as one row for the path the device lacks");
     REQUIRE(state.restore(first), "original metadata restored");
     bool reentered = true;
     const auto reentry = QObject::connect(&state, &ProjectPresentation::changed, &callbacks,
