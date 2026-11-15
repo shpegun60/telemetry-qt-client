@@ -26,6 +26,29 @@ It checks exact raw values, independent numeric statuses, transaction failures,
 bounded backpressure and project-owned paths. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
 
+## Projects
+
+`telemetry-project-state-checks` uses Qt Core alone. It checks the `.tproj` in
+its folder: create, open by the file or the folder, the lock and its two
+sentences, two files in a folder, New's refusals in the designer's words, rename
+in place, a save that finds the file gone, a file opened without its folder, and
+links refused at every boundary.
+
+`telemetry-project-migration-checks` converts projects from before the file
+(`.telemetry/project.json`) in temporary folders: by the folder and by the
+manifest, with and without a display name, twice, under an earlier version's
+lock, after a write cut short and after a crash before the manifest went, and
+refused when the manifest cannot be converted. Its last case records a real
+SQLite history past MAX_PATH, converts the project and requires every recording
+file byte for byte, then reads it again through `HistoryView`.
+
+In the window, `--project-check` drives New project with typed keys (the
+preview and every refusal), Project settings' rename, the hidden project file,
+the conversion question (Cancel, then Convert and open, and the Log's line) and a
+file opened without its folder. `--project-start-check` holds a project, starts
+the program on it and requires no main window and the refusal in its own window.
+These use temporary folders only; they never open a project of the user's.
+
 ## Recorded-history rendering
 
 `telemetry-history-plot-checks <output-prefix>` and

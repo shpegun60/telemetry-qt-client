@@ -19,6 +19,7 @@ if (not client.is_file() or output.exists() or args.output_dir.is_symlink() or
 output.mkdir(parents=True)
 results = []
 project = output / 'project'
+project_file = project / 'project.tproj'
 for name, mode in [('runtime', ['--perspectives-check']), ('restart', ['--expect-perspective', 'files']),
                    ('another-workspace', ['--expect-layout', 'default']),
                    ('empty-selected', ['--expect-perspective-fallback', 'files']),
@@ -30,7 +31,7 @@ for name, mode in [('runtime', ['--perspectives-check']), ('restart', ['--expect
     if name == 'another-workspace':
         command[command.index('--layout-file') + 1] = str(output / 'another-workspace.json')
     else:
-        command += ['--project', str(project)]
+        command += ['--project', str(project_file)]
     completed = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, timeout=120)
     (output / f'{name}.log').write_text(completed.stdout, encoding='utf-8')

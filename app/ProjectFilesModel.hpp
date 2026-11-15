@@ -9,7 +9,8 @@
 
 namespace telemetry_client {
 // Qt owns lazy enumeration and filesystem notifications. The host chooses the
-// project; this proxy hides its internal metadata and refuses linked paths.
+// project; this proxy hides its internal state (.telemetry/ and the project's
+// own .tproj beside it) and refuses linked paths.
 class ProjectFilesModel final : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(QString rootPath READ rootPath NOTIFY changed)
@@ -33,7 +34,8 @@ public:
     bool ready() const { return !root_.isEmpty() && sourceModel() == &files_; }
     // Only existing directories without symbolic links/junctions are admitted.
     // Empty or invalid input clears the model. This never creates a directory.
-    void setProjectRoot(const QString& root);
+    // projectFile: the name of the project's file in root, hidden like .telemetry.
+    void setProjectRoot(const QString& root, const QString& projectFile = {});
     // Revalidate the root and current filters; Qt watches directory changes.
     Q_INVOKABLE void refresh();
     // An actionable existing regular file, rechecked against the current root.
@@ -74,7 +76,7 @@ private:
     // What the cache knows of a folder and everything under it.
     void forgetUnder(const QString& folder);
     QFileSystemModel files_;
-    QString root_;
+    QString root_, hidden_;
     mutable QHash<QString, QString> checked_;
 };
 } // namespace telemetry_client

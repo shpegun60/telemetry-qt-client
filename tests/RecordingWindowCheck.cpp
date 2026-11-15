@@ -187,7 +187,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     // Drive that actual QML entry without opening a platform-native file picker.
     QMetaObject::invokeMethod(required, "close");
     const auto project = QDir(artifactRoot).filePath(QStringLiteral("Recorded project"));
-    const bool activatedProject = !QFileInfo::exists(project) && call(root, "activateProject", project, true).toBool();
+    const bool activatedProject = !QFileInfo::exists(project) &&
+        call(root, "activateProject", project + QStringLiteral("/Recorded project.tproj"), true).toBool();
     const bool resumed = activatedProject && await([&] {
         return app.project().active() && !root->property("projectChanging").toBool() && recording.busy() && provider.watchActive();
     });
@@ -242,7 +243,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         await([&] { return recording.busy() && provider.watchActive(); }),
         "a new run requires another explicit native Start");
     const auto other = QDir(artifactRoot).filePath(QStringLiteral("Forbidden while recording"));
-    REQUIRE(!call(root, "activateProject", other, true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
+    REQUIRE(!call(root, "activateProject", other + QStringLiteral("/Forbidden while recording.tproj"), true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
         !QFileInfo::exists(other), "project change is refused while recording owns accepted work");
     auto* projectError = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
     REQUIRE(projectError && await([&] { return projectError->property("opened").toBool(); }) &&

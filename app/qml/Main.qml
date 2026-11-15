@@ -1,6 +1,7 @@
 // Telemetry Client window: the header, the menus, and the reusable Telemetry UX
 // panels in movable docks. The connection's state and actions live in
 // connection/ConnectionController.qml. Design: doc/WINDOW_DESIGN.md. MIT.
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -848,6 +849,7 @@ ApplicationWindow {
         // left unrestored would be saved empty over its own state on close.
         if (!workspaceState.initialize() && workspaceState.error.length > 0)
             window.problemsModel.raise("workspace.layout", 1, qsTr("Workspace"), workspaceState.error, "")
+        window.showProjectAlone()
         if (project.active)
             window.restoreProject()
     }
@@ -975,6 +977,8 @@ ApplicationWindow {
                 showDock(filesDock)
         } else if (key === "workspace.layout" || key === "project.restore") {
             showDock(logDock)
+        } else if (key === "project.alone") {
+            showDock(filesDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
         }
@@ -1083,14 +1087,41 @@ ApplicationWindow {
         projectRequired.open()
         return false
     }
+    // New: the in-app dialog (a name, a location, the file they make). Open:
+    // the system's dialog, for a .tproj or an older project's project.json.
     function chooseProject(creating) {
         projectRequired.close()
-        projectFolderDialog.creating = creating
-        if (project.active)
-            projectFolderDialog.currentFolder = fileTransfers.urlOfLocalFile(project.rootPath)
-        projectFolderDialog.open()
+        if (creating) {
+            newProjectDialog.show(window.newProjectLocation())
+        } else {
+            if (project.active)
+                openProjectDialog.currentFolder = fileTransfers.urlOfLocalFile(window.parentFolder(project.rootPath))
+            openProjectDialog.open()
+        }
     }
-    function activateProject(folder, creating) {
+    function parentFolder(path) {
+        const parent = String(path).substring(0, String(path).lastIndexOf("/"))
+        return parent.endsWith(":") || parent.length === 0 ? parent + "/" : parent
+    }
+    // Where New offers to put a project: beside the one in use, else Documents.
+    function newProjectLocation() {
+        return project.active ? window.parentFolder(project.rootPath)
+                              : fileTransfers.localFileOf(StandardPaths.writableLocation(StandardPaths.DocumentsLocation))
+    }
+    // A project from before the file asks once before it is converted; the
+    // command line converts without asking, and the Log says so.
+    function openProject(path) {
+        const older = project.olderProject(path)
+        if (typeof older.name === "string") {
+            convertProject.path = path
+            convertProject.name = older.name
+            convertProject.fileName = older.fileName
+            convertProject.open()
+            return false
+        }
+        return activateProject(path, false)
+    }
+    function activateProject(path, creating) {
         if (projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
@@ -1104,7 +1135,7 @@ ApplicationWindow {
             }
             if (project.active && !window.saveProject()) return
             window.projectChanging = true
-            const opened = creating ? project.create(folder) : project.open(folder)
+            const opened = creating ? project.create(path) : project.open(path)
             if (!opened) {
                 window.projectChanging = false
                 window.projectProblem(project.error)
@@ -1219,12 +1250,60 @@ ApplicationWindow {
         const live = projectPresentation.capture(({}))
         return live.watchlist ? Object.assign({}, state, { watchlist: live.watchlist }) : state
     }
-    FolderDialog {
-        id: projectFolderDialog
-        objectName: "projectFolderDialog"
-        property bool creating: false
-        title: creating ? qsTr("Choose a folder for the new project") : qsTr("Open a project folder")
-        onAccepted: window.activateProject(fileTransfers.localFileOf(selectedFolder), creating)
+    NewProjectDialog {
+        id: newProjectDialog
+        project: window.activeProject
+        paths: window.transfersModel
+        onCreateRequested: function(file) {
+            newProjectDialog.close()
+            window.activateProject(file, true)
+        }
+        onOpenRequested: function(path) { window.openProject(path) }
+        onRejected: window.afterProjectOpened = null
+    }
+    FileDialog {
+        id: openProjectDialog
+        objectName: "openProjectDialog"
+        title: qsTr("Open project")
+        acceptLabel: qsTr("Open")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Telemetry project (*.tproj)"), qsTr("Older Telemetry project (project.json)")]
+        onAccepted: window.openProject(fileTransfers.localFileOf(selectedFile))
+        onRejected: window.afterProjectOpened = null
+    }
+    Dialog {
+        id: convertProject
+        objectName: "convertProjectDialog"
+        property string path: ""
+        property string name: ""
+        property string fileName: ""
+        title: qsTr("Convert an older project")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        contentItem: Label {
+            objectName: "convertProjectText"
+            text: qsTr("%1 was made by an earlier version. Opening it adds %2 to its folder; open the project from that file from now on. Earlier versions can no longer open it. Recordings and files stay where they are.")
+                  .arg(convertProject.name).arg(convertProject.fileName)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "convertProjectAccept"
+                text: qsTr("Convert and open")
+                highlighted: true
+                onClicked: {
+                    convertProject.close()
+                    window.activateProject(convertProject.path, false)
+                }
+            }
+            Button {
+                objectName: "convertProjectCancel"
+                text: qsTr("Cancel")
+                onClicked: convertProject.reject()
+            }
+        }
         onRejected: window.afterProjectOpened = null
     }
     Dialog {
@@ -1258,8 +1337,22 @@ ApplicationWindow {
         project: window.activeProject
         presentation: projectPresentation
         onNameAccepted: function(name) {
-            if (project.setName(name)) close()
+            if (project.rename(name)) close()
         }
+    }
+    // A .tproj opened without the folder it was made in: its documents and
+    // recordings stayed behind. One problem, until another project opens.
+    function showProjectAlone() {
+        if (project.active && project.alone)
+            window.problemsModel.raise("project.alone", 1, qsTr("Project"),
+                qsTr("%1 has no files beside it: its recordings and files were not copied with it.")
+                    .arg(project.file.substring(project.file.lastIndexOf("/") + 1)))
+        else
+            window.problemsModel.resolve("project.alone")
+    }
+    Connections {
+        target: project
+        function onStateChanged() { window.showProjectAlone() }
     }
     // Device copies, byte references and conflict versions share the active
     // project's device folder. There is no executable/app-data/temp fallback.

@@ -17,6 +17,7 @@ set(client_app_sources
     App.cpp App.hpp
     WorkspaceState.cpp WorkspaceState.hpp
     ProjectState.cpp ProjectState.hpp
+    ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp
@@ -40,6 +41,8 @@ set(client_ui_qml
     qml/ExplorerSection.qml
     qml/ProjectExplorer.qml
     qml/ProjectSettings.qml
+    qml/NewProjectDialog.qml
+    qml/StartProblem.qml
     qml/EndpointDiscardDialog.qml
     qml/HistoryContent.qml
     qml/HistoryPlot.qml
@@ -90,6 +93,7 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "QML/Connection m
 source_group("C++\\Workspace" FILES WorkspaceState.cpp WorkspaceState.hpp)
 source_group("C++\\Project and files" FILES
     ProjectState.cpp ProjectState.hpp
+    ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp)
@@ -117,6 +121,8 @@ source_group("QML\\Project and files" FILES
     qml/ExplorerSection.qml
     qml/ProjectExplorer.qml
     qml/ProjectSettings.qml
+    qml/NewProjectDialog.qml
+    qml/StartProblem.qml
     qml/WriteToDevice.qml)
 source_group("QML\\History and recording" FILES
     qml/TrendContent.qml

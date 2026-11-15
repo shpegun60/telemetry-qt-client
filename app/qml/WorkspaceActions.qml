@@ -42,9 +42,9 @@ QtObject {
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
         { key: "newProject", category: qsTr("Project"), action: newProjectAction,
-          reason: newProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: newProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "openProject", category: qsTr("Project"), action: openProjectAction,
-          reason: openProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
@@ -117,7 +117,7 @@ QtObject {
     }
     readonly property Action saveProjectAction: Action {
         objectName: "commandSaveProject"
-        text: qsTr("Save project &state")
+        text: qsTr("Sa&ve project")
         shortcut: "Ctrl+Alt+S"
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.saveProjectRequested()

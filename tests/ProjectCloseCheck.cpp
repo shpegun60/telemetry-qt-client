@@ -77,8 +77,8 @@ bool runProjectCloseCheck(telemetry_client::App& app, QQuickWindow& window, cons
     auto* root = app.root();
     if (!check(!app.project().active() && app.workspaceState().savedPath(QStringLiteral("measure")).isEmpty(),
                "startup has no project or implicit saved layout path")) return false;
-    const auto projectFolder = QDir(folder).filePath(QStringLiteral("close-project"));
-    if (!check(call(root, "activateProject", projectFolder, true).toBool() &&
+    const auto projectFile = QDir(folder).filePath(QStringLiteral("close-project/close-project.tproj"));
+    if (!check(call(root, "activateProject", projectFile, true).toBool() &&
                await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }),
                "create project after startup through the real QML workflow")) return false;
     const auto note = app.project().filePath(QStringLiteral("files/note.txt"));
@@ -102,10 +102,10 @@ bool runProjectCloseCheck(telemetry_client::App& app, QQuickWindow& window, cons
           "Cancel preserves the document, disk bytes and every dock placement");
     if (!check(content->save().isEmpty(), "save the editor copy before testing metadata failure")) return false;
 
-    const auto manifest = app.project().filePath(QStringLiteral(".telemetry/project.json"));
+    const auto manifest = app.project().file();
     const auto backup = app.project().filePath(QStringLiteral(".telemetry/close-backup.json"));
     const auto priorManifest = read(manifest);
-    if (!check(QFile::rename(manifest, backup) && QDir().mkpath(manifest), "prepare actual metadata publication refusal")) return false;
+    if (!check(QFile::rename(manifest, backup) && QDir().mkpath(manifest), "prepare actual project file refusal: a folder where the file was")) return false;
     const auto beforeFailure = placements(root);
     auto* error = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
     check(!window.close() && window.isVisible() && error &&

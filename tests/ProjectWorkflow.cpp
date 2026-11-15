@@ -9,6 +9,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QThread>
@@ -25,6 +26,7 @@
 #include <QtQml/QJSValue>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtTest/QTest>
 #include <cstdio>
 #include <functional>
 #include <vector>
@@ -81,6 +83,45 @@ QVariant expression(QObject* object, const QString& source)
     QQmlExpression code(qmlContext(object), object, source);
     return code.evaluate();
 }
+QString native(const QString& path) { return QDir::toNativeSeparators(path); }
+QString canonical(const QString& path) { return QFileInfo(path).canonicalFilePath(); }
+// The button's own click, as a press and release would give it.
+bool press(QObject* button)
+{
+    return button && button->property("visible").toBool() && button->property("enabled").toBool() &&
+           QMetaObject::invokeMethod(button, "click");
+}
+// Replaces a text field's words with typed keys, as the user would.
+void typeInto(QQuickWindow& window, QObject* field, const QString& text)
+{
+    auto* item = qobject_cast<QQuickItem*>(field);
+    if (!item) return;
+    // A document opened just before takes the keyboard on a later turn of
+    // the event loop; let it, then click into the field as a user would.
+    QElapsedTimer settle;
+    settle.start();
+    while (settle.elapsed() < 250) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+    item->forceActiveFocus(Qt::MouseFocusReason);
+    QMetaObject::invokeMethod(item, "selectAll");
+    QTest::keyClick(&window, Qt::Key_Backspace);
+    for (const auto character : text.toLatin1()) QTest::keyClick(&window, character);
+    QCoreApplication::processEvents();
+}
+// An older project, as an earlier version left it: .telemetry/project.json.
+bool olderProject(const QString& folder, const QString& alias)
+{
+    const QJsonObject state{{QStringLiteral("projectName"), alias},
+        {QStringLiteral("openFiles"), QJsonArray{QJsonObject{{QStringLiteral("path"), QStringLiteral("files/old.txt")},
+                                                             {QStringLiteral("viewMode"), QStringLiteral("text")}}}}};
+    const QJsonObject manifest{{QStringLiteral("format"), QStringLiteral("telemetry-project")},
+                               {QStringLiteral("version"), 1}, {QStringLiteral("state"), state}};
+    return QDir().mkpath(folder + QStringLiteral("/.telemetry")) && QDir().mkpath(folder + QStringLiteral("/files")) &&
+           put(folder + QStringLiteral("/files/old.txt"), "older notes\n") &&
+           put(folder + QStringLiteral("/.telemetry/project.json"), QJsonDocument(manifest).toJson());
+}
 } // namespace
 
 bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder,
@@ -95,7 +136,10 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     };
     auto* root = app.root();
     const auto first = folder + QStringLiteral("/Bench A");
+    const auto firstFile = first + QStringLiteral("/Bench A.tproj");
+    const auto renamedFile = first + QStringLiteral("/Voltage bench.tproj");
     const auto second = folder + QStringLiteral("/Bench B");
+    const auto secondFile = second + QStringLiteral("/Bench B.tproj");
     const auto outside = folder + QStringLiteral("/outside.txt");
     if (!check(!app.project().active() && !app.connection().ready() && put(outside, QByteArray("source\n")),
                "startup needs neither a connection nor an implicit disk project")) return false;
@@ -104,11 +148,51 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(required && required->property("visible").toBool() && !app.projectImport().active() && app.openFiles().count() == 0,
           "opening an external file asks for a project before creating any copy");
     if (required) QMetaObject::invokeMethod(required, "reject");
-    if (!check(call(root, "activateProject", first, true).toBool() &&
-               await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }),
-               "New project activates checked storage through the real window")) return false;
-    check(app.project().rootPath() == QFileInfo(first).canonicalFilePath() &&
-          app.workspaceState().savedPath(QStringLiteral("measure")).startsWith(app.project().stateRoot() + QLatin1Char('/')) &&
+
+    // New project: the in-app dialog, driven with typed keys.
+    auto* newDialog = named(root, "newProjectDialog");
+    auto* nameField = named(root, "newProjectName");
+    auto* locationField = named(root, "newProjectLocation");
+    auto* folderBox = named(root, "newProjectFolder");
+    auto* preview = named(root, "newProjectPreview");
+    auto* problem = named(root, "newProjectProblem");
+    auto* create = named(root, "newProjectCreate");
+    auto* openExisting = named(root, "newProjectOpenExisting");
+    const auto problemText = [&] {
+        return problem && problem->property("visible").toBool() ? problem->property("text").toString() : QString();
+    };
+    if (auto* action = named(root, "commandNewProject")) QMetaObject::invokeMethod(action, "trigger");
+    if (!check(newDialog && nameField && locationField && folderBox && preview && problem && create && openExisting &&
+               await([&] { return newDialog->property("opened").toBool(); }) &&
+               nameField->property("text").toString().isEmpty() && problemText().isEmpty() &&
+               !create->property("enabled").toBool() && folderBox->property("checked").toBool(),
+               "New project opens its own dialog: an empty name, no complaint yet, a folder of its own")) return false;
+    // Every location in a check is its own temporary folder, never the user's.
+    locationField->setProperty("text", native(folder));
+    typeInto(window, nameField, QStringLiteral("a/b"));
+    check(problemText() == QStringLiteral("Use a name without \\ / : * ? \" < > |.") && !create->property("enabled").toBool(),
+          "a name a file cannot carry is named, and Create waits");
+    typeInto(window, nameField, QString());
+    check(problemText() == QStringLiteral("Enter a name.") && !create->property("enabled").toBool(),
+          "an emptied name asks for one");
+    typeInto(window, nameField, QStringLiteral("Bench A"));
+    check(problemText().isEmpty() && create->property("enabled").toBool() &&
+          preview->property("text").toString() == QStringLiteral("Creates ") + native(firstFile),
+          "the preview names the file the name and location make");
+    if (!screenshot.isEmpty()) {
+        const QFileInfo shot(screenshot);
+        check(window.grabWindow().save(shot.dir().filePath(shot.completeBaseName() + QStringLiteral("-new.png"))),
+              "capture New project with its preview");
+    }
+    const auto generationBefore = app.project().generation();
+    if (!check(press(create) && await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }) &&
+               !newDialog->property("visible").toBool(),
+               "Create makes the project through the real window")) return false;
+    check(app.project().rootPath() == canonical(first) && app.project().file() == canonical(firstFile) &&
+          app.project().name() == QStringLiteral("Bench A") && window.title() == QStringLiteral("Bench A — Telemetry Client") &&
+          app.project().generation() == generationBefore + 1,
+          "the project is its file inside its folder, named after it, in the title; another generation");
+    check(app.workspaceState().savedPath(QStringLiteral("measure")).startsWith(app.project().stateRoot() + QLatin1Char('/')) &&
           !app.connection().ready(), "layout is inside the project and creating it never connects");
     check(app.openFiles().count() == 0, "cancelling the earlier Open does not resume it after New project");
     const auto note = app.project().filePath(QStringLiteral("files/notes.txt"));
@@ -120,20 +204,30 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     if (settingsAction) QMetaObject::invokeMethod(settingsAction, "trigger");
     auto* settings = named(root, "projectSettingsDialog");
     auto* name = named(root, "projectSettingsName");
-    check(settings && name && await([&] { return settings->property("visible").toBool(); }),
+    check(settings && name && await([&] { return settings->property("opened").toBool(); }),
           "the shared Project settings action opens the real dialog");
-    if (name) name->setProperty("text", QStringLiteral("Voltage bench"));
+    auto* renames = named(root, "projectSettingsRenames");
+    auto* fileField = named(root, "projectSettingsFile");
+    check(fileField && fileField->property("text").toString() == native(canonical(firstFile)) && renames &&
+          !renames->property("visible").toBool(), "Project settings shows the project file, read only");
+    if (name) typeInto(window, name, QStringLiteral("Voltage bench"));
+    check(renames && renames->property("visible").toBool() &&
+          renames->property("text").toString() == QStringLiteral("Renames the file to Voltage bench.tproj. Its folder keeps its name."),
+          "a new name says what it does to the file");
+    const auto generationNamed = app.project().generation();
     if (settings) QMetaObject::invokeMethod(settings, "saveName");
-    check(app.project().name() == QStringLiteral("Voltage bench") && app.project().rootPath() == QFileInfo(first).canonicalFilePath() &&
-          window.title().contains(QStringLiteral("Voltage bench")) && settings && !settings->property("visible").toBool(),
-          "Save changes the display name and title without moving the folder");
+    check(app.project().name() == QStringLiteral("Voltage bench") && app.project().rootPath() == canonical(first) &&
+          app.project().file() == canonical(renamedFile) && !QFileInfo::exists(firstFile) &&
+          window.title() == QStringLiteral("Voltage bench — Telemetry Client") && settings && !settings->property("visible").toBool() &&
+          app.project().generation() == generationNamed,
+          "Save renames the file, and with it the project and the title; the folder and the generation stay");
 
     content->setEditing(true);
     if (!check(content->overwrite(0, QByteArray("X")) && content->modified(), "the editor has deliberate unsaved changes")) return false;
     check(call(root, "openLocalFile", note).toInt() == app.openFiles().rowOf(note) && content->modified() &&
           app.openFiles().contentFor(note) == content && read(note) == QByteArray("alpha\nbeta\n"),
           "reopening an existing local file focuses its draft without reloading disk bytes");
-    call(root, "activateProject", second, true);
+    call(root, "activateProject", secondFile, true);
     auto* unsaved = named(root, "unsavedChangesDialog");
     check(unsaved && unsaved->property("visible").toBool() && app.project().rootPath() == QFileInfo(first).canonicalFilePath() &&
           !QFileInfo::exists(second), "project switching asks before losing an edited document");
@@ -191,10 +285,12 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(call(root, "restoreLivePlot", QVariantMap{}).toBool() &&
               expression(root, QStringLiteral("device.watchTraces.plotted.length === 0")).toBool(),
           "a project that saved no Plot starts with an empty one");
-    const auto saved = read(app.project().filePath(QStringLiteral(".telemetry/project.json")));
+    const auto saved = read(app.project().file());
     check(!saved.contains(first.toUtf8()) && !saved.contains(outside.toUtf8()) &&
-          QJsonDocument::fromJson(saved).object().value(QStringLiteral("format")) == QStringLiteral("telemetry-project"),
-          "the manifest has a versioned format and no absolute document paths");
+          QJsonDocument::fromJson(saved).object().value(QStringLiteral("format")) == QStringLiteral("telemetry-project") &&
+          QJsonDocument::fromJson(saved).object().value(QStringLiteral("version")).toInt() == 2 &&
+          !QFileInfo::exists(app.project().stateRoot() + QStringLiteral("/project.json")),
+          "the project file has a versioned format and no absolute document paths; .telemetry holds no project.json");
     // Capture the actual nested views, including hidden Hex mode, before the
     // owner closes its documents. This verifies ordering, not just final idle.
     struct ClosingPresentation {
@@ -240,20 +336,31 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
             }
         });
     const auto releaseRetirementObserver = qScopeGuard([&] { QObject::disconnect(retirementObserver); });
-    check(call(root, "activateProject", second, true).toBool() &&
+    check(call(root, "activateProject", secondFile, true).toBool() &&
           await([&] { return !root->property("projectChanging").toBool() && app.project().rootPath() == QFileInfo(second).canonicalFilePath(); }) &&
           app.openFiles().count() == 0, "a second project has its own files and layout without reconnecting");
     check(observedRetirements == documentsBeforeClose && retiredBeforeRows,
           "content, Viewer and nested inspector models retire synchronously before each row removal");
     QObject::disconnect(retirementObserver);
+    // Open takes the folder as well as the file in it.
     check(call(root, "activateProject", first, false).toBool() &&
           await([&] { return !root->property("projectChanging").toBool() && app.openFiles().count() == 2; }) &&
           app.project().name() == QStringLiteral("Voltage bench"), "Open project restores name and local documents");
     check(!app.connection().ready() && !app.device().watchActive(), "restoring a workspace never starts a device or polling");
     call(root, "showPanelByName", QStringLiteral("files"));
     auto* localTree = qobject_cast<QQuickItem*>(named(root, "projectFilesTree"));
-    if (check(await([&] { return localTree && rowNamed(localTree, QStringLiteral("files")); }),
-              "a visible Project folder delegate has real geometry and a readable name")) {
+    const bool treeShown = check(await([&] { return localTree && rowNamed(localTree, QStringLiteral("files")); }),
+                                 "a visible Project folder delegate has real geometry and a readable name");
+    check(treeShown && rowNamed(localTree, QStringLiteral("devices")) && !rowNamed(localTree, QStringLiteral("Voltage bench.tproj")) &&
+          !rowNamed(localTree, QStringLiteral(".telemetry")),
+          "the tree hides the project's own file and .telemetry beside its folders");
+    auto* section = named(root, "projectFilesSection");
+    auto* reveal = named(root, "projectFilesReveal");
+    check(section && section->property("subtitle").toString() == QStringLiteral("Voltage bench") &&
+          section->property("subtitleTip").toString() == QStringLiteral("Voltage bench.tproj in ") + native(canonical(first)) &&
+          reveal && reveal->property("text").toString() == QStringLiteral("Show the project file in its folder"),
+          "the Files header names the project; its tooltip, the file and its folder");
+    if (treeShown) {
         auto* directoryRow = rowNamed(localTree, QStringLiteral("files"));
         QMetaObject::invokeMethod(localTree, "expand", Q_ARG(int, directoryRow->property("row").toInt()));
         if (check(await([&] { return rowNamed(localTree, QStringLiteral("notes.txt")); }),
@@ -424,10 +531,10 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
         before = resets;
         const bool resetMenu = openMenu(QStringLiteral("context-sibling.txt"));
         // Isolate the model boundary without asking the host to discard the live draft.
-        if (resetMenu) model.setProjectRoot(second);
+        if (resetMenu) model.setProjectRoot(second, secondFile);
         check(resetMenu && resets > before && cleared() && disabled() && !menu->property("visible").toBool(),
               "replacing the local-files root clears an open menu before resetting proxy indexes");
-        model.setProjectRoot(first);
+        model.setProjectRoot(first, app.project().file());
         check(await([&] { return rowNamed(localTree, QStringLiteral("files")); }), "the original project tree returns after the isolated root reset");
         if (auto* row = rowNamed(localTree, QStringLiteral("files")))
             QMetaObject::invokeMethod(localTree, "expand", Q_ARG(int, row->property("row").toInt()));
@@ -464,7 +571,109 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
               "capture Project settings with real controls");
         if (settings) QMetaObject::invokeMethod(settings, "reject");
     }
+
+    // New refuses where a project already is, says why, and offers it.
+    const auto home = canonical(folder);
+    const auto changed = [&] { return !root->property("projectChanging").toBool(); };
+    if (auto* action = named(root, "commandNewProject")) QMetaObject::invokeMethod(action, "trigger");
+    if (check(await([&] { return newDialog->property("opened").toBool(); }) &&
+              locationField->property("text").toString() == native(home) && nameField->property("text").toString().isEmpty(),
+              "New opens beside the project in use, with an empty name")) {
+        typeInto(window, nameField, QStringLiteral("Bench A"));
+        check(problemText() == native(home + QStringLiteral("/Bench A")) + QStringLiteral(" already holds a project.") &&
+              openExisting->property("visible").toBool() && !create->property("enabled").toBool(),
+              "a folder that holds a project is refused, and Open it is offered");
+        press(folderBox);
+        locationField->setProperty("text", native(home + QStringLiteral("/Bench A")));
+        check(!folderBox->property("checked").toBool() &&
+              problemText() == native(home + QStringLiteral("/Bench A")) +
+                  QStringLiteral(" already holds the project Voltage bench. Choose another location."),
+              "without a folder of its own, a location that holds a project names it");
+        press(folderBox);
+        locationField->setProperty("text", native(home + QStringLiteral("/Bench A/files")));
+        check(problemText() == QStringLiteral("This location is inside the project Voltage bench. Choose one outside it."),
+              "a location inside a project is refused");
+        locationField->setProperty("text", native(home));
+        const auto generationOpen = app.project().generation();
+        check(press(openExisting) && await([&] { return changed() && app.project().generation() == generationOpen + 1; }) &&
+              !newDialog->property("visible").toBool() && app.project().file() == canonical(renamedFile),
+              "Open it opens the project in the way, here the one in use, again");
+    }
+
+    // An older project asks once, and converts only when told to.
+    const auto older = folder + QStringLiteral("/Older");
+    const auto olderFile = home + QStringLiteral("/Older/Older bench.tproj");
+    auto* convert = named(root, "convertProjectDialog");
+    auto* convertText = named(root, "convertProjectText");
+    check(olderProject(older, QStringLiteral("Older bench")) && convert && convertText, "a project as an earlier version left it");
+    call(root, "openProject", older);
+    check(await([&] { return convert && convert->property("opened").toBool(); }) &&
+          convertText->property("text").toString() ==
+              QStringLiteral("Older bench was made by an earlier version. Opening it adds Older bench.tproj to its folder; "
+                             "open the project from that file from now on. Earlier versions can no longer open it. "
+                             "Recordings and files stay where they are.") &&
+          app.project().file() == canonical(renamedFile),
+          "Open asks before converting an older project, in the designer's words");
+    check(press(named(root, "convertProjectCancel")) && await([&] { return !convert->property("visible").toBool(); }) &&
+          QFileInfo::exists(older + QStringLiteral("/.telemetry/project.json")) && !QFileInfo::exists(olderFile) &&
+          app.project().file() == canonical(renamedFile),
+          "Cancel converts nothing and keeps the project in use");
+    call(root, "openProject", older + QStringLiteral("/.telemetry/project.json"));
+    check(await([&] { return convert->property("opened").toBool(); }), "its project.json, chosen in Open, asks the same");
+    check(press(named(root, "convertProjectAccept")) &&
+          await([&] { return changed() && app.project().file() == olderFile; }) &&
+          app.project().name() == QStringLiteral("Older bench") &&
+          !QFileInfo::exists(older + QStringLiteral("/.telemetry/project.json")) &&
+          await([&] { return app.openFiles().rowOf(canonical(older) + QStringLiteral("/files/old.txt")) >= 0; }) &&
+          app.eventLog().text().contains(QStringLiteral("Converted Older bench to ") + native(olderFile) + QLatin1Char('.')),
+          "Convert and open: the .tproj, no project.json, its documents back, one line in the Log");
+
+    // A .tproj taken away from its folder: one problem says so.
+    const auto lone = folder + QStringLiteral("/Lone");
+    check(QDir().mkpath(lone) && QFile::copy(canonical(renamedFile), lone + QStringLiteral("/Voltage bench.tproj")),
+          "the project file copied alone");
+    call(root, "openProject", lone + QStringLiteral("/Voltage bench.tproj"));
+    check(await([&] { return changed() && app.project().rootPath() == canonical(lone); }) && app.project().alone() &&
+          app.problems().has(QStringLiteral("project.alone")) &&
+          app.problems().text().contains(
+              QStringLiteral("Voltage bench.tproj has no files beside it: its recordings and files were not copied with it.")),
+          "a file without its folder opens, and raises one problem");
+    check(call(root, "activateProject", canonical(renamedFile), false).toBool() &&
+          await([&] { return changed() && app.project().file() == canonical(renamedFile); }) &&
+          !app.problems().has(QStringLiteral("project.alone")), "the project back in its folder clears it");
     check(runProjectFilesModelCheck(folder + QStringLiteral("/model-check")), "local model rejects deleted and linked paths");
     std::printf("Project workflow: %u checks, %u failures\n", checks, failed);
+    return failed == 0;
+}
+
+bool runProjectStartCheck(telemetry_client::Options options, const QString& folder)
+{
+    unsigned checks = 0, failed = 0;
+    const auto check = [&](bool ok, const char* message) {
+        ++checks;
+        std::printf("project start %s: %s\n", ok ? "PASS" : "FAIL", message);
+        if (!ok) ++failed;
+        return ok;
+    };
+    const auto file = folder + QStringLiteral("/held/held.tproj");
+    const auto refusal = QStringLiteral("held is already open in another Telemetry Client window. Switch to that window to work with it.");
+    telemetry_client::ProjectState holder;
+    if (!check(holder.create(file), "another window holds a project")) return false;
+    options.project = file;
+    options.saveLayoutOnClose = false;
+    telemetry_client::App app(options);
+    check(!app.load() && !app.window() && app.errors().contains(refusal),
+          "the project given at start is refused before any main window, with the designer's words");
+    check(app.showStartProblem(), "the refusal gets a window of its own");
+    auto* shown = qobject_cast<QQuickWindow*>(app.root());
+    auto* text = shown ? shown->findChild<QObject*>(QStringLiteral("startProblemText")) : nullptr;
+    check(shown && shown->objectName() == QStringLiteral("startProblemWindow") &&
+          await([&] { return shown->isVisible(); }) && text && text->property("text").toString() == refusal,
+          "it says which project and where to find it");
+    check(press(shown ? shown->findChild<QObject*>(QStringLiteral("startProblemOk")) : nullptr) &&
+          await([&] { return !shown->isVisible(); }), "OK closes it, and with it the program");
+    check(!app.project().active() && holder.active() && QFileInfo::exists(file) && app.warnings() == 0,
+          "the project stays with the window that has it; no QML warning");
+    std::printf("Project start: %u checks, %u failures\n", checks, failed);
     return failed == 0;
 }

@@ -131,9 +131,10 @@ struct Options {
     bool saveLayoutOnClose = true;
     // Empty: memory only; checks can supply an isolated file.
     QString settingsFile;
-    // Empty starts without a project. Files are kept only after New/Open.
-    QString projectFolder;
-    bool createProject = false;
+    // Empty starts without a project; files are kept only after New/Open.
+    // Otherwise the project to open: its .tproj, the folder that holds it, or
+    // a project from before the file, which opening converts.
+    QString project;
 };
 
 // Owns everything the window shows. Members are declared so that the QML engine
@@ -145,8 +146,13 @@ public:
     App(const App&) = delete;
     App& operator=(const App&) = delete;
 
-    // Loads Main.qml; false (with errors()) when the window could not be created.
+    // Loads Main.qml; false (with errors()) when the window could not be
+    // created, or when the project given at start could not be opened.
     bool load();
+    // After load() refused the project given at start: says why in a small
+    // window of its own (StartProblem.qml), never an empty main window.
+    // Closing it quits. False when there is nothing to show.
+    bool showStartProblem();
     QQuickWindow* window() const;
     QObject* root() const;
 

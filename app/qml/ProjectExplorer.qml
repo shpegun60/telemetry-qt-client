@@ -85,7 +85,7 @@ FocusScope {
         visible: !panel.project.active
         Label {
             Layout.fillWidth: true
-            text: qsTr("Choose a project folder.")
+            text: qsTr("Open a project to keep files and recordings.")
             wrapMode: Text.Wrap
             color: Theme.textSecondary
         }
@@ -109,7 +109,7 @@ FocusScope {
         anchors.margins: Type.padding
         visible: panel.project.active && !(panel.importer && panel.importer.active) &&
                  (!panel.projectFiles.ready || panel.entryCount === 0)
-        text: panel.projectFiles.ready ? qsTr("The project folder is empty.") : qsTr("Reading project files…")
+        text: panel.projectFiles.ready ? qsTr("Nothing in the project yet.") : qsTr("Reading project files…")
         wrapMode: Text.Wrap
         color: Theme.textSecondary
     }

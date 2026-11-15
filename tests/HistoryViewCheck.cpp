@@ -208,7 +208,7 @@ void basic(ProjectState &project, const Fixture &f) {
   CHECK(!view.viewport(std::nan(""), 3));
   CHECK(!view.cursor(1, {}));
   CHECK(!view.select(900));
-  CHECK(project.setName(QStringLiteral("A display name")));
+  CHECK(project.rename(QStringLiteral("A renamed project")));
   CHECK(view.databasePath() == oldPath);
 }
 void persistence(ProjectState &project, const Fixture &f) {
@@ -318,7 +318,7 @@ void asynchronous(ProjectState &project, const Fixture &f) {
   CHECK(view.open(f.database));
   QTemporaryDir other;
   CHECK(other.isValid());
-  CHECK(project.create(other.path() + "/second"));
+  CHECK(project.create(other.path() + "/second/second.tproj"));
   CHECK(!view.hasDatabase());
   CHECK(view.points().isEmpty());
   CHECK(waitFor([&] { return !view.busy(); }));
@@ -965,7 +965,7 @@ int main(int argc, char **argv) {
   QTemporaryDir folder;
   CHECK(folder.isValid());
   ProjectState project;
-  CHECK(project.create(folder.path() + "/project"));
+  CHECK(project.create(folder.path() + "/project/project.tproj"));
   const auto f = create(project);
   memberNames();
   basic(project, f);

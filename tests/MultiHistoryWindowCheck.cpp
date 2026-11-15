@@ -122,7 +122,7 @@ int main(int argc, char **argv) {
   QTemporaryDir folder;
   ProjectState project;
   checks::MultiHistoryFixture fixture;
-  if (!check(folder.isValid() && project.create(folder.path() + "/project") &&
+  if (!check(folder.isValid() && project.create(folder.path() + "/project/project.tproj") &&
                  fixture.create(project, QStringLiteral("native-multi")),
              "Real independent SQLite fixture is committed")) return 2;
   HistoryView history(&project);

@@ -86,7 +86,7 @@ int main(int argc, char** argv)
     telemetry_client::ProjectImport importer(&project);
     check(write(source, bytes), "create binary source outside project as explicit import input");
     check(!importer.start(source) && !importer.active() && !importer.error().isEmpty(), "no project refuses before starting worker");
-    check(project.create(folder), "create project fixture");
+    check(project.create(folder + QStringLiteral("/project.tproj")), "create project fixture");
     check(!importer.start(fixture.path()) && !importer.active(), "directory source refused synchronously");
     unsigned finished = 0;
     bool ownerThread = true;

@@ -90,18 +90,32 @@ bool ProjectFilesModel::linkedComponent(const QString& path)
     }
 }
 
-void ProjectFilesModel::setProjectRoot(const QString& root)
+void ProjectFilesModel::setProjectRoot(const QString& root, const QString& projectFile)
 {
     const QFileInfo info(root);
     const auto accepted = !root.isEmpty() && info.exists() && info.isDir() && !linkedComponent(root)
         ? QDir::cleanPath(info.canonicalFilePath()) : QString{};
-    if (accepted == root_)
+    const auto hidden = accepted.isEmpty() ? QString{} : QFileInfo(projectFile).fileName();
+    if (accepted == root_) {
+        if (hidden != hidden_) {
+            // The project file was renamed: the same tree, another entry hidden.
+            const bool filtering = ready();
+            if (filtering) beginFilterChange();
+            hidden_ = hidden;
+            forget();
+            if (filtering) {
+                endFilterChange(Direction::Rows);
+                Q_EMIT changed();
+            }
+        }
         return;
+    }
     // Detaching invalidates persistent proxy indexes before changing the root.
     // The source's ordinary directory notifications cannot publish the old tree.
     setSourceModel(nullptr);
     forget();
     root_ = accepted;
+    hidden_ = hidden;
     if (!root_.isEmpty()) {
         files_.setRootPath(root_);
         setSourceModel(&files_);
@@ -119,7 +133,7 @@ void ProjectFilesModel::refresh()
 {
     forget();
     const auto current = root_;
-    setProjectRoot(current);
+    setProjectRoot(current, hidden_);
     if (ready()) {
         beginFilterChange();
         endFilterChange(Direction::Rows);
@@ -140,7 +154,8 @@ QString ProjectFilesModel::safePath(const QString& path) const
         return {};
     const auto relative = QDir(root_).relativeFilePath(canonical);
     const auto first = relative.section(QLatin1Char('/'), 0, 0);
-    if (first.compare(QStringLiteral(".telemetry"), pathCase) == 0)
+    if (first.compare(QStringLiteral(".telemetry"), pathCase) == 0 ||
+        (!hidden_.isEmpty() && relative.compare(hidden_, pathCase) == 0))
         return {};
     return canonical;
 }
