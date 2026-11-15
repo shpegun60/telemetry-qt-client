@@ -216,7 +216,7 @@ FocusScope {
                            + Math.min(nameLabel.implicitWidth - nameLabel.leftPadding - nameLabel.rightPadding,
                                       nameLabel.width - nameLabel.leftPadding - nameLabel.rightPadding)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "\u2260"
+                        text: "\u2260"  // untranslated: a sign, the same in every language
                         color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.info
                     }
                 }
@@ -228,7 +228,7 @@ FocusScope {
             }
             ToolTip.visible: hovered
             ToolTip.delay: 600
-            ToolTip.text: differsTip.length > 0 ? relativePath + "\n" + differsTip : relativePath
+            ToolTip.text: differsTip.length > 0 ? qsTr("%1\n%2").arg(relativePath).arg(differsTip) : relativePath
             Accessible.name: directory ? qsTr("%1, folder").arg(name)
                            : deviceDiffers > 0 ? qsTr("%1, differs from the device's").arg(name) : name
             Accessible.description: differsTip

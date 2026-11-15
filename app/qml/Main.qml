@@ -1346,8 +1346,7 @@ ApplicationWindow {
         if (folder.length === 0 || descriptorCheckedIn === folder)
             return
         descriptorCheckedIn = folder
-        // Untranslated: a folder name, made the same in every language.
-        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")
+        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
         const other = fileTransfers.keepOtherDescriptor(folder, folder + "/" + qsTr("device versions") + "/" + stamp)
         if (other.copy === undefined)
             return

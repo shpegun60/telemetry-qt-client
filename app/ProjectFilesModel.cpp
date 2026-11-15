@@ -236,14 +236,29 @@ void ProjectFilesModel::refreshDeviceState(const QString& localFile)
         return;
     const QList<int> roles{DeviceDiffersRole, DeviceReadAtRole};
     if (!localFile.isEmpty()) {
-        // Only a file of this project: asking the source for any other path
-        // would make it a node of its tree.
+        // Only rows the view has already read, found by name from the root.
+        // Asking the source for a path - QFileSystemModel::index(path) - makes
+        // nodes of a folder not read yet, which is then never read or
+        // watched: files added to it later were never shown.
         const auto path = QDir::cleanPath(QFileInfo(localFile).absoluteFilePath());
-        if (!inside(path, root_) || !QFileInfo::exists(path))
+        if (!inside(path, root_))
             return;
-        const auto index = mapFromSource(files_.index(path));
-        if (index.isValid())
-            Q_EMIT dataChanged(index, index, roles);
+        auto at = rootIndex();
+        for (const auto& part : QDir(root_).relativeFilePath(path).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+            if (canFetchMore(at))
+                return;
+            QModelIndex found;
+            for (int row = 0; row < rowCount(at) && !found.isValid(); ++row) {
+                const auto child = index(row, 0, at);
+                if (files_.fileName(mapToSource(child)).compare(part, pathCase) == 0)
+                    found = child;
+            }
+            if (!found.isValid())
+                return;
+            at = found;
+        }
+        if (at.isValid() && at != rootIndex())
+            Q_EMIT dataChanged(at, at, roles);
         return;
     }
     // Every row of every folder the view has opened.

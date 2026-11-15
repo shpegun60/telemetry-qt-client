@@ -20,6 +20,7 @@
 #include <QtCore/QDirIterator>
 #include <QtCore/QFileInfo>
 #include <QtCore/QItemSelectionModel>
+#include <QtCore/QPersistentModelIndex>
 #include <QtCore/QThread>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QMouseEvent>
@@ -162,12 +163,15 @@ QQuickItem* below(QQuickItem* from, const QString& name)
 }
 // The Project tree's row of a path relative to the project, its folders
 // read as the view would read them.
+// Persistent indexes: a folder read while this waits inserts and sorts rows.
 QModelIndex projectIndex(telemetry_client::ProjectFilesModel& files, const QString& relative)
 {
-    auto at = files.rootIndex();
+    QPersistentModelIndex at = files.rootIndex();
     for (const auto& part : relative.split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
-        QModelIndex found;
+        QPersistentModelIndex found;
         await([&] {
+            if (!at.isValid())
+                return false;
             if (files.canFetchMore(at))
                 files.fetchMore(at);
             for (int row = 0; row < files.rowCount(at); ++row) {
@@ -186,12 +190,15 @@ QModelIndex projectIndex(telemetry_client::ProjectFilesModel& files, const QStri
     return at;
 }
 // The names in a Project tree folder, once it is read.
-QStringList projectNames(telemetry_client::ProjectFilesModel& files, const QModelIndex& folder)
+QStringList projectNames(telemetry_client::ProjectFilesModel& files, const QModelIndex& folderIndex)
 {
     QStringList names;
+    const QPersistentModelIndex folder = folderIndex;
     if (files.canFetchMore(folder))
         files.fetchMore(folder);
     settle(400);
+    if (!folder.isValid())
+        return names;
     for (int row = 0; row < files.rowCount(folder); ++row)
         names << files.data(files.index(row, 0, folder), telemetry_client::ProjectFilesModel::NameRole).toString();
     return names;
