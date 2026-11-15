@@ -1,4 +1,4 @@
-// The Watchlist measured at 32 to 1024 values against the load profile (WL-6). MIT.
+// The Watchlist measured at 32 to 8192 values against the load profile (WL-6, WL-7). MIT.
 #include "Watchlist.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <integration/qt/ConnectionSession.hpp>

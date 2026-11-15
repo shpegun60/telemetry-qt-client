@@ -70,10 +70,17 @@ constexpr auto numbered(char first)
 constexpr auto valueNames = numbered<3, 64>('V');
 constexpr auto blockNames = numbered<3, 16>('S');
 constexpr auto rowNames = numbered<2, 8>('A');
+// Groups of 64 values: load00 to load99, then load100 to load127, so the
+// first 16 keep the names they had when the Watchlist held 1024 (WL-7).
+constexpr std::size_t groupCount = 128;
 constexpr auto groupNames = [] {
-    std::array<std::array<char, 7>, 16> names{};
-    for (std::size_t g = 0; g < names.size(); ++g)
-        names[g] = {'l', 'o', 'a', 'd', char('0' + g / 10), char('0' + g % 10), '\0'};
+    std::array<std::array<char, 8>, groupCount> names{};
+    for (std::size_t g = 0; g < names.size(); ++g) {
+        if (g < 100)
+            names[g] = {'l', 'o', 'a', 'd', char('0' + g / 10), char('0' + g % 10), '\0', '\0'};
+        else
+            names[g] = {'l', 'o', 'a', 'd', char('0' + g / 100), char('0' + g / 10 % 10), char('0' + g % 10), '\0'};
+    }
     return names;
 }();
 
@@ -107,7 +114,7 @@ constexpr auto makeCatalogs(std::index_sequence<Group...>)
     return telemetry::FieldCatalogTable{telemetry::group(groupNames[Group].data(), group<Group>)...,
                                         telemetry::group("structs", blocks), telemetry::group("arrays", rows)};
 }
-constexpr auto fields = makeCatalogs(std::make_index_sequence<16>{});
+constexpr auto fields = makeCatalogs(std::make_index_sequence<groupCount>{});
 constexpr telemetry::ServiceCatalogTable<> services{};
 constexpr telemetry::Model model{fields, telemetry::emptyCommands, services};
 constexpr telemetry::descriptor::Descriptor descriptor{model};
@@ -135,12 +142,12 @@ bool selfTest()
 {
     // Field ids are a group's position over an entry's: (group << 16) | entry.
     std::size_t found = 0;
-    for (std::uint32_t g = 0; g < 20; ++g)
+    for (std::uint32_t g = 0; g < groupCount + 4; ++g)
         for (std::uint32_t e = 0; e < 70; ++e)
             found += view.fieldTypeId((g << 16) | e).has_value() ? 1 : 0;
     const auto before = state.reads;
-    const bool readable = state.value<15, 63>() >= 1023.0f && state.block<15>().values[15] >= 255.0f &&
+    const bool readable = state.value<groupCount - 1, 63>() >= 8191.0f && state.block<15>().values[15] >= 255.0f &&
                           state.row<7>()[63] >= 511.0f && state.large()[1535] >= 1535.0f;
-    return found == 16 * 64 + 16 + 9 && readable && state.reads - before == 4 && !descriptorBytes.empty();
+    return found == groupCount * 64 + 16 + 9 && readable && state.reads - before == 4 && !descriptorBytes.empty();
 }
 } // namespace emulator::load

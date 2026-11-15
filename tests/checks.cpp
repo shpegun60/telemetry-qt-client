@@ -720,7 +720,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("lifecycle-control"), QStringLiteral("External control directory owned by the lifecycle runner"), QStringLiteral("directory")});
     arguments.addOption({QStringLiteral("watch-test"), QStringLiteral("Check 65-Field Watchlist, Stop, Individual reads and reconnect against a paused disposable emulator")});
     arguments.addOption({QStringLiteral("watch-measure"), QStringLiteral("Measure the Watchlist against the device's --watch-load profile (--rows, --mixed, --interval, --seconds); prints one JSON line")});
-    arguments.addOption({QStringLiteral("rows"), QStringLiteral("watch-measure: values to watch, 1 to 1024"), QStringLiteral("count"), QStringLiteral("32")});
+    arguments.addOption({QStringLiteral("rows"), QStringLiteral("watch-measure: values to watch, 1 to 8192"), QStringLiteral("count"), QStringLiteral("32")});
     arguments.addOption({QStringLiteral("mixed"), QStringLiteral("watch-measure: whole structs and arrays first, then scalars")});
     arguments.addOption({QStringLiteral("interval"), QStringLiteral("watch-measure: the polling interval, 0 for continuous"), QStringLiteral("ms"), QStringLiteral("1000")});
     arguments.addOption({QStringLiteral("seconds"), QStringLiteral("watch-measure: how long to measure after a 3 s warm-up"), QStringLiteral("seconds"), QStringLiteral("20")});
@@ -930,7 +930,7 @@ int main(int argc, char** argv)
             measure.scroll = arguments.isSet(QStringLiteral("scroll"));
             if (arguments.isSet(QStringLiteral("cache-buffer")))
                 measure.cacheBufferPx = arguments.value(QStringLiteral("cache-buffer")).toInt();
-            if (measure.rows < 1 || measure.rows > 1024 || measure.intervalMs < 0 || measure.seconds < 1)
+            if (measure.rows < 1 || measure.rows > 8192 || measure.intervalMs < 0 || measure.seconds < 1)
                 return false;
             return runWatchMeasure(connection, device, window, host, devicePort, measure);
         }

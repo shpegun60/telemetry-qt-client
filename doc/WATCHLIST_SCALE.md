@@ -2,10 +2,11 @@
 
 The owner asked on 14 November 2026 what the Watchlist does with many values
 ("what if it had 100,000 parameters?"), and whether it reads them in the best
-way the protocol allows. The Watchlist holds at most 1024 values
+way the protocol allows. The Watchlist held at most 1024 values
 (`watchlistRowLimit`). This note gives the numbers measured at 32, 256 and 1024
-values, what owns a cycle's time, and what would change it. Raising the limit
-is for the owner to decide on these numbers; nothing here changes it.
+values, what owned a cycle's time, and what would change it. On these numbers
+the owner raised the limit to 8192 the next day (WL-7); the section "At 4096
+and 8192 values" measures it.
 
 ## How it was measured
 
@@ -113,12 +114,47 @@ line ("A cycle of 1,024 values takes 160 ms") says the same in the window.
     session already has `pumpSoon` for some paths).
   - It is an SDK change, for the owner to decide. Expected: a 1024-value
     cycle near the wire's own time on TCP.
-- **More rows.** Nothing measured here argues against more than 1024 rows on
-  TCP: the cycle time and the GUI lag would grow in proportion. The limits are
+- **More rows.** Measured since (WL-7, the section below): 8192 rows on TCP
+  grow the cycle in proportion and leave the GUI responsive. The limits left are
   elsewhere:
   - the row model and the tree of rows (not measured beyond 1024);
   - recording, not measured;
   - a serial link's bytes.
+
+## At 4096 and 8192 values (WL-7)
+
+On 15 November 2026 the owner let the Watchlist grow past 1024 values, and it
+now holds 8192 (`watchlistRowLimit`). The same runner measured 32 to 8192
+values, with the load profile grown to 8192 `f32` values in 128 groups of 64
+(`load00.V00` to `load127.V63`; the first 16 groups keep their names). The
+client was built with the SDK at #62, where an exchange no longer waits for the
+session's 5 ms timer, and the UX library at WL-7. The machine was also building
+and running other checks during part of the run, so the processor shares are
+upper bounds. Raw results: [results.json](evidence/watchlist-scale-wl7-2026-11-15/results.json)
+and [results.md](evidence/watchlist-scale-wl7-2026-11-15/results.md).
+
+| Values | Kind | Interval | Cycle (median) | Period achieved | Exchanges a cycle | Client processor | GUI lag p95 / max |
+|---|---|---|---|---|---|---|---|
+| 1024 | scalars | 1000 ms | 44 ms | 1000 ms | 32 ReadMany | 8.1 % | 1 / 5 ms |
+| 1024 | scalars | continuous | 45 ms | 46 ms | 32 ReadMany | 95.6 % | 2 / 4 ms |
+| 4096 | scalars | 1000 ms | 163 ms | 1000 ms | 128 ReadMany | 17.9 % | 1 / 3 ms |
+| 4096 | scalars | 250 ms | 161 ms | 250 ms | 128 ReadMany | 64.8 % | 1 / 4 ms |
+| 4096 | mixed | 1000 ms | 145 ms | 1000 ms | 104 ReadMany, 1 Batch | 14.9 % | 1 / 4 ms |
+| 8192 | scalars | 1000 ms | 371 ms | 1000 ms | 256 ReadMany | 35.1 % | 1 / 6 ms |
+| 8192 | scalars | 250 ms | 385 ms | 500 ms, behind | 256 ReadMany | 79.7 % | 2 / 9 ms |
+| 8192 | scalars | continuous | 340 ms | 347 ms | 256 ReadMany | 96.8 % | 2 / 8 ms |
+| 8192 | mixed | 1000 ms | 337 ms | 1000 ms | 232 ReadMany, 1 Batch | 35.0 % | 1 / 5 ms |
+
+What it shows:
+- A cycle grows in proportion to the values: about 44 µs a value on TCP to
+  127.0.0.1, 1024 values in 44 ms and 8192 in 340-370 ms. The ~5 ms timer of
+  the earlier table is gone (1024 scalars: 158 ms then, 44 ms now).
+- 8192 values keep a one-second interval with room to spare; a 250 ms interval
+  is not kept above about 3000 values, and the Watchlist says it is behind.
+- The window stays responsive at every size: the GUI thread's p95 lag is 1-2 ms
+  and its worst 9 ms.
+- The client's processor share at one second grows with the values, 8 % at 1024
+  and 35 % at 8192; most of it is decoding and the rows' updates, not the wire.
 
 ## The timer experiment
 

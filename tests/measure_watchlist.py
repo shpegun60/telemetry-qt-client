@@ -1,6 +1,6 @@
-"""Measure the Watchlist at 32, 256 and 1024 values (WL-6).
+"""Measure the Watchlist at 32 to 8192 values (WL-6, WL-7).
 
-For every combination of values (32, 256, 1024), kind (scalars only, or mixed:
+For every combination of values (32, 256, 1024, 4096, 8192), kind (scalars only, or mixed:
 whole structs and arrays first) and interval (1000 ms, 250 ms, continuous),
 starts the standalone device with its --watch-load profile and runs the
 client's --watch-measure against it: a 3 s warm-up, then the measured run.
@@ -96,7 +96,7 @@ def run(args):
     demand(emulator.is_file() and client.is_file(), 'Both built programs are required')
     output.mkdir(parents=True)
     environment = qt_test_environment()
-    sizes = [32] if args.quick else args.rows or [32, 256, 1024]
+    sizes = [32] if args.quick else args.rows or [32, 256, 1024, 4096, 8192]
     intervals = [1000] if args.quick else [1000, 250, 0]
     seconds = 3 if args.quick else args.seconds
     results = []
