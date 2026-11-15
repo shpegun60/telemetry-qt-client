@@ -1,6 +1,9 @@
 // Real localhost Watch -> owned completion -> project SQLite, no GUI. MIT.
 #include "WatchRecording.hpp"
+#include "HistoryView.hpp"
+#include "ProjectRecordings.hpp"
 #include "ProjectState.hpp"
+#include "RecordingHistory.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
@@ -395,6 +398,129 @@ void fatalRefusal(const QString& root)
     (void)db.query(QStringLiteral("DROP TRIGGER reject_sample"));
     f.once(); // explicit acknowledgement permits a new run; no automatic resume
 }
+// A database a program writes: its writer's lock is held until stopped.
+struct OtherWriter {
+    RecordingStore store;
+    explicit OtherWriter(const QString& projectRoot)
+    {
+        RecordingContext context;
+        context.projectRoot = QFileInfo(projectRoot).canonicalFilePath();
+        context.relativeDatabase = QStringLiteral("devices/source_other/recordings/history.sqlite");
+        context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        context.sourceId = QStringLiteral("other");
+        context.sourceConfidence = QStringLiteral("connection-local");
+        context.startedUtcMs = 1000;
+        auto& session = context.initialSession;
+        session.key = 1; session.nativeSession = QStringLiteral("1"); session.admission = QStringLiteral("1");
+        session.fingerprint = QByteArray(8, 'o'); session.utcMs = 1000;
+        session.fields = {{1, QStringLiteral("other"), QStringLiteral("Value"), RecordedScalar::U8, false}};
+        CHECK(store.start(context));
+        CHECK(await([&] { return store.progress().state == RecordingStore::State::Recording; }));
+    }
+    void stop()
+    {
+        CHECK(store.stop());
+        CHECK(await([&] { return store.progress().state == RecordingStore::State::Finished; }));
+    }
+};
+qint64 number(const QVariantMap& survey, const char* key) { return survey.value(QLatin1String(key)).toLongLong(); }
+// Clear recordings: refused while recording, with the reason; then every
+// recording of the project is gone - each database, its sidecars and its
+// lock - after Trend let it go and the reader closed its connection; a
+// database a program still writes, and one that is not a recording, stay.
+void clearRecordings(const QString& root)
+{
+    Fixture f(root);
+    HistoryReader reader;
+    HistoryView history(&f.project, &reader);
+    ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
+    auto survey = recordings.survey();
+    CHECK(number(survey, "recordings") == 0 && number(survey, "runs") == 0 &&
+          survey.value(QStringLiteral("refusal")).toString().isEmpty() &&
+          survey.value(QStringLiteral("root")).toString() == f.project.rootPath());
+    f.once();
+    f.once();
+    // A database in a recordings folder that is not a recording.
+    const auto foreign = QDir(QFileInfo(f.path).absolutePath()).filePath(QStringLiteral("notes.sqlite"));
+    {Database notes(foreign); (void)notes.query(QStringLiteral("CREATE TABLE notes(text)"));}
+    // Trend follows the recording: the reader holds a connection to it.
+    CHECK(history.open(f.path) && await([&] { return !history.busy() && history.hasDatabase() && !history.series().isEmpty(); }));
+    history.setFollow(true);
+    CHECK(await([&] { return !history.busy(); }) && reader.statistics().open == 1);
+    survey = recordings.survey();
+    CHECK(number(survey, "recordings") == 1 && number(survey, "runs") == 2 && number(survey, "others") == 1 &&
+          number(survey, "bytes") >= QFileInfo(f.path).size() && !survey.value(QStringLiteral("size")).toString().isEmpty());
+    // While recording: refused with the reason, nothing touched.
+    f.provider->setWatchIntervalMs(50);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 1; }));
+    CHECK(recordings.survey().value(QStringLiteral("refusal")).toString().contains(QStringLiteral("Stop it first")));
+    CHECK(!recordings.clear(f.project.rootPath()) && recordings.error().contains(QStringLiteral("never stops a recording")) &&
+          !recordings.clearing() && QFileInfo::exists(f.path) && f.recording->busy());
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }));
+    // A question about another project is not answered for this one.
+    CHECK(!recordings.clear(f.project.rootPath() + QStringLiteral("/elsewhere")) && QFileInfo::exists(f.path));
+    // Another program's recording, still being written, is kept and named.
+    OtherWriter other(f.project.rootPath());
+    const auto otherPath = f.project.filePath(QStringLiteral("devices/source_other/recordings/history.sqlite"));
+    CHECK(number(recordings.survey(), "recordings") == 2);
+    int cleared = 0;
+    bool complete = false;
+    QObject receiver;
+    QObject::connect(&recordings, &ProjectRecordings::cleared, &receiver, [&](bool value) { ++cleared; complete = value; });
+    CHECK(recordings.clear(f.project.rootPath()) && recordings.clearing());
+    CHECK(await([&] { return cleared == 1; }) && !recordings.clearing());
+    CHECK(!complete && recordings.result().startsWith(QStringLiteral("Cleared 3 runs (")) &&
+          recordings.result().contains(QStringLiteral("another program is writing")));
+    for (const auto* suffix : {"", "-wal", "-shm", "-journal", ".lock"})
+        CHECK(!QFileInfo::exists(f.path + QLatin1String(suffix)));
+    CHECK(QFileInfo::exists(foreign) && QFileInfo::exists(otherPath));
+    // Trend let the file go: no database, no series; the reader holds nothing.
+    CHECK(!history.hasDatabase() && history.series().isEmpty() && !history.follow() && reader.statistics().open == 0);
+    // The last run's path and counters went with its file.
+    CHECK(f.recording->databasePath().isEmpty() && f.recording->committed() == QStringLiteral("0"));
+    other.stop();
+    CHECK(recordings.clear(f.project.rootPath()) && await([&] { return cleared == 2; }));
+    CHECK(complete && recordings.result().startsWith(QStringLiteral("Cleared 1 run (")) && !QFileInfo::exists(otherPath) &&
+          !QFileInfo::exists(otherPath + QStringLiteral(".lock")) && !QFileInfo::exists(QFileInfo(otherPath).absolutePath()));
+    // Nothing left to clear; the next run starts a new file of its own.
+    CHECK(number(recordings.survey(), "recordings") == 0);
+    CHECK(recordings.clear(f.project.rootPath()) && await([&] { return cleared == 3; }) &&
+          complete && recordings.result() == QStringLiteral("There were no recordings to clear."));
+    f.once();
+    Database db(f.path);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM runs")).toInt() == 1);
+}
+// The same with every file of the recording past MAX_PATH (260) on Windows.
+// The project root stays below 236 characters: past that the project's own
+// lock (.telemetry/project.lock) is a ProjectState matter, not this one's.
+void clearDeep(const QString& root)
+{
+    auto deep = root;
+    for (int i = 0; deep.size() < 180; ++i)
+        deep += QStringLiteral("/deep-clear-") + QString::number(i);
+    if (deep.size() < 215) deep += u'/' + QString(214 - deep.size(), u'p');
+    CHECK(deep.size() >= 200 && deep.size() < 236);
+    CHECK(QDir().mkpath(QFileInfo(deep).absolutePath()));
+    Fixture f(deep);
+    CHECK(f.path.size() > 260);
+    HistoryReader reader;
+    HistoryView history(&f.project, &reader);
+    ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
+    f.once();
+    CHECK(history.open(f.path) && await([&] { return !history.busy() && !history.series().isEmpty(); }) &&
+          reader.statistics().open == 1);
+    CHECK(number(recordings.survey(), "runs") == 1);
+    bool complete = false, done = false;
+    QObject receiver;
+    QObject::connect(&recordings, &ProjectRecordings::cleared, &receiver, [&](bool value) { done = true; complete = value; });
+    CHECK(recordings.clear(f.project.rootPath()) && await([&] { return done; }));
+    CHECK(complete && recordings.result().startsWith(QStringLiteral("Cleared 1 run (")));
+    for (const auto* suffix : {"", "-wal", "-shm", "-journal", ".lock"})
+        CHECK(!QFileInfo::exists(f.path + QLatin1String(suffix)));
+    CHECK(!history.hasDatabase() && reader.statistics().open == 0);
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -422,6 +548,8 @@ int main(int argc, char** argv)
     stopAccepted(path("stop-accepted"));
     disconnectAccepted(path("disconnect-accepted"));
     fatalRefusal(path("fatal-refusal"));
+    clearRecordings(path("clear-recordings"));
+    clearDeep(path("clear-deep"));
     CHECK(warnings == 0);
     QTextStream(stdout) << "Watch recording checks=" << checks << " warnings=" << warnings
         << " artifacts=" << artifacts.path() << Qt::endl;

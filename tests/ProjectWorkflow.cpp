@@ -4,6 +4,7 @@
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/FileContent.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
@@ -240,15 +241,34 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
             }
         });
     const auto releaseRetirementObserver = qScopeGuard([&] { QObject::disconnect(retirementObserver); });
+    // The workspace's steps are a project's (UR-1): a switch with none to
+    // lose says nothing of them.
+    auto* statusBar = named(root, "statusPassing");
+    const auto said = [&] { return statusBar ? statusBar->property("text").toString() : QString(); };
+    app.workspaceHistory().clear();
     check(call(root, "activateProject", second, true).toBool() &&
           await([&] { return !root->property("projectChanging").toBool() && app.project().rootPath() == QFileInfo(second).canonicalFilePath(); }) &&
           app.openFiles().count() == 0, "a second project has its own files and layout without reconnecting");
+    check(statusBar && !said().contains(QStringLiteral("Earlier changes")),
+          "a project switch with no steps to lose says nothing of Undo");
     check(observedRetirements == documentsBeforeClose && retiredBeforeRows,
           "content, Viewer and nested inspector models retire synchronously before each row removal");
     QObject::disconnect(retirementObserver);
+    // A step of this project's: the switch drops it, and says so once.
+    telemetry::ux::UndoHistory::declareKind(QStringLiteral("check.project"));
+    telemetry::ux::UndoFunctions target([](const QString&, const QVariantMap&, const QStringList&) {
+        return telemetry::ux::UndoOutcome{};
+    }, [] { return QString(); });
+    app.workspaceHistory().record(QStringLiteral("Add device.Voltage to the Watchlist"),
+                                  {telemetry::ux::UndoPart{&target, QStringLiteral("check.project"),
+                                                           {{QStringLiteral("k"), 0}}, {{QStringLiteral("k"), 1}}}});
+    const bool stepBefore = app.workspaceHistory().canUndo();
     check(call(root, "activateProject", first, false).toBool() &&
           await([&] { return !root->property("projectChanging").toBool() && app.openFiles().count() == 2; }) &&
           app.project().name() == QStringLiteral("Voltage bench"), "Open project restores name and local documents");
+    check(stepBefore && app.workspaceHistory().count() == 0 &&
+          said() == QStringLiteral("Opened Voltage bench. Earlier changes can no longer be undone."),
+          "the other project's steps go with it, said once in the status line");
     check(!app.connection().ready() && !app.device().watchActive(), "restoring a workspace never starts a device or polling");
     call(root, "showPanelByName", QStringLiteral("files"));
     auto* localTree = qobject_cast<QQuickItem*>(named(root, "projectFilesTree"));

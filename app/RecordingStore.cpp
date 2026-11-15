@@ -407,6 +407,18 @@ bool RecordingStore::start(RecordingContext context, RecordingLimits limits)
     Q_EMIT changed();
     return true;
 }
+bool RecordingStore::reset()
+{
+    Q_ASSERT(QThread::currentThread() == thread());
+    const auto state = progress().state;
+    if ((thread_ && thread_->isRunning()) ||
+        (state != State::Idle && state != State::Finished && state != State::Failed)) return false;
+    if (thread_) { thread_->wait(); delete thread_; thread_ = nullptr; }
+    // A notification still queued for the old run finds another state_ and stops.
+    state_ = std::make_shared<Shared>();
+    Q_EMIT changed();
+    return true;
+}
 bool RecordingStore::beginSession(RecordedSession session)
 {
     Q_ASSERT(QThread::currentThread() == thread());

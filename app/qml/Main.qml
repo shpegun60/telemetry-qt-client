@@ -95,6 +95,8 @@ ApplicationWindow {
         workspace: workspaceState
         project: window.activeProject
         projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
+                     || projectRecordings.clearing
+        recordings: projectRecordings
         watchOperationActive: watchRecording.busy
         watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
         watchStopHandler: function() { window.stopRecordedWatch() }
@@ -102,6 +104,7 @@ ApplicationWindow {
         onOpenProjectRequested: window.chooseProject(false)
         onSaveProjectRequested: window.saveProject()
         onProjectSettingsRequested: projectSettings.open()
+        onClearRecordingsRequested: clearRecordings.ask()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
@@ -122,6 +125,12 @@ ApplicationWindow {
         commands: workspaceActions
         views: workspaceViews
         hostWindow: window
+    }
+
+    ClearRecordings {
+        id: clearRecordings
+        recordings: projectRecordings
+        onFinished: function(text, complete) { window.logEvent(text, !complete, qsTr("History")) }
     }
 
     EndpointDiscardDialog {
@@ -211,6 +220,7 @@ ApplicationWindow {
 
     menuBar: AppMenuBar {
         controller: connectionController
+        history: workspaceHistory
         session: connection
         provider: device
         commands: workspaceActions
@@ -234,6 +244,7 @@ ApplicationWindow {
     }
 
     footer: StatusBar {
+        id: statusBar
         controller: connectionController
         session: connection
         provider: device
@@ -421,6 +432,7 @@ ApplicationWindow {
                     sourceComponent: TrendContent {
                         watchlistShown: watchDock.isOpen
                         onShowWatchlistRequested: workspaceViews.show("watch")
+                        onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                     }
                 }
                 Label {
@@ -1113,6 +1125,12 @@ ApplicationWindow {
             // Transfers were drained and edits resolved before publishing the
             // new storage root. A project change never reconnects or polls.
             while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            // The steps were the other project's: they go, said only when
+            // there were any (UR-1).
+            const lost = workspaceHistory.count > 0
+            workspaceHistory.clear()
+            if (lost)
+                statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
             window.deviceVersions = ({})
             window.externalPending = ({})
             window.chosenDownloadFolder = ""

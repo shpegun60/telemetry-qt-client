@@ -431,6 +431,15 @@ QString WatchRecording::unsavedTerminalJson() const
         {QStringLiteral("rows"), rows}};
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Indented));
 }
+bool WatchRecording::forgetFinished()
+{
+    if (busy_ || updating_ || !store_.reset()) return false;
+    runId_.clear();
+    unrecorded_ = 0;
+    if (!unsaved_) error_.clear();
+    Q_EMIT changed();
+    return true;
+}
 bool WatchRecording::discardUnsavedTerminal()
 {
     if (busy_ || !unsaved_) return false;

@@ -86,7 +86,8 @@ Accepted is distinct from committed. Transactions contain at most 64 frames and
 also commit when idle. WAL and `synchronous=FULL` are checked. Stop is requested
 after accepted device work has drained, then acknowledges the final commit.
 Destruction joins the storage worker; an OS-blocked filesystem is not a bounded
-shutdown guarantee. No automatic retention/deletion is implemented.
+shutdown guarantee. Nothing is ever removed automatically: the user removes a
+recording by file, or all of a project's with Clear recordings (below).
 
 A failed SQL transaction reports accepted-but-uncommitted sequence ranges in
 `RecordingStore::Progress`. This differs from a terminal response refused by
@@ -97,10 +98,57 @@ that a fatal filesystem error can retain every failed frame in memory.
 
 ## Readonly history
 
-`RecordingHistory` owns a separate readonly worker connection and allows one
-outstanding query. It never refers to a provider, Session or device. Queries
-use a checked existing database under the current project; missing files are
-not created. They validate application/schema identity and scalar metadata.
+`HistoryReader` is the program's one reader of recordings (LP-1, slice 7). It
+never refers to a provider, Session or device. App owns one and Trend reads
+through it; the live Plot's scroll into this run's recording (LP-1's next
+slice) is to read through the same one.
+
+- **One worker thread**, started at the first query and kept until the reader
+  goes. Queries run on it one at a time, in the order they were asked.
+- **One readonly connection per database**, opened at its first query and
+  reused by every later one: `QSQLITE_OPEN_READONLY`, `query_only`, a 1 s busy
+  timeout, the extended-length name on Windows. Each query is its own read
+  transaction, rolled back at its end, so it sees what was committed before it
+  began and never holds a snapshot between queries.
+- **The schema is checked once per connection**, and again only when the file's
+  schema cookie, `user_version` or `application_id` changed since: three
+  header reads per query instead of a dozen statements. A later run's upgrade
+  of the file is noticed that way.
+- **A connection is reused only for the file it opened**: the same project
+  root, a `devices/<source>/recordings/<name>.sqlite` name, and the file still
+  there (and, off Windows, the same device and inode). Anything else, and any
+  failed query, closes it; the next query checks the path in full and opens
+  afresh.
+- **An unused connection closes after 5 s**, so a recording nobody looks at is
+  not held open: Windows refuses to remove, rename or replace a file SQLite has
+  open.
+- **Consumers and lanes.** A query is asked for a consumer (a QObject on the
+  owner thread) and a lane of its own, a curve say. A newer query on the same
+  consumer and lane takes the place, and the turn, of one that has not started;
+  the older one finishes `superseded` and `cancelled`. `cancel()` reaches one
+  lane or all of a consumer's, queued or running (a running query stops at its
+  next row). A result reaches its consumer through the consumer's own event
+  queue, never after the consumer or the reader is gone.
+- **`release(root, done)`** cancels every query under a project root, closes
+  every connection there and then calls `done`; until `done` has returned no
+  query under that root runs (they finish with "The project's recordings are
+  being cleared."). Clear recordings removes the files from inside `done`.
+- **Columns.** A range (RawRange, PlotRange, LatestPlot) can come back as three
+  flat arrays, `HistoryColumns`: the time in monotonic ns, the plotted value
+  (NaN for a gap or a value that cannot be plotted) and a flags byte (break,
+  boundary, gap kind), the same rows in the same order as the points the same
+  query returns in the Points shape. Trend asks for columns; a cursor query
+  always answers with its one exact point. Exact bytes and statuses stay with
+  the points.
+
+`RecordingHistory` keeps its contract over this reader for HistoryView: one
+outstanding query (`query()` returns 0 while busy), `changed()` then
+`finished()`, a cancel up to the moment of delivery, the same refusal and
+error messages. With no reader given it has one of its own.
+
+Queries use a checked existing database under the current project; missing
+files are not created. They validate application/schema identity and scalar
+metadata.
 
 Results retain exact raw bytes and separate status domains. Raw range queries
 have keyset continuation; nearest-sample queries use a deterministic earlier
@@ -139,6 +187,87 @@ without another SQL query. These numeric display coordinates do not replace
 the exact raw bytes in SQLite or the cursor result. Staged updates temporarily
 retain the previous complete view until the replacement is ready.
 
+## Clearing recordings
+
+`ProjectRecordings` owns **Clear recordings** (File menu and command palette;
+the window's journey is in [Watch history](HISTORY.md#clear-recordings)).
+
+- `survey()` lists the open project's recordings for the question: every
+  `devices/<source>/recordings/<name>.sqlite` (the reader's naming rule, links
+  refused) whose `application_id` is the recording format's, with its runs
+  counted and its size on disk (database and sidecars). Other `.sqlite` files
+  there are counted apart and stay. Each file is read through a readonly
+  connection of its own, closed before `survey()` returns.
+- `clear(root)` refuses while this program records (it never stops a
+  recording), and when the project changed since the question. Otherwise Trend
+  lets its database go and `HistoryReader::release` closes every connection
+  under the project; the files are removed in `release`'s callback, while no
+  query there can run.
+- For each recording: its writer's lock (`<name>.sqlite.lock`, under the
+  extended-length name RecordingStore takes it by) is taken first, so no
+  recorder opens the file meanwhile; a lock already held means another program
+  is writing it, and it stays. The database is removed first: if anything else
+  holds it open, Windows refuses and nothing of it is touched. Then its `-wal`,
+  `-shm` and `-journal`, then the lock; an emptied `recordings` folder and its
+  emptied source folder go too.
+- WatchRecording forgets the last run's path and counters when its file was
+  removed (`RecordingStore::reset`), so Trend no longer reports a run that is
+  gone.
+
+## Reading cost
+
+`telemetry-history-measure` (tests/HistoryMeasure.cpp) records N curves through
+RecordingStore, opens them in the production HistoryView and window, keeps a
+live tail coming and measures Follow: each refresh's wall time, the GUI
+thread's busy time (every event it delivers, timed) and the process's
+processor time. With `--digest` it also hashes every field of 76 reader
+results over a fixed recording, so two builds can be shown to read the same.
+
+Measured on 15 November 2026 on the development PC (Windows 11, Qt 6.12.0
+MinGW, Release; SQLite 3.53.4 as Qt bundles it), 16 F64 curves in the
+production window, Follow on, the live tail still being written. "Reader only"
+is the persistent reader with the old SQL, built to tell its share from the
+SQL's. Medians, with p95 in brackets.
+
+| | origin/main | reader only | this reader |
+| --- | --- | --- | --- |
+| 10 Hz, 60 s recorded: a refresh, wall | 128 (199) ms | 60 (68) ms | 25 (29) ms |
+| ... GUI thread per refresh | 14.7 ms | 7.0 ms | 7.8 ms |
+| ... processor per refresh | 124 ms | 72 ms | 42 ms |
+| ... the process, of one core | 24.8 % | 14.4 % | 8.4 % |
+| 100 Hz, 10 s recorded, then 60 s: a refresh, wall | 4,097 (6,860) ms | 3,284 (8,665) ms | 107 (139) ms |
+| ... GUI thread per refresh | 75 ms | 61 ms | 55 ms |
+| ... processor per refresh | 5,371 ms | 5,041 ms | 160 ms |
+| ... the process, of one core | 107 % | 109 % | 32 % |
+| 16 whole ranges of 1,000 rows each (adding the 16th curve) | not measured | 1,020 ms | 268 ms |
+
+- **Where the time went.** Before, every curve of every refresh started a
+  thread, opened a connection and checked the schema: about half of a 10 Hz
+  refresh. At 100 Hz the SQL dominated: a page's gap lookup asked, for every
+  batch in range, whether the batch had a row of the series, through
+  `sample_time`'s (run, session, field) prefix - every sample of the series. A
+  page cost batches x samples, so a refresh grew with the recording: 4 s after
+  10 s of recording, and a view of 16 curves opened on a 10-minute recording
+  did not get past its third curve in a minute. The lookup now asks only for
+  a batch with a recorded gap, through the primary key (run, sequence); and a
+  page holds 4,096 rows instead of 256, because each page sorts the range's
+  remaining rows (16 whole ranges of 6,000 rows: 3.2 s at 256, 0.5 s at 4,096).
+- **During Follow the reader opened no connection, ran no schema check and
+  started no thread**: 16 queries per refresh on one connection (`queries`,
+  `connectionsOpened`, `schemaChecks`, `threadsStarted` in the tool's output).
+- **The same results.** The digest of 76 reader results (every field of every
+  point, series and continuation) is `653ef2c6...4d4` from origin/main and from
+  this reader.
+- **What is left is the GUI thread.** At 100 Hz each refresh publishes about
+  16,000 points, one QVariantMap each, and QML walks them: 55 ms of the GUI
+  thread a refresh, 12 % of it at two refreshes a second; 136 ms a refresh on
+  a 10-minute recording (not explained). That is HistoryView's and
+  HistoryPlot's, for Trend drawn by the Plot's component (LP-1's slice 9).
+- **Long ranges are still slow.** 16 whole ranges of 60,000 rows each take
+  21 s: each page still sorts what remains of the range. That is TR-3's work
+  (rollups, deferred), not Follow's: Follow of the same recording refreshes in
+  262 (305) ms.
+
 ## Checks
 
 `telemetry-recording-store-checks` is a maintained headless Core/Sql target,
@@ -149,13 +278,28 @@ reopening an unclean run, path/schema refusal and owner destruction.
 
 `telemetry-recording-history-checks` covers raw ranges, extrema, gaps, exact
 cursor values, bounded continuation, WAL visibility, cancelled and obsolete
-results, missing/schema refusals and owner destruction.
+results, missing/schema refusals and owner destruction. For the persistent
+reader it also checks: one thread and one connection across 60 queries, with
+one schema check and a second after the schema changed; a file that stops
+being a recording refused at once and its connection closed; an idle
+connection closed and the file renameable; superseding in place on one lane,
+a cancel reaching one lane, a consumer gone never called; columns equal to
+points, row by row, for every range mode, numeric and categorical; `release()`
+(done never inside the call, the file renameable inside it, a query there
+refused, one asked just before cancelled); and in a project past MAX_PATH,
+every file of the recording removable once released.
 `telemetry-watch-recording-checks` uses a real localhost TCP device and checks
 startup refusal, Stop/disconnect after accepted work and storage refusal with
-an original response retained. `telemetry-history-view-checks` covers the
+an original response retained, and Clear recordings: the survey, the refusal
+while recording (the recording carries on), a question about another project
+refused, another writer's recording kept and named, every file of a cleared
+recording gone with Trend and the reader holding nothing, the next run in a new
+file, and the same past MAX_PATH. `telemetry-history-view-checks` covers the
 readonly presentation and project boundary. The native window option
 `--recording-window-check` covers project choice, cancellation, chosen Fields,
-Start/Stop and Close/drain.
+Start/Stop and Close/drain, and Clear recordings through its action and
+dialog: the question's words, Cancel, the destructive button, the files gone,
+Trend empty, and the refusal while recording.
 
 These host checks do not establish physical hardware, power-loss, disk-full or
 long-duration throughput qualification. Exact counts and final aggregate
