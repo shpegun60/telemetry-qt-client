@@ -912,6 +912,45 @@ gave the words. There are two places only, **the device** and **the project**.
   the description, and the reasons changing as a project opens, the emulated
   device connects and files are chosen.
 
+### A descriptor that cannot be read, and values.bin beside it (FL-1b)
+
+What the architect found (verified in the code, 15 November 2026): editing is
+hex-only and in memory, for every file; Save writes the copy in the project
+only, then decodes it again. A hex edit of the descriptor breaks its FNV-1a
+fingerprint, which the SDK's parser checks over every byte, so the saved copy
+no longer reads - the error the owner saw. The live session is unaffected: it
+keeps the bytes it read at connect. The descriptor is never written to the
+device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
+
+- **The reason in words**, the same list as the files-only card's above
+  (`DescriptorContent::check` and `phrase` in telemetry-ux): `it is empty`;
+  `it is N bytes, more than the 4194304 bytes this program accepts`; `it is
+  version N; this program reads version 3`; `it ends early, at byte N`; `its
+  fingerprint does not match its content`; otherwise `its bytes are not laid out
+  as a descriptor (at byte N)`, with the byte only where the header shows it.
+  No status numbers: "not a descriptor this program reads (status 1, error 3)"
+  is gone.
+- **In the viewer**, over the bytes: "This descriptor cannot be read: its
+  fingerprint does not match its content, so it was changed after it was built.
+  It is shown as Hex." - the designer's words; "It is shown as Text." for an
+  empty file, which reads as text.
+- **values.bin** never waits for a broken neighbour: the descriptor beside it
+  is taken only when it reads, then the connected device's of the same
+  fingerprint, then one in a device's folder that reads. With none it says
+  "values.bin cannot be decoded: telemetry/descriptor.bin beside it cannot be
+  read." where it otherwise says that no descriptor with this fingerprint was
+  found. The designer's alternative, a [Decode with the connected device's
+  descriptor] button, is not needed: the connected device's descriptor is used
+  by itself whenever its fingerprint is the file's, and never otherwise.
+- The files-only card still shows the SDK's own English sentence
+  (`ConnectionSession::limitationText`); giving it these words needs the
+  rejected descriptor's bytes from the SDK, which this slice does not change.
+- Checked by telemetry-ux `device_files` (every phrase, the viewer's sentence,
+  values.bin with and without a descriptor in the context) and by
+  `--file-lifecycle-check`: a descriptor copy changed on disk and read again
+  shows the sentence, and values.bin beside it is read with the connected
+  device's descriptor.
+
 ## Slices from here
 
 | Slice | What |
@@ -943,3 +982,4 @@ gave the words. There are two places only, **the device** and **the project**.
 | F-4 follow-ups | From the reviews of F-4d: whether a files-only device may be written to or renamed (both need changes allowed, which needs a ready connection today) and one shared reason for Write and Rename; the enums QML matches by number registered for QML (pinned by `static_assert` until then); the grid's own menu gated while a write waits; a check of Write after a reconnect and of a rename cut by a disconnect; a "write incomplete" mark kept across reconnects; the status-bar line while writing (not needed while the panel comes forward); a kept previous version of the device's file, to write back |
 | F-5 | Done (telemetry-sdk #56): the SDK document `doc/DeviceFileConventions.md` - every file under `/telemetry/`, who makes it, what a connection does when one is missing or wrong (TCP and serial), the order of a file table, what a host may write, the rules for a device's own file names, the limits. Writing it found and fixed: the session's write guard named the whole `/telemetry/` folder and would have refused an RPC mailbox, now the six protocol files by name (`ConnectionSession::protocolFile`); an identity never set read as broken, now as none; the code generator's default path without `.bin`. Here: Write to the device is off for those six files, its tooltip first - "/telemetry/identity.bin holds the device's name: use Device › Rename the device…", the others "is one of the connection's own files and is not written from here" (the designer's words and order); telemetry-ux no longer queues such a write and no longer calls the session's refusal a dropped connection |
 | FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |
+| FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |

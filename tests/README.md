@@ -109,8 +109,12 @@ with mouse and key events.
   project and connects the emulated device in its own process. It checks that
   the Files explorer's header buttons are shown with the pointer away, and that
   each disabled one says why - in brackets in its tooltip on hover, and as its
-  accessible description - as the project and the connection come. With
-  `--screenshot` it saves the header before and after.
+  accessible description - as the project and the connection come. It then
+  opens the device's descriptor, changes a byte of the copy on disk and reads
+  it again: the viewer must say why in words (its fingerprint no longer
+  matches), and values.bin beside it must still be read with the connected
+  device's descriptor. With `--screenshot` it saves the header before and
+  after, and the changed descriptor.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,

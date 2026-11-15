@@ -268,5 +268,55 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         selection->clearCurrentIndex();
     }
     shot("-header-connected.png");
+
+    // FL-1b: the owner's case - a descriptor copy changed in the project no
+    // longer reads. It says why in words, and values.bin beside it is still
+    // read with the connected device's descriptor.
+    auto& open = app.openFiles();
+    const auto openDevice = [&](const char* path) {
+        call(root, "openDeviceFile", files.fileAt(files.indexOfPath(QString::fromLatin1(path))));
+    };
+    const auto deviceFolder = call(root, "deviceFolder").toString();
+    const auto descriptorCopy = QDir(deviceFolder).filePath(QStringLiteral("telemetry/descriptor.bin"));
+    const auto valuesCopy = QDir(deviceFolder).filePath(QStringLiteral("telemetry/values.bin"));
+    openDevice("/telemetry/descriptor.bin");
+    auto* descriptor = static_cast<telemetry::ux::FileContent*>(nullptr);
+    check(await([&] {
+              descriptor = open.contentFor(descriptorCopy);
+              return descriptor && descriptor->loaded() && descriptor->codecName() == QStringLiteral("Descriptor");
+          }),
+          "the device's descriptor opens in its own view");
+    QByteArray changed;
+    {
+        QFile file(descriptorCopy);
+        if (file.open(QIODevice::ReadOnly))
+            changed = file.readAll();
+    }
+    if (!changed.isEmpty()) {
+        // One byte of the copy changed, as a hex edit saved in the project did.
+        changed[changed.size() - 1] = static_cast<char>(changed[changed.size() - 1] ^ 0x5A);
+        QFile file(descriptorCopy);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            file.write(changed);
+    }
+    if (descriptor)
+        descriptor->reload();
+    const auto descriptorSentence =
+        QStringLiteral("This descriptor cannot be read: its fingerprint does not match its content, so it was "
+                       "changed after it was built. It is shown as Hex.");
+    check(descriptor && descriptor->loaded() && !descriptor->decoded() &&
+              descriptor->codecError() == descriptorSentence,
+          "a changed descriptor copy says why in words, no status numbers");
+    auto* problem = visibleItem(QStringLiteral("fileViewerCodecProblem"));
+    check(problem && problem->property("text").toString() == descriptorSentence,
+          "the viewer shows the sentence over the bytes");
+    shot("-descriptor-changed.png");
+    openDevice("/telemetry/values.bin");
+    check(await([&] {
+              auto* values = open.contentFor(valuesCopy);
+              return values && values->loaded() && values->decoded() &&
+                     values->decoded()->property("valid").toBool();
+          }),
+          "values.bin beside it is read with the connected device's descriptor");
     return finish();
 }
