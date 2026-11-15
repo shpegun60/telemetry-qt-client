@@ -1,0 +1,145 @@
+# The Watchlist at its limit
+
+The owner asked on 14 November 2026 what the Watchlist does with many values
+("what if it had 100,000 parameters?"), and whether it reads them in the best
+way the protocol allows. The Watchlist holds at most 1024 values
+(`watchlistRowLimit`). This note gives the numbers measured at 32, 256 and 1024
+values, what owns a cycle's time, and what would change it. Raising the limit
+is for the owner to decide on these numbers; nothing here changes it.
+
+## How it was measured
+
+- **The device:** the standalone emulated device with its `--watch-load` profile.
+  - 1024 `f32` values in 16 groups of 64;
+  - 16 structs of 64 bytes;
+  - 8 arrays of 256 bytes;
+  - one array of 6 KiB, which no Batch reply can carry.
+
+  It ran on the same computer, over TCP on 127.0.0.1, with the demo device's
+  ReadMany (32 items, 514-byte reply) and Batch (32 items, 4096 bytes each way)
+  budgets.
+- **The client:** the real application window, driven by
+  `telemetry-qt-client-checks --watch-measure`.
+  - It watches *N* values: scalars only, or **mixed**, meaning whole structs and
+    arrays first, then scalars.
+  - It polls at the chosen interval: a 3 s warm-up, then 15 s measured.
+- **What was recorded:**
+  - **The Watchlist's own pace:** cycles, exchanges a cycle by kind, the median
+    cycle time and the period achieved.
+  - **The client process's processor time.** It is a share of one core, so it
+    can exceed 100 % on several.
+  - **How late a 10 ms timer fired on the GUI thread:** "GUI lag", the stall a
+    user would feel.
+  - **Frames the window presented.**
+- **The runner:** `tests/measure_watchlist.py` runs the 18 combinations. It is
+  not part of `run_all.py` because it takes minutes.
+- **Raw results:** [results.json](evidence/watchlist-scale-2026-11-15/results.json)
+  and [results.md](evidence/watchlist-scale-2026-11-15/results.md).
+- **Host:** Windows 11 on an Intel Core of family 6, model 183; Qt 6.12, MinGW
+  15.1, release build.
+
+**Not measured here:**
+- recording to SQLite;
+- a serial link;
+- a device on another computer or on a microcontroller;
+- render time per frame.
+
+## Results
+
+| Values | Kind | Interval | Cycle (median) | Exchanges a cycle | Cycles/s | Client processor | GUI lag p95 / max |
+|---|---|---|---|---|---|---|---|
+| 32 | scalars | 1000 ms | 5 ms | 1 ReadMany | 1.00 | 3.2 % | 1 / 2 ms |
+| 32 | scalars | 250 ms | 6 ms | 1 ReadMany | 4.00 | 4.4 % | 1 / 4 ms |
+| 32 | scalars | continuous | 5 ms | 1 ReadMany | 194.67 | 51.4 % | 1 / 4 ms |
+| 32 | mixed | 1000 ms | 5 ms | 1 Batch | 1.00 | 3.2 % | 1 / 3 ms |
+| 32 | mixed | continuous | 5 ms | 1 Batch | 191.59 | 56.9 % | 1 / 4 ms |
+| 256 | scalars | 1000 ms | 39 ms | 8 ReadMany | 1.00 | 4.0 % | 1 / 2 ms |
+| 256 | scalars | 250 ms | 37 ms | 8 ReadMany | 4.00 | 17.1 % | 1 / 4 ms |
+| 256 | scalars | continuous | 40 ms | 8 ReadMany | 24.87 | 32.2 % | 1 / 4 ms |
+| 256 | mixed | 1000 ms | 5 ms | 1 Batch | 1.00 | 5.4 % | 1 / 4 ms |
+| 256 | mixed | continuous | 4 ms | 1 Batch | 192.15 | 60.8 % | 2 / 4 ms |
+| 1024 | scalars | 1000 ms | 158 ms | 32 ReadMany | 1.00 | 8.2 % | 1 / 4 ms |
+| 1024 | scalars | 250 ms | 159 ms | 32 ReadMany | 4.00 | 24.8 % | 1 / 4 ms |
+| 1024 | scalars | continuous | 159 ms | 32 ReadMany | 6.20 | 31.5 % | 1 / 4 ms |
+| 1024 | mixed | 1000 ms | 44 ms | 8 ReadMany, 1 Batch | 1.00 | 4.3 % | 1 / 2 ms |
+| 1024 | mixed | 250 ms | 41 ms | 8 ReadMany, 1 Batch | 4.00 | 13.9 % | 1 / 5 ms |
+| 1024 | mixed | continuous | 44 ms | 8 ReadMany, 1 Batch | 22.20 | 35.9 % | 1 / 3 ms |
+
+The other two rows, 32 mixed and 256 mixed at 250 ms, are in the raw results.
+Every combination kept its interval: none was behind. The Watchlist's pace
+line ("A cycle of 1,024 values takes 160 ms") says the same in the window.
+
+## Findings
+
+1. **An exchange costs about 5 ms on this localhost link, whatever it carries.**
+   - Measured: one ReadMany of 32 values, one Batch of 16 structs, or 32
+     ReadManys at about 4.9 ms each.
+   - Cause, measured: a cycle of 1024 scalars took 159 ms with the Qt
+     connection session's 5 ms processing timer, and 46 ms with that timer set
+     to 1 ms in a local build (see below).
+   - So on TCP most of a multi-exchange cycle is time spent waiting for the
+     session's next turn, not the wire or the device.
+2. **Struct and array Fields in one Batch pay for themselves at once.**
+   - 256 values in 16 structs: one exchange and 5 ms a cycle, against 39 ms
+     for 256 scalars in 8 ReadManys.
+   - 1024 mixed values: 8 ReadManys and 1 Batch, 44 ms, against 158 ms for
+     1024 scalars.
+   - The Batch also left out the 6 KiB array, as planned (checked by
+     `check_watchlist_batch.py`).
+3. **The window stays responsive at 1024 values.**
+   - The GUI thread was never more than 5 ms late, continuous reading
+     included.
+   - The window presents one frame a cycle, and no more often than the
+     display allows.
+4. **The processor cost follows the cycles a second, not the row count alone.**
+   - At 1 s, 1024 values cost 4-8 % of a core.
+   - Continuous reading costs 30-60 % of a core however few values there are.
+     It is low priority, but it does run as fast as the session lets it.
+5. **What 1024 values cost elsewhere is not established.**
+   - On the NUCLEO's 115 200-baud serial link the wire alone takes about 1.6 s
+     for 1024 four-byte values (ReadCost.md in the SDK).
+   - That link was not measured with the Client, which has no serial
+     connection yet.
+
+## What would change it
+
+- **The session reacts to its replies instead of a timer.** The SDK's Qt
+  connection session processes on a 5 ms timer.
+  - Measured with that timer at 1 ms: 1024 scalars 159 → 46 ms a cycle, and
+    32 scalars about the same (5 → 7 ms).
+  - Continuous reading's processor cost rose from 32 % to 86 % of a core,
+    so a faster timer is not the remedy.
+  - The remedy would be processing when a reply or a submission arrives (the
+    session already has `pumpSoon` for some paths).
+  - It is an SDK change, for the owner to decide. Expected: a 1024-value
+    cycle near the wire's own time on TCP.
+- **More rows.** Nothing measured here argues against more than 1024 rows on
+  TCP: the cycle time and the GUI lag would grow in proportion. The limits are
+  elsewhere:
+  - the row model and the tree of rows (not measured beyond 1024);
+  - recording, not measured;
+  - a serial link's bytes.
+
+## The timer experiment
+
+On 15 November 2026 the client's copy of the SDK was built with
+`ConnectionSession`'s processing timer at 1 ms instead of 5 ms. One run of 8 s
+each, continuous reading:
+
+| Values | Cycle at 5 ms | Cycle at 1 ms | Client processor at 1 ms |
+|---|---|---|---|
+| 1024 scalars | 159 ms | 46 ms | 86 % |
+| 32 scalars | 5 ms | 7 ms | 66 % |
+
+The change was reverted; no build with it was kept.
+
+## How to repeat
+
+```text
+python tests/measure_watchlist.py --emulator <build>/telemetry-demo-device.exe \
+    --client <build>/telemetry-qt-client-checks.exe --output-dir <a new folder> [--seconds 15]
+```
+
+`--quick` runs one size and interval for 3 s, as a check that the runner works.
+Qt's `bin` folder must be on `PATH`, and `__COMPAT_LAYER` must not be set: the
+checks run on the native platform.

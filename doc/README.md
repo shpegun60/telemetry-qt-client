@@ -5,6 +5,7 @@
 | [ROADMAP.md](ROADMAP.md) | Where Telemetry goes next across its three repositories: the decisions taken, the stages, every slice with its status, how to measure "simpler", the decisions still open |
 | [WINDOW_DESIGN.md](WINDOW_DESIGN.md) | The program's window: header, menus, docks, the Watch table and Trend, first run |
 | [WINDOW_LAYOUT.md](WINDOW_LAYOUT.md) | The accepted layout A, design measurements, host workspace/palette boundaries and the editor-area work still to implement |
+| [WATCHLIST_SCALE.md](WATCHLIST_SCALE.md) | The Watchlist measured at 32, 256 and 1024 values (WL-6): cycle time, exchanges, processor and GUI lag, what owns an exchange's 5 ms on TCP, and what would change it |
 | [CONNECTION_METHODS.md](CONNECTION_METHODS.md) | How the program reaches a device, and how a new way of reaching one is added |
 | [PROJECTS.md](PROJECTS.md) | New/Open, project storage, local and device files, saved Watchlist names, document restoration and display-name settings |
 | [DEVICE_FILES.md](DEVICE_FILES.md) | Device file navigation and viewers: downloads, formats, editing and ownership |

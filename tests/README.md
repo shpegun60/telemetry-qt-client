@@ -62,9 +62,23 @@ with mouse and key events.
 - It never touches the user's layout or settings: a temporary file stands in for
   each.
 - It exits non-zero on any failed check or QML warning.
-- The Python drivers `check_watchlist.py`, `check_batch.py` and
-  `check_process_lifecycle.py` start the windowless device, then this executable
-  against it.
+- The Python drivers `check_watchlist.py`, `check_watchlist_batch.py`,
+  `check_batch.py` and `check_process_lifecycle.py` start the windowless device,
+  then this executable against it.
+- `measure_watchlist.py` (WL-6) measures the Watchlist at 32, 256 and 1024
+  values, scalars or mixed, at 1 s, 250 ms and continuously, through
+  `--watch-measure` against the device's `--watch-load` profile, and writes
+  `results.json` and a Markdown table; it is not in `run_all.py`, since it takes
+  minutes. The numbers and what they mean are in
+  [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
+- `check_watchlist_batch.py` (WL-6) starts the device with its `--watch-load`
+  profile, once with Batch and once with `--read-many-only`, and runs
+  `--watch-batch-test`: the Watchlist watches two scalars, five struct and array
+  Fields and two values of a 6 KiB array, reads them once and checks every value
+  against its path. From the device's own trace of its replies it then requires
+  one ReadMany, one Batch of the five Fields' FieldReads in row order and one
+  FieldRead of the large array, which no Batch reply can carry; without Batch,
+  six FieldReads instead.
 - The native endpoint-selection input checks use the public Qt Test module.
   It is a test-only dependency; configuring with
   `TELEMETRY_CLIENT_BUILD_CHECKS=OFF` does not require it.

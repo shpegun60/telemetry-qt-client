@@ -63,5 +63,17 @@ resource::FileEntry valuesFile();
 std::span<const std::byte> descriptor() noexcept;
 std::uint64_t fingerprint() noexcept;
 bool modelSelfTest();
+// A profile that stands in for the demo's: its model, workspace, Descriptor,
+// fingerprint and values file. Only the standalone device installs one, for a
+// check (LoadProfile.cpp, --watch-load), before opening a listener; the
+// client's own emulated device never has one.
+struct ProfileOverride {
+    const telemetry::ModelView* model = nullptr;
+    telemetry::Workspace* workspace = nullptr;
+    std::span<const std::byte> descriptor;
+    std::uint64_t fingerprint = 0;
+    resource::FileEntry values;
+};
+void setProfileOverride(const ProfileOverride* profile) noexcept;
 }
 #endif

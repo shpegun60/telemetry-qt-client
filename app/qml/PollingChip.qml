@@ -20,7 +20,11 @@ Rectangle {
         anchors.centerIn: parent
         spacing: Type.padding
         Label {
-            readonly property int ms: chip.provider.watchIntervalMs
+            // Behind, the period polling reads at (WL-6), not the interval asked for.
+            readonly property var pace: chip.provider.watchPace !== undefined && chip.provider.watchPace !== null
+                                        ? chip.provider.watchPace : ({})
+            readonly property int ms: chip.provider.watchIntervalMs > 0 && pace.behind === true && pace.polling === true
+                                      ? Math.round(pace.achievedPeriodMs) : chip.provider.watchIntervalMs
             text: ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watchCount)
                 : qsTr("Polling %L1 · every %2").arg(chip.provider.watchCount)
                       .arg(ms === 60000 ? qsTr("1 min") : ms >= 1000 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%1 ms").arg(ms))

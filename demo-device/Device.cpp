@@ -67,6 +67,7 @@ telemetry::ServiceResult<ScaleReply> Device::scale(const ScaleRequest& value) no
 namespace {
 constinit Device state;
 bool legacy = false;
+const ProfileOverride* standIn = nullptr;
 constexpr auto signalNames = [] {
     std::array<std::array<char, 9>, 65> names{};
     for (std::size_t i = 0; i < names.size(); ++i) {
@@ -286,27 +287,36 @@ std::array<resource::FileEntry, 4> demoFiles()
 }
 resource::FileEntry valuesFile()
 {
+    if (standIn)
+        return standIn->values;
     return state.configStore ? resource::file("/telemetry/values.bin", persistentExtendedValues)
                              : resource::file("/telemetry/values.bin", extendedValues);
 }
 Device& device() noexcept { return state; }
 void setLegacyProfile(bool value) noexcept { legacy = value; }
+void setProfileOverride(const ProfileOverride* profile) noexcept { standIn = profile; }
 bool legacyProfile() noexcept { return legacy; }
 telemetry::ModelView model() noexcept {
+    if (standIn)
+        return *standIn->model;
     return state.configStore ? (legacy ? persistentNativeModel.view() : persistentExtendedModel.view())
                              : (legacy ? nativeModel.view() : extendedModel.view());
 }
-telemetry::Workspace& workspace() noexcept { return nativeWorkspace; }
+telemetry::Workspace& workspace() noexcept { return standIn ? *standIn->workspace : nativeWorkspace; }
 resource::FileSystemView files() noexcept {
     return state.configStore ? (legacy ? persistentNativeFiles.view() : persistentExtendedFiles.view())
                              : (legacy ? nativeFiles.view() : extendedFiles.view());
 }
 std::span<const std::byte> descriptor() noexcept {
+    if (standIn)
+        return standIn->descriptor;
     if (state.configStore)
         return legacy ? std::span<const std::byte>{persistentNativeBytes} : std::span<const std::byte>{persistentExtendedBytes};
     return legacy ? std::span<const std::byte>{descriptorBytes} : std::span<const std::byte>{extendedBytes};
 }
 std::uint64_t fingerprint() noexcept {
+    if (standIn)
+        return standIn->fingerprint;
     return state.configStore ? (legacy ? persistentNativeDescriptor.fingerprint() : persistentExtendedDescriptor.fingerprint())
                              : (legacy ? nativeDescriptor.fingerprint() : extendedDescriptor.fingerprint());
 }

@@ -463,7 +463,8 @@ void memberCatalogue(const QString& root)
     CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
     for (int i = 1; i <= 3; ++i) {
         auto read = frame(i, i * 1.5);
-        read.operation = RecordedOperation::FieldRead;
+        // The last as a Field of a Batch (WL-6), read back as it was recorded.
+        read.operation = i == 3 ? RecordedOperation::Batch : RecordedOperation::FieldRead;
         read.count = 2;
         read.rows[0].field = gainKey;
         read.rows[1] = read.rows[0];
@@ -488,6 +489,8 @@ void memberCatalogue(const QString& root)
     result = read(reader, query);
     CHECK(result.error.isEmpty() && result.series.member == QStringLiteral("Samples[3]") && result.points.size() == 3);
     CHECK(result.points[2].plot && *result.points[2].plot == 4.5);
+    CHECK(result.points[0].operation == RecordedOperation::FieldRead &&
+          result.points[2].operation == RecordedOperation::Batch);
 }
 
 // A version 2 file reads the same before and after a new run moved it to

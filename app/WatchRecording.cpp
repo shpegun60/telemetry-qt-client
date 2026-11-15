@@ -366,7 +366,9 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     out.startedNs = frame.startedNs; out.completedNs = frame.completed.monotonicNs; out.utcMs = frame.completed.utcMs;
     out.status = frame.native.client; out.dispatch = frame.native.dispatch; out.endpointStatus = frame.native.endpoint;
     out.codec = frame.native.codec; out.valueStatus = frame.native.value;
-    out.operation = frame.operation == ux::WatchOperation::FieldRead ? RecordedOperation::FieldRead : RecordedOperation::ReadMany;
+    out.operation = frame.operation == ux::WatchOperation::FieldRead ? RecordedOperation::FieldRead
+                  : frame.operation == ux::WatchOperation::Batch   ? RecordedOperation::Batch
+                                                                   : RecordedOperation::ReadMany;
     out.disposition = frame.phase == ux::WatchCompletionPhase::Current ? FrameDisposition::Applied :
         frame.phase == ux::WatchCompletionPhase::Drained ? FrameDisposition::Drained : FrameDisposition::Failed;
     out.count = quint8(frame.count);

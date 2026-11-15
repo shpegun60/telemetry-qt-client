@@ -221,7 +221,7 @@ void members(const QString& root)
     CHECK(added.value(QStringLiteral("added")).toInt() == 2 && f.provider->watchCount() == 4);
     f.once();
     Database db(f.path);
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 4);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 5);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE member<>'' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
     CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE member<>''")).toInt() == 1);
     CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Gain'")).toString() == QStringLiteral("0000803F"));

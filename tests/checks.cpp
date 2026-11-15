@@ -701,6 +701,12 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("batch-lifecycle-test"), QStringLiteral("Run the controlled peer-exit check with a Mixed Batch")});
     arguments.addOption({QStringLiteral("lifecycle-control"), QStringLiteral("External control directory owned by the lifecycle runner"), QStringLiteral("directory")});
     arguments.addOption({QStringLiteral("watch-test"), QStringLiteral("Check 65-Field Watchlist, Stop, Individual reads and reconnect against a paused disposable emulator")});
+    arguments.addOption({QStringLiteral("watch-measure"), QStringLiteral("Measure the Watchlist against the device's --watch-load profile (--rows, --mixed, --interval, --seconds); prints one JSON line")});
+    arguments.addOption({QStringLiteral("rows"), QStringLiteral("watch-measure: values to watch, 1 to 1024"), QStringLiteral("count"), QStringLiteral("32")});
+    arguments.addOption({QStringLiteral("mixed"), QStringLiteral("watch-measure: whole structs and arrays first, then scalars")});
+    arguments.addOption({QStringLiteral("interval"), QStringLiteral("watch-measure: the polling interval, 0 for continuous"), QStringLiteral("ms"), QStringLiteral("1000")});
+    arguments.addOption({QStringLiteral("seconds"), QStringLiteral("watch-measure: how long to measure after a 3 s warm-up"), QStringLiteral("seconds"), QStringLiteral("20")});
+    arguments.addOption({QStringLiteral("watch-batch-test"), QStringLiteral("Check the Watchlist's struct Fields read in one Batch against the device's --watch-load profile (--expect-no-batch: with --read-many-only)")});
     arguments.addOption({QStringLiteral("batch-test"), QStringLiteral("Check ordered Mixed Batch and independent operation results against a disposable emulator")});
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
     arguments.addOption({QStringLiteral("layout-file"), QStringLiteral("Layout checks: save and restore the layout in this file"), QStringLiteral("path")});
@@ -731,7 +737,9 @@ int main(int argc, char** argv)
     const bool smoke = arguments.isSet(QStringLiteral("smoke-test"));
     const bool batchLifecycle = arguments.isSet(QStringLiteral("batch-lifecycle-test"));
     const bool lifecycle = arguments.isSet(QStringLiteral("lifecycle-test")) || batchLifecycle;
-    const bool watch = arguments.isSet(QStringLiteral("watch-test"));
+    const bool watchBatch = arguments.isSet(QStringLiteral("watch-batch-test"));
+    const bool watchMeasure = arguments.isSet(QStringLiteral("watch-measure"));
+    const bool watch = arguments.isSet(QStringLiteral("watch-test")) || watchBatch || watchMeasure;
     const bool batch = arguments.isSet(QStringLiteral("batch-test"));
     const bool prepare = arguments.isSet(QStringLiteral("prepare-layout"));
     const QString expected = arguments.value(QStringLiteral("expect-layout"));
@@ -757,7 +765,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
-        (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch) ||
+        (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch && !watchBatch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
         (!expected.isEmpty() && expected != QStringLiteral("restored") && expected != QStringLiteral("default")) ||
         (!expectedPerspective.isEmpty() && expectedPerspective != QStringLiteral("files")) ||
@@ -889,6 +897,19 @@ int main(int argc, char** argv)
         if (batch)
             return runBatchCheck(connection, device, window, host, devicePort,
                                  arguments.isSet(QStringLiteral("expect-no-batch")));
+        if (watchMeasure) {
+            WatchMeasure measure;
+            measure.rows = arguments.value(QStringLiteral("rows")).toInt();
+            measure.mixed = arguments.isSet(QStringLiteral("mixed"));
+            measure.intervalMs = arguments.value(QStringLiteral("interval")).toInt();
+            measure.seconds = arguments.value(QStringLiteral("seconds")).toInt();
+            if (measure.rows < 1 || measure.rows > 1024 || measure.intervalMs < 0 || measure.seconds < 1)
+                return false;
+            return runWatchMeasure(connection, device, window, host, devicePort, measure);
+        }
+        if (watchBatch)
+            return runWatchlistBatchCheck(connection, device, host, devicePort,
+                                          !arguments.isSet(QStringLiteral("expect-no-batch")));
         if (watch)
             return runWatchlistCheck(connection, device, window, host, devicePort);
         if (lifecycle)
