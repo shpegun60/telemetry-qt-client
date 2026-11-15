@@ -165,31 +165,28 @@ void type(QQuickWindow& window, QQuickItem* row, const char* text)
         item(row, QStringLiteral("valueCell"))->property("invalid").toBool(),
         window.activeFocusItem() ? qPrintable(window.activeFocusItem()->objectName()) : "(none)");
 }
+// The top rows are the members: Details shows no root row (BA-4·0b).
 void keyboardRows(QQuickWindow& window, QQuickItem* tree, QAbstractItemModel* model,
-                  const QString& rootName, const QString& delegateName, bool collapse)
+                  const QString& firstName, const QString& delegateName)
 {
-    const auto root = item(tree, delegateName, rootName);
-    const auto name = item(root, QStringLiteral("detailCellName"));
-    CHECK(name && name->isVisible(), "Root name is available for native keyboard navigation");
+    const auto first = item(tree, delegateName, firstName);
+    const auto name = item(first, QStringLiteral("detailCellName"));
+    CHECK(name && name->isVisible(), "The first member's name is available for native keyboard navigation");
     const auto selection = tree->property("selectionModel").value<QItemSelectionModel*>();
     CHECK(selection && selection->model() == model, "TreeView has a real selection model for its public value model");
+    const auto root = model->index(0, 0);
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
         name->mapToScene(QPointF(name->width()/2, name->height()/2)).toPoint());
     tree->forceActiveFocus(Qt::TabFocusReason);
     CHECK(await([&] { return tree->hasActiveFocus() && tree->property("currentRow").toInt() == 0 &&
-        selection->currentIndex() == model->index(0, 0); }), "Native click focuses the root and its current index");
+        selection->currentIndex() == model->index(0, 0, root); }), "Native click focuses the first member and its current index");
     QTest::keyClick(&window, Qt::Key_Down);
     CHECK(await([&] { return tree->property("currentRow").toInt() == 1 &&
-        selection->currentIndex() == model->index(0, 0, model->index(0, 0)); }),
-        "Down reaches the actual first member rather than an unrelated control");
-    if (!collapse) return;
+        selection->currentIndex() == model->index(1, 0, root); }),
+        "Down reaches the next member rather than an unrelated control");
     QTest::keyClick(&window, Qt::Key_Up);
     CHECK(await([&] { return tree->property("currentRow").toInt() == 0 &&
-        selection->currentIndex() == model->index(0, 0); }), "Up returns to the request root");
-    QTest::keyClick(&window, Qt::Key_Left);
-    CHECK(await([&] { return tree->property("rows").toInt() == 1; }), "Left collapses the request without changing the model");
-    QTest::keyClick(&window, Qt::Key_Right);
-    CHECK(await([&] { return tree->property("rows").toInt() == 3; }), "Right restores the root and both request members");
+        selection->currentIndex() == model->index(0, 0, root); }), "Up returns to the first member");
 }
 } // namespace
 
@@ -325,15 +322,15 @@ int main(int argc, char** argv)
                 CHECK(tree->property("rows").toInt() > 1 && provider->values()->rowCount() == 0,
                       "Unread Field shows expanded schema children without fake payload");
                 CHECK(item(panel, QStringLiteral("valueTableHeader")) &&
-                      item(panel, QStringLiteral("definitionUnreadNote")),
-                      "Unread metadata uses the same explicit table header and compact unread state");
+                      item(panel, QStringLiteral("endpointStatusLine")) &&
+                      item(panel, QStringLiteral("endpointStatusLine"))->property("text").toString() == QStringLiteral("Not read yet"),
+                      "Unread metadata uses the same explicit table header and says Not read yet on its status line");
                 CHECK(!item(panel, QStringLiteral("endpointHelp"), {}, false) && !item(panel, QStringLiteral("endpointNote")),
                       "No lone help button and no permanent prose block: the help is in the rows' tooltips");
                 CHECK(!item(panel, QStringLiteral("editButton"), {}, false),
                       "No Edit button: a Field's cells are its editor once it is read");
-                if (width == 320)
-                    CHECK(tree->property("contentWidth").toDouble() > tree->width(),
-                          "Narrow metadata retains a logical table width with horizontal scrolling");
+                CHECK(tree->property("contentWidth").toDouble() <= tree->width() + .75,
+                      "Metadata never scrolls sideways: its columns narrow instead (family spec A3)");
                 CHECK(peer.requests() == requests && peer.services() == 0 && peer.writes() == 0,
                       "Metadata selection/expansion/resizing sends no device operation");
                 save(*window, output, QStringLiteral("details-unread-%1.png").arg(width));
@@ -352,7 +349,7 @@ int main(int argc, char** argv)
                 CHECK(definition->property("rows").toInt() == 1 && provider->values()->rowCount() == 0,
                       "Unread scalar presents one definition rather than a fabricated value");
                 const auto unread = item(definition, QStringLiteral("metadataValueLabel"));
-                CHECK(unread && unread->property("text").toString() == QString(QChar(0x2014)) &&
+                CHECK(unread && unread->property("text").toString() == QString(QChar(0x2013)) &&
                       unread->property("horizontalAlignment").toInt() == Qt::AlignRight,
                       "Unread numeric values keep their dash aligned with the numeric Value column");
                 CHECK(!item(panel, QStringLiteral("editButton")),
@@ -398,8 +395,8 @@ int main(int argc, char** argv)
             for (const int width : {600, 480, 320}) {
                 window->resize(width, 380); QTest::qWait(70);
                 auto* tree = item(panel, QStringLiteral("valueTree")); expand(tree);
-                CHECK(tree->property("rows").toInt() == 3, "Request root and both input rows remain expanded");
-                rowGeometry(tree, QStringLiteral("Request"), false);
+                CHECK(tree->property("rows").toInt() == 2, "Both input rows show, with no Request root row");
+                CHECK(!item(tree, QStringLiteral("valueRow"), QStringLiteral("Request")), "No root row above the request's members");
                 rowGeometry(tree, QStringLiteral("value"), true);
                 rowGeometry(tree, QStringLiteral("factor"), true);
                 CHECK(tree->height() + .75 >= tree->property("contentHeight").toDouble(),
@@ -417,7 +414,7 @@ int main(int argc, char** argv)
             }
             window->resize(600, 380); QTest::qWait(60);
             auto* tree = item(panel, QStringLiteral("valueTree"));
-            keyboardRows(*window, tree, provider->values(), QStringLiteral("Request"), QStringLiteral("valueRow"), true);
+            keyboardRows(*window, tree, provider->values(), QStringLiteral("value"), QStringLiteral("valueRow"));
             CHECK(peer.requests() == requests && peer.services() == 0,
                   "Native request navigation and expansion perform no device operation");
             type(*window, item(tree, QStringLiteral("valueRow"), QStringLiteral("value")), "2");
@@ -442,16 +439,14 @@ int main(int argc, char** argv)
             for (const int width : {600, 480, 320}) {
                 window->resize(width, 380); QTest::qWait(70);
                 auto* response = item(panel, QStringLiteral("responseTree")); expand(response);
-                CHECK(response->height() > 0 && response->property("rows").toInt() == 2 &&
+                CHECK(response->height() > 0 && response->property("rows").toInt() == 1 &&
                       response->height() + .75 >= response->property("contentHeight").toDouble(),
                       "Response root and result both fit their full-height viewport");
                 const auto request = item(panel, QStringLiteral("valueTree"));
                 CHECK(request && request->height() + .75 >= request->property("contentHeight").toDouble(),
                       "Both prepared input rows remain fully allocated after a response is owned");
-                rowGeometry(response, QStringLiteral("Response"), false, QStringLiteral("responseRow"));
+                CHECK(!item(response, QStringLiteral("responseRow"), QStringLiteral("Response")), "No root row above the response's members");
                 rowGeometry(response, QStringLiteral("result"), false, QStringLiteral("responseRow"));
-                if (width == 600)
-                    keyboardRows(*window, response, provider->responses(), QStringLiteral("Response"), QStringLiteral("responseRow"), false);
                 observations.append(QJsonObject{{"width", width}, {"responseAfterCall", metrics(response)}});
                 CHECK(finished.count() == 1 && peer.services() == 1, "Presentation changes never replay the Service");
                 save(*window, output, QStringLiteral("service-response-%1.png").arg(width));
