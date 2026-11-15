@@ -235,7 +235,7 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     auto* tree = dock(root, QStringLiteral("telemetry.tree"));
     if (!check(tree != nullptr, "the catalog reuses the registered Device tree dock")) return false;
     QMetaObject::invokeMethod(tree, "close");
-    check(open(window) && query(QStringLiteral("device tree")) && resultCount() == 1 && send(Qt::Key_Return) &&
+    check(open(window) && query(QStringLiteral("device tree panel")) && resultCount() == 1 && send(Qt::Key_Return) &&
           await([&] { return !opened() && tree->property("isOpen").toBool(); }),
           "a panel entry shows the existing dock through the View registry");
     tree->setProperty("isFloating", true);
