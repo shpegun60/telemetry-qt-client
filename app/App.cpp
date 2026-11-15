@@ -387,7 +387,7 @@ void prepareApplication()
     // never numeric codes or parsing the SDK's diagnostic sentences.
     qmlRegisterUncreatableType<telemetry::integration::qt::ConnectionSession>(
         "Telemetry.Client", 1, 0, "ConnectionSession", QStringLiteral("The application owns its connection"));
-    // The library's C++ QML types (the Viewer's hex grid).
+    // The library's C++ QML types (the Viewer's hex grid, the UndoRouter).
     telemetry::ux::registerQmlTypes();
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
@@ -424,10 +424,10 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    compare_ = binding_.createProvider();
-    // Both providers' changes are steps of the window's history (UR-1).
+    // The device's changes are steps of the workspace's history; the Compare
+    // dock's second provider records none (its tree offers no watching).
     device_->setHistory(&workspaceHistory_);
-    compare_->setHistory(&workspaceHistory_);
+    compare_ = binding_.createProvider();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);

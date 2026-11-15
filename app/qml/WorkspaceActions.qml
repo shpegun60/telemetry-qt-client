@@ -13,6 +13,9 @@ QtObject {
     required property QtObject project
     // ProjectRecordings: Clear recordings; null where the host has none.
     property QtObject recordings: null
+    // The window's UndoRouter (UR-1): Undo and Redo act on the history the
+    // keys were in before the palette opened.
+    required property QtObject router
     property var watchStartHandler: null
     property var watchStopHandler: null
     property bool watchOperationActive: false
@@ -43,6 +46,8 @@ QtObject {
     // translated text on the Action, rather than copying a command's state.
     readonly property var entries: [
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
+        { key: "undo", category: qsTr("Edit"), action: undoAction, shortcut: "Ctrl+Z", reason: router.undoReason },
+        { key: "redo", category: qsTr("Edit"), action: redoAction, shortcut: "Ctrl+Y", reason: router.redoReason },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
         { key: "newProject", category: qsTr("Project"), action: newProjectAction,
           reason: newProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
@@ -87,6 +92,20 @@ QtObject {
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
     ]
 
+    // No shortcut of their own: the router answers Ctrl+Z, Ctrl+Y and
+    // Ctrl+Shift+Z; an Action's would make the keys ambiguous.
+    readonly property Action undoAction: Action {
+        objectName: "commandUndo"
+        text: commands.router.undoText.length > 0 ? qsTr("&Undo: %1").arg(commands.router.undoText) : qsTr("&Undo")
+        enabled: commands.router.canUndo
+        onTriggered: commands.router.undo()
+    }
+    readonly property Action redoAction: Action {
+        objectName: "commandRedo"
+        text: commands.router.redoText.length > 0 ? qsTr("&Redo: %1").arg(commands.router.redoText) : qsTr("&Redo")
+        enabled: commands.router.canRedo
+        onTriggered: commands.router.redo()
+    }
     readonly property Action connectAction: Action {
         objectName: "commandConnect"
         text: commands.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")

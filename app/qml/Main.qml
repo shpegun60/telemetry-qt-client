@@ -85,11 +85,26 @@ ApplicationWindow {
         ]
     }
 
+    // The window's one Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (UR-1): it takes a step
+    // of the history the keys were last in - a file's in its Viewer, else the
+    // workspace's - and says what it did once; the status line shows the words
+    // when no panel's notice does.
+    UndoRouter {
+        id: undoRouter
+        objectName: "undoRouter"
+        workspace: workspaceHistory
+        onAnnounced: function(text, noticed) {
+            if (!noticed)
+                statusBar.say(text)
+        }
+    }
+
     WorkspaceActions {
         id: workspaceActions
         controller: connectionController
         session: connection
         provider: device
+        router: undoRouter
         zoom: uiZoom
         layoutReady: window.layoutReady
         workspace: workspaceState
@@ -197,9 +212,17 @@ ApplicationWindow {
                 stopHandler: function() { window.stopRecordedWatch() }
             }
             ToolSeparator {}
-            // The Viewer's file in front: Edit, Save, Write to the device, Undo, Redo.
+            // Undo and Redo for the history the keys were last in, then the
+            // Viewer's file in front: Edit, Save, Write to the device.
+            UndoButtons {
+                objectName: "windowUndoButtons"
+                router: undoRouter
+            }
             FileEditTools {
                 objectName: "windowEditTools"
+                // Keys brought here by Tab stay with the file in front.
+                UndoScope.history: window.frontViewer && window.frontViewer.content
+                                   ? window.frontViewer.content.history : null
                 viewer: window.frontViewer
                 writeBlocked: deviceWriter.blocked(window.frontViewer)
                 writing: window.uploading(window.frontViewer)
@@ -220,7 +243,7 @@ ApplicationWindow {
 
     menuBar: AppMenuBar {
         controller: connectionController
-        history: workspaceHistory
+        router: undoRouter
         session: connection
         provider: device
         commands: workspaceActions
@@ -263,6 +286,7 @@ ApplicationWindow {
     RenameDevice {
         id: renameDevice
         session: connection
+        history: workspaceHistory
         folderAfter: function() {
             const folder = window.deviceFolder()
             const name = folder.substring(folder.lastIndexOf("/") + 1)
@@ -457,7 +481,16 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointPanel { anchors.fill: parent; visible: !connection.filesOnly; provider: device; framed: false }
+                // What Details sends is not undone: Ctrl+Z here says so (UR-1).
+                EndpointPanel {
+                    id: detailsPanel
+                    objectName: "detailsPanel"
+                    anchors.fill: parent
+                    visible: !connection.filesOnly
+                    provider: device
+                    framed: false
+                    UndoScope.refusal: detailsPanel.undoRefusal
+                }
                 Label {
                     objectName: "filesOnlyDetailsHint"
                     anchors.centerIn: parent
@@ -490,14 +523,20 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(560, 300)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
+                // A second device: nothing here is a step of the workspace,
+                // and Ctrl+Z does nothing (UR-1).
+                UndoScope.inert: true
                 SplitView {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
                     EndpointTreePanel {
                         id: compareTreePanel
+                        objectName: "compareTreePanel"
                         selectionHandler: function(index) { return compareEndpointSelection.request(index) }
                         framed: false
                         openOnLoad: false
+                        // Its Watchlist is not the one on screen: no watching here.
+                        watchBoxes: false
                         SplitView.preferredWidth: 240
                         SplitView.preferredHeight: 230
                         SplitView.minimumWidth: 220
@@ -762,6 +801,12 @@ ApplicationWindow {
                                 // Open with ▸ Another program: once read, handed over.
                                 onReadyChanged: if (ready && window.takeExternal(content.localFile))
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(content.localFile))
+                                // While the copy is written to the device its steps wait (UR-1).
+                                Binding {
+                                    target: content
+                                    property: "writing"
+                                    value: fileTransfers.activeCount >= 0 && fileTransfers.uploading(content.localFile)
+                                }
                             }
                         }
                     }
