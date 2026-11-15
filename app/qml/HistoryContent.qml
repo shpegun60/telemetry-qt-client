@@ -89,9 +89,10 @@ Pane {
                 readonly property bool lost: content.lostReads !== 0
                 visible: content.recorder.busy || lost || content.history.partial
                 text: content.recorder.busy && !lost ? qsTr("Recording")
-                    : lost ? (content.lostReads > 0 ? (content.lostReads === 1 ? qsTr("1 read not saved")
-                                                                             : qsTr("%L1 reads not saved").arg(content.lostReads))
-                                                    : qsTr("Reads not saved"))
+                    // A word for the state only: a count here changed the
+                    // tag's width with every read and moved the header. The
+                    // counts are in the tooltip, exact.
+                    : lost ? qsTr("Reads not saved")
                     : qsTr("Partial")
                 // Every figure, exact, for the tooltip and a reader.
                 readonly property string detail: {
