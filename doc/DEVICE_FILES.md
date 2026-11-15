@@ -876,6 +876,42 @@ buttons.
 - A disabled item keeps its text and says why in brackets, for example
   `Open (not readable)`. Esc returns focus to the row or tab.
 
+## The lifecycle of a device's files (FL-1, 15 November 2026)
+
+The owner, 15 November 2026: "don't hide these icons" (the Files explorer's
+section buttons), and "I can edit a file, e.g. the descriptor, and save it - the
+lifecycle is unclear, stored locally or not? When I changed the descriptor and
+wrote it I saw an error that the descriptor is wrong - think the full lifecycle
+through". The architect traced what happens to a file in the code; the designer
+gave the words. There are two places only, **the device** and **the project**.
+
+### The Files explorer's buttons (FL-1a)
+
+- **Always shown.** The buttons of both sections' headers - Project settings…,
+  Show the project folder, Refresh project files; Download the selected device
+  files…, Refresh the device's file list - are shown at all times. Before, they
+  appeared only while the pointer was over the header or the keyboard was in it,
+  so nothing said they were there. While a file is imported into the project,
+  the Project header shows Cancel in their place, as before.
+- **A disabled button says why**, in brackets after its name in its tooltip, and
+  to a screen reader as its description (`IconToolButton.disabledReason` in
+  telemetry-ux; a disabled control still gets hover in Qt 6, so no extra hover
+  item is needed):
+  - Project settings…, Show the project folder, Refresh project files: `(no
+    project open)` - "Show the project folder (no project open)".
+  - Download the selected device files…: `(not connected)`, `(reading the file
+    list)` while the list is made again, `(select a file first)`, `(the device
+    lets none of these be read)` for a selection, and `(not readable)` for the
+    current file alone when nothing is selected - the words the file's own menu
+    uses.
+  - Refresh the device's file list: `(not connected)`, `(reading the file
+    list)`.
+- Checked by `telemetry-qt-client-checks --file-lifecycle-check` (in
+  `tests/run_all.py`): every button shown with the pointer away from the header,
+  each disabled one's reason, the tooltip on hover with the reason in brackets,
+  the description, and the reasons changing as a project opens, the emulated
+  device connects and files are chosen.
+
 ## Slices from here
 
 | Slice | What |
@@ -906,3 +942,4 @@ buttons.
 | F-4d-2 | Done: **Device › Rename the device…**, on when the device lets itself be renamed and changes are allowed (the designer: the Device menu is enough; the chip keeps no menu for one item). The field starts with the present name, selected; "ID … stays the same. Programs that connect later see the new name."; checked as it is typed - "It starts or ends with a space.", "Too long: 70 of at most 64 bytes.", "A name cannot be empty.", a control character - with "7 of 64 bytes" beside it (a space while a word is typed is not shown as a problem); "This device keeps a name only until it restarts." when it has no `save()`. The end is said in the dialog, the name read back: "Renamed to Bench R. Its folder here is now Bench R [ID]." - or "stays … while something in it is open; it is still found by its ID." (the folder's name from `DeviceFileTransfers::deviceFolderName()`, the rule in one place) - "Renamed to X until the device restarts.", "Renamed to X, but …", "Not renamed: …", "Rename not confirmed: … Connect again to see the device's name."; Rename gives way to Close. The saved connection keeps its own label. The emulated device's identity is renamable and kept while the emulator runs, and its window follows |
 | F-4 follow-ups | From the reviews of F-4d: whether a files-only device may be written to or renamed (both need changes allowed, which needs a ready connection today) and one shared reason for Write and Rename; the enums QML matches by number registered for QML (pinned by `static_assert` until then); the grid's own menu gated while a write waits; a check of Write after a reconnect and of a rename cut by a disconnect; a "write incomplete" mark kept across reconnects; the status-bar line while writing (not needed while the panel comes forward); a kept previous version of the device's file, to write back |
 | F-5 | Done (telemetry-sdk #56): the SDK document `doc/DeviceFileConventions.md` - every file under `/telemetry/`, who makes it, what a connection does when one is missing or wrong (TCP and serial), the order of a file table, what a host may write, the rules for a device's own file names, the limits. Writing it found and fixed: the session's write guard named the whole `/telemetry/` folder and would have refused an RPC mailbox, now the six protocol files by name (`ConnectionSession::protocolFile`); an identity never set read as broken, now as none; the code generator's default path without `.bin`. Here: Write to the device is off for those six files, its tooltip first - "/telemetry/identity.bin holds the device's name: use Device › Rename the device…", the others "is one of the connection's own files and is not written from here" (the designer's words and order); telemetry-ux no longer queues such a write and no longer calls the session's refusal a dropped connection |
+| FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |

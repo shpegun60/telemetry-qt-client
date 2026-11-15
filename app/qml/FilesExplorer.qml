@@ -67,7 +67,6 @@ Rectangle {
             SplitView.fillHeight: expanded && !deviceSection.expanded
             SplitView.preferredHeight: sections.height * explorer.projectFraction
             onExpandedChanged: Qt.callLater(explorer.applyProportion)
-            actionsPinned: explorer.importing
             working: explorer.importing
             progress: explorer.importer ? explorer.importer.progress : -1
             headerActions: [
@@ -88,6 +87,7 @@ Rectangle {
                     action: explorer.settingsProjectAction
                     text: qsTr("Project settings…")
                     enabled: explorer.settingsProjectAction !== null && explorer.settingsProjectAction.enabled
+                    disabledReason: explorer.project.active ? "" : qsTr("no project open")
                 },
                 IconToolButton {
                     objectName: "projectFilesReveal"
@@ -97,6 +97,7 @@ Rectangle {
                     iconName: "folder"
                     text: qsTr("Show the project folder")
                     enabled: explorer.project.active
+                    disabledReason: qsTr("no project open")
                     onClicked: explorer.showInFolderRequested(explorer.project.rootPath)
                 },
                 IconToolButton {
@@ -107,6 +108,7 @@ Rectangle {
                     iconName: "refresh"
                     text: qsTr("Refresh project files")
                     enabled: explorer.project.active
+                    disabledReason: qsTr("no project open")
                     onClicked: explorer.projectFiles.refresh()
                 }
             ]
@@ -140,11 +142,23 @@ Rectangle {
                     implicitWidth: Type.rowHeight
                     iconName: "download"
                     text: qsTr("Download the selected device files…")
-                    enabled: explorer.deviceFiles.available && !deviceTree.modelResetting &&
-                             (explorer.deviceFiles.selectedReadable > 0 ||
-                              (explorer.deviceFiles.selectedCount === 0 && deviceTree.currentIsFile &&
-                               (!explorer.deviceFiles.fileAt(deviceTree.currentIndex).sizeKnown ||
-                                explorer.deviceFiles.fileAt(deviceTree.currentIndex).readable)))
+                    // Why not, first the connection, then the selection, then
+                    // the device's own access; empty when it can.
+                    readonly property string blocked: {
+                        if (!explorer.deviceFiles.available)
+                            return qsTr("not connected")
+                        if (deviceTree.modelResetting)
+                            return qsTr("reading the file list")
+                        if (explorer.deviceFiles.selectedCount > 0)
+                            return explorer.deviceFiles.selectedReadable > 0 ? ""
+                                 : qsTr("the device lets none of these be read")
+                        if (!deviceTree.currentIsFile)
+                            return qsTr("select a file first")
+                        const current = explorer.deviceFiles.fileAt(deviceTree.currentIndex)
+                        return !current.sizeKnown || current.readable ? "" : qsTr("not readable")
+                    }
+                    enabled: blocked.length === 0
+                    disabledReason: blocked
                     shortcutText: qsTr("Ctrl+S")
                     onClicked: deviceTree.download()
                 },
@@ -155,6 +169,8 @@ Rectangle {
                     iconName: "refresh"
                     text: qsTr("Refresh the device's file list")
                     enabled: explorer.deviceFiles.available && !explorer.deviceFiles.loading
+                    disabledReason: !explorer.deviceFiles.available ? qsTr("not connected")
+                                                                    : qsTr("reading the file list")
                     onClicked: explorer.deviceFiles.refresh()
                 }
             ]

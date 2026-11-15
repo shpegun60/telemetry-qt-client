@@ -1,0 +1,272 @@
+// The lifecycle of a device's files, as the owner asked on 15 November 2026:
+// the Files explorer's buttons always shown, each saying why when it cannot
+// act. Drives the real window and the emulated device in this process. MIT.
+#include "FileLifecycle.hpp"
+#include "App.hpp"
+#include <Telemetry/UX/DeviceFilesModel.hpp>
+#include <Telemetry/UX/FileContent.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QItemSelectionModel>
+#include <QtCore/QThread>
+#include <QtGui/QGuiApplication>
+#include <QtGui/QMouseEvent>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
+#include <QtQml/QQmlEngine>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <QtTest/QTest>
+#include <cstdio>
+#include <functional>
+
+namespace {
+bool await(const std::function<bool()>& done, int limit = 20000)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < limit) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+    return done();
+}
+void settle(int milliseconds)
+{
+    QElapsedTimer time;
+    time.start();
+    while (time.elapsed() < milliseconds) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+}
+QVariant call(QObject* object, const char* method, const QVariant& first = {}, const QVariant& second = {})
+{
+    QVariant result;
+    if (second.isValid())
+        QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, first),
+                                  Q_ARG(QVariant, second));
+    else if (first.isValid())
+        QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, first));
+    else
+        QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result));
+    return result;
+}
+// A QML expression in the item's own file: its attached properties included.
+QVariant expression(QObject* object, const QString& source)
+{
+    QQmlExpression code(qmlContext(object), object, source);
+    return code.evaluate();
+}
+// The shown item of that name in any of the program's windows.
+QQuickItem* visibleItem(const QString& name)
+{
+    const std::function<QQuickItem*(QQuickItem*)> search = [&](QQuickItem* item) -> QQuickItem* {
+        if (!item || !item->isVisible())
+            return nullptr;
+        if (item->objectName() == name)
+            return item;
+        for (auto* child : item->childItems())
+            if (auto* found = search(child))
+                return found;
+        return nullptr;
+    };
+    for (auto* window : QGuiApplication::allWindows())
+        if (auto* quick = qobject_cast<QQuickWindow*>(window))
+            if (auto* found = search(quick->contentItem()))
+                return found;
+    return nullptr;
+}
+// Shown to the eye: visible, and neither it nor anything above it transparent.
+bool shown(QQuickItem* item)
+{
+    if (!item || !item->isVisible() || item->width() <= 0 || item->height() <= 0)
+        return false;
+    for (auto* up = item; up; up = up->parentItem())
+        if (up->opacity() < 1.0)
+            return false;
+    return true;
+}
+// A real click delivered to the item's window, as a mouse would.
+bool click(QQuickItem* item)
+{
+    if (!item || !item->window() || !item->isVisible())
+        return false;
+    auto* window = item->window();
+    const QPointF scene = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+    const QPointF global = window->mapToGlobal(scene);
+    QMouseEvent press(QEvent::MouseButtonPress, scene, scene, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QGuiApplication::sendEvent(window, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, scene, scene, global, Qt::LeftButton, Qt::NoButton,
+                        Qt::NoModifier);
+    QGuiApplication::sendEvent(window, &release);
+    settle(300);
+    return true;
+}
+// The pointer rests on the item until its tooltip is due (the style's 700 ms).
+void hover(QQuickWindow& window, QQuickItem* item)
+{
+    if (!item)
+        return;
+    QTest::mouseMove(&window, window.mapFromGlobal(window.mapToGlobal(
+        item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint())));
+    settle(900);
+}
+void leave(QQuickWindow& window)
+{
+    QTest::mouseMove(&window, QPoint(window.width() - 4, window.height() - 4));
+    settle(150);
+}
+} // namespace
+
+bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder,
+                           const QString& screenshot)
+{
+    unsigned checks = 0, failed = 0;
+    const auto check = [&](bool ok, const char* message) {
+        ++checks;
+        std::printf("file lifecycle %s: %s\n", ok ? "PASS" : "FAIL", message);
+        if (!ok)
+            ++failed;
+        return ok;
+    };
+    const auto finish = [&] {
+        std::printf("file lifecycle checks=%u failed=%u\n", checks, failed);
+        return failed == 0;
+    };
+    auto* root = app.root();
+    auto& files = app.deviceFiles();
+    const auto shot = [&](const char* suffix) {
+        if (screenshot.isEmpty())
+            return;
+        const QFileInfo file(screenshot);
+        settle(200);
+        window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1String(suffix)));
+    };
+
+    // FL-1a: the header's buttons, always shown, each saying why it cannot act.
+    call(root, "showPanelByName", QStringLiteral("files"));
+    for (const char* section : {"projectFilesSection", "deviceFilesSection"})
+        if (auto* item = root->findChild<QObject*>(QLatin1String(section)))
+            item->setProperty("expanded", true);
+    settle(300);
+    const char* tools[] = {"projectFilesSettings", "projectFilesReveal", "projectFilesRefresh",
+                           "explorerDeviceDownload", "explorerDeviceRefresh"};
+    // Away from the header: the pointer is nowhere near it, nothing has the keyboard there.
+    leave(window);
+    bool allShown = true;
+    for (const char* name : tools)
+        allShown = allShown && shown(visibleItem(QLatin1String(name)));
+    check(!app.project().active() && !app.connection().ready() && allShown,
+          "every header button is shown without the pointer over the header");
+    const auto reasonOf = [&](const char* name) {
+        auto* item = visibleItem(QLatin1String(name));
+        return item ? item->property("disabledReason").toString() : QStringLiteral("<missing>");
+    };
+    const auto enabled = [&](const char* name) {
+        auto* item = visibleItem(QLatin1String(name));
+        return item && item->isEnabled();
+    };
+    check(!enabled("projectFilesSettings") && !enabled("projectFilesReveal") && !enabled("projectFilesRefresh") &&
+              reasonOf("projectFilesReveal") == QStringLiteral("no project open") &&
+              reasonOf("projectFilesRefresh") == QStringLiteral("no project open") &&
+              reasonOf("projectFilesSettings") == QStringLiteral("no project open"),
+          "without a project the Project buttons are disabled: no project open");
+    check(!enabled("explorerDeviceDownload") && !enabled("explorerDeviceRefresh") &&
+              reasonOf("explorerDeviceDownload") == QStringLiteral("not connected") &&
+              reasonOf("explorerDeviceRefresh") == QStringLiteral("not connected"),
+          "without a connection the Device buttons are disabled: not connected");
+    // The reason reaches the pointer and a screen reader.
+    auto* reveal = visibleItem(QStringLiteral("projectFilesReveal"));
+    hover(window, reveal);
+    const auto tip = reveal ? expression(reveal, QStringLiteral("ToolTip.text")).toString() : QString();
+    const bool tipShown = reveal && expression(reveal, QStringLiteral("ToolTip.visible")).toBool();
+    std::printf("tooltip: %s shown=%d\n", qPrintable(tip), tipShown);
+    check(tipShown && tip == QStringLiteral("Show the project folder (no project open)"),
+          "a disabled button's tooltip shows on hover with its reason in brackets");
+    check(reveal && expression(reveal, QStringLiteral("Accessible.description")).toString() ==
+                        QStringLiteral("no project open"),
+          "the reason is the disabled button's accessible description");
+    auto* download = visibleItem(QStringLiteral("explorerDeviceDownload"));
+    hover(window, download);
+    check(download && expression(download, QStringLiteral("ToolTip.text")).toString() ==
+                          QStringLiteral("Download the selected device files… (not connected)"),
+          "the reason replaces the shortcut while the button cannot act");
+    shot("-header-disabled.png");
+    leave(window);
+
+    const auto project = folder + QStringLiteral("/Lifecycle bench");
+    if (!check(call(root, "activateProject", project, true).toBool() &&
+                   await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }),
+               "a new project opens"))
+        return finish();
+    // A project brings its own layout: the Files panel is shown again.
+    const auto showFiles = [&] {
+        call(root, "showPanelByName", QStringLiteral("files"));
+        for (const char* section : {"projectFilesSection", "deviceFilesSection"})
+            if (auto* item = root->findChild<QObject*>(QLatin1String(section)))
+                item->setProperty("expanded", true);
+        settle(300);
+    };
+    const auto everyShown = [&] {
+        bool all = true;
+        for (const char* name : tools)
+            all = all && shown(visibleItem(QLatin1String(name)));
+        return all;
+    };
+    showFiles();
+    check(enabled("projectFilesSettings") && enabled("projectFilesReveal") && enabled("projectFilesRefresh") &&
+              everyShown(),
+          "with a project the Project buttons act");
+    reveal = visibleItem(QStringLiteral("projectFilesReveal"));
+    check(reveal && expression(reveal, QStringLiteral("ToolTip.text")).toString() ==
+                        QStringLiteral("Show the project folder") &&
+              expression(reveal, QStringLiteral("Accessible.description")).toString().isEmpty(),
+          "an enabled button says no reason");
+
+    // The emulated device, from the start card.
+    call(root, "showPanelByName", QStringLiteral("watch"));
+    settle(200);
+    click(visibleItem(QStringLiteral("startMethod_emulated")));
+    if (!check(await([&] {
+                   return app.connection().ready() && files.available() && !files.loading() && files.fileCount() > 0;
+               }),
+               "the emulated device connects and lists its files"))
+        return finish();
+    showFiles();
+    auto* tree = visibleItem(QStringLiteral("deviceFilesTree"));
+    auto* selection = tree ? qvariant_cast<QItemSelectionModel*>(tree->property("selectionModel")) : nullptr;
+    files.clearSelection();
+    if (selection)
+        selection->clearCurrentIndex();
+    settle(100);
+    check(enabled("explorerDeviceRefresh") && !enabled("explorerDeviceDownload") &&
+              reasonOf("explorerDeviceDownload") == QStringLiteral("select a file first"),
+          "connected with no file chosen, Download says to select a file first");
+    const auto unreadable = files.indexOfPath(QStringLiteral("/telemetry/session.bin"));
+    files.selectOnly(unreadable);
+    settle(100);
+    check(unreadable.isValid() && !enabled("explorerDeviceDownload") &&
+              reasonOf("explorerDeviceDownload") == QStringLiteral("the device lets none of these be read"),
+          "a selection the device lets none of be read is said so");
+    const auto readable = files.indexOfPath(QStringLiteral("/config/settings.csv"));
+    files.selectOnly(readable);
+    settle(100);
+    check(readable.isValid() && enabled("explorerDeviceDownload") && everyShown(),
+          "a readable file chosen, Download acts");
+    files.clearSelection();
+    if (selection && unreadable.isValid()) {
+        selection->setCurrentIndex(unreadable, QItemSelectionModel::NoUpdate);
+        settle(100);
+        check(!enabled("explorerDeviceDownload") &&
+                  reasonOf("explorerDeviceDownload") == QStringLiteral("not readable"),
+              "the current file alone, when the device does not let it be read: not readable");
+        selection->clearCurrentIndex();
+    }
+    shot("-header-connected.png");
+    return finish();
+}

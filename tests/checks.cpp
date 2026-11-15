@@ -6,6 +6,7 @@
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
 #include "WideValues.hpp"
+#include "FileLifecycle.hpp"
 #include "FilesOnly.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
@@ -719,6 +720,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
+    arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -764,7 +766,8 @@ int main(int argc, char** argv)
                       int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
-                      int(arguments.isSet(QStringLiteral("recording-window-check")));
+                      int(arguments.isSet(QStringLiteral("recording-window-check"))) +
+                      int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch && !watchBatch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -860,6 +863,8 @@ int main(int argc, char** argv)
         // user would (View > Advanced > Batch) before driving it.
         if (bottomCheck)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
+            return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (filesOnlyCheck)
             return runFilesOnlyCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (workspaceCheck)
