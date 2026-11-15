@@ -33,87 +33,49 @@ back up the closed project rather than copying an active database file alone.
 
 ## Inspect a run
 
-Open **Trend**, choose a recorded Field, and add it to the graph. Up to 16
-series from the same recorded run and session can share the graph. An
-existing history database can also be opened from **Files > Project**. The
-selected local database, series, colors, display transforms, visibility and focused series can be
-saved with the project. Reopening restores them with **Follow latest** off;
-no device request is issued. Earlier single-series project state remains
-readable. Invalid or missing series are reported rather than rebound to a
-different catalog row.
+Open **Trend**. It draws a recorded run with the live Plot's component
+(TR-2), so everything the Plot has works on a recording too: the cursor and a
+pinned reference with each value's difference, the end pin and **Measure**,
+a box drawn with Ctrl and a drag and **Back**, **Copy picture**, **Copy
+values** and **Save values as CSV**, lanes for bools and enums, the curve
+dialog (colour and a display-only `y = k x reading + b`), measurement points,
+the axis switch and **Next change** / **Previous change**.
 
-Each legend entry keeps its color when another series is removed. Use its
-checkbox to hide or show the curve, its name to focus its readout, and its
-remove button to remove it from this view. Focusing a hidden series does not
-unhide it. Hiding every series is allowed and pauses curve queries.
+- **The run.** The run picker at the head of the header row names the run
+  shown ("Today 22:26 · session 1"). Its list holds every run and session of
+  the recording, newest first, each with its span ("Today 22:26-22:41 ·
+  15 min") or "now · Recording" while this program writes it, and "ended
+  unexpectedly" for one whose writer did not stop cleanly. Its foot has the
+  file's path, **Copy path** and **Show in folder**. An existing recording can
+  also be opened from **Files > Project**.
+- **Values.** **+ Value** lists the values recorded in the run, with a filter;
+  a tick plots one, up to 16. A chip's x takes it off the Trend; the recording
+  is unchanged. A run opened with nothing chosen shows the values the live
+  Plot shows, when the run recorded them.
+- **Reading.** Each value is read whole first: every reading when there are at
+  most 4,096, else the first, lowest, highest and last reading of each of
+  2,048 buckets over the run, so **All** draws at once with no peak lost; a
+  bool or an enum is read as its changes. A value of at most 16,384 readings
+  is then read in full. Zoomed in to where the readings fit those 16,384,
+  every reading of the view is read and put in place of the buckets there:
+  the lines, the cursor, **Measure** and the copied values come from the
+  readings as recorded. Measured over a longer view, the statistics are those
+  of the buckets.
+- **Time.** The axis counts from the run's start by default; its switch at the
+  bottom right gives the time of day. Times of day come from the run's start
+  on this PC's clock and the steady clock since, never from per-reading UTC.
+- **Follow.** While this program writes the run shown, **Follow** is offered
+  and the newest readings are read twice a second. A finished run has no
+  Follow; the presets end at its end, and **All** is the default.
+- **Gaps.** A failed, unavailable or drained reading breaks the line. A U64 or
+  S64 outside the plotting range of +-(2^53 - 1), a NaN, an infinity or an
+  invalid bool is not drawn as a number.
 
-Click a curve's color marker to open **Curve settings**. Choose a color and,
-if needed, a finite multiplier `k` and offset `b`: the graph displays
-`y = k * recorded value + b`. **Apply** commits these settings together;
-**Cancel** leaves the curve unchanged. The legend keeps a transform indicator
-and the axis says **Display value** when a visible curve is transformed.
-Negative and zero multipliers are allowed. An overflowing derived value is
-shown as a gap, never infinity on the axis. Transformations use plotting
-precision: they do not make an unsafe U64/S64 plottable. Exact raw values and
-bytes remain available in the cursor and unchanged in SQLite. Settings do not
-send a device request or rewrite the recording.
-
-- **Wheel**, **+** and **−** zoom the time axis; dragging pans it. The arrow
-  keys pan while the graph has focus. **Fit** or **Home** shows the full range.
-- **Follow latest** reads newly committed data every 500 ms. Zooming or panning
-  pauses it so incoming data does not move the range being inspected.
-- Hover to find each numeric series' nearest stored sample. Boolean and enum
-  curves use the last received sample at or before the cursor, so a future
-  state is never shown early. Each readout has
-  its own sample time and status: the crosshair does not imply simultaneous
-  measurements. Text comes from raw storage, not rounded plot coordinates.
-  Time is shown relative to the run's PC monotonic origin.
-- A failed, unavailable or drained reading stays a gap. Separate runs and
-  sessions are separate choices; the graph does not join them into one line.
-- U64/S64 values outside the conservative ±(2^53 − 1) plotting range, NaNs,
-  infinities and invalid booleans are not drawn as ordinary values. Their
-  original bytes and statuses remain available to the cursor reader. Finite
-  extreme values may use a labelled scale for the graph; raw values remain
-  unchanged.
-
-Curves share one linear Y axis and the same display scale. There is no
-automatic normalization or implied unit conversion; the explicit per-curve
-transform is a presentation setting. Fields with very different
-ranges may be easier to inspect separately. A common Follow window ends at the
-latest sample among visible series; an older curve is not shifted to match it.
-
-Boolean and enum curves are marked **Step**. Their code is held between
-received samples, with a vertical change at the next observation and a break
-at a recorded failure. This is a display convention; transitions between
-device reads are unknown. Bool text includes `false (0)` or `true (1)`.
-New recordings freeze enum names and exact codes for their recorded session;
-unknown codes stay numeric. A bounded or older dictionary explicitly says
-**name unavailable** rather than borrowing names from a connected device.
-Display transforms still act on numeric codes; they never rename a transformed
-code as a different state. The original name/code and bytes stay in the readout.
-
-Numeric curves display a bounded first/minimum/maximum/last envelope. It preserves
-visible extrema and breaks rather than loading the entire database into QML.
-Categorical curves retain the bounded sequence of observations instead: an
-extrema envelope could silently discard a non-extreme enum state.
-An explicit truncation or query error is shown; a successful smaller result
-does not imply that the complete historical range was returned.
-
-Each curve has at most 4096 published observation/gap points; the 16-series
-view has at most 65,536. Step rendering adds display-only corners, at most
-8191 vertices per curve or 131,056 across 16 curves. Corners are not stored
-samples and never supply cursor values. The reader executes one query at a time,
-on one worker thread with one connection per recording, and Trend publishes a
-complete staged update, so a failed curve query cannot combine new results with
-old results from other curves. Follow's 500 ms interval is a
-requested refresh period, not a guaranteed completion time. Zoom, pan and
-cursor changes coalesce while the current query completes.
-
-The Qt renderer owns a fixed pool of 16 line/scatter pairs. Inactive line
-slots contain gap-only geometry, which is not a recorded sample and does not
-count towards displayed points. This avoids Qt Graphs 6.12 clearing another
-curve's reused path when an attached line becomes empty, without repeated
-series creation/removal during polling or visibility changes.
+The project keeps the Trend: the file, the run and session, the values plotted
+and their looks, and the axis. A project saved by an earlier version (a series
+by run, session and Field id, with a colour, a visibility and k and b) still
+opens: each visible series is plotted by its path with its colour and k and b.
+Reopening a project reads the recording again; it sends no device request.
 
 ## Storage trouble
 

@@ -6,10 +6,9 @@
 The build directory must hold telemetry-qt-client-checks and
 telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON). Every
 check starts its own disposable emulated device; nothing contacts real hardware.
-The full suite needs a desktop and a working Qt Graphs renderer. Use the native
-Windows platform, or a real/Xvfb display on Linux. Do not force the offscreen
-platform or a Qt Quick backend that cannot render Graphs: the suite also checks
-floating-window activation and rendered frames.
+The full suite needs a desktop. Use the native Windows platform, or a
+real/Xvfb display on Linux. Do not force the offscreen platform: the suite also
+checks floating-window activation and rendered frames.
 Exit code 0 only when every check passed.
 """
 import argparse
@@ -133,17 +132,15 @@ def main() -> int:
             [program(arguments.build, 'telemetry-recording-store-checks')]),
         run('History queries: bounded catalog, envelopes, exact cursor and cancellation',
             [program(arguments.build, 'telemetry-recording-history-checks')]),
-        run('History presentation: bounded queries, live tail, exact cursor and saved selection',
-            [program(arguments.build, 'telemetry-history-view-checks')]),
+        run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
+            [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',
             [program(arguments.build, 'telemetry-watch-recording-checks'), output / 'watch-recording']),
         run('Recording window: project choice, native Start/Stop and close after flush',
             [checks, '--recording-window-check']),
-        run('History plot: native zoom, pan, exact cursor, gaps and resize geometry',
-            [program(arguments.build, 'telemetry-history-plot-checks'), output / 'history-plot']),
-        run('History composition: follow, local viewport and exact recording state',
+        run('Trend composition: one header row, run picker, + Value, empty states, narrow docks',
             [program(arguments.build, 'telemetry-history-content-checks'), output / 'history-content']),
-        run('History multiseries: real SQLite, production QML, legend and exact cursor',
+        run('Trend analysis: real SQLite on the component of the Plot, Measure, copy, box zoom, find, saved Trend',
             [program(arguments.build, 'telemetry-history-multi-checks'), output / 'history-multi']),
         run('Project window: files, settings, import, saved state and switching', [checks, '--project-check']),
         run('Project presentation: saved watch names, local documents and admission',

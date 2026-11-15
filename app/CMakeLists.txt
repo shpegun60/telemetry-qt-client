@@ -24,7 +24,7 @@ set(client_app_sources
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
     RecordingHistory.cpp RecordingHistory.hpp
-    HistoryView.cpp HistoryView.hpp
+    RecordedTraces.cpp RecordedTraces.hpp
     ProjectRecordings.cpp ProjectRecordings.hpp
     ${client_methods_sources})
 set(client_ui_qml
@@ -43,7 +43,8 @@ set(client_ui_qml
     qml/ProjectSettings.qml
     qml/EndpointDiscardDialog.qml
     qml/HistoryContent.qml
-    qml/HistoryPlot.qml
+    qml/TrendRunPicker.qml
+    qml/TrendAddValue.qml
     qml/StatusBar.qml
     qml/StatusProblems.qml
     qml/LogPanel.qml
@@ -100,7 +101,7 @@ source_group("C++\\History and recording" FILES
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
     RecordingHistory.cpp RecordingHistory.hpp
-    HistoryView.cpp HistoryView.hpp
+    RecordedTraces.cpp RecordedTraces.hpp
     ProjectRecordings.cpp ProjectRecordings.hpp)
 source_group("C++\\Device selection" FILES EndpointSelection.cpp EndpointSelection.hpp)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "C++/Connection methods"
@@ -125,7 +126,8 @@ source_group("QML\\Project and files" FILES
 source_group("QML\\History and recording" FILES
     qml/TrendContent.qml
     qml/HistoryContent.qml
-    qml/HistoryPlot.qml
+    qml/TrendRunPicker.qml
+    qml/TrendAddValue.qml
     qml/ClearRecordings.qml)
 source_group("QML\\Device" FILES
     qml/EndpointDiscardDialog.qml
@@ -155,8 +157,7 @@ target_link_libraries(telemetry_qt_client_app PUBLIC
     KDAB::kddockwidgets
     Qt6::Quick
     Qt6::QuickControls2
-    Qt6::Sql
-    Qt6::Graphs)
+    Qt6::Sql)
 if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     target_link_libraries(telemetry_qt_client_app PUBLIC telemetry_demo_device)
     target_compile_definitions(telemetry_qt_client_app PUBLIC TELEMETRY_CLIENT_EMULATED_DEVICE=1)

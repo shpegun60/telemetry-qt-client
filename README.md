@@ -15,7 +15,7 @@ this is:
 
 1. Install a **Qt 6.12 desktop kit**. For the Windows MinGW build, use the
    matching **MinGW 15.1.0 64-bit** compiler, **CMake** and **Ninja** from the Qt
-   installer. Include **Qt Graphs**, **Qt Quick 3D**, **Qt Shader Tools**,
+   installer. Include **Qt Quick 3D**, **Qt Shader Tools**,
    **Qt Quick Timeline**, **Qt Task Tree** (used by Qt's bundled QML asset
    tooling), and **Qt SQL with the SQLite driver**. Install Git and
    make it available to Qt Creator. The first configuration needs internet access.

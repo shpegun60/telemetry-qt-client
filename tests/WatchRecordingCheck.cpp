@@ -1,6 +1,6 @@
 // Real localhost Watch -> owned completion -> project SQLite, no GUI. MIT.
 #include "WatchRecording.hpp"
-#include "HistoryView.hpp"
+#include "RecordedTraces.hpp"
 #include "ProjectRecordings.hpp"
 #include "ProjectState.hpp"
 #include "RecordingHistory.hpp"
@@ -432,7 +432,7 @@ void clearRecordings(const QString& root)
 {
     Fixture f(root);
     HistoryReader reader;
-    HistoryView history(&f.project, &reader);
+    RecordedTraces history(&f.project, &reader);
     ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
     auto survey = recordings.survey();
     CHECK(number(survey, "recordings") == 0 && number(survey, "runs") == 0 &&
@@ -444,8 +444,9 @@ void clearRecordings(const QString& root)
     const auto foreign = QDir(QFileInfo(f.path).absolutePath()).filePath(QStringLiteral("notes.sqlite"));
     {Database notes(foreign); (void)notes.query(QStringLiteral("CREATE TABLE notes(text)"));}
     // Trend follows the recording: the reader holds a connection to it.
-    CHECK(history.open(f.path) && await([&] { return !history.busy() && history.hasDatabase() && !history.series().isEmpty(); }));
-    history.setFollow(true);
+    CHECK(history.open(f.path) && await([&] { return !history.busy() && history.hasDatabase() && !history.runs().isEmpty(); }));
+    history.setLiveRunId(f.recording->runId());
+    CHECK(history.writing());
     CHECK(await([&] { return !history.busy(); }) && reader.statistics().open == 1);
     survey = recordings.survey();
     CHECK(number(survey, "recordings") == 1 && number(survey, "runs") == 2 && number(survey, "others") == 1 &&
@@ -477,7 +478,7 @@ void clearRecordings(const QString& root)
         CHECK(!QFileInfo::exists(f.path + QLatin1String(suffix)));
     CHECK(QFileInfo::exists(foreign) && QFileInfo::exists(otherPath));
     // Trend let the file go: no database, no series; the reader holds nothing.
-    CHECK(!history.hasDatabase() && history.series().isEmpty() && !history.follow() && reader.statistics().open == 0);
+    CHECK(!history.hasDatabase() && history.runs().isEmpty() && !history.writing() && reader.statistics().open == 0);
     // The last run's path and counters went with its file.
     CHECK(f.recording->databasePath().isEmpty() && f.recording->committed() == QStringLiteral("0"));
     other.stop();
@@ -506,10 +507,10 @@ void clearDeep(const QString& root)
     Fixture f(deep);
     CHECK(f.path.size() > 260);
     HistoryReader reader;
-    HistoryView history(&f.project, &reader);
+    RecordedTraces history(&f.project, &reader);
     ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
     f.once();
-    CHECK(history.open(f.path) && await([&] { return !history.busy() && !history.series().isEmpty(); }) &&
+    CHECK(history.open(f.path) && await([&] { return !history.busy() && !history.runs().isEmpty(); }) &&
           reader.statistics().open == 1);
     CHECK(number(recordings.survey(), "runs") == 1);
     bool complete = false, done = false;
