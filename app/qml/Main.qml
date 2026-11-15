@@ -95,6 +95,8 @@ ApplicationWindow {
         workspace: workspaceState
         project: window.activeProject
         projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
+                     || projectRecordings.clearing
+        recordings: projectRecordings
         watchOperationActive: watchRecording.busy
         watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
         watchStopHandler: function() { window.stopRecordedWatch() }
@@ -102,6 +104,7 @@ ApplicationWindow {
         onOpenProjectRequested: window.chooseProject(false)
         onSaveProjectRequested: window.saveProject()
         onProjectSettingsRequested: projectSettings.open()
+        onClearRecordingsRequested: clearRecordings.ask()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
@@ -122,6 +125,12 @@ ApplicationWindow {
         commands: workspaceActions
         views: workspaceViews
         hostWindow: window
+    }
+
+    ClearRecordings {
+        id: clearRecordings
+        recordings: projectRecordings
+        onFinished: function(text, complete) { window.logEvent(text, !complete, qsTr("History")) }
     }
 
     EndpointDiscardDialog {

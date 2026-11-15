@@ -65,6 +65,7 @@ MenuBar {
         MenuItem { objectName: "menuOpenProject"; action: bar.commands.openProjectAction }
         MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
         MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
+        MenuItem { objectName: "menuClearRecordings"; action: bar.commands.clearRecordingsAction }
         MenuSeparator {}
         MenuItem {
             objectName: "menuConnect"

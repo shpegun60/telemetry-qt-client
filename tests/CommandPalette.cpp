@@ -174,11 +174,15 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     };
     window.resize(1024, 640);
     if (!check(open(window), "Ctrl+Shift+P opens search and gives it keyboard focus")) return false;
-    check(resultCount() == 32 && search() && search()->hasActiveFocus(),
-          "the catalog contains nineteen shared commands and thirteen panel routes");
+    check(resultCount() == 33 && search() && search()->hasActiveFocus(),
+          "the catalog contains twenty shared commands and thirteen panel routes");
     check(expression(palette, QStringLiteral("filteredEntries[currentIndex].key")).toString() == QStringLiteral("find"),
           "opening selects Find endpoint as the initial safe host action");
     check(shot(QStringLiteral("-palette-compact")), "capture the actual compact palette when requested");
+    check(query(QStringLiteral("clear recordings")) && resultCount() == 1 &&
+              palette->property("currentKey").toString() == QStringLiteral("clearRecordings") &&
+              expression(palette, QStringLiteral("filteredEntries[0].action.enabled")).toBool(),
+          "Clear recordings is a Project command of the open project");
     query(QStringLiteral("open file"));
     auto* shortcutLabel = item(QStringLiteral("commandPaletteShortcut_openFile"));
     const auto openShortcut = shortcutLabel ? shortcutLabel->property("text").toString() : QString();

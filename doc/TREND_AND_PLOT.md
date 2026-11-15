@@ -153,7 +153,15 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
   points below the threshold. A slide drops whole buckets, so no window is ever re-read. Only a change of span or
   plot width refills.
 - **One reader worker per open database** holds one connection and one read transaction per tick for all curves.
-  Today that work is 16 threads, 16 connections and 16 schema checks per tick.
+  Until LP-1's slice 7 that work was 16 threads, 16 connections and 16 schema checks per tick. Since then one
+  `HistoryReader` (one thread, one connection per database, the schema checked once) serves every curve, a newer
+  query on a curve's lane replaces an older one not yet started, and ranges come back as three arrays
+  ([RECORDING_STORAGE.md](RECORDING_STORAGE.md#readonly-history)). Each curve is still its own read transaction.
+- **The gap rows' lookup was quadratic.** SQLite 3.53 (Qt 6.12's) asked "has this batch a row of the series?" for
+  every batch in range, through `sample_time`'s (run, session, field) prefix - every sample of the series - so a
+  page cost batches x samples and Follow slowed as the recording grew. It now asks only for a batch with a gap
+  event, by the primary key (run, sequence). The measured cost is in
+  [RECORDING_STORAGE.md](RECORDING_STORAGE.md#reading-cost).
 
 ### 2. Long ranges (24 h, 7 d, All): level of detail
 - **Below about 1e6 rows per cycle**, the C++ envelope over raw rows is correct and needs no schema change. At 1 Hz,

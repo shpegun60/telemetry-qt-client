@@ -25,6 +25,7 @@ set(client_app_sources
     WatchRecording.cpp WatchRecording.hpp
     RecordingHistory.cpp RecordingHistory.hpp
     HistoryView.cpp HistoryView.hpp
+    ProjectRecordings.cpp ProjectRecordings.hpp
     ${client_methods_sources})
 set(client_ui_qml
     qml/Main.qml
@@ -50,6 +51,7 @@ set(client_ui_qml
     qml/PollingChip.qml
     qml/WriteToDevice.qml
     qml/RenameDevice.qml
+    qml/ClearRecordings.qml
     qml/connection/ConnectionController.qml
     qml/connection/ConnectionSelector.qml
     qml/connection/ConnectionChip.qml
@@ -97,7 +99,8 @@ source_group("C++\\History and recording" FILES
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
     RecordingHistory.cpp RecordingHistory.hpp
-    HistoryView.cpp HistoryView.hpp)
+    HistoryView.cpp HistoryView.hpp
+    ProjectRecordings.cpp ProjectRecordings.hpp)
 source_group("C++\\Device selection" FILES EndpointSelection.cpp EndpointSelection.hpp)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "C++/Connection methods"
     FILES ${client_methods_sources})
@@ -121,7 +124,8 @@ source_group("QML\\Project and files" FILES
 source_group("QML\\History and recording" FILES
     qml/TrendContent.qml
     qml/HistoryContent.qml
-    qml/HistoryPlot.qml)
+    qml/HistoryPlot.qml
+    qml/ClearRecordings.qml)
 source_group("QML\\Device" FILES
     qml/EndpointDiscardDialog.qml
     qml/RenameDevice.qml)
