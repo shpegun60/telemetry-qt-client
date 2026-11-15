@@ -9,6 +9,7 @@ qt_add_executable(telemetry-qt-client-checks
     Batch.cpp Batch.hpp
     WideValues.cpp WideValues.hpp
     FilesOnly.cpp FilesOnly.hpp
+    FileLifecycle.cpp FileLifecycle.hpp
     Perspectives.cpp Perspectives.hpp
     CommandPalette.cpp CommandPalette.hpp
     EndpointSelectionUi.cpp EndpointSelectionUi.hpp

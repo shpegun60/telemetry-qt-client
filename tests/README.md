@@ -105,6 +105,23 @@ with mouse and key events.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
   and closes through Disconnect. The same native window must emit no QML warning.
+- `--file-lifecycle-check` starts without a project or a connection, makes a
+  project and connects the emulated device in its own process. It checks that
+  the Files explorer's header buttons are shown with the pointer away, and that
+  each disabled one says why - in brackets in its tooltip on hover, and as its
+  accessible description - as the project and the connection come. It then
+  opens the device's descriptor, changes a byte of the copy on disk and reads
+  it again: the viewer must say why in words (its fingerprint no longer
+  matches), and values.bin beside it must still be read with the connected
+  device's descriptor. The protocol files must be read-only with their
+  reasons - the toolbar's Edit and the Edit menu off, editing refused - and
+  the broken descriptor mended through its Restore link and Save; a data file
+  stays editable. Last, settings.csv saved with a changed byte must make Open
+  ask before replacing it: Cancel keeps it, Open the device's version reads
+  beside it, Replace reads over it, and a copy the same as the device's, or
+  one whose device's bytes are not known, behaves as the design says. With
+  `--screenshot` it saves the header before and after, the changed
+  descriptor before and after it is read-only, and the question.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,

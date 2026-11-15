@@ -11,7 +11,6 @@ FocusScope {
     property string subtitle: ""
     property string countText: ""
     property bool expanded: true
-    property bool actionsPinned: false
     property bool working: false
     property real progress: -1
     readonly property real headerHeight: Type.rowHeight
@@ -69,9 +68,9 @@ FocusScope {
                 Layout.preferredWidth: childrenRect.width
                 Layout.fillHeight: true
                 spacing: 0
-                // Keep the slots stable when the pointer leaves the header.
-                opacity: section.actionsPinned || sectionHover.hovered || section.activeFocus ? 1 : 0
-                enabled: section.actionsPinned || sectionHover.hovered || section.activeFocus
+                // Always shown (the owner, 15 November 2026: "don't hide these
+                // icons"); a button that cannot act now is disabled and says
+                // why in its tooltip.
             }
             // The count at the header's right edge, the same x in every
             // section whatever tools it has.
@@ -85,7 +84,6 @@ FocusScope {
                 font.pointSize: Type.caption
             }
         }
-        HoverHandler { id: sectionHover }
     }
     ProgressLine {
         anchors.left: parent.left
