@@ -151,8 +151,24 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(explorer && app.projectFiles().rootPath() == app.project().rootPath() &&
           expression(explorer, QStringLiteral("project.active && projectFiles.ready")).toBool(),
           "Files contains the real local project model alongside the independent device source");
+    // The Device tree's values (PV-2) are saved with the project, and put back.
+    check(expression(root, QStringLiteral("treePanel.previewIntervalMs = 5000; treePanel.previewValues = true; true")).toBool(),
+          "the Device tree's values can be turned on every 5 s");
     check(call(root, "saveProject").toBool() && app.project().state().value(QStringLiteral("openFiles")).toList().size() == 2,
           "Save project captures both local documents using project-relative paths");
+    const auto previews = app.project().state().value(QStringLiteral("devicePreviews")).toMap();
+    check(previews.value(QStringLiteral("values")).toBool() && previews.value(QStringLiteral("intervalMs")).toInt() == 5000,
+          "the project keeps the Device tree's values and their interval");
+    check(expression(root, QStringLiteral("treePanel.previewValues = false; treePanel.previewIntervalMs = 2000; true")).toBool(),
+          "the values are turned off again");
+    call(root, "restoreDevicePreviews", previews);
+    check(expression(root, QStringLiteral("treePanel.previewValues && treePanel.previewIntervalMs === 5000")).toBool(),
+          "a saved project turns the values back on at its interval");
+    call(root, "restoreDevicePreviews", QVariantMap{{QStringLiteral("values"), true}, {QStringLiteral("intervalMs"), 50}});
+    check(expression(root, QStringLiteral("treePanel.previewValues && treePanel.previewIntervalMs === 5000")).toBool(),
+          "an interval outside 1 to 10 s is not taken");
+    call(root, "restoreDevicePreviews", QVariantMap{});
+    check(expression(root, QStringLiteral("!treePanel.previewValues")).toBool(), "a project that saved none keeps them off");
     const auto saved = read(app.project().filePath(QStringLiteral(".telemetry/project.json")));
     check(!saved.contains(first.toUtf8()) && !saved.contains(outside.toUtf8()) &&
           QJsonDocument::fromJson(saved).object().value(QStringLiteral("format")) == QStringLiteral("telemetry-project"),
