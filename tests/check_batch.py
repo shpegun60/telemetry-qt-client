@@ -69,7 +69,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 45 if mode == 'mixed' else 4
+        expected_checks = 56 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -82,11 +82,21 @@ def journey(emulator, client, output, mode):
         native = summaries[0]
         trace = [record for record in peer.records if record.get('encoded')]
         if mode == 'mixed':
-            demand(all(native[key] == 2 for key in ('writes', 'commands', 'services')),
+            demand(native['writes'] == 2 and native['commands'] == native['services'] == 3,
                    'Unexpected mutation count or automatic replay')
             batches = [record for record in trace if record['operation'] == 6]
-            demand(len(batches) == 3, 'Only the three explicit Batch requests may execute')
-            first, second, by_path = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            demand(len(batches) == 4, 'Only the four explicit Batch requests may execute')
+            first, second, by_path, typed = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            # The fourth was typed with its values (BA-2): SetEnabled false, so
+            # Power reads 0 after it and Config's Enabled is off, and Scale
+            # 2.5 by 3 is 7.5.
+            demand([(row['operation'], row['endpoint']) for row in typed] == [(2, 1), (4, 2), (3, 0), (4, 65536)] and
+                   all(row['dispatch'] == row['endpointStatus'] == 0 for row in typed) and
+                   typed[0]['payload'] == b'' and
+                   struct.unpack('<f', typed[1]['payload'])[0] == 0 and
+                   struct.unpack('<f', typed[2]['payload'])[0] == 7.5 and
+                   struct.unpack('<f?I', typed[3]['payload']) == (2.5, False, 100),
+                   'The typed values did not reach the device as typed')
             # The third, after the reconnect, was built by path (BA-1): a read
             # of Power and of Config, as the device holds them now.
             demand([(row['operation'], row['endpoint']) for row in by_path] == [(4, 2), (4, 65536)] and
@@ -116,9 +126,11 @@ def journey(emulator, client, output, mode):
             sessions = sorted({record['session'] for record in trace})
             demand(len(sessions) == 2 and sessions[1] > sessions[0] and
                    all(record['session'] == sessions[0] for record in batches[:2]) and
-                   batches[2]['session'] == sessions[1], 'Reconnect replayed Batch or reused admission')
-            result.update(portions=[len(first), len(second), len(by_path)], sessions=sessions,
-                          endpointStatuses=[[row['endpointStatus'] for row in values] for values in (first, second, by_path)])
+                   all(record['session'] == sessions[1] for record in batches[2:]),
+                   'Reconnect replayed Batch or reused admission')
+            result.update(portions=[len(first), len(second), len(by_path), len(typed)], sessions=sessions,
+                          endpointStatuses=[[row['endpointStatus'] for row in values]
+                                            for values in (first, second, by_path, typed)])
         else:
             demand(not trace and all(native[key] == 0 for key in ('writes', 'commands', 'services')),
                    'Unsupported Batch must not fall back to ordinary operations')
