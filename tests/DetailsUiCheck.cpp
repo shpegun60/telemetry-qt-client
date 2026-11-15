@@ -130,13 +130,15 @@ void rowGeometry(QQuickItem* tree, const QString& rowName, bool editable,
     CHECK(typeCell && !typeCell->property("text").toString().isEmpty(),
           "The actual typed row exposes a nonempty Type column");
     if (editable) {
-        const QPointer<QQuickItem> input = item(row, QStringLiteral("scalarEditor"));
-        CHECK(input && input->isEnabled(), "Actual typed scalar editor is reachable in the row");
+        // The cell is the editor (BA-4): a value that opens in place.
+        const QPointer<QQuickItem> cell = item(row, QStringLiteral("valueCell"));
+        CHECK(cell && cell->property("canOpen").toBool(), "Actual typed scalar cell can be opened in the row");
+        const QPointer<QQuickItem> input = item(row, QStringLiteral("valueText"));
+        CHECK(input, "The cell shows its value until it is opened");
         observations.append(QJsonObject{{"editor", metrics(input)}});
         const auto inputRect = input->mapRectToItem(row, QRectF(QPointF{}, input->size()));
-        CHECK(input->height() + .75 >= input->implicitHeight(), "Client-style editor keeps its intrinsic height");
         CHECK(inputRect.top() >= -.75 && inputRect.bottom() <= row->height() + .75,
-              "Text field is not clipped by its parent delegate");
+              "The cell is not clipped by its parent delegate");
     }
 }
 void save(QQuickWindow& window, const QString& directory, const QString& name)
@@ -145,18 +147,22 @@ void save(QQuickWindow& window, const QString& directory, const QString& name)
     CHECK(QDir().mkpath(directory), "Screenshot directory exists");
     CHECK(window.grabWindow().save(QDir(directory).filePath(name)), "Actual client-style screenshot is saved");
 }
-void type(QQuickWindow& window, QQuickItem* input, const char* text)
+// Opens a row's cell with a click on its value (BA-4), then types into it.
+void type(QQuickWindow& window, QQuickItem* row, const char* text)
 {
-    CHECK(input && input->isVisible() && input->isEnabled(), "Editable scalar field is present");
-    const auto point = input->mapToScene(QPointF(input->width() / 2, input->height() / 2));
-    CHECK(QRectF(QPointF{}, window.size()).contains(point), "Actual input lies in the visible viewport");
+    const auto shown = item(row, QStringLiteral("valueText"));
+    CHECK(shown && shown->isEnabled(), "Editable scalar cell is present");
+    const auto point = shown->mapToScene(QPointF(shown->width() / 2, shown->height() / 2));
+    CHECK(QRectF(QPointF{}, window.size()).contains(point), "Actual cell lies in the visible viewport");
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
+    const auto input = item(row, QStringLiteral("scalarEditor"));
+    CHECK(input && await([&] { return input->hasActiveFocus(); }), "A click opens the cell's editor");
     QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
     for (const auto* letter = text; *letter; ++letter) QTest::keyClick(&window, *letter);
     QTest::qWait(40);
-    std::printf("Details input %s: text=%s activeFocus=%d dirty=%d valid=%d focusObject=%s\n", text,
+    std::printf("Details input %s: text=%s activeFocus=%d invalid=%d focusObject=%s\n", text,
         qPrintable(input->property("text").toString()), input->hasActiveFocus(),
-        input->property("inputDirty").toBool(), input->property("inputValid").toBool(),
+        item(row, QStringLiteral("valueCell"))->property("invalid").toBool(),
         window.activeFocusItem() ? qPrintable(window.activeFocusItem()->objectName()) : "(none)");
 }
 void keyboardRows(QQuickWindow& window, QQuickItem* tree, QAbstractItemModel* model,
@@ -301,6 +307,9 @@ int main(int argc, char** argv)
             CHECK(window->setProperty("page", QStringLiteral("details")), "Details returns after the Device tree is hidden");
             CHECK(await([&] { return !connection.busy(); }), "Any accepted preview has drained before foreground Details");
             auto requests = peer.requests();
+            // With changes off a picked Field is not read (with changes allowed
+            // Details reads it once, BA-4): its definition shows.
+            provider->setAllowMutations(false);
             const auto config = endpoint(provider->endpoints(), QStringLiteral("Config"));
             CHECK(config.isValid() && provider->selectEndpoint(config), "Field selection is accepted without a read");
             for (const int width : {600, 480, 320}) {
@@ -320,8 +329,8 @@ int main(int argc, char** argv)
                       "Unread metadata uses the same explicit table header and compact unread state");
                 CHECK(!item(panel, QStringLiteral("endpointHelp"), {}, false) && !item(panel, QStringLiteral("endpointNote")),
                       "No lone help button and no permanent prose block: the help is in the rows' tooltips");
-                const auto edit = item(panel, QStringLiteral("editButton"));
-                CHECK(edit && !edit->isEnabled(), "An unread writable Field keeps Edit visible but requires an initial Read");
+                CHECK(!item(panel, QStringLiteral("editButton"), {}, false),
+                      "No Edit button: a Field's cells are its editor once it is read");
                 if (width == 320)
                     CHECK(tree->property("contentWidth").toDouble() > tree->width(),
                           "Narrow metadata retains a logical table width with horizontal scrolling");
@@ -379,6 +388,8 @@ int main(int argc, char** argv)
                       "Resizing the owned scalar value neither rereads nor writes it");
                 save(*window, output, QStringLiteral("current-read-%1.png").arg(width));
             }
+            provider->setAllowMutations(true);
+            CHECK(provider->allowMutations(), "Changes are allowed again for the request input");
             const auto service = endpoint(provider->endpoints(), QStringLiteral("Scale"));
             CHECK(service.isValid() && provider->selectEndpoint(service), "Actual Service request opens without a call");
             const auto requestRoot = provider->values()->index(0, 0);
@@ -409,9 +420,9 @@ int main(int argc, char** argv)
             keyboardRows(*window, tree, provider->values(), QStringLiteral("Request"), QStringLiteral("valueRow"), true);
             CHECK(peer.requests() == requests && peer.services() == 0,
                   "Native request navigation and expansion perform no device operation");
-            type(*window, item(item(tree, QStringLiteral("valueRow"), QStringLiteral("value")), QStringLiteral("scalarEditor")), "2");
+            type(*window, item(tree, QStringLiteral("valueRow"), QStringLiteral("value")), "2");
             tree = item(panel, QStringLiteral("valueTree"));
-            type(*window, item(item(tree, QStringLiteral("valueRow"), QStringLiteral("factor")), QStringLiteral("scalarEditor")), "3");
+            type(*window, item(tree, QStringLiteral("valueRow"), QStringLiteral("factor")), "3");
             std::printf("Details prepared arguments: value=%s factor=%s\n",
                 qPrintable(member(provider->values(), QStringLiteral("value")).data(ux::ValueModel::EditorTextRole).toString()),
                 qPrintable(member(provider->values(), QStringLiteral("factor")).data(ux::ValueModel::EditorTextRole).toString()));
@@ -452,16 +463,18 @@ int main(int argc, char** argv)
                 window->resize(width, 380); QTest::qWait(70);
                 auto* request = item(panel, QStringLiteral("valueTree")); expand(request);
                 const auto enabled = item(request, QStringLiteral("valueRow"), QStringLiteral("enabled"));
-                const auto choice = item(enabled, QStringLiteral("valueChoice"));
-                CHECK(choice && choice->isEnabled() &&
-                      choice->property("currentText").toString() == (width == 480 ? QStringLiteral("false (0)") : QStringLiteral("true (1)")),
-                      "Client-style bool editor shows both the name and transmitted code");
-                const auto popup = choice->property("popup").value<QObject*>();
-                CHECK(popup, "The actual style supplies a bool choice popup");
-                const auto point = choice->mapToScene(QPointF(choice->width()/2, choice->height()/2));
-                CHECK(QRectF(QPointF{}, window->size()).contains(point), "Bool dropdown is reachable in the narrow viewport");
+                const auto shown = item(enabled, QStringLiteral("valueText"));
+                CHECK(shown && shown->property("text").toString() == (width == 480 ? QStringLiteral("false") : QStringLiteral("true")),
+                      "Client-style bool cell reads false or true");
+                const auto point = shown->mapToScene(QPointF(shown->width()/2, shown->height()/2));
+                CHECK(QRectF(QPointF{}, window->size()).contains(point), "Bool cell is reachable in the narrow viewport");
                 QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point.toPoint());
-                CHECK(await([&] { return popup->property("visible").toBool(); }), "Native click opens the bool choices");
+                const auto choice = item(enabled, QStringLiteral("valueChoice"));
+                const auto popup = choice ? choice->property("popup").value<QObject*>() : nullptr;
+                CHECK(popup, "The actual style supplies a bool choice popup");
+                CHECK(await([&] { return popup->property("visible").toBool(); }), "Native click on the value opens the bool choices");
+                CHECK(choice->property("currentText").toString() == (width == 480 ? QStringLiteral("false") : QStringLiteral("true")),
+                      "The choice shows the value; its code is in the item tooltip");
                 save(*window, output, QStringLiteral("command-bool-popup-%1.png").arg(width));
                 if (width == 480) {
                     QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Return);
