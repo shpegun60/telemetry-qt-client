@@ -23,6 +23,7 @@
 #include "EndpointSelection.hpp"
 #include "WatchRecording.hpp"
 #include "HistoryView.hpp"
+#include "ProjectRecordings.hpp"
 
 #include <QtCore/QSettings>
 #include <QtCore/QPointer>
@@ -157,6 +158,8 @@ public:
     EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }
     WatchRecording& watchRecording() { return *watchRecording_; }
     HistoryView& historyView() { return *historyView_; }
+    HistoryReader& historyReader() { return historyReader_; }
+    ProjectRecordings& projectRecordings() { return *projectRecordings_; }
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
@@ -188,8 +191,11 @@ private:
     // Independent input decisions; both borrow the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
     std::unique_ptr<EndpointSelection> compareEndpointSelection_;
+    // The one reader of recordings: before its consumers, so it goes after them.
+    HistoryReader historyReader_;
     std::unique_ptr<WatchRecording> watchRecording_;
     std::unique_ptr<HistoryView> historyView_;
+    std::unique_ptr<ProjectRecordings> projectRecordings_;
     // The device's files and their downloads, on the same connection; after it,
     // so they go first and a read still in flight is handed to the session.
     telemetry::ux::DeviceFilesModel files_{&connection_};

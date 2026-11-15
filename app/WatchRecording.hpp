@@ -52,6 +52,10 @@ public:
     // then explicitly starts the provider, if the frozen admission still holds.
     Q_INVOKABLE bool begin(bool polling);
     Q_INVOKABLE void stop();
+    // The last run's path and counters, once its file was removed (Clear
+    // recordings). Not while recording. An unsaved response stays, and so
+    // does the problem that says why it was not saved.
+    bool forgetFinished();
     RecordingStore::Progress progress() const { return store_.progress(); }
 Q_SIGNALS:
     void changed();

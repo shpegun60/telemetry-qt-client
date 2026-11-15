@@ -70,6 +70,9 @@ add_test(NAME recording-history COMMAND telemetry-recording-history-checks)
 qt_add_executable(telemetry-watch-recording-checks WatchRecordingCheck.cpp
     ../app/WatchRecording.cpp ../app/WatchRecording.hpp
     ../app/RecordingStore.cpp ../app/RecordingStore.hpp
+    ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
+    ../app/HistoryView.cpp ../app/HistoryView.hpp
+    ../app/ProjectRecordings.cpp ../app/ProjectRecordings.hpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp)
 target_include_directories(telemetry-watch-recording-checks PRIVATE ../app)
 target_compile_features(telemetry-watch-recording-checks PRIVATE cxx_std_20)
@@ -160,6 +163,18 @@ target_link_libraries(telemetry-details-ui-checks PRIVATE
 qt_import_qml_plugins(telemetry-details-ui-checks)
 add_test(NAME details-ui COMMAND telemetry-details-ui-checks
     "${CMAKE_CURRENT_BINARY_DIR}/details-ui")
+
+# Trend's Follow measured: a live recording read through the production
+# HistoryView and window. A measurement, not a check: not in CTest or run_all.
+qt_add_executable(telemetry-history-measure HistoryMeasure.cpp)
+qt_add_resources(telemetry-history-measure history-measure-fixture
+    PREFIX "/" BASE history FILES history/MultiHistoryWindowFixture.qml)
+target_link_libraries(telemetry-history-measure PRIVATE
+    telemetry_qt_client_app
+    Qt6::Graphs
+    Qt6::Sql)
+qt_import_qml_plugins(telemetry-history-measure)
+set_target_properties(telemetry-history-measure PROPERTIES FOLDER "Measurements")
 
 set_target_properties(
     telemetry-qt-client-checks

@@ -77,6 +77,14 @@ with mouse and key events.
   minutes. `--rows 1024` limits it to one size; `--scroll` also moves the list
   through all its rows and back, 40 px every 16 ms, while it measures. The
   numbers and what they mean are in [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
+- `telemetry-history-measure <output dir> [--curves 16] [--rate 100]
+  [--backlog 600] [--seconds 20] [--headless] [--digest]` (LP-1) measures
+  Trend's Follow: a recording of N curves at a rate, its backlog written first,
+  a live tail written while the production HistoryView and window follow it,
+  and each refresh's wall time, GUI-thread time and processor time printed as
+  a JSON line. `--digest` hashes 76 reader results over a fixed recording, to
+  show two builds read the same. Not in `run_all.py`: a measurement. The
+  numbers are in [RECORDING_STORAGE.md](../doc/RECORDING_STORAGE.md#reading-cost).
 - `check_watchlist_batch.py` (WL-6) starts the device with its `--watch-load`
   profile, once with Batch and once with `--read-many-only`, and runs
   `--watch-batch-test`: the Watchlist watches two scalars, five struct and array
