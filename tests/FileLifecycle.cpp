@@ -318,5 +318,69 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
                      values->decoded()->property("valid").toBool();
           }),
           "values.bin beside it is read with the connected device's descriptor");
+
+    // FL-1c: the connection's own files are read-only in the device's
+    // folder, each with the designer's reason; the broken copy is mended by
+    // Restore the device's version and Save.
+    const auto descriptorReason =
+        QStringLiteral("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy "
+                       "outside the device's folder.");
+    check(descriptor && descriptor->readOnlyReason() == descriptorReason, "the descriptor says why it is read-only");
+    call(root, "showViewerTab", open.rowOf(descriptorCopy));
+    settle(300);
+    auto* editTool = visibleItem(QStringLiteral("hexEdit"));
+    check(editTool && !editTool->isEnabled() && editTool->property("disabledReason").toString() == descriptorReason,
+          "the toolbar's Edit is off, with the reason");
+    const auto menuItem = [&](const char* name) { return root->findChild<QObject*>(QLatin1String(name)); };
+    auto* editMenu = menuItem("menuEditBytes");
+    auto* pasteMenu = menuItem("menuPaste");
+    auto* replaceMenu = menuItem("menuReplace");
+    check(editMenu && pasteMenu && replaceMenu && !editMenu->property("enabled").toBool() &&
+              editMenu->property("text").toString() == QStringLiteral("&Edit the bytes (read-only)") &&
+              pasteMenu->property("text").toString().contains(QStringLiteral("(read-only)")) &&
+              replaceMenu->property("text").toString().contains(QStringLiteral("(read-only)")) &&
+              !pasteMenu->property("enabled").toBool() && !replaceMenu->property("enabled").toBool(),
+          "Edit › Edit the bytes, Paste and Replace say (read-only) and are off");
+    if (descriptor)
+        descriptor->setEditing(true);
+    check(descriptor && !descriptor->editing(), "editing a protocol file is refused however asked");
+    auto* restore = visibleItem(QStringLiteral("fileViewerCodecRestore"));
+    auto* readAgain = visibleItem(QStringLiteral("fileViewerCodecReadAgain"));
+    check(restore && readAgain, "the broken copy offers Restore the device's version and Read again from the device");
+    shot("-descriptor-read-only.png");
+    click(restore);
+    // The question of the viewer in front: the descriptor's.
+    auto* frontViewer = visibleItem(QStringLiteral("fileViewer"));
+    auto* restoreDialog =
+        frontViewer ? frontViewer->findChild<QObject*>(QStringLiteral("restoreDeviceDialog")) : nullptr;
+    check(await([&] { return restoreDialog && restoreDialog->property("visible").toBool(); }),
+          "Restore asks first");
+    if (restoreDialog)
+        QMetaObject::invokeMethod(restoreDialog, "accept");
+    check(await([&] { return descriptor && descriptor->modified(); }) && descriptor->save().isEmpty() &&
+              await([&] { return descriptor->codecName() == QStringLiteral("Descriptor") && descriptor->decoded(); }),
+          "restored and saved, the copy reads again");
+    const auto readOnlyOf = [&](const char* path, const QString& local) {
+        openDevice(path);
+        telemetry::ux::FileContent* content = nullptr;
+        await([&] {
+            content = open.contentFor(local);
+            return content && content->loaded();
+        });
+        return content ? content->readOnlyReason() : QStringLiteral("<not opened>");
+    };
+    check(readOnlyOf("/telemetry/identity.bin", QDir(deviceFolder).filePath(QStringLiteral("telemetry/identity.bin"))) ==
+              QStringLiteral("Read-only: identity.bin holds the device's name. Use Device \u203a Rename the device\u2026"),
+          "identity.bin points to the rename");
+    check(readOnlyOf("/telemetry/values.bin", valuesCopy) ==
+              QStringLiteral("Read-only: values.bin is one of the connection's own files."),
+          "values.bin is one of the connection's own files");
+    const auto settingsCopy = QDir(deviceFolder).filePath(QStringLiteral("config/settings.csv"));
+    check(readOnlyOf("/config/settings.csv", settingsCopy).isEmpty(), "a device's own data file stays editable");
+    if (auto* settings = open.contentFor(settingsCopy)) {
+        settings->setEditing(true);
+        check(settings->editing(), "and editing it is allowed");
+        settings->setEditing(false);
+    }
     return finish();
 }

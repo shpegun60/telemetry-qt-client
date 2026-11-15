@@ -951,6 +951,41 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
   shows the sentence, and values.bin beside it is read with the connected
   device's descriptor.
 
+### The connection's own files are read-only here (FL-1c)
+
+- **Which:** the six files the SDK names as the protocol's
+  (`ConnectionSession::protocolFile`): `/telemetry/descriptor.bin`,
+  `values.bin`, `identity.bin`, `session.bin`, `read-many.bin` and `batch.bin`.
+  A copy opened from the device - in the device's folder in the project - is
+  not edited in the Viewer. Write to the device was already off for them
+  (F-5).
+- **Why, in the designer's words** (`FileContent.readOnlyReason`, given by the
+  client through `OpenFiles::setReadOnlyLookup`):
+  - descriptor: "Read-only: the device's firmware makes descriptor.bin. To
+    change its bytes, save a copy outside the device's folder."
+  - identity: "Read-only: identity.bin holds the device's name. Use Device ›
+    Rename the device…"
+  - the others: "Read-only: values.bin is one of the connection's own files."
+- **Where it shows:** the toolbar's Edit pictogram is off, the reason in
+  brackets in its tooltip; Edit › Edit the bytes, Paste over the bytes and
+  Replace… read "(read-only)" and are off, as are the hex grid's own menu items;
+  Ctrl+H opens Find with the reason; the hex state line says "Read-only", the
+  reason on hover. Save as… stays: a copy saved outside the device's folder
+  and opened from the Project tree is an ordinary file, editable, and a
+  failing parse there only warns.
+- **A broken copy offers its way back.** When a codec cannot read a file, the
+  viewer follows the reason with [Restore the device's version] - while the
+  device's bytes as read are known and differ - and [Read again from the
+  device] while connected. Restore asks first, then puts every byte back as
+  one step to undo; Save writes it in the project and the copy reads again.
+  Restore, Save and Undo stay on for a read-only file: they mend it.
+- Checked by telemetry-ux `device_files` (the lookup, editing refused, Restore
+  and Save on a read-only copy, the toolbar's reason, the links) and by
+  `--file-lifecycle-check`: the descriptor's reason, the toolbar's Edit off
+  with it, the three Edit menu items "(read-only)", editing refused, the broken
+  copy restored through its link and saved until it reads, identity.bin's and
+  values.bin's reasons, and settings.csv still editable.
+
 ## Slices from here
 
 | Slice | What |
@@ -983,3 +1018,4 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
 | F-5 | Done (telemetry-sdk #56): the SDK document `doc/DeviceFileConventions.md` - every file under `/telemetry/`, who makes it, what a connection does when one is missing or wrong (TCP and serial), the order of a file table, what a host may write, the rules for a device's own file names, the limits. Writing it found and fixed: the session's write guard named the whole `/telemetry/` folder and would have refused an RPC mailbox, now the six protocol files by name (`ConnectionSession::protocolFile`); an identity never set read as broken, now as none; the code generator's default path without `.bin`. Here: Write to the device is off for those six files, its tooltip first - "/telemetry/identity.bin holds the device's name: use Device › Rename the device…", the others "is one of the connection's own files and is not written from here" (the designer's words and order); telemetry-ux no longer queues such a write and no longer calls the session's refusal a dropped connection |
 | FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |
 | FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |
+| FL-1c | Done: the connection's own files are read-only in the Viewer when opened from the device, each with the designer's reason ("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy outside the device's folder."); Edit, Paste and Replace off with it; a copy a codec cannot read offers Restore the device's version and Read again from the device |

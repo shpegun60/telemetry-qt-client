@@ -113,8 +113,11 @@ with mouse and key events.
   opens the device's descriptor, changes a byte of the copy on disk and reads
   it again: the viewer must say why in words (its fingerprint no longer
   matches), and values.bin beside it must still be read with the connected
-  device's descriptor. With `--screenshot` it saves the header before and
-  after, and the changed descriptor.
+  device's descriptor. The protocol files must be read-only with their
+  reasons - the toolbar's Edit and the Edit menu off, editing refused - and
+  the broken descriptor mended through its Restore link and Save; a data file
+  stays editable. With `--screenshot` it saves the header before and after,
+  and the changed descriptor before and after it is read-only.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,
