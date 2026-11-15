@@ -96,13 +96,15 @@ ApplicationWindow {
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject
-        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
+        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy ||
+                     projectCopy.active
         watchOperationActive: watchRecording.busy
         watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
         watchStopHandler: function() { window.stopRecordedWatch() }
         onNewProjectRequested: window.chooseProject(true)
         onOpenProjectRequested: window.chooseProject(false)
         onSaveProjectRequested: window.saveProject()
+        onSaveProjectAsRequested: window.saveProjectAs()
         onCloseProjectRequested: window.closeProject(false)
         onProjectSettingsRequested: projectSettings.open()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
@@ -1146,13 +1148,13 @@ ApplicationWindow {
     }
     function activateProject(path, creating) {
         if (projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -1192,6 +1194,22 @@ ApplicationWindow {
             projectMissing.ask(typeof afterMissing === "function" ? afterMissing : null)
             return false
         }
+        const state = captureProjectState()
+        if (!state)
+            return false
+        if (!workspaceState.save()) {
+            projectProblem(workspaceState.error)
+            return false
+        }
+        if (!project.saveState(state)) {
+            projectProblem(project.error)
+            return false
+        }
+        return true
+    }
+    // The open project's state as the window shows it, for Save and Save as;
+    // null, with the problem shown, when it cannot be taken.
+    function captureProjectState() {
         const state = Object.assign({}, project.state)
         const viewModes = ({})
         for (let i = 0; i < viewerPages.count; ++i) {
@@ -1204,7 +1222,7 @@ ApplicationWindow {
         const presentation = projectPresentation.capture(viewModes)
         if (!presentation.watchlist || !presentation.openFiles) {
             projectProblem(projectPresentation.error)
-            return false
+            return null
         }
         Object.assign(state, presentation)
         state.recordingView = historyView.capture()
@@ -1218,15 +1236,109 @@ ApplicationWindow {
         // never connected by itself.
         if (window.projectConnection)
             state.connection = window.projectConnection
-        if (!workspaceState.save()) {
-            projectProblem(workspaceState.error)
+        return state
+    }
+    // Save project as: a copy in a new folder, made off the window's thread;
+    // the window then works in the copy, and the project stays as it is.
+    property string copyTarget: ""
+    function saveProjectAs() {
+        if (!project.active || projectChanging) return false
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
-        if (!project.saveState(state)) {
-            projectProblem(project.error)
-            return false
+        const ask = function() {
+            newProjectDialog.showSaveAs(window.parentFolder(project.rootPath), qsTr("%1 copy").arg(project.name))
         }
+        const names = openFiles.modifiedNames()
+        if (names.length > 0)
+            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
+                               function() { openFiles.discardAll() }, ask)
+        else ask()
         return true
+    }
+    function copyProject(file, leaveRecordingsOut) {
+        if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            return false
+        }
+        const state = captureProjectState()
+        if (!state) return false
+        // Saved first, unless its file is gone: then the copy is the way out.
+        if (!project.fileMissing() && (!workspaceState.save() || !project.saveState(state))) {
+            projectProblem(workspaceState.error.length > 0 ? workspaceState.error : project.error)
+            return false
+        }
+        // The history's database closes while it is copied.
+        historyView.restore(({}))
+        window.copyTarget = file
+        if (!projectCopy.start(file, state, leaveRecordingsOut)) {
+            historyView.restore(state.recordingView || ({}))
+            projectProblem(projectCopy.error)
+            return false
+        }
+        copyProgress.open()
+        return true
+    }
+    property bool closingAfterCopy: false
+    Connections {
+        target: projectCopy
+        function onFinished(file, error, cancelled) {
+            copyProgress.close()
+            const folder = window.nativePath(window.parentFolder(String(window.copyTarget).replace(/\\/g, "/")))
+            // Made: the window works in the copy now, unless it is closing.
+            if (file.length > 0 && !window.closingAfterCopy) {
+                const open = function() { window.activateProject(file, false) }
+                if (project.fileMissing()) window.closeProject(true, open)
+                else open()
+                return
+            }
+            if (project.active)
+                historyView.restore(project.state.recordingView || ({}))
+            if (cancelled) {
+                window.logEvent(qsTr("Save as cancelled. Nothing was left in %1.").arg(folder), false, qsTr("Project"))
+            } else if (error.length > 0) {
+                window.logEvent(error, true, qsTr("Project"))
+                if (!window.closingAfterCopy) window.projectProblem(error)
+            }
+            if (window.closingAfterCopy) {
+                window.closingAfterCopy = false
+                Qt.callLater(window.close)
+            }
+        }
+    }
+    Dialog {
+        id: copyProgress
+        objectName: "copyProgressDialog"
+        title: qsTr("Saving a copy of %1").arg(project.name)
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        contentItem: ColumnLayout {
+            spacing: Type.padding
+            Label {
+                objectName: "copyProgressText"
+                Layout.fillWidth: true
+                text: qsTr("Copying %1 of %2").arg(projectCopy.sizeText(projectCopy.copied))
+                                            .arg(projectCopy.sizeText(projectCopy.total))
+                textFormat: Text.PlainText
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: Math.max(1, projectCopy.total)
+                value: projectCopy.copied
+            }
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "copyProgressCancel"
+                text: projectCopy.cancelling ? qsTr("Cancelling…") : qsTr("Cancel")
+                enabled: !projectCopy.cancelling
+                onClicked: projectCopy.cancel()
+            }
+        }
     }
     // The Device tree's values as a project saved them; off when it did not,
     // and an interval outside 1 to 10 s is not taken.
@@ -1321,12 +1433,12 @@ ApplicationWindow {
     // waited for the project to close.
     function closeProject(withoutSaving, after) {
         if (!project.active || projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -1359,9 +1471,14 @@ ApplicationWindow {
         id: newProjectDialog
         project: window.activeProject
         paths: window.transfersModel
+        copier: projectCopy
         onCreateRequested: function(file) {
             newProjectDialog.close()
             window.activateProject(file, true)
+        }
+        onCopyRequested: function(file, leaveRecordingsOut) {
+            newProjectDialog.close()
+            window.copyProject(file, leaveRecordingsOut)
         }
         onOpenRequested: function(path) { window.openProject(path) }
         onRejected: window.afterProjectOpened = null
@@ -1519,6 +1636,16 @@ ApplicationWindow {
             wrapMode: Text.Wrap
         }
         footer: DialogButtonBox {
+            Button {
+                objectName: "projectMissingSaveAs"
+                text: qsTr("Save project as…")
+                highlighted: true
+                onClicked: {
+                    projectMissing.after = null
+                    projectMissing.close()
+                    window.saveProjectAs()
+                }
+            }
             Button {
                 objectName: "projectMissingClose"
                 text: qsTr("Close without saving")
@@ -1804,7 +1931,7 @@ ApplicationWindow {
         commandPalette.dismiss()
         if (window.quitting)
             return true
-        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording) return false
+        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording || closingAfterCopy) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
             return false
@@ -1812,6 +1939,12 @@ ApplicationWindow {
         if (projectImport.active) {
             window.closingAfterImport = true
             projectImport.cancel()
+            return false
+        }
+        // A copy being saved stops first, and leaves nothing.
+        if (projectCopy.active) {
+            window.closingAfterCopy = true
+            projectCopy.cancel()
             return false
         }
         const persist = function() {

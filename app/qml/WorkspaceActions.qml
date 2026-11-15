@@ -34,6 +34,7 @@ QtObject {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal saveProjectAsRequested()
     signal closeProjectRequested()
     signal projectSettingsRequested()
 
@@ -48,6 +49,9 @@ QtObject {
           reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "saveProjectAs", category: qsTr("Project"), action: saveProjectAsAction,
+          reason: saveProjectAsAction.enabled ? "" : !commands.project.active ? qsTr("Create or open a project first.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
@@ -125,6 +129,12 @@ QtObject {
         shortcut: "Ctrl+Alt+S"
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.saveProjectRequested()
+    }
+    readonly property Action saveProjectAsAction: Action {
+        objectName: "commandSaveProjectAs"
+        text: qsTr("Save project as…")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.saveProjectAsRequested()
     }
     readonly property Action closeProjectAction: Action {
         objectName: "commandCloseProject"

@@ -19,6 +19,7 @@
 #include "ProjectState.hpp"
 #include "ProjectFilesModel.hpp"
 #include "ProjectImport.hpp"
+#include "ProjectCopy.hpp"
 #include "ProjectPresentation.hpp"
 #include "RecentProjects.hpp"
 #include "EndpointSelection.hpp"
@@ -174,6 +175,7 @@ public:
     RecentProjects& recentProjects() { return recent_; }
     ProjectFilesModel& projectFiles() { return projectFiles_; }
     ProjectImport& projectImport() { return projectImport_; }
+    ProjectCopy& projectCopy() { return projectCopy_; }
     ProjectPresentation& projectPresentation() { return *projectPresentation_; }
     QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
@@ -198,6 +200,7 @@ private:
     QString noProjectLayout_, noProjectSettings_;
     ProjectFilesModel projectFiles_;
     ProjectImport projectImport_{&project_};
+    ProjectCopy projectCopy_{&project_};
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     telemetry::ux::QtConnectionBinding binding_;

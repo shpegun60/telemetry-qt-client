@@ -131,6 +131,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-project-migration-checks')]),
         run('Project import: asynchronous copy, cancellation and shutdown',
             [program(arguments.build, 'telemetry-project-import-checks')]),
+        run('Save project as: a whole copy, its exclusions, Cancel and a failed read leaving nothing, a deep target',
+            [program(arguments.build, 'telemetry-project-copy-checks')]),
         run('Recording storage: exact samples, bounded backpressure and transactions',
             [program(arguments.build, 'telemetry-recording-store-checks')]),
         run('History queries: bounded catalog, envelopes, exact cursor and cancellation',

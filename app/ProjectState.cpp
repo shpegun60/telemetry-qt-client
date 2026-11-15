@@ -395,7 +395,7 @@ QVariantMap ProjectState::olderProject(const QString& path) const
             {QStringLiteral("fileName"), migration::convertedFileName(target.folder)}};
 }
 
-QVariantMap ProjectState::plan(const QString& name, const QString& location, bool newFolder) const
+QVariantMap ProjectState::plan(const QString& name, const QString& location, bool newFolder, bool unused) const
 {
     const auto trimmed = name.trimmed();
     if (const auto problem = nameProblem(trimmed); !problem.isEmpty())
@@ -428,6 +428,8 @@ QVariantMap ProjectState::plan(const QString& name, const QString& location, boo
         return refuse(tr("This location is inside the project %1. Choose one outside it.").arg(outer));
     if (newFolder && QFileInfo(folder).isDir() && !projectIn(folder).isEmpty())
         return refuse(tr("%1 already holds a project.").arg(native(folder)), folder);
+    if (unused && QFileInfo::exists(folder))
+        return refuse(tr("%1 already exists. Choose another name or location.").arg(native(folder)));
     if (QFileInfo::exists(folder) && !QFileInfo(folder).isDir())
         return refuse(tr("%1 is a file. Choose another name or location.").arg(native(folder)));
     return result;

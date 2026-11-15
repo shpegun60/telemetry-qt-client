@@ -2522,7 +2522,8 @@ int main(int argc, char** argv)
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
                 QStringLiteral("&Recent projects"), QStringLiteral("&Clear the list"),
-                QStringLiteral("Sa&ve project"), QStringLiteral("Project &settings…"), QStringLiteral("Close pro&ject"),
+                QStringLiteral("Sa&ve project"), QStringLiteral("Save project as…"), QStringLiteral("Project &settings…"),
+                QStringLiteral("Close pro&ject"),
                 QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),

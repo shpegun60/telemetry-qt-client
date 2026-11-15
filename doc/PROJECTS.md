@@ -39,6 +39,34 @@ Start and F5 actions do require one.
 5. **File > Close project** saves it, closes its documents and leaves the window
    as without a project: the Watchlist, the Plot's curves and the history go with
    the project; a connected device stays connected.
+6. **File > Save project as…** copies the project, never moves it (see
+   [Save as](#save-as)).
+
+## Save as
+
+**Save project as…** opens the New dialog as **Save project as**: the name
+proposed is "bench-a copy", beside the project, and the copy always gets a new
+folder. **Leave recordings out (2.8 GB)**, off by default, leaves
+`devices/<source>/recordings/` behind and drops the saved Trend selection
+(`recordingView`) from the copy. The preview says what happens: "Copies 3.4 GB
+to D:\rig-b\rig-b.tproj and opens the copy. bench-a stays as it is." A drive
+without room says so before anything is copied: "D: has 1.1 GB free; the copy
+needs 3.4 GB. Leave recordings out, or choose another drive."
+
+The project is saved first and the Trend's database closed; then a worker
+copies every file of the folder but `*.lock`, SQLite's `-shm` and the import
+staging, in 64 KiB blocks (the engine imports use), under **Saving a copy of
+bench-a**, "Copying 1.2 GB of 3.4 GB", with Cancel ("Cancelling…" until it
+stops). The copy's `.tproj` is written last, so a copy without it is never a
+project. Stopped — cancelled or failed — it removes exactly the files and
+folders it made: "Save as cancelled. Nothing was left in D:\rig-b." in the Log,
+or "The copy stopped: <file> could not be read: <reason>. Nothing was left in
+D:\rig-b; bench-a is unchanged." Made, the window opens the copy; the project
+stays as it was. Closing the window during a copy cancels it first.
+
+**Project file missing** offers Save project as… too: the work in the window is
+copied with the folder's files to a new place, and the file that went is not
+made again.
 
 ## Recent projects
 
@@ -132,8 +160,9 @@ folder can go anywhere.
   — Save project, a switch, Close project or closing the window — asks
   **Project file missing**: "bench-a.tproj is no longer in C:\measurements\bench-a,
   so the project cannot be saved there. If you renamed or moved it, close the
-  project and open the file from its new place." **Close without saving** closes
-  it (and goes on with the switch or the close); **Cancel** keeps it open.
+  project and open the file from its new place." **Save project as…** keeps the
+  work in a copy; **Close without saving** closes it (and goes on with the switch
+  or the close); **Cancel** keeps it open.
 - **The file without its folder.** A `.tproj` copied on its own opens, its
   documents unavailable, and one problem says what happened: "bench-a.tproj has
   no files beside it: its recordings and files were not copied with it."
@@ -291,8 +320,9 @@ Session, provider and OpenFiles. This project facility belongs to the Client,
 not to the portable SDK or a second persistence subsystem inside UX.
 
 `ProjectState.generation` changes when another project, or none, takes the open
-one's place (create, open and close), never on a save or a rename: per-project
-memory such as an undo history starts again when it changes.
+one's place (create, open, close, and the switch to a copy after Save as), never
+on a save or a rename: per-project memory such as an undo history starts again
+when it changes.
 
 The `.tproj` is published through `QSaveFile`, and layout files are saved
 separately through their existing workspace owner. This is not a transaction
@@ -366,8 +396,9 @@ the two documents linked above.
 
 Maintained checks cover the project file, the lock, New's refusals and renaming
 (`ProjectStateCheck.cpp`), the conversion of earlier projects with a real
-recording past MAX_PATH (`ProjectMigrationCheck.cpp`), asynchronous copy/cancel
-(`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`), name
+recording past MAX_PATH (`ProjectMigrationCheck.cpp`), Save as with its
+exclusions, Cancel, a failed read and a deep target (`ProjectCopyCheck.cpp`),
+asynchronous copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`), name
 rebinding and no implicit device work over real localhost TCP
 (`ProjectPresentationCheck.cpp`), and the integrated window (`ProjectWorkflow.cpp`).
 Run them through the [client test instructions](../tests/README.md); the focused

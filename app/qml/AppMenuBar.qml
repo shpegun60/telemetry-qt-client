@@ -95,6 +95,7 @@ MenuBar {
             }
         }
         MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
+        MenuItem { objectName: "menuSaveProjectAs"; action: bar.commands.saveProjectAsAction }
         MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
         MenuItem { objectName: "menuCloseProject"; action: bar.commands.closeProjectAction }
         MenuSeparator {}

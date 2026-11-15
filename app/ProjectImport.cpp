@@ -1,5 +1,6 @@
 // The worker owns its file handles; only queued progress reaches the GUI. MIT.
 #include "ProjectImport.hpp"
+#include "ProjectCopy.hpp"
 #include "ProjectState.hpp"
 
 #include <QtCore/QDir>
@@ -10,13 +11,11 @@
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
 #include <atomic>
-#include <algorithm>
 #include <exception>
 #include <functional>
 
 namespace telemetry_client {
 namespace {
-constexpr qint64 chunkBytes = 64 * 1024;
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else
@@ -189,18 +188,20 @@ ProjectImport::Result ProjectImport::copy(const std::shared_ptr<Job>& job, const
     output.setDirectWriteFallback(false);
     if (!output.open(QIODevice::WriteOnly))
         return {{}, tr("Could not create an import in the project: %1").arg(output.errorString())};
-    qint64 copied = 0;
-    while (copied < job->size) {
-        if (cancelled())
-            return cancelledResult();
-        const auto block = input.read((std::min)(chunkBytes, job->size - copied));
-        if (block.isEmpty())
-            return {{}, tr("Could not read all of %1: %2").arg(job->source, input.errorString())};
-        if (output.write(block) != block.size())
-            return {{}, tr("Could not write imported bytes: %1").arg(output.errorString())};
-        copied += block.size();
+    // The block copy Save as uses too.
+    QString why;
+    switch (copyBlocks(input, output, job->size, cancelled, [&](qint64 copied) {
         job->copied.store(copied, std::memory_order_relaxed);
         progress();
+    }, why)) {
+    case BlockCopy::Cancelled:
+        return cancelledResult();
+    case BlockCopy::Read:
+        return {{}, tr("Could not read all of %1: %2").arg(job->source, why)};
+    case BlockCopy::Write:
+        return {{}, tr("Could not write imported bytes: %1").arg(why)};
+    case BlockCopy::Done:
+        break;
     }
     if (!input.read(1).isEmpty() || input.error() != QFileDevice::NoError ||
         QFileInfo(job->source).lastModified() != before.lastModified())

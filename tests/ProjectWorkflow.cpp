@@ -785,6 +785,62 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
                     usedRow && usedRow->property("visible").toBool(), app.device().watchCount(), app.connection().ready());
     check(usedShown && !app.connection().ready() && !app.connection().connecting(),
           "opening selects it, first on the Start card as Used with Voltage bench, and connects nothing");
+
+    // Save project as: the same dialog, a new folder always, the copy opened.
+    auto* recordingsBox = named(root, "saveAsLeaveRecordings");
+    auto* progress = named(root, "copyProgressDialog");
+    const auto copyFile = home + QStringLiteral("/Voltage bench copy/Voltage bench copy.tproj");
+    const auto originalBytes = read(renamedFile);
+    if (auto* action = named(root, "commandSaveProjectAs")) QMetaObject::invokeMethod(action, "trigger");
+    check(recordingsBox && progress && await([&] { return newDialog->property("opened").toBool(); }) &&
+          newDialog->property("title").toString() == QStringLiteral("Save project as") &&
+          nameField->property("text").toString() == QStringLiteral("Voltage bench copy") &&
+          locationField->property("text").toString() == native(home) && !folderBox->property("visible").toBool() &&
+          recordingsBox->property("visible").toBool() && !recordingsBox->property("checked").toBool() &&
+          create->property("text").toString() == QStringLiteral("Save"),
+          "Save project as proposes \"Voltage bench copy\" beside it, recordings in");
+    check(await([&] { return create->property("enabled").toBool(); }) &&
+          preview->property("text").toString().startsWith(QStringLiteral("Copies ")) &&
+          preview->property("text").toString().endsWith(QStringLiteral(" to %1 and opens the copy. Voltage bench stays as it is.")
+                                                            .arg(native(copyFile))),
+          "its preview says what it copies, where, and that the project stays as it is");
+    check(press(create) && await([&] { return changed() && app.project().file() == canonical(copyFile); }) &&
+          !app.projectCopy().active() && read(renamedFile) == originalBytes && recentPaths().value(0) == canonical(copyFile),
+          "Save copies the project and the window opens the copy; the project is unchanged");
+    // Cancel: nothing left, the copy still the project in use.
+    const auto big = app.project().filePath(QStringLiteral("files/big.bin"));
+    check(put(big, QByteArray(256 * 1024 * 1024, '\x22')), "a large file in the project");
+    if (auto* action = named(root, "commandSaveProjectAs")) QMetaObject::invokeMethod(action, "trigger");
+    check(await([&] { return newDialog->property("opened").toBool(); }), "Save project as, again");
+    typeInto(window, nameField, QStringLiteral("Cancelled copy"));
+    check(await([&] { return create->property("enabled").toBool(); }) && press(create) &&
+          await([&] { return progress->property("opened").toBool(); }) &&
+          press(named(root, "copyProgressCancel")) &&
+          await([&] { return !app.projectCopy().active() && !progress->property("visible").toBool(); }) &&
+          !QFileInfo::exists(home + QStringLiteral("/Cancelled copy")) && app.project().file() == canonical(copyFile) &&
+          app.eventLog().text().contains(QStringLiteral("Save as cancelled. Nothing was left in %1.")
+                                             .arg(native(home + QStringLiteral("/Cancelled copy")))),
+          "Cancel stops the copy, leaves nothing, and the Log says so");
+    check(QFile::remove(big), "the large file gone again");
+    // The file gone: Project file missing offers Save project as.
+    // Moved into a folder of its own: in home it would make home a project's folder.
+    const auto copyAside = home + QStringLiteral("/aside/copy aside.tproj");
+    const auto rescued = home + QStringLiteral("/Voltage bench copy copy/Voltage bench copy copy.tproj");
+    check(QDir().mkpath(home + QStringLiteral("/aside")) && QFile::rename(canonical(copyFile), copyAside),
+          "the copy's file moved away while open");
+    if (auto* action = named(root, "commandSaveProject")) QMetaObject::invokeMethod(action, "trigger");
+    const bool askedMissing = await([&] { return missing->property("opened").toBool(); }) &&
+                              press(named(root, "projectMissingSaveAs"));
+    const bool proposed = askedMissing && await([&] { return newDialog->property("opened").toBool(); }) &&
+                          await([&] { return create->property("enabled").toBool(); });
+    const bool rescuedOpen = proposed && press(create) &&
+                             await([&] { return changed() && app.project().file() == canonical(rescued); });
+    if (!rescuedOpen)
+        std::printf("project rescue: asked=%d proposed=%d name=[%s] problem=[%s] file=[%s] error=[%s] copy=[%s]\n",
+                    askedMissing, proposed, qPrintable(nameField->property("text").toString()), qPrintable(problemText()),
+                    qPrintable(app.project().file()), qPrintable(app.project().error()), qPrintable(app.projectCopy().error()));
+    check(rescuedOpen && !QFileInfo::exists(copyFile) && QFileInfo::exists(copyAside),
+          "Save project as from Project file missing saves the work elsewhere and opens it; the gone file is not made again");
     check(runProjectFilesModelCheck(folder + QStringLiteral("/model-check")), "local model rejects deleted and linked paths");
     std::printf("Project workflow: %u checks, %u failures\n", checks, failed);
     return failed == 0;

@@ -49,7 +49,18 @@ file opened without its folder, Recent projects (a file gone and Project not
 found, Remove, ×, a row that opens), Close project and its released lock, the
 Start card's and Files' recent rows, Project file missing with Close without
 saving, and the connection the project keeps (made to the emulated device,
-selected again on open, never connected). The recent list is a temporary file. `--project-start-check` holds a project, starts
+selected again on open, never connected), and Save project as: its proposal and
+preview, the copy opened, Cancel with nothing left, and from Project file
+missing. The recent list is a temporary file.
+
+`telemetry-project-copy-checks` copies a project with a real recording: every
+file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
+holding the state; recordings left out with their `recordingView`; a folder that
+exists refused; Cancel at once and in the middle of a 96 MiB file removing every
+file and folder it made (folders above the new one included); a file another
+program holds open stopping the copy in the designer's words with nothing left;
+and a deep target whose recording passes MAX_PATH, opened again through
+`HistoryView`. `--project-start-check` holds a project, starts
 the program on it and requires no main window and the refusal in its own window.
 These use temporary folders only; they never open a project of the user's.
 

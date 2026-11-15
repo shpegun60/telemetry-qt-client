@@ -48,12 +48,26 @@ target_link_libraries(telemetry-project-migration-checks PRIVATE Qt6::Core Qt6::
 add_test(NAME project-migration COMMAND telemetry-project-migration-checks)
 qt_add_executable(telemetry-project-import-checks ProjectImportCheck.cpp
     ../app/ProjectImport.cpp ../app/ProjectImport.hpp
+    ../app/ProjectCopy.cpp ../app/ProjectCopy.hpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
     ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
 target_include_directories(telemetry-project-import-checks PRIVATE ../app)
 target_compile_features(telemetry-project-import-checks PRIVATE cxx_std_20)
-target_link_libraries(telemetry-project-import-checks PRIVATE Qt6::Core)
+target_link_libraries(telemetry-project-import-checks PRIVATE Qt6::Core Qt6::Concurrent)
 add_test(NAME project-import COMMAND telemetry-project-import-checks)
+# Save as: the copy of a whole project, its exclusions, Cancel and a failed
+# read leaving nothing, a real recording copied past MAX_PATH and opened again.
+qt_add_executable(telemetry-project-copy-checks ProjectCopyCheck.cpp MultiHistoryFixture.hpp
+    ../app/ProjectCopy.cpp ../app/ProjectCopy.hpp
+    ../app/ProjectState.cpp ../app/ProjectState.hpp
+    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
+    ../app/HistoryView.cpp ../app/HistoryView.hpp
+    ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+target_include_directories(telemetry-project-copy-checks PRIVATE ../app)
+target_compile_features(telemetry-project-copy-checks PRIVATE cxx_std_20)
+target_link_libraries(telemetry-project-copy-checks PRIVATE Qt6::Core Qt6::Concurrent Qt6::Sql)
+add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
 
 # A recording has one worker-owned SQLite connection. These checks exercise
 # exact samples, transaction failures and bounded backpressure without a GUI.
@@ -178,6 +192,7 @@ set_target_properties(
     telemetry-project-state-checks
     telemetry-project-migration-checks
     telemetry-project-import-checks
+    telemetry-project-copy-checks
     telemetry-recording-store-checks
     telemetry-recording-history-checks
     telemetry-watch-recording-checks

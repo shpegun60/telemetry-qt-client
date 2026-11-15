@@ -20,6 +20,7 @@ set(client_app_sources
     ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
+    ProjectCopy.cpp ProjectCopy.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp
     RecentProjects.cpp RecentProjects.hpp
     EndpointSelection.cpp EndpointSelection.hpp
@@ -98,6 +99,7 @@ source_group("C++\\Project and files" FILES
     ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
+    ProjectCopy.cpp ProjectCopy.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp
     RecentProjects.cpp RecentProjects.hpp)
 source_group("C++\\History and recording" FILES

@@ -507,6 +507,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("recentProjects"), &recent_);
     context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);
     context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
+    context->setContextProperty(QStringLiteral("projectCopy"), &projectCopy_);
     projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
     context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
     QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
