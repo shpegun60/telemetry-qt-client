@@ -18,6 +18,9 @@ Rectangle {
     property Action newProjectAction
     property Action openProjectAction
     property Action settingsProjectAction
+    // RecentProjects, shown while no project is open.
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     property real projectFraction: 0.5
     signal localFileRequested(string localFile)
     signal downloadRequested(var selection)
@@ -127,6 +130,8 @@ Rectangle {
                 newProjectAction: explorer.newProjectAction
                 openProjectAction: explorer.openProjectAction
                 settingsProjectAction: explorer.settingsProjectAction
+                recentProjects: explorer.recentProjects
+                onRecentProjectRequested: function(path) { explorer.recentProjectRequested(path) }
                 onLocalFileRequested: function(localFile) { explorer.localFileRequested(localFile) }
                 onShowInFolderRequested: function(localPath) { explorer.showInFolderRequested(localPath) }
             }

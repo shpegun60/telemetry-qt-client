@@ -76,6 +76,8 @@ QtObject {
     signal panelRequested(string focusTarget)
     // The connection ended and the method released what it took.
     signal released()
+    // A connection succeeded: what made it, for the open project to keep.
+    signal remembered(string method, var settings, string label)
 
     // The device that waits is selected again, so the main button reconnects it.
     onRecoveryPendingChanged: if (recoveryPending && lastAttempt.method !== undefined)
@@ -170,6 +172,7 @@ QtObject {
         if (activeMethod) {
             const label = activeMethod.label(activeSettings)
             history.remember(activeMethod.id, activeSettings, label, label.length > 0)
+            remembered(activeMethod.id, activeSettings, label)
         }
     }
 

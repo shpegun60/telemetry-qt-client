@@ -150,6 +150,10 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) && required &&
         await([&] { return required->property("opened").toBool(); }),
         "native Watch Start requests a project before starting recording");
+    auto* requiredText = root->findChild<QObject*>(QStringLiteral("projectRequiredText"));
+    REQUIRE(requiredText && requiredText->property("text").toString() ==
+        QStringLiteral("Polling records its values into a project. Open or create one, and polling starts."),
+        "the question says polling waits for the project");
     REQUIRE(!recording.busy() && !provider.watchActive() && peer.requests() == requests && !app.project().active(),
         "the project decision sends zero TCP requests and creates no implicit project");
     REQUIRE(click(popupButton(required, QStringLiteral("Cancel"))) &&

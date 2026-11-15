@@ -107,10 +107,10 @@ bool runProjectCloseCheck(telemetry_client::App& app, QQuickWindow& window, cons
     const auto priorManifest = read(manifest);
     if (!check(QFile::rename(manifest, backup) && QDir().mkpath(manifest), "prepare actual project file refusal: a folder where the file was")) return false;
     const auto beforeFailure = placements(root);
-    auto* error = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+    auto* error = root->findChild<QObject*>(QStringLiteral("projectMissingDialog"));
     check(!window.close() && window.isVisible() && error &&
           await([&] { return error->property("visible").toBool(); }) && !root->property("quitting").toBool(),
-          "failed project save refuses native Close and reports the error");
+          "a project file gone refuses native Close and asks Project file missing");
     check(placements(root) == beforeFailure && app.openFiles().count() == 1,
           "failed metadata save does not tear down docks or local documents");
     if (!check(QDir().rmdir(manifest) && QFile::rename(backup, manifest) && read(manifest) == priorManifest,

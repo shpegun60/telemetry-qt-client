@@ -15,6 +15,8 @@ FocusScope {
     property Action newProjectAction
     property Action openProjectAction
     property Action settingsProjectAction
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     signal localFileRequested(string localFile)
     signal showInFolderRequested(string localPath)
     property int modelRevision: 0
@@ -88,6 +90,14 @@ FocusScope {
             text: qsTr("Open a project to keep files and recordings.")
             wrapMode: Text.Wrap
             color: Theme.textSecondary
+        }
+        RecentProjectRows {
+            objectName: "projectExplorerRecent"
+            Layout.fillWidth: true
+            visible: count > 0
+            projects: panel.recentProjects
+            shown: 3
+            onOpenRequested: function(path) { panel.recentProjectRequested(path) }
         }
         LinkButton {
             objectName: "projectExplorerNew"

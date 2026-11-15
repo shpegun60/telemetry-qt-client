@@ -8,7 +8,8 @@ Trend reads that saved history; it does not need a connected device.
 
 1. Connect, find Fields in Device tree and add them to Watchlist.
 2. Choose **Start polling**, or **F5** for one Watch cycle. Without a project,
-   choose **New project** or **Open project** first. Cancel sends no read. A
+   choose a project in **Open a project first** (a recent one, **New project…**
+   or **Open project…**). Cancel sends no read. A
    new project preserves the Fields already chosen for that explicit start.
 3. Recording metadata is committed before Watch starts. ReadMany portions and
    Individual reads use the same existing provider and FIFO. Only terminal

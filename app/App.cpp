@@ -412,8 +412,9 @@ void prepareApplication()
 }
 
 App::App(const Options& options)
-    : options_(options), binding_(&connection_), history_(options.settingsFile), zoom_(options.settingsFile),
-      methods_(makeConnectionMethods(connection_))
+    : options_(options), recent_(options.recentProjectsFile), noProjectLayout_(options.layoutFile),
+      noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
+      zoom_(options.settingsFile), methods_(makeConnectionMethods(connection_))
 {
     // Every item starts at the saved zoom; the window binds the rest.
     zoom_.apply();
@@ -451,6 +452,14 @@ App::App(const Options& options)
     QObject::connect(&project_, &ProjectState::converted, &engine_, [this](const QString& name, const QString& file) {
         log_.append(0, QCoreApplication::translate("App", "Project"),
                     QCoreApplication::translate("App", "Converted %1 to %2.").arg(name, QDir::toNativeSeparators(file)));
+    });
+    // Every project created or opened goes first in Recent, the one given at
+    // start included.
+    QObject::connect(&project_, &ProjectState::generationChanged, &engine_, [this] {
+        recentGeneration_ = project_.generation();
+        recentFile_ = project_.file();
+        if (project_.active())
+            recent_.add(project_.file());
     });
     if (!options_.project.isEmpty() && !project_.open(options_.project))
         errors_.append(project_.error());
@@ -495,19 +504,27 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("eventLogShown"), &logShown_);
     context->setContextProperty(QStringLiteral("sessionProblems"), &problems_);
     context->setContextProperty(QStringLiteral("project"), &project_);
+    context->setContextProperty(QStringLiteral("recentProjects"), &recent_);
     context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);
     context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
     projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
     context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
     QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
-        // A renamed file stays hidden from the tree under its new name.
+        // A renamed file stays hidden from the tree under its new name, and
+        // Recent follows it.
         projectFiles_.setProjectRoot(project_.rootPath(), project_.file());
+        if (project_.active() && project_.generation() == recentGeneration_ && project_.file() != recentFile_) {
+            recent_.replace(recentFile_, project_.file());
+            recentFile_ = project_.file();
+        }
         if (projectPath_ == project_.rootPath()) return;
         projectPath_ = project_.rootPath();
-        const auto settings = project_.filePath(QStringLiteral(".telemetry/ui.ini"));
-        history_.setStorage({});
+        // Without a project (Close project), the storage the program started with.
+        const auto settings = project_.active() ? project_.filePath(QStringLiteral(".telemetry/ui.ini")) : noProjectSettings_;
+        const auto layout = project_.active() ? project_.filePath(QStringLiteral(".telemetry/layout.json")) : noProjectLayout_;
+        history_.setStorage(project_.active() ? QString() : noProjectSettings_);
         zoom_.setStorage(settings);
-        (void)workspace_->setStorage(project_.filePath(QStringLiteral(".telemetry/layout.json")), settings);
+        (void)workspace_->setStorage(layout, settings);
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);

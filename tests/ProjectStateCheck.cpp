@@ -289,6 +289,17 @@ int main(int argc, char** argv)
           !fourth.open(home + QStringLiteral("/remote")) &&
           fourth.error() == QStringLiteral("remote is open on BENCH-PC-2. Close it there, then open it here."),
           "a project open on another computer names that computer");
+    // Close: the lock released, no paths, another generation; nothing saved.
+    const auto beforeClose = first.generation();
+    const auto closedBytes = read(first.file());
+    check(!first.fileMissing() && first.close() && !first.active() && first.file().isEmpty() && first.rootPath().isEmpty() &&
+          first.state().isEmpty() && first.generation() == beforeClose + 1 && read(renamed) == closedBytes &&
+          !QFileInfo::exists(b + QStringLiteral("/.telemetry/project.lock")),
+          "close releases the lock and every path, in a new generation, writing nothing");
+    check(first.close() && first.generation() == beforeClose + 1 && !first.fileMissing(), "closing nothing changes nothing");
+    check(fourth.open(renamed) && fourth.name() == QStringLiteral("Bench B"), "another owner may open it now");
+    check(QFile::rename(renamed, aside) && fourth.fileMissing() && QFile::rename(aside, renamed) && !fourth.fileMissing(),
+          "fileMissing follows the file on disk");
     std::printf("ProjectState: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

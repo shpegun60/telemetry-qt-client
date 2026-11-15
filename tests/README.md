@@ -44,8 +44,12 @@ file byte for byte, then reads it again through `HistoryView`.
 
 In the window, `--project-check` drives New project with typed keys (the
 preview and every refusal), Project settings' rename, the hidden project file,
-the conversion question (Cancel, then Convert and open, and the Log's line) and a
-file opened without its folder. `--project-start-check` holds a project, starts
+the conversion question (Cancel, then Convert and open, and the Log's line), a
+file opened without its folder, Recent projects (a file gone and Project not
+found, Remove, ×, a row that opens), Close project and its released lock, the
+Start card's and Files' recent rows, Project file missing with Close without
+saving, and the connection the project keeps (made to the emulated device,
+selected again on open, never connected). The recent list is a temporary file. `--project-start-check` holds a project, starts
 the program on it and requires no main window and the refusal in its own window.
 These use temporary folders only; they never open a project of the user's.
 

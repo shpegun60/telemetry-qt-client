@@ -20,6 +20,7 @@
 #include "ProjectFilesModel.hpp"
 #include "ProjectImport.hpp"
 #include "ProjectPresentation.hpp"
+#include "RecentProjects.hpp"
 #include "EndpointSelection.hpp"
 #include "WatchRecording.hpp"
 #include "HistoryView.hpp"
@@ -135,6 +136,9 @@ struct Options {
     // Otherwise the project to open: its .tproj, the folder that holds it, or
     // a project from before the file, which opening converts.
     QString project;
+    // The recent projects' INI file (QStandardPaths' AppConfigLocation in the
+    // program, a temporary one in the checks); empty keeps them in memory.
+    QString recentProjectsFile;
 };
 
 // Owns everything the window shows. Members are declared so that the QML engine
@@ -167,6 +171,7 @@ public:
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
     ProjectState& project() { return project_; }
+    RecentProjects& recentProjects() { return recent_; }
     ProjectFilesModel& projectFiles() { return projectFiles_; }
     ProjectImport& projectImport() { return projectImport_; }
     ProjectPresentation& projectPresentation() { return *projectPresentation_; }
@@ -184,6 +189,13 @@ public:
 private:
     Options options_;
     ProjectState project_;
+    RecentProjects recent_;
+    // The file and generation Recent last saw: a rename keeps the generation.
+    QString recentFile_;
+    int recentGeneration_ = 0;
+    // Where the workspace and its settings live without a project: memory,
+    // or the files a check or --layout-file gave.
+    QString noProjectLayout_, noProjectSettings_;
     ProjectFilesModel projectFiles_;
     ProjectImport projectImport_{&project_};
     QString projectPath_;

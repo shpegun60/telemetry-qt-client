@@ -578,6 +578,28 @@ bool ProjectState::open(const QString& path)
     return true;
 }
 
+bool ProjectState::close()
+{
+    if (!begin())
+        return false;
+    if (!active())
+        return finish(true);
+    lock_.reset();
+    root_.clear();
+    file_.clear();
+    state_.clear();
+    alone_ = false;
+    ++generation_;
+    finish(true);
+    Q_EMIT generationChanged();
+    return true;
+}
+
+bool ProjectState::fileMissing() const
+{
+    return active() && !QFileInfo(file_).isFile();
+}
+
 bool ProjectState::saveState(const QVariantMap& state)
 {
     if (!begin())

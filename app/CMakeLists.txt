@@ -21,6 +21,7 @@ set(client_app_sources
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
     ProjectPresentation.cpp ProjectPresentation.hpp
+    RecentProjects.cpp RecentProjects.hpp
     EndpointSelection.cpp EndpointSelection.hpp
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
@@ -43,6 +44,7 @@ set(client_ui_qml
     qml/ProjectSettings.qml
     qml/NewProjectDialog.qml
     qml/StartProblem.qml
+    qml/RecentProjectRows.qml
     qml/EndpointDiscardDialog.qml
     qml/HistoryContent.qml
     qml/HistoryPlot.qml
@@ -96,7 +98,8 @@ source_group("C++\\Project and files" FILES
     ProjectMigration.cpp ProjectMigration.hpp
     ProjectFilesModel.cpp ProjectFilesModel.hpp
     ProjectImport.cpp ProjectImport.hpp
-    ProjectPresentation.cpp ProjectPresentation.hpp)
+    ProjectPresentation.cpp ProjectPresentation.hpp
+    RecentProjects.cpp RecentProjects.hpp)
 source_group("C++\\History and recording" FILES
     RecordingStore.cpp RecordingStore.hpp
     WatchRecording.cpp WatchRecording.hpp
@@ -123,6 +126,7 @@ source_group("QML\\Project and files" FILES
     qml/ProjectSettings.qml
     qml/NewProjectDialog.qml
     qml/StartProblem.qml
+    qml/RecentProjectRows.qml
     qml/WriteToDevice.qml)
 source_group("QML\\History and recording" FILES
     qml/TrendContent.qml
@@ -154,6 +158,7 @@ target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC
     TelemetryUX::qt_connection
     KDAB::kddockwidgets
+    Qt6::Concurrent
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Sql

@@ -34,8 +34,8 @@ class ProjectState final : public QObject {
     // The file was opened without the folder it was made in: none of the
     // project's own folders stood beside it, so its documents are not there.
     Q_PROPERTY(bool alone READ alone NOTIFY stateChanged)
-    // Changes when another project, or none, takes this one's place: on create
-    // and open (and close and Save as); never on save or rename. Undo history
+    // Changes when another project, or none, takes this one's place: on create,
+    // open and close (and Save as); never on save or rename. Undo history
     // and other per-project memory start again when it changes.
     Q_PROPERTY(int generation READ generation NOTIFY generationChanged)
 public:
@@ -61,9 +61,14 @@ public:
     // A .tproj, the folder that holds one, or an older project (its folder or
     // its .telemetry/project.json), which is converted to a .tproj first.
     Q_INVOKABLE bool open(const QString& path);
+    // Leaves the project: its lock is released and nothing is saved (the
+    // window saves first). The window is then as without a project.
+    Q_INVOKABLE bool close();
     // Refused, and nothing written, when the file is no longer where it was:
     // saving never makes it again.
     Q_INVOKABLE bool saveState(const QVariantMap& state);
+    // The file was renamed, moved or deleted while the project was open.
+    Q_INVOKABLE bool fileMissing() const;
     // Renames the file in place; the folder keeps its name.
     Q_INVOKABLE bool rename(const QString& name);
     // Returns a checked absolute path; it never creates a file or directory.

@@ -36,6 +36,50 @@ Start and F5 actions do require one.
    system's dialog ("Telemetry project (*.tproj)"); the second filter,
    "Older Telemetry project (project.json)", finds a project an earlier version
    made (see [Projects from earlier versions](#projects-from-earlier-versions)).
+5. **File > Close project** saves it, closes its documents and leaves the window
+   as without a project: the Watchlist, the Plot's curves and the history go with
+   the project; a connected device stays connected.
+
+## Recent projects
+
+The last ten projects created or opened are listed, newest first: in
+**File > Recent projects** (each "bench-a — C:\measurements\bench-a", then
+**Clear the list**), on the Start card, in the Files section while no project is
+open (three), and in "Open a project first" (five). A row shows the name, its
+folder and when it was last opened ("C:\…\bench-a · yesterday"); × takes it
+off the list. The list keeps only paths and times, in `recent-projects.ini` under
+the program's settings folder (`%LOCALAPPDATA%\Telemetry\Telemetry Client`), the one
+setting kept outside a project. Whether each file is still there is asked off
+the window's thread, since a disconnected drive may take long to answer; a file
+that is gone reads "Not found · C:\…" and, chosen, asks:
+
+> **Project not found**
+>
+> bench-a.tproj is not in C:\measurements\bench-a. It may have been moved or renamed, or
+> be on a drive that is not connected.
+>
+> **Find it…** · **Remove from the list** · **Cancel**
+
+Renaming a project moves its entry with it.
+
+## Where to start
+
+While no project is open and no device is connected, the Watchlist's place shows
+the Start card: **Open a project** (the recent ones, then New project… and Open
+project…; without any, "A project keeps your recordings, files and Watchlist
+together."), then **Connect to a device**. The project part stays out of sight
+while a dropped connection waits for Reconnect.
+
+A project keeps the last connection made while it was open — the method and its
+settings, never a secret — and selects it when it opens, first on the Start card
+as "Used with bench-a". Opening a project never connects; a device given with
+`--host` is selected over it.
+
+Polling and file operations need a project. Without one they ask **Open a project
+first**, naming what waits: "Polling records its values into a project. Open or
+create one, and polling starts." or "Files you open or download are kept in a
+project. Open or create one, and the file opens.", with five recent projects,
+New project…, Open project… and Cancel.
 
 The window title is "bench-a — Telemetry Client", and with a device connected
 "power-analyzer — bench-a — Telemetry Client".
@@ -84,10 +128,12 @@ file in Explorer renames the project the next time it opens.
 Move a project as one item: its folder. Paths inside it are relative, so the
 folder can go anywhere.
 
-- **The file moved or renamed while open.** Saving never makes it again: "bench-a.tproj
-  is no longer in C:\measurements\bench-a, so the project cannot be saved there.
-  If you renamed or moved it, close the project and open the file from its new
-  place."
+- **The file moved or renamed while open.** Saving never makes it again. A save
+  — Save project, a switch, Close project or closing the window — asks
+  **Project file missing**: "bench-a.tproj is no longer in C:\measurements\bench-a,
+  so the project cannot be saved there. If you renamed or moved it, close the
+  project and open the file from its new place." **Close without saving** closes
+  it (and goes on with the switch or the close); **Cancel** keeps it open.
 - **The file without its folder.** A `.tproj` copied on its own opens, its
   documents unavailable, and one problem says what happened: "bench-a.tproj has
   no files beside it: its recordings and files were not copied with it."
@@ -202,6 +248,9 @@ explicitly; a Watchlist path a device lacks is removed from the Watchlist like
 any row. Forgetting changes the saved state only; it does not remove Watchlist
 rows, close documents, discard drafts or issue a device request.
 
+- The connection last made with it (`connection`: method, settings, label),
+  selected on open and never connected by itself.
+
 The project does not save a connection's credentials, automatically reconnect,
 enable mutations, resume file Live mode, or repeat Command/Service/Write work.
 Recent connections remain separate presentation state, kept in memory with the
@@ -242,8 +291,8 @@ Session, provider and OpenFiles. This project facility belongs to the Client,
 not to the portable SDK or a second persistence subsystem inside UX.
 
 `ProjectState.generation` changes when another project, or none, takes the open
-one's place (create and open), never on a save or a rename: per-project memory
-such as an undo history starts again when it changes.
+one's place (create, open and close), never on a save or a rename: per-project
+memory such as an undo history starts again when it changes.
 
 The `.tproj` is published through `QSaveFile`, and layout files are saved
 separately through their existing workspace owner. This is not a transaction

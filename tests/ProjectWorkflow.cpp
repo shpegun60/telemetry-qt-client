@@ -97,18 +97,22 @@ void typeInto(QQuickWindow& window, QObject* field, const QString& text)
     auto* item = qobject_cast<QQuickItem*>(field);
     if (!item) return;
     // A document opened just before takes the keyboard on a later turn of
-    // the event loop; let it, then click into the field as a user would.
-    QElapsedTimer settle;
-    settle.start();
-    while (settle.elapsed() < 250) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        QThread::msleep(1);
+    // the event loop; let it, then click into the field as a user would, and
+    // once more if the keys went elsewhere.
+    for (int attempt = 0; attempt < 3; ++attempt) {
+        QElapsedTimer settle;
+        settle.start();
+        while (settle.elapsed() < 250) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(1);
+        }
+        item->forceActiveFocus(Qt::MouseFocusReason);
+        QMetaObject::invokeMethod(item, "selectAll");
+        QTest::keyClick(&window, Qt::Key_Backspace);
+        for (const auto character : text.toLatin1()) QTest::keyClick(&window, character);
+        QCoreApplication::processEvents();
+        if (item->property("text").toString() == text) return;
     }
-    item->forceActiveFocus(Qt::MouseFocusReason);
-    QMetaObject::invokeMethod(item, "selectAll");
-    QTest::keyClick(&window, Qt::Key_Backspace);
-    for (const auto character : text.toLatin1()) QTest::keyClick(&window, character);
-    QCoreApplication::processEvents();
 }
 // An older project, as an earlier version left it: .telemetry/project.json.
 bool olderProject(const QString& folder, const QString& alias)
@@ -147,6 +151,10 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     auto* required = named(root, "projectRequiredDialog");
     check(required && required->property("visible").toBool() && !app.projectImport().active() && app.openFiles().count() == 0,
           "opening an external file asks for a project before creating any copy");
+    check(required && required->property("title").toString() == QStringLiteral("Open a project first") &&
+          named(root, "projectRequiredText")->property("text").toString() ==
+              QStringLiteral("Files you open or download are kept in a project. Open or create one, and the file opens."),
+          "the question names what waits for the project");
     if (required) QMetaObject::invokeMethod(required, "reject");
 
     // New project: the in-app dialog, driven with typed keys.
@@ -351,6 +359,13 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     auto* localTree = qobject_cast<QQuickItem*>(named(root, "projectFilesTree"));
     const bool treeShown = check(await([&] { return localTree && rowNamed(localTree, QStringLiteral("files")); }),
                                  "a visible Project folder delegate has real geometry and a readable name");
+    if (!treeShown && localTree)
+        std::printf("project tree: visible=%d size=%.0fx%.0f rows=%d ready=%d root=%s %s\n", localTree->isVisible(),
+                    localTree->width(), localTree->height(), localTree->property("rows").toInt(), app.projectFiles().ready(),
+                    qPrintable(app.projectFiles().rootPath()),
+                    qPrintable(expression(root, QStringLiteral("'files dock=' + filesDock.isOpen + ' explorer=' + "
+                                                               "filesExplorer.width + 'x' + filesExplorer.height + ' visible=' + "
+                                                               "filesExplorer.visible + ' perspective=' + workspaceState.currentKey")).toString()));
     check(treeShown && rowNamed(localTree, QStringLiteral("devices")) && !rowNamed(localTree, QStringLiteral("Voltage bench.tproj")) &&
           !rowNamed(localTree, QStringLiteral(".telemetry")),
           "the tree hides the project's own file and .telemetry beside its folders");
@@ -641,6 +656,135 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(call(root, "activateProject", canonical(renamedFile), false).toBool() &&
           await([&] { return changed() && app.project().file() == canonical(renamedFile); }) &&
           !app.problems().has(QStringLiteral("project.alone")), "the project back in its folder clears it");
+
+    // Recent: every project created or opened, newest first; a rename follows its file.
+    auto& recent = app.recentProjects();
+    const auto recentPaths = [&] {
+        QStringList paths;
+        for (const auto& entry : recent.entries()) paths.append(entry.toMap().value(QStringLiteral("path")).toString());
+        return paths;
+    };
+    const auto loneFile = canonical(lone) + QStringLiteral("/Voltage bench.tproj");
+    check(recentPaths().value(0) == canonical(renamedFile) && recentPaths().contains(olderFile) &&
+          recentPaths().contains(loneFile) && recentPaths().contains(canonical(secondFile)) &&
+          !recentPaths().contains(canonical(firstFile)) && recentPaths().size() == 4,
+          "Recent holds each project once, the last opened first; the renamed file in place of its old name");
+    check(call(root, "menuTexts").toStringList().contains(
+              QStringLiteral("Voltage bench — ") + native(canonical(first))),
+          "File > Recent projects names each as bench-a — its folder");
+
+    // Close project: the window as without one, the lock released.
+    const auto generationClose = app.project().generation();
+    const auto lockFile = canonical(first) + QStringLiteral("/.telemetry/project.lock");
+    if (auto* action = named(root, "commandCloseProject")) QMetaObject::invokeMethod(action, "trigger");
+    check(await([&] { return changed() && !app.project().active(); }) && app.openFiles().count() == 0 &&
+          app.device().watchCount() == 0 && app.project().generation() == generationClose + 1 &&
+          window.title() == QStringLiteral("Telemetry Client") && !QFileInfo::exists(lockFile) &&
+          QJsonDocument::fromJson(read(renamedFile)).object().value(QStringLiteral("state")).toObject()
+              .value(QStringLiteral("openFiles")).toArray().size() == 2,
+          "Close project saves, closes its documents and releases its lock; another generation");
+    // The Start card and Files offer the recent projects.
+    call(root, "showPanelByName", QStringLiteral("watch"));
+    auto* startHeading = named(root, "startProjectHeading");
+    auto* startRecent = named(root, "startRecentProjects");
+    auto* filesRecent = named(root, "projectExplorerRecent");
+    check(startHeading && startRecent && filesRecent &&
+          await([&] { return startHeading->property("visible").toBool(); }) &&
+          startHeading->property("text").toString() == QStringLiteral("Open a project") &&
+          startRecent->property("count").toInt() == 4 && filesRecent->property("count").toInt() == 3,
+          "without a project the Start card offers five recent projects and Files three");
+    if (!screenshot.isEmpty()) {
+        const QFileInfo shot(screenshot);
+        check(window.grabWindow().save(shot.dir().filePath(shot.completeBaseName() + QStringLiteral("-start.png"))),
+              "capture the Start card and Files without a project");
+    }
+    const auto rowIn = [](QObject* holder, const QString& name) -> QQuickItem* {
+        std::vector<QPointer<QQuickItem>> found;
+        collectItems(qobject_cast<QQuickItem*>(holder), name, found);
+        return found.empty() ? nullptr : found.front().data();
+    };
+    // Not found: asked about, removed from the list.
+    const auto gone = home + QStringLiteral("/gone/gone.tproj");
+    recent.add(gone);
+    recent.check();
+    check(await([&] {
+              for (const auto& entry : recent.entries())
+                  if (entry.toMap().value(QStringLiteral("path")) == gone)
+                      return entry.toMap().value(QStringLiteral("found")) == QVariant(false);
+              return false;
+          }), "a recent project whose file is gone is found out off the GUI thread");
+    auto* notFound = named(root, "projectNotFoundDialog");
+    check(notFound && press(rowIn(startRecent, QStringLiteral("recentProject_0"))) &&
+          await([&] { return notFound->property("opened").toBool(); }) &&
+          named(root, "projectNotFoundText")->property("text").toString() ==
+              QStringLiteral("gone.tproj is not in %1. It may have been moved or renamed, or be on a drive that is not connected.")
+                  .arg(native(home + QStringLiteral("/gone"))) && !app.project().active(),
+          "choosing it asks Project not found, in the designer's words");
+    check(press(named(root, "projectNotFoundRemove")) && await([&] { return !notFound->property("visible").toBool(); }) &&
+          !recentPaths().contains(gone), "Remove from the list takes it off");
+    check(press(rowIn(rowIn(startRecent, QStringLiteral("recentProject_3")), QStringLiteral("recentProjectRemove"))) &&
+          recentPaths().size() == 3, "the row's own × takes a project off the list");
+    // A click on a recent row opens it.
+    check(press(rowIn(startRecent, QStringLiteral("recentProject_0"))) &&
+          await([&] { return changed() && app.project().file() == canonical(renamedFile); }) &&
+          await([&] { return app.openFiles().count() == 2; }),
+          "a recent row opens its project with its documents");
+
+    // The file gone while open: Project file missing, and Close without saving.
+    const auto aside = home + QStringLiteral("/Voltage bench aside.tproj");
+    auto* missing = named(root, "projectMissingDialog");
+    check(QFile::rename(canonical(renamedFile), aside) && missing, "the project file moved away while open");
+    if (auto* action = named(root, "commandSaveProject")) QMetaObject::invokeMethod(action, "trigger");
+    check(await([&] { return missing->property("opened").toBool(); }) &&
+          named(root, "projectMissingText")->property("text").toString() ==
+              QStringLiteral("Voltage bench.tproj is no longer in %1, so the project cannot be saved there. If you renamed or "
+                             "moved it, close the project and open the file from its new place.").arg(native(canonical(first))) &&
+          !QFileInfo::exists(renamedFile), "Save asks Project file missing and writes nothing");
+    check(press(named(root, "projectMissingClose")) && await([&] { return changed() && !app.project().active(); }) &&
+          !QFileInfo::exists(renamedFile) && QFileInfo::exists(aside) && !QFileInfo::exists(lockFile),
+          "Close without saving closes it and makes no file");
+    check(QFile::rename(aside, renamedFile), "the file put back");
+
+    // The project remembers its connection, and selects it on open without connecting.
+    check(call(root, "openRecent", canonical(renamedFile)).toBool() &&
+          await([&] { return changed() && app.project().active(); }), "the project open again");
+    check(expression(root, QStringLiteral("connectionController.startWith(connectionController.methodById('emulated'))")).toBool() &&
+          await([&] { return app.connection().ready(); }), "a connection to the emulated device");
+    check(call(root, "saveProject").toBool() &&
+          app.project().state().value(QStringLiteral("connection")).toMap().value(QStringLiteral("method")) == QStringLiteral("emulated"),
+          "the project keeps the connection it was used with");
+    // Disconnect once the first reads are answered: a request in flight would
+    // leave a reconnection owed, which hides every other choice.
+    check(await([&] { return !app.connection().busy() && !app.device().busy(); }), "the first reads answered");
+    app.connection().disconnect();
+    check(await([&] { return !app.connection().ready() && !app.connection().connecting(); }) &&
+          expression(root, QStringLiteral("connectionController.select('tcp', null)")).toBool(),
+          "disconnected, another method selected");
+    if (auto* action = named(root, "commandCloseProject")) QMetaObject::invokeMethod(action, "trigger");
+    check(await([&] { return changed() && !app.project().active(); }) &&
+          call(root, "openRecent", canonical(renamedFile)).toBool() &&
+          await([&] { return changed() && app.project().active(); }), "closed and opened again");
+    // The project's own arrangement came back with it: bring the Watchlist's
+    // dock, which holds the Start card, forward.
+    call(root, "showPanelByName", QStringLiteral("watch"));
+    auto* usedWith = named(root, "startUsedWith");
+    auto* usedRow = named(root, "startProjectConnection");
+    const bool usedShown = usedWith && usedRow && await([&] {
+        return expression(root, QStringLiteral("connectionController.selectedId")).toString() == QStringLiteral("emulated") &&
+               usedWith->property("visible").toBool() && usedRow->property("visible").toBool() &&
+               usedWith->property("text").toString() == QStringLiteral("Used with Voltage bench");
+    });
+    if (!usedShown)
+        std::printf("project used-with: %s selected=%s heading=%d [%s] row=%d watched=%d ready=%d\n",
+                    qPrintable(expression(root, QStringLiteral(
+                        "'kept=' + (projectConnection ? projectConnection.method : 'none') + ' recovery=' + "
+                        "connectionController.recoveryPending + ' card=' + (watchDock.isOpen)")).toString()),
+                    qPrintable(expression(root, QStringLiteral("connectionController.selectedId")).toString()),
+                    usedWith && usedWith->property("visible").toBool(),
+                    usedWith ? qPrintable(usedWith->property("text").toString()) : "",
+                    usedRow && usedRow->property("visible").toBool(), app.device().watchCount(), app.connection().ready());
+    check(usedShown && !app.connection().ready() && !app.connection().connecting(),
+          "opening selects it, first on the Start card as Used with Voltage bench, and connects nothing");
     check(runProjectFilesModelCheck(folder + QStringLiteral("/model-check")), "local model rejects deleted and linked paths");
     std::printf("Project workflow: %u checks, %u failures\n", checks, failed);
     return failed == 0;

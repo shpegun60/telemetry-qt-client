@@ -578,7 +578,8 @@ Waiting:
 - **Defaults:** Project open. Device open while connected, otherwise collapsed
   with "Not connected" in its header. Remembered per project.
 - **No project open:** the Project section says "Open a project to keep files
-  and recordings." and offers New project… and Open project….
+  and recordings.", lists three recent projects and offers New project… and
+  Open project….
 - **Hidden:** the root `.telemetry/` and the project's own `.tproj`.
 - **The saved state** (watched Fields, layout, open files) comes back when the
   project opens and is not shown as files.

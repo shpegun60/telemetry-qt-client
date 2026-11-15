@@ -34,6 +34,7 @@ QtObject {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal closeProjectRequested()
     signal projectSettingsRequested()
 
     // A palette borrows these same Actions. Keep their enabled, checked and
@@ -49,6 +50,9 @@ QtObject {
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
+          reason: closeProjectAction.enabled ? "" : !commands.project.active ? qsTr("No project is open.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -121,6 +125,12 @@ QtObject {
         shortcut: "Ctrl+Alt+S"
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.saveProjectRequested()
+    }
+    readonly property Action closeProjectAction: Action {
+        objectName: "commandCloseProject"
+        text: qsTr("Close pro&ject")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.closeProjectRequested()
     }
     readonly property Action projectSettingsAction: Action {
         objectName: "commandProjectSettings"

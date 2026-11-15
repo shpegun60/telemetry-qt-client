@@ -3,6 +3,7 @@
 #include "App.hpp"
 
 #include <QtCore/QCommandLineParser>
+#include <QtCore/QStandardPaths>
 #include <QtGui/QGuiApplication>
 #include <cstdio>
 
@@ -54,6 +55,9 @@ int main(int argc, char** argv)
     options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
     options.project = positional.isEmpty() ? arguments.value(projectOption) : positional.first();
+    // Recent projects: the one setting kept outside a project, paths and times only.
+    options.recentProjectsFile = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+                                 QStringLiteral("/recent-projects.ini");
     telemetry_client::App app(options);
     if (!app.load()) {
         for (const auto& error : app.errors())

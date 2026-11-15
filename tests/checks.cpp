@@ -798,6 +798,8 @@ int main(int argc, char** argv)
     options.saveLayoutOnClose = false;
     options.settingsFile = arguments.isSet(QStringLiteral("settings-file"))
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
+    // Never the user's own list of recent projects.
+    options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
     if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
@@ -2519,7 +2521,8 @@ int main(int argc, char** argv)
             const QStringList menus = call(root, "menuTexts").toStringList();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
-                QStringLiteral("Sa&ve project"), QStringLiteral("Project &settings…"),
+                QStringLiteral("&Recent projects"), QStringLiteral("&Clear the list"),
+                QStringLiteral("Sa&ve project"), QStringLiteral("Project &settings…"), QStringLiteral("Close pro&ject"),
                 QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),

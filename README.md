@@ -155,7 +155,9 @@ device.
   Opening a project never connects, reads a device, starts polling or resumes a
   write. **Project settings…** renames the file; the folder keeps its name. A
   project from an earlier version (a folder with `.telemetry/project.json`) is
-  converted once, after asking. `telemetry-qt-client <project>` and
+  converted once, after asking. **Recent projects** (File, the Start card,
+  Files) reopens one; **Close project** leaves the window as without one.
+  `telemetry-qt-client <project>` and
   `--project <project>` open one at start, by its file or its folder. See
   [Projects](doc/PROJECTS.md) for the format and ownership rules.
 - **Files** (a tab beside Device tree; **View → Files**): two independent sections,
@@ -343,6 +345,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
 | A project open in another window, given at start: refused in its own small window, no main window | `telemetry-qt-client-checks --project-start-check` |
+| Recent projects (a file gone, Remove), Close project, the Start card's projects, Project file missing and Close without saving, the remembered connection | `telemetry-qt-client-checks --project-check` |
 | Real TCP watch-name restoration, schema change, preserved drafts, missing documents and no automatic polling | `telemetry-qt-client-checks --project-presentation-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
 | Independent perspectives, drafts and pending requests across switches, failed saves/restores, and the chosen view after a separate-process restart | `python tests/check_perspectives.py --client <telemetry-qt-client-checks> --output-dir <dir>` |
