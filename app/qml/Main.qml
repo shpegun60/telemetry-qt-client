@@ -677,7 +677,7 @@ ApplicationWindow {
                                         if (theirs.length < k || theirs[theirs.length - k] !== folder)
                                             return folder
                                     }
-                                    return devicePath.length > 0 ? qsTr("device") : qsTr("here")
+                                    return devicePath.length > 0 ? qsTr("device") : qsTr("project")
                                 }
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8
@@ -748,14 +748,17 @@ ApplicationWindow {
                                 // file's in its tab's menu (a right click, or the Menu key).
                                 editToolsShown: false
                                 menuButtonShown: false
-                                reloadable: deviceFiles.available && content.devicePath.length > 0
+                                // Its device is the one connected: a copy of another
+                                // device's file is not read again from this one.
+                                deviceConnected: deviceFiles.available && window.ofConnectedDevice(content.localFile)
+                                reloadable: deviceConnected && content.devicePath.length > 0
+                                readOnlyNote: window.readOnlyNote(content)
                                 onReloadRequested: window.reopenDeviceFile(content.devicePath)
                                 onCancelRequested: window.closeViewerTab(index)
                                 onOpenExternallyRequested: function(localFile) {
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
                                 }
                                 onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
-                                onSaveAsRequested: function(localFile) { window.saveViewerFileAs(localFile) }
                                 onCloseRequested: window.closeViewerTab(index)
                                 // Open with ▸ Another program: once read, handed over.
                                 onReadyChanged: if (ready && window.takeExternal(content.localFile))
@@ -1013,6 +1016,7 @@ ApplicationWindow {
             if (id.length === 0)
                 return
             const local = fileTransfers.localFileAt(row)
+            window.copiesChanged(local)
             const key = "transfer:" + id
             if (state === 4)
                 window.problemsModel.raise(key, 2, qsTr("Transfers"),
@@ -1275,10 +1279,101 @@ ApplicationWindow {
     // project's device folder. There is no executable/app-data/temp fallback.
     function deviceFolder() {
         if (!project.active) return ""
-        const name = connectionController.activeFolderName
-        const label = "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
         const root = project.filePath("devices")
-        return root.length > 0 ? fileTransfers.deviceFolder(root, label, openFiles) : ""
+        const folder = root.length > 0 ? fileTransfers.deviceFolder(root, deviceFolderLabel(), openFiles) : ""
+        // Made or renamed just now: the Device tree compares its copies there.
+        if (deviceFiles.available)
+            deviceFiles.copyFolder = folder
+        return folder
+    }
+    // The name the device's folder takes without an identity.
+    function deviceFolderLabel() {
+        const name = connectionController.activeFolderName
+        return "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
+    }
+    // The connected device's folder as it is - nothing made or renamed - for
+    // the Device tree's marks (FL-1e) and the descriptor's check (FL-1f).
+    function updateCopyFolder() {
+        deviceFiles.copyFolder = project.active && deviceFiles.available
+            ? fileTransfers.deviceFolderFound(project.filePath("devices"), deviceFolderLabel()) : ""
+    }
+    // Whether a copy in the project is one of the connected device's files.
+    function ofConnectedDevice(localFile) {
+        const folder = String(deviceFiles.copyFolder).replace(/\\/g, "/")
+        if (!deviceFiles.available || folder.length === 0 || !localFile)
+            return false
+        return String(localFile).replace(/\\/g, "/").toLowerCase().startsWith(folder.toLowerCase() + "/")
+    }
+    // After "Read-only · " in a viewer's state line: why, in a few words.
+    function readOnlyNote(content) {
+        if (!content || content.readOnlyReason.length === 0)
+            return ""
+        if (content.devicePath === "/telemetry/descriptor.bin")
+            return qsTr("made by the device's firmware")
+        if (content.devicePath === "/telemetry/identity.bin")
+            return qsTr("holds the device's name")
+        return qsTr("one of the connection's own files")
+    }
+    // A copy saved, read again or written: the trees mark it again.
+    function copiesChanged(localFile) {
+        projectFiles.refreshDeviceState(localFile)
+        deviceFiles.refreshCopies()
+    }
+    Connections {
+        target: openFiles
+        function onFileSaved(localFile) { window.copiesChanged(localFile) }
+    }
+    // FL-1f: the device's firmware changed since the project's copy of its
+    // descriptor was read. That copy is kept as a device version, once for
+    // each fingerprint, and the Log says so; the copy itself stays until the
+    // device's file is read again, its viewer saying it is not the connected
+    // device's. Once a connection.
+    property string descriptorCheckedIn: ""
+    function checkDescriptorCopy() {
+        if (!project.active || !connection.ready) {
+            descriptorCheckedIn = ""
+            return
+        }
+        const folder = deviceFiles.copyFolder
+        if (folder.length === 0 || descriptorCheckedIn === folder)
+            return
+        descriptorCheckedIn = folder
+        // Untranslated: a folder name, made the same in every language.
+        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")
+        const other = fileTransfers.keepOtherDescriptor(folder, folder + "/" + qsTr("device versions") + "/" + stamp)
+        if (other.copy === undefined)
+            return
+        const start = function(fingerprint) { return String(fingerprint).substring(2, 6).toLowerCase() }
+        if (other.problem !== undefined)
+            window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…), and could not be kept as a device version: %3")
+                            .arg(start(other.copy)).arg(start(other.connected)).arg(other.problem), true, qsTr("Files"))
+        else
+            window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed. It is kept as a device version in %3.")
+                            .arg(start(other.copy)).arg(start(other.connected))
+                            .arg(project.relativePath(other.version)), false, qsTr("Files"))
+        window.copiesChanged(other.version || "")
+    }
+    Connections {
+        target: connection
+        function onStateChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
+        function onIdentityChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
+    }
+    Connections {
+        target: deviceFiles
+        function onStateChanged() { window.updateCopyFolder() }
+    }
+    Connections {
+        target: project
+        function onStateChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
     }
     // Whether anything was ever downloaded, beside the program or in the
     // fallback folder; nothing is made to find out.
@@ -1604,15 +1699,15 @@ ApplicationWindow {
     // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
-    // Save as: the local copy, byte for byte, where a save dialog says.
+    // Save a copy as…: what the tab shows, edits not saved included, where a
+    // save dialog says (the viewer's own).
     function saveViewerFileAs(localFile) {
-        if (!localFile || localFile.length === 0)
-            return
-        saveAsDialog.pending = localFile
-        saveAsDialog.selectedFile = fileTransfers.urlOfLocalFile(localFile)
-        saveAsDialog.open()
+        const row = localFile ? openFiles.rowOf(localFile) : -1
+        const viewer = row >= 0 ? viewerPages.itemAt(row) : null
+        if (viewer)
+            viewer.saveCopy()
     }
-    // Reload in the Viewer: the same device file read again, by its path.
+    // Read again from the device: the same device file read again, by its path.
     function reopenDeviceFile(devicePath) {
         const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
         if (file.path !== undefined)
@@ -1650,7 +1745,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+S"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
-        onActivated: window.saveViewerFileAs(window.currentViewer().content.localFile)
+        onActivated: window.currentViewer().saveCopy()
     }
     Shortcut {
         sequence: "Alt+Shift+C"
@@ -1699,19 +1794,15 @@ ApplicationWindow {
         MenuSeparator {}
         MenuItem {
             objectName: "viewerTabMenuReload"
-            text: qsTr("&Reload%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
+            // A device's file only: a file of the project alone has no device to read.
+            visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !window.uploading(tabMenu.viewer)
             onTriggered: tabMenu.viewer.askReload()
         }
         MenuSeparator {}
         // The edits' actions, while there are edits.
-        MenuItem {
-            objectName: "viewerTabMenuSaveEdited"
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
-            height: visible ? implicitHeight : 0
-            text: qsTr("Save the &edited bytes as…")
-            onTriggered: tabMenu.viewer.saveEditedCopy()
-        }
         MenuItem {
             objectName: "viewerTabMenuWrite"
             visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
@@ -1739,9 +1830,10 @@ ApplicationWindow {
         }
         MenuItem {
             objectName: "viewerTabMenuSaveAs"
-            text: qsTr("&Save as…\tCtrl+Shift+S")
+            // What the tab shows, edits not saved included.
+            text: qsTr("Save a cop&y as…\tCtrl+Shift+S")
             enabled: !!tabMenu.viewer && tabMenu.viewer.ready
-            onTriggered: window.saveViewerFileAs(tabMenu.viewer.content.localFile)
+            onTriggered: tabMenu.viewer.saveCopy()
         }
         MenuItem {
             objectName: "viewerTabMenuCopyPath"
@@ -1790,8 +1882,10 @@ ApplicationWindow {
         }
         // Activating a file already open must focus its existing draft, never
         // reload disk bytes over unsaved edits.
+        // A copy of a device's file is that file, as when opened from the
+        // device: its record names the device's path.
         const existing = openFiles.rowOf(localFile)
-        const row = existing >= 0 ? existing : openFiles.open(localFile)
+        const row = existing >= 0 ? existing : openFiles.open(localFile, fileTransfers.devicePathOf(localFile))
         showViewerTab(row)
         return row
     }
@@ -1800,20 +1894,6 @@ ApplicationWindow {
         title: qsTr("Open a file in the Viewer")
         fileMode: FileDialog.OpenFile
         onAccepted: window.openLocalFile(fileTransfers.localFileOf(selectedFile))
-    }
-    FileDialog {
-        id: saveAsDialog
-        property string pending: ""
-        title: qsTr("Save a copy of the file")
-        fileMode: FileDialog.SaveFile
-        onAccepted: {
-            const target = fileTransfers.localFileOf(selectedFile)
-            const problem = fileTransfers.copyFile(pending, target)
-            if (problem.length > 0)
-                connectionController.logged(problem, true)
-            pending = ""
-        }
-        onRejected: pending = ""
     }
     Shortcut {
         sequence: "Ctrl+Tab"

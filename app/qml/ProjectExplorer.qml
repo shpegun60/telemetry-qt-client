@@ -50,6 +50,14 @@ FocusScope {
             return "fileText"
         return "file"
     }
+    // "12:04", with the date when not today.
+    function timeText(when) {
+        if (!when || !(when instanceof Date) || isNaN(when.getTime()))
+            return ""
+        return when.toDateString() === new Date().toDateString()
+               ? when.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+               : when.toLocaleString(Qt.locale(), Locale.ShortFormat)
+    }
     function checkedContextPath() {
         const revision = modelRevision
         if (!project.active || !projectFiles.ready || !contextIndex || !contextIndex.valid)
@@ -161,6 +169,13 @@ FocusScope {
             readonly property string name: model && typeof model.name === "string" ? model.name : ""
             readonly property bool directory: !!model && model.directory === true
             readonly property string relativePath: model && typeof model.relativePath === "string" ? model.relativePath : ""
+            // A device's file saved here differently from its bytes as read (FL-1e).
+            readonly property real deviceDiffers: model && typeof model.deviceDiffers === "number" ? model.deviceDiffers : 0
+            readonly property var deviceReadAt: model ? model.deviceReadAt : null
+            readonly property string differsTip: deviceDiffers <= 0 ? ""
+                : deviceDiffers === 1
+                  ? qsTr("This copy differs from the device's file as read at %1: 1 byte. Open it to write or restore.").arg(panel.timeText(deviceReadAt))
+                  : qsTr("This copy differs from the device's file as read at %1: %L2 bytes. Open it to write or restore.").arg(panel.timeText(deviceReadAt)).arg(deviceDiffers)
             implicitWidth: tree.width
             implicitHeight: Type.rowHeight
             indentation: Type.iconSize + Type.spacing
@@ -184,11 +199,26 @@ FocusScope {
                     color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.textSecondary
                 }
                 Label {
+                    id: nameLabel
                     Layout.fillWidth: true
                     text: localRow.name
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.textPrimary
+                    // Room for the mark, which stands right after the name.
+                    rightPadding: deviceMark.visible ? deviceMark.implicitWidth + Type.tight : 0
+                    // A device's file saved here differently from its bytes as read.
+                    Label {
+                        id: deviceMark
+                        objectName: "projectFileDeviceDiffers"
+                        visible: localRow.deviceDiffers > 0
+                        x: nameLabel.leftPadding + Type.tight
+                           + Math.min(nameLabel.implicitWidth - nameLabel.leftPadding - nameLabel.rightPadding,
+                                      nameLabel.width - nameLabel.leftPadding - nameLabel.rightPadding)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\u2260"
+                        color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.info
+                    }
                 }
             }
             onDoubleClicked: if (!directory) panel.activate(row)
@@ -198,8 +228,10 @@ FocusScope {
             }
             ToolTip.visible: hovered
             ToolTip.delay: 600
-            ToolTip.text: relativePath
-            Accessible.name: directory ? qsTr("%1, folder").arg(name) : name
+            ToolTip.text: differsTip.length > 0 ? relativePath + "\n" + differsTip : relativePath
+            Accessible.name: directory ? qsTr("%1, folder").arg(name)
+                           : deviceDiffers > 0 ? qsTr("%1, differs from the device's").arg(name) : name
+            Accessible.description: differsTip
         }
         ScrollBar.vertical: ScrollBar {}
         Connections {

@@ -1,8 +1,11 @@
 // Project-root filtering over Qt's existing lazy, read-only filesystem model. MIT.
 #include "ProjectFilesModel.hpp"
 
+#include <Telemetry/UX/DeviceBytes.hpp>
 #include <QtCore/QDir>
+#include <QtCore/QDateTime>
 #include <QtCore/QFileInfo>
+#include <functional>
 
 namespace telemetry_client {
 namespace {
@@ -142,6 +145,12 @@ QString ProjectFilesModel::safePath(const QString& path) const
     const auto first = relative.section(QLatin1Char('/'), 0, 0);
     if (first.compare(QStringLiteral(".telemetry"), pathCase) == 0)
         return {};
+    // The device's bytes as read are the program's record, not a file to
+    // open: hidden wherever a device's folder keeps them.
+    const auto records = telemetry::ux::DeviceBytes::folderName();
+    for (const auto& part : relative.split(QLatin1Char('/'), Qt::SkipEmptyParts))
+        if (part.compare(records, pathCase) == 0)
+            return {};
     return canonical;
 }
 
@@ -206,14 +215,57 @@ QVariant ProjectFilesModel::data(const QModelIndex& index, int role) const
     case DirectoryRole: return directory;
     case LocalFileRole: return directory ? QString{} : path;
     case SizeRole: return directory ? QVariant{} : QVariant(files_.size(source));
+    case DeviceDiffersRole:
+    case DeviceReadAtRole: {
+        // Only a device's folder keeps records; nothing else is looked at.
+        const auto devices = QDir(root_).filePath(QStringLiteral("devices"));
+        if (directory || !inside(path, devices))
+            return role == DeviceDiffersRole ? QVariant(qint64{0}) : QVariant(QDateTime{});
+        const auto copy = telemetry::ux::DeviceBytes::compare(path);
+        if (role == DeviceDiffersRole)
+            return copy.known ? copy.differs : qint64{0};
+        return copy.readAt;
+    }
     default: return {};
     }
+}
+
+void ProjectFilesModel::refreshDeviceState(const QString& localFile)
+{
+    if (!ready())
+        return;
+    const QList<int> roles{DeviceDiffersRole, DeviceReadAtRole};
+    if (!localFile.isEmpty()) {
+        // Only a file of this project: asking the source for any other path
+        // would make it a node of its tree.
+        const auto path = QDir::cleanPath(QFileInfo(localFile).absoluteFilePath());
+        if (!inside(path, root_) || !QFileInfo::exists(path))
+            return;
+        const auto index = mapFromSource(files_.index(path));
+        if (index.isValid())
+            Q_EMIT dataChanged(index, index, roles);
+        return;
+    }
+    // Every row of every folder the view has opened.
+    std::function<void(const QModelIndex&)> walk = [&](const QModelIndex& parent) {
+        const int rows = rowCount(parent);
+        if (rows == 0)
+            return;
+        Q_EMIT dataChanged(index(0, 0, parent), index(rows - 1, 0, parent), roles);
+        for (int row = 0; row < rows; ++row) {
+            const auto child = index(row, 0, parent);
+            if (hasChildren(child) && !canFetchMore(child))
+                walk(child);
+        }
+    };
+    walk(rootIndex());
 }
 
 QHash<int, QByteArray> ProjectFilesModel::roleNames() const
 {
     return {{NameRole, "name"}, {RelativePathRole, "relativePath"},
-            {DirectoryRole, "directory"}, {LocalFileRole, "localFile"}, {SizeRole, "size"}};
+            {DirectoryRole, "directory"}, {LocalFileRole, "localFile"}, {SizeRole, "size"},
+            {DeviceDiffersRole, "deviceDiffers"}, {DeviceReadAtRole, "deviceReadAt"}};
 }
 
 Qt::ItemFlags ProjectFilesModel::flags(const QModelIndex& index) const

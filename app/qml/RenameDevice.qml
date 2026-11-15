@@ -74,8 +74,8 @@ Dialog {
         const folder = folderAfter()
         if (folder.name.length === 0)
             return ""
-        return folder.followed ? qsTr("Its folder here is now %1.").arg(folder.name)
-                               : qsTr("Its folder here stays %1 while something in it is open; it is still found by its ID.").arg(folder.name)
+        return folder.followed ? qsTr("Its folder in the project is now %1.").arg(folder.name)
+                               : qsTr("Its folder in the project stays %1 while something in it is open; it is still found by its ID.").arg(folder.name)
     }
     // Back to the field after a failure; to Close after a rename.
     function settleFocus() {
