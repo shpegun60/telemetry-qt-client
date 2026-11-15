@@ -159,6 +159,8 @@ def main() -> int:
             [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
+        run('File lifecycle: Files buttons say why not; descriptor in words; protocol files read-only; replace asked',
+            [checks, '--file-lifecycle-check', '--screenshot', output / 'file-lifecycle.png']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
         with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),
         run('Watchlist: 65 Fields, Stop, individual reads, reconnect',

@@ -151,8 +151,10 @@ telemetry-demo-device --config-file C:/example/device-config.json
   compatibility checks.
 - `--read-many-only` advertises ReadMany without Batch.
 - `--trace-encoded` prints Encoded reply bytes, for bounded local tests.
-- `--watch-load` serves the Watchlist load profile (WL-6) instead of the demo's:
-  1024 f32 values in 16 groups of 64 (`load00.V00` to `load15.V63`), 16 structs
+- `--watch-load` serves the Watchlist load profile (WL-6, WL-7) instead of the
+  demo's: 8192 f32 values in 128 groups of 64 (`load00.V00` to `load127.V63`;
+  its descriptor is packed at compile time, so LoadProfile.cpp alone is built
+  with a larger constexpr budget), 16 structs
   of 64 bytes (`structs.S00` to `S15`), 8 arrays of 256 bytes (`arrays.A0` to
   `A7`) and one array of 6 KiB (`arrays.Big`), larger than a Batch reply can
   carry. Every value moves a little at each read. The summary adds `loadReads`.

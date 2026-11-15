@@ -876,6 +876,158 @@ buttons.
 - A disabled item keeps its text and says why in brackets, for example
   `Open (not readable)`. Esc returns focus to the row or tab.
 
+## The lifecycle of a device's files (FL-1, 15 November 2026)
+
+The owner, 15 November 2026: "don't hide these icons" (the Files explorer's
+section buttons), and "I can edit a file, e.g. the descriptor, and save it - the
+lifecycle is unclear, stored locally or not? When I changed the descriptor and
+wrote it I saw an error that the descriptor is wrong - think the full lifecycle
+through". The architect traced what happens to a file in the code; the designer
+gave the words. There are two places only, **the device** and **the project**.
+
+### The Files explorer's buttons (FL-1a)
+
+- **Always shown.** The buttons of both sections' headers - Project settings…,
+  Show the project folder, Refresh project files; Download the selected device
+  files…, Refresh the device's file list - are shown at all times. Before, they
+  appeared only while the pointer was over the header or the keyboard was in it,
+  so nothing said they were there. While a file is imported into the project,
+  the Project header shows Cancel in their place, as before.
+- **A disabled button says why**, in brackets after its name in its tooltip, and
+  to a screen reader as its description (`IconToolButton.disabledReason` in
+  telemetry-ux; a disabled control still gets hover in Qt 6, so no extra hover
+  item is needed):
+  - Project settings…, Show the project folder, Refresh project files: `(no
+    project open)` - "Show the project folder (no project open)".
+  - Download the selected device files…: `(not connected)`, `(reading the file
+    list)` while the list is made again, `(select a file first)`, `(the device
+    lets none of these be read)` for a selection, and `(not readable)` for the
+    current file alone when nothing is selected - the words the file's own menu
+    uses.
+  - Refresh the device's file list: `(not connected)`, `(reading the file
+    list)`.
+- Checked by `telemetry-qt-client-checks --file-lifecycle-check` (in
+  `tests/run_all.py`): every button shown with the pointer away from the header,
+  each disabled one's reason, the tooltip on hover with the reason in brackets,
+  the description, and the reasons changing as a project opens, the emulated
+  device connects and files are chosen.
+
+### A descriptor that cannot be read, and values.bin beside it (FL-1b)
+
+What the architect found (verified in the code, 15 November 2026): editing is
+hex-only and in memory, for every file; Save writes the copy in the project
+only, then decodes it again. A hex edit of the descriptor breaks its FNV-1a
+fingerprint, which the SDK's parser checks over every byte, so the saved copy
+no longer reads - the error the owner saw. The live session is unaffected: it
+keeps the bytes it read at connect. The descriptor is never written to the
+device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
+
+- **The reason in words**, the same list as the files-only card's above
+  (`DescriptorContent::check` and `phrase` in telemetry-ux): `it is empty`;
+  `it is N bytes, more than the 4194304 bytes this program accepts`; `it is
+  version N; this program reads version 3`; `it ends early, at byte N`; `its
+  fingerprint does not match its content`; otherwise `its bytes are not laid out
+  as a descriptor (at byte N)`, with the byte only where the header shows it.
+  No status numbers: "not a descriptor this program reads (status 1, error 3)"
+  is gone.
+- **In the viewer**, over the bytes: "This descriptor cannot be read: its
+  fingerprint does not match its content, so it was changed after it was built.
+  It is shown as Hex." - the designer's words; "It is shown as Text." for an
+  empty file, which reads as text.
+- **values.bin** never waits for a broken neighbour: the descriptor beside it
+  is taken only when it reads, then the connected device's of the same
+  fingerprint, then one in a device's folder that reads. With none it says
+  "values.bin cannot be decoded: telemetry/descriptor.bin beside it cannot be
+  read." where it otherwise says that no descriptor with this fingerprint was
+  found. The designer's alternative, a [Decode with the connected device's
+  descriptor] button, is not needed: the connected device's descriptor is used
+  by itself whenever its fingerprint is the file's, and never otherwise.
+- The files-only card still shows the SDK's own English sentence
+  (`ConnectionSession::limitationText`); giving it these words needs the
+  rejected descriptor's bytes from the SDK, which this slice does not change.
+- Checked by telemetry-ux `device_files` (every phrase, the viewer's sentence,
+  values.bin with and without a descriptor in the context) and by
+  `--file-lifecycle-check`: a descriptor copy changed on disk and read again
+  shows the sentence, and values.bin beside it is read with the connected
+  device's descriptor.
+
+### The connection's own files are read-only here (FL-1c)
+
+- **Which:** the six files the SDK names as the protocol's
+  (`ConnectionSession::protocolFile`): `/telemetry/descriptor.bin`,
+  `values.bin`, `identity.bin`, `session.bin`, `read-many.bin` and `batch.bin`.
+  A copy opened from the device - in the device's folder in the project - is
+  not edited in the Viewer. Write to the device was already off for them
+  (F-5).
+- **Why, in the designer's words** (`FileContent.readOnlyReason`, given by the
+  client through `OpenFiles::setReadOnlyLookup`):
+  - descriptor: "Read-only: the device's firmware makes descriptor.bin. To
+    change its bytes, save a copy outside the device's folder."
+  - identity: "Read-only: identity.bin holds the device's name. Use Device ›
+    Rename the device…"
+  - the others: "Read-only: values.bin is one of the connection's own files."
+- **Where it shows:** the toolbar's Edit pictogram is off, the reason in
+  brackets in its tooltip; Edit › Edit the bytes, Paste over the bytes and
+  Replace… read "(read-only)" and are off, as are the hex grid's own menu items;
+  Ctrl+H opens Find with the reason; the hex state line says "Read-only", the
+  reason on hover. Save as… stays: a copy saved outside the device's folder
+  and opened from the Project tree is an ordinary file, editable, and a
+  failing parse there only warns.
+- **A broken copy offers its way back.** When a codec cannot read a file, the
+  viewer follows the reason with [Restore the device's version] - while the
+  device's bytes as read are known and differ - and [Read again from the
+  device] while connected. Restore asks first, then puts every byte back as
+  one step to undo; Save writes it in the project and the copy reads again.
+  Restore, Save and Undo stay on for a read-only file: they mend it.
+- Checked by telemetry-ux `device_files` (the lookup, editing refused, Restore
+  and Save on a read-only copy, the toolbar's reason, the links) and by
+  `--file-lifecycle-check`: the descriptor's reason, the toolbar's Edit off
+  with it, the three Edit menu items "(read-only)", editing refused, the broken
+  copy restored through its link and saved until it reads, identity.bin's and
+  values.bin's reasons, and settings.csv still editable.
+
+### Reading over a copy saved in the project (FL-1d)
+
+The architect found that Reload silently overwrote a copy saved in the project
+that differed from the device. Opening a device's file, or reading it again
+(Reload, the tab's menu, the broken copy's [Read again from the device]),
+reads the device's file into the project's copy at
+`devices/<Name [id]>/<path>`. Before it does, the window now asks - the
+designer's words:
+
+```
+Replace the project's copy of settings.csv?
+The project's copy differs from the device's file in 3 bytes. It was saved
+at 12:10 and not written to the device. Reading the device's file replaces it.
+        [Open the device's version]  [Replace the project's copy]  [Cancel]
+```
+
+- **When:** the copy exists and differs from the device's bytes as read (its
+  `.device-bytes` record), or its device's bytes are not known
+  (`DeviceFileTransfers::copyState` in telemetry-ux). A copy the same as the
+  device's bytes is read again without a question, as before.
+- **The time** is the copy's last write, "12:10", with the date when not today.
+- **The device's bytes not known** (no record, or one that no longer checks):
+  "The device's bytes are not known for the project's copy, so it may differ
+  from the device's file. It was saved at 12:10. Reading the device's file
+  replaces it." The designer gave no words for this case; these are this
+  slice's.
+- **Open the device's version** is the primary button: the device's file is
+  read into a tab of its own (`device versions/<time>/`, the existing
+  `openDeviceVersion`), the project's copy left as it is. **Replace the
+  project's copy** reads over it. **Cancel** has the keyboard and reads nothing.
+- **Edits not saved** keep today's Save / Discard / Cancel question first; once
+  they are saved or discarded, the copy is looked at again and this question
+  follows when it still differs.
+- Checked by telemetry-ux `device_files` (`copyState`: the same, a byte saved
+  differently, a length changed, a record of another path, no record, no copy)
+  and by `--file-lifecycle-check`: settings.csv saved with one byte changed,
+  then Open asks - the title, the body's count and words, Cancel focused, the
+  primary button - Cancel reads nothing, Open the device's version adds a tab
+  under `device versions`, Replace reads the device's bytes over the copy, a
+  copy the same as the device's is read without a question, and one whose
+  record was forgotten asks with the "not known" body.
+
 ## Slices from here
 
 | Slice | What |
@@ -906,3 +1058,7 @@ buttons.
 | F-4d-2 | Done: **Device › Rename the device…**, on when the device lets itself be renamed and changes are allowed (the designer: the Device menu is enough; the chip keeps no menu for one item). The field starts with the present name, selected; "ID … stays the same. Programs that connect later see the new name."; checked as it is typed - "It starts or ends with a space.", "Too long: 70 of at most 64 bytes.", "A name cannot be empty.", a control character - with "7 of 64 bytes" beside it (a space while a word is typed is not shown as a problem); "This device keeps a name only until it restarts." when it has no `save()`. The end is said in the dialog, the name read back: "Renamed to Bench R. Its folder here is now Bench R [ID]." - or "stays … while something in it is open; it is still found by its ID." (the folder's name from `DeviceFileTransfers::deviceFolderName()`, the rule in one place) - "Renamed to X until the device restarts.", "Renamed to X, but …", "Not renamed: …", "Rename not confirmed: … Connect again to see the device's name."; Rename gives way to Close. The saved connection keeps its own label. The emulated device's identity is renamable and kept while the emulator runs, and its window follows |
 | F-4 follow-ups | From the reviews of F-4d: whether a files-only device may be written to or renamed (both need changes allowed, which needs a ready connection today) and one shared reason for Write and Rename; the enums QML matches by number registered for QML (pinned by `static_assert` until then); the grid's own menu gated while a write waits; a check of Write after a reconnect and of a rename cut by a disconnect; a "write incomplete" mark kept across reconnects; the status-bar line while writing (not needed while the panel comes forward); a kept previous version of the device's file, to write back |
 | F-5 | Done (telemetry-sdk #56): the SDK document `doc/DeviceFileConventions.md` - every file under `/telemetry/`, who makes it, what a connection does when one is missing or wrong (TCP and serial), the order of a file table, what a host may write, the rules for a device's own file names, the limits. Writing it found and fixed: the session's write guard named the whole `/telemetry/` folder and would have refused an RPC mailbox, now the six protocol files by name (`ConnectionSession::protocolFile`); an identity never set read as broken, now as none; the code generator's default path without `.bin`. Here: Write to the device is off for those six files, its tooltip first - "/telemetry/identity.bin holds the device's name: use Device › Rename the device…", the others "is one of the connection's own files and is not written from here" (the designer's words and order); telemetry-ux no longer queues such a write and no longer calls the session's refusal a dropped connection |
+| FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |
+| FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |
+| FL-1c | Done: the connection's own files are read-only in the Viewer when opened from the device, each with the designer's reason ("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy outside the device's folder."); Edit, Paste and Replace off with it; a copy a codec cannot read offers Restore the device's version and Read again from the device |
+| FL-1d | Done: Open or Read again over a project's copy saved differently from the device's bytes as read, or whose device's bytes are not known, asks first - "Replace the project's copy of settings.csv?" with Open the device's version (primary), Replace the project's copy, Cancel (focused); `DeviceFileTransfers::copyState` in telemetry-ux |
