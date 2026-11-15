@@ -243,9 +243,45 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         "opening the project SQLite file reveals history without creating a binary editor or device request");
     if (!screenshot.isEmpty()) REQUIRE(window.grabWindow().save(screenshot), "native recorded-workspace screenshot is retained");
 
+    // Clear recordings, as File > Clear recordings triggers it: it asks first,
+    // saying what goes and how much; Cancel keeps every file.
+    auto* clearAction = root->findChild<QObject*>(QStringLiteral("commandClearRecordings"));
+    auto* clearDialog = root->findChild<QObject*>(QStringLiteral("clearRecordingsDialog"));
+    auto* clearText = root->findChild<QObject*>(QStringLiteral("clearRecordingsText"));
+    const auto clearSays = [&] { return clearText ? clearText->property("text").toString() : QString(); };
+    const auto askClear = [&] {
+        return clearAction && QMetaObject::invokeMethod(clearAction, "trigger") &&
+            await([&] { return clearDialog->property("opened").toBool(); });
+    };
+    REQUIRE(clearAction && clearDialog && clearText && clearAction->property("enabled").toBool(),
+        "Clear recordings is offered while a project is open");
+    REQUIRE(askClear() && clearSays().startsWith(QStringLiteral("Deletes 1 run in 1 recording file, ")) &&
+        clearSays().endsWith(QStringLiteral(" on disk.")) && popupButton(clearDialog, QStringLiteral("Clear recordings")),
+        "the question says what goes and how much: runs, files and their size on disk");
+    REQUIRE(click(popupButton(clearDialog, QStringLiteral("Cancel"))) &&
+        await([&] { return !clearDialog->property("visible").toBool(); }) && QFileInfo::exists(database) && history.hasDatabase(),
+        "Cancel keeps the recording and Trend's view of it");
+    REQUIRE(askClear() && click(popupButton(clearDialog, QStringLiteral("Clear recordings"))) &&
+        await([&] { return clearSays().startsWith(QStringLiteral("Cleared 1 run (")); }) &&
+        clearDialog->property("visible").toBool() && popupButton(clearDialog, QStringLiteral("Close")),
+        "the destructive button clears and the dialog stays to say what was cleared");
+    REQUIRE(!QFileInfo::exists(database) && !QFileInfo::exists(database + QStringLiteral("-wal")) &&
+        !QFileInfo::exists(database + QStringLiteral("-shm")) && !QFileInfo::exists(database + QStringLiteral(".lock")),
+        "the database, its sidecars and its lock are gone");
+    REQUIRE(!history.hasDatabase() && history.series().isEmpty() && app.historyReader().statistics().open == 0 &&
+        recording.databasePath().isEmpty(),
+        "Trend's earlier runs are empty; no connection, and no counter of the removed run, is left");
+    REQUIRE(click(popupButton(clearDialog, QStringLiteral("Close"))) &&
+        await([&] { return !clearDialog->property("visible").toBool(); }), "Close dismisses the result");
+
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&
         await([&] { return recording.busy() && provider.watchActive(); }),
         "a new run requires another explicit native Start");
+    REQUIRE(askClear() && clearSays() == QStringLiteral("Recording is in progress. Stop it first: clearing never stops a recording.") &&
+        !popupButton(clearDialog, QStringLiteral("Clear recordings")) && click(popupButton(clearDialog, QStringLiteral("Close"))) &&
+        await([&] { return !clearDialog->property("visible").toBool(); }) && recording.busy() && provider.watchActive() &&
+        QFileInfo::exists(database),
+        "while recording, Clear recordings refuses with the reason and never stops the recording");
     const auto other = QDir(artifactRoot).filePath(QStringLiteral("Forbidden while recording"));
     REQUIRE(!call(root, "activateProject", other + QStringLiteral("/Forbidden while recording.tproj"), true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
         !QFileInfo::exists(other), "project change is refused while recording owns accepted work");
@@ -260,7 +296,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
         "the real window hides only after the final terminal result and worker flush complete");
     REQUIRE(finishes == 2 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
-        closedRuns(database, 2), "both explicit runs are durably closed before window teardown");
+        closedRuns(database, 1), "the run after Clear recordings is durably closed, alone in a new file, before window teardown");
     const auto stoppedAt = peer.requests();
     QCoreApplication::processEvents();
     REQUIRE(peer.requests() == stoppedAt && !provider.watchActive(), "close does not replay or automatically restart Watch");

@@ -14,6 +14,10 @@ MenuBar {
     required property QtObject provider
     required property QtObject commands
     required property Action paletteAction
+    // The window's history (UR-1): Edit's Undo and Redo name and take its
+    // steps - the Watchlist's, the Plot's and the Batch's. A file's bytes
+    // keep their own, on the toolbar and Ctrl+Z in the bytes.
+    required property UndoHistory history
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -24,6 +28,9 @@ MenuBar {
     signal renameRequested()
     readonly property var viewerContent: viewer ? viewer.content : null
     readonly property bool viewerReady: !!viewer && viewer.ready
+    // Why the file in front is not edited here (a file the connection makes or uses), or empty.
+    readonly property string viewerReadOnly: viewerContent && viewerContent.readOnlyReason
+                                             ? viewerContent.readOnlyReason : ""
     // Files open in the Viewer, for Close others.
     property int fileCount: 0
     signal closeOthersRequested()
@@ -97,6 +104,7 @@ MenuBar {
         MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
         MenuItem { objectName: "menuSaveProjectAs"; action: bar.commands.saveProjectAsAction }
         MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
+        MenuItem { objectName: "menuClearRecordings"; action: bar.commands.clearRecordingsAction }
         MenuItem { objectName: "menuCloseProject"; action: bar.commands.closeProjectAction }
         MenuSeparator {}
         MenuItem {
@@ -182,33 +190,41 @@ MenuBar {
     Menu {
         title: qsTr("&Edit")
         MenuItem {
-            text: qsTr("&Undo\tCtrl+Z")
-            enabled: !!bar.viewerContent && bar.viewerContent.canUndo && !bar.writing
-            onTriggered: bar.viewerContent.undo()
+            objectName: "menuUndo"
+            // A step that waits keeps its name, greyed.
+            text: bar.history.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.history.undoText)
+                                                  : qsTr("&Undo\tCtrl+Z")
+            enabled: bar.history.canUndo
+            onTriggered: bar.history.undo()
         }
         MenuItem {
-            text: qsTr("&Redo\tCtrl+Y")
-            enabled: !!bar.viewerContent && bar.viewerContent.canRedo && !bar.writing
-            onTriggered: bar.viewerContent.redo()
+            objectName: "menuRedo"
+            text: bar.history.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.history.redoText)
+                                                  : qsTr("&Redo\tCtrl+Y")
+            enabled: bar.history.canRedo
+            onTriggered: bar.history.redo()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "menuPaste"
-            text: qsTr("&Paste over the bytes\tCtrl+V")
+            text: bar.viewerReadOnly.length > 0 ? qsTr("&Paste over the bytes (read-only)\tCtrl+V")
+                                                : qsTr("&Paste over the bytes\tCtrl+V")
             enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.paste()
         }
         MenuItem {
             objectName: "menuReplace"
-            text: qsTr("Repl&ace…\tCtrl+H")
+            text: bar.viewerReadOnly.length > 0 ? qsTr("Repl&ace… (read-only)\tCtrl+H") : qsTr("Repl&ace…\tCtrl+H")
             enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.openReplace()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "menuEditBytes"
-            text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes") : qsTr("&Edit the bytes")
+            text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes")
+                : bar.viewerReadOnly.length > 0 ? qsTr("&Edit the bytes (read-only)") : qsTr("&Edit the bytes")
             enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0 && !bar.writing
+                     && bar.viewerReadOnly.length === 0
             onTriggered: bar.viewerContent.editing ? bar.viewer.stopEditing() : bar.viewer.startEditing()
         }
         MenuItem {

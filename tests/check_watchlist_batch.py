@@ -18,7 +18,8 @@ import time
 from check_process_lifecycle import Capture, demand, digest, parsed, qt_test_environment
 
 # Field ids are a group's position over an entry's: (group << 16) | entry.
-STRUCTS, ARRAYS = 16 << 16, 17 << 16
+# The load profile has 128 groups of values (WL-7), then the structs and arrays.
+STRUCTS, ARRAYS = 128 << 16, 129 << 16
 BATCHED = [STRUCTS + 0, STRUCTS + 1, STRUCTS + 2, ARRAYS + 0, ARRAYS + 1]
 BATCHED_BYTES = [64, 64, 64, 256, 256]
 BIG = ARRAYS + 8

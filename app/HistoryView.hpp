@@ -37,6 +37,9 @@ class HistoryView final : public QObject {
   Q_PROPERTY(bool hasDatabase READ hasDatabase NOTIFY changed)
 public:
   explicit HistoryView(ProjectState *project, QObject *parent = nullptr);
+  // Reads through a reader shared with the program's other views; it must
+  // outlive this view. Without one, the view has a reader of its own.
+  HistoryView(ProjectState *project, HistoryReader *reader, QObject *parent = nullptr);
   ~HistoryView() override = default;
   QVariantList series() const { return series_; }
   QVariantList traces() const;
@@ -79,6 +82,9 @@ public:
   Q_INVOKABLE bool cursor(double x, const QString &token);
   Q_INVOKABLE void setFollow(bool enabled);
   Q_INVOKABLE void refresh();
+  // Lets go of the database, as when its project closes: before its file is
+  // removed. Its saved selection is not touched.
+  Q_INVOKABLE void closeDatabase();
   Q_INVOKABLE QVariantMap capture() const;
   Q_INVOKABLE bool restore(const QVariantMap &state);
   // A series by its path, session and run: "device.Config.Gain · session 1 ·

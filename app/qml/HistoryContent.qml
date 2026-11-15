@@ -11,6 +11,22 @@ Pane {
     required property var history
     required property var recorder
     signal showWatchlistRequested()
+    // The recording's file in the system's file manager.
+    signal showInFolderRequested(string localPath)
+    // "22 932": a count kept as its exact digits, grouped for reading.
+    function grouped(digits) {
+        return String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator)
+    }
+    // Reads the recording lost: accepted but not saved, plus those never
+    // queued; -1 when the counts are past what a number holds exactly.
+    readonly property real lostReads: {
+        const accepted = String(recorder.accepted), committed = String(recorder.committed),
+              unqueued = String(recorder.unrecorded)
+        if (accepted.length > 15 || committed.length > 15 || unqueued.length > 15)
+            return accepted === committed && unqueued === "0" ? 0 : -1
+        return Math.max(0, Number(accepted) - Number(committed)) + Number(unqueued)
+    }
+    readonly property bool partialHistory: String(history.status).indexOf(qsTr("Partial history")) === 0
     // Whether the Watchlist is in sight: Open Watchlist only when it is not.
     property bool watchlistShown: false
     readonly property var selected: history.selectedIndex >= 0 && history.selectedIndex < history.series.length
@@ -107,6 +123,12 @@ Pane {
                     displayText: currentIndex >= 0 ? currentText : qsTr("Choose a recorded Field")
                     enabled: count > 0
                     Accessible.name: qsTr("Recorded Field")
+                    Accessible.description: content.history.hasDatabase ? qsTr("From %1").arg(content.history.databasePath) : ""
+                    ToolTip.visible: hovered && content.history.hasDatabase && !popup.visible
+                    ToolTip.delay: 700
+                    ToolTip.text: content.history.status.length > 0
+                                  ? qsTr("From %1\n%2").arg(content.history.databasePath).arg(content.history.status)
+                                  : qsTr("From %1").arg(content.history.databasePath)
                     onActivated: {
                         if (content.multipleSeries)
                             content.catalogIndex = currentIndex
@@ -126,9 +148,19 @@ Pane {
                     ToolTip.visible: hovered || activeFocus
                     onClicked: content.history.addSeries(choice.currentIndex)
                 }
+                CheckBox {
+                    objectName: "historyFollow"
+                    visible: content.history.hasDatabase
+                    text: qsTr("Follow")
+                    checked: content.history.follow
+                    enabled: content.history.hasDatabase && content.history.selectedIndex >= 0
+                    onToggled: content.history.setFollow(checked)
+                    ToolTip.text: qsTr("Keep the latest recorded values in view. Panning or zooming pauses following.")
+                    ToolTip.visible: hovered || activeFocus
+                }
                 ToolButton {
                     objectName: "historySeriesActions"
-                    visible: content.multipleSeries
+                    visible: content.multipleSeries || content.history.hasDatabase
                     text: "⋯"
                     Accessible.name: qsTr("Recorded Field actions")
                     onClicked: seriesActions.popup()
@@ -136,104 +168,89 @@ Pane {
                         id: seriesActions
                         MenuItem {
                             objectName: "historyShowOnlySeries"
+                            visible: content.multipleSeries
+                            height: visible ? implicitHeight : 0
                             text: qsTr("Show only this Field")
                             enabled: content.history.hasDatabase && choice.currentIndex >= 0
                             onTriggered: content.history.select(choice.currentIndex)
                         }
+                        MenuItem {
+                            objectName: "historyRefresh"
+                            text: qsTr("Refresh")
+                            enabled: content.history.hasDatabase && !content.history.busy
+                            onTriggered: content.history.refresh()
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            objectName: "historyCopyPath"
+                            text: qsTr("Copy recording path")
+                            enabled: content.history.hasDatabase
+                            onTriggered: {
+                                pathCopy.text = content.history.databasePath
+                                pathCopy.selectAll()
+                                pathCopy.copy()
+                                pathCopy.text = ""
+                            }
+                        }
+                        MenuItem {
+                            objectName: "historyShowInFolder"
+                            text: qsTr("Show in folder")
+                            enabled: content.history.hasDatabase
+                            onTriggered: content.showInFolderRequested(content.history.databasePath)
+                        }
                     }
+                    TextEdit { id: pathCopy; visible: false }
+                }
+                // Recording now, or reads lost: one tag; nothing otherwise.
+                // The counts are in its tooltip, exact.
+                Label {
+                    id: recordingTag
+                    objectName: "historyRecordingProgress"
+                    readonly property bool lost: content.lostReads !== 0
+                    visible: content.recorder.busy || lost || content.partialHistory
+                    text: content.recorder.busy && !lost ? qsTr("Recording")
+                        : lost ? (content.lostReads > 0 ? (content.lostReads === 1 ? qsTr("1 read not saved")
+                                                                                 : qsTr("%L1 reads not saved").arg(content.lostReads))
+                                                        : qsTr("Reads not saved"))
+                        : qsTr("Partial")
+                    // Every figure, exact, for the tooltip and a reader.
+                    readonly property string detail: {
+                        const saved = qsTr("%1 of %2 reads saved").arg(content.grouped(content.recorder.committed))
+                                                                  .arg(content.grouped(content.recorder.accepted))
+                        const parts = [content.recorder.busy ? qsTr("Recording · %1").arg(saved) : qsTr("Last recording: %1").arg(saved)]
+                        if (content.recorder.unrecorded !== "0")
+                            parts.push(content.recorder.unrecorded === "1" ? qsTr("1 response could not be queued for saving.")
+                                       : qsTr("%1 responses could not be queued for saving.").arg(content.grouped(content.recorder.unrecorded)))
+                        if (lost)
+                            parts.push(qsTr("The curves have gaps there. Recording problems are listed in Problems."))
+                        if (content.partialHistory)
+                            parts.push(content.history.status)
+                        return parts.join("\n")
+                    }
+                    textFormat: Text.PlainText
+                    font.pointSize: Type.caption
+                    color: lost || content.partialHistory ? Theme.warning : Theme.info
+                    leftPadding: Type.tight
+                    rightPadding: Type.tight
+                    background: Rectangle {
+                        radius: Type.radius
+                        color: "transparent"
+                        border.color: recordingTag.color
+                    }
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                    Accessible.description: detail
+                    HoverHandler { id: tagHover }
+                    ToolTip.visible: tagHover.hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: detail
                 }
             }
-            // Following and refreshing mean something only with a recording.
-            RowLayout {
-                Layout.columnSpan: content.narrowHeader ? 2 : 1
-                Layout.alignment: Qt.AlignRight
-                visible: content.history.hasDatabase
-                spacing: Type.spacing
-                CheckBox {
-                    objectName: "historyFollow"
-                    text: qsTr("Follow latest")
-                    checked: content.history.follow
-                    enabled: content.history.hasDatabase && content.history.selectedIndex >= 0
-                    onToggled: content.history.setFollow(checked)
-                    ToolTip.text: qsTr("Keep the latest recorded values in view. Panning or zooming pauses following.")
-                    ToolTip.visible: hovered || activeFocus
-                }
-                Button {
-                    objectName: "historyRefresh"
-                    text: qsTr("Refresh")
-                    enabled: content.history.hasDatabase && !content.history.busy
-                    onClicked: content.history.refresh()
-                }
-            }
         }
-        Label {
-            objectName: "historyDatabasePath"
-            Layout.fillWidth: true
-            visible: content.history.hasDatabase
-            text: content.history.databasePath
-            textFormat: Text.PlainText
-            elide: Text.ElideMiddle
-            color: Theme.textMuted
-            font.pointSize: Type.caption
-            ToolTip.visible: pathHover.hovered && truncated
-            ToolTip.text: text
-            HoverHandler { id: pathHover }
-        }
-        Label {
-            objectName: "historyRecordingProgress"
-            Layout.fillWidth: true
-            visible: content.recorder.databasePath.length > 0 || content.recorder.busy
-            // The counts are exact digit strings: grouped as text, never
-            // through a number, which would round above 2^53.
-            function grouped(digits) {
-                return String(digits).replace(/\B(?=(\d{3})+(?!\d))/g, Qt.locale().groupSeparator)
-            }
-            text: content.recorder.busy
-                ? content.recorder.status
-                : content.recorder.committed === content.recorder.accepted
-                    ? qsTr("Last recording: all %1 samples saved").arg(grouped(content.recorder.accepted))
-                    : qsTr("Last recording: %1 of %2 samples saved").arg(grouped(content.recorder.committed))
-                                                                     .arg(grouped(content.recorder.accepted))
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            color: Theme.textSecondary
-            font.pointSize: Type.caption
-        }
-        Label {
-            objectName: "historyUnrecorded"
-            Layout.fillWidth: true
-            visible: content.recorder.unrecorded !== "0"
-            text: content.recorder.unrecorded === "1" ? qsTr("1 response could not be queued for saving.")
-                : qsTr("%1 responses could not be queued for saving.").arg(content.recorder.unrecorded)
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            color: Theme.warning
-            font.pointSize: Type.caption
-        }
-        Label {
-            objectName: "historyRecordingError"
-            Layout.fillWidth: true
-            visible: content.recorder.error.length > 0
-            text: content.recorder.error
-            textFormat: Text.PlainText
-            wrapMode: Text.Wrap
-            maximumLineCount: 3
-            elide: Text.ElideRight
-            color: Theme.error
-            ToolTip.visible: recordingErrorHover.hovered && truncated
-            ToolTip.text: text
-            HoverHandler { id: recordingErrorHover }
-        }
-        Label {
-            objectName: "historyState"
-            Layout.fillWidth: true
-            visible: content.history.hasDatabase && content.history.status.length > 0
-            text: content.history.status
-            textFormat: Text.PlainText
-            elide: Text.ElideRight
-            font.pointSize: Type.caption
-            color: Theme.textSecondary
-        }
+        // The recording's file, its counts, its errors (in Problems) and the
+        // reader's status no longer take the dock's height: the series' and
+        // the tag's tooltips and the ⋯ menu carry them (the owner, 15 Nov
+        // 2026: "the graph should take that space").
         // Only when the Watchlist is out of sight: it is what records.
         Button {
             objectName: "historyOpenWatchlist"

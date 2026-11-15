@@ -6,6 +6,7 @@
 #include "Lifecycle.hpp"
 #include "Watchlist.hpp"
 #include "WideValues.hpp"
+#include "FileLifecycle.hpp"
 #include "FilesOnly.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
@@ -52,6 +53,7 @@
 #include <QtQml/QQmlExpression>
 #include <QtQml/QQmlIncubator>
 #include <QtQml/QJSValue>
+#include <QtQml/private/qqmlengine_p.h>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <cstdio>
@@ -66,6 +68,21 @@ void wait(int milliseconds)
     timer.start();
     while (timer.elapsed() < milliseconds)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
+// The count Qt's "items in the process of being created at engine destruction"
+// warning reports. incubatingObjectCount() is another count: the controls of a
+// delegate dropped half made stay counted here alone.
+int creationsInProgress(QQmlEngine& engine)
+{
+    return QQmlEnginePrivate::get(&engine)->inProgressCreations;
+}
+
+void printCreations(QQmlEngine& engine, const char* where)
+{
+    auto* controller = engine.incubationController();
+    std::printf("creations %s: in progress=%d incubating=%d\n", where, creationsInProgress(engine),
+                controller ? controller->incubatingObjectCount() : -1);
 }
 
 // A real press and release delivered to the item's window, as a mouse would.
@@ -703,10 +720,12 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("lifecycle-control"), QStringLiteral("External control directory owned by the lifecycle runner"), QStringLiteral("directory")});
     arguments.addOption({QStringLiteral("watch-test"), QStringLiteral("Check 65-Field Watchlist, Stop, Individual reads and reconnect against a paused disposable emulator")});
     arguments.addOption({QStringLiteral("watch-measure"), QStringLiteral("Measure the Watchlist against the device's --watch-load profile (--rows, --mixed, --interval, --seconds); prints one JSON line")});
-    arguments.addOption({QStringLiteral("rows"), QStringLiteral("watch-measure: values to watch, 1 to 1024"), QStringLiteral("count"), QStringLiteral("32")});
+    arguments.addOption({QStringLiteral("rows"), QStringLiteral("watch-measure: values to watch, 1 to 8192"), QStringLiteral("count"), QStringLiteral("32")});
     arguments.addOption({QStringLiteral("mixed"), QStringLiteral("watch-measure: whole structs and arrays first, then scalars")});
     arguments.addOption({QStringLiteral("interval"), QStringLiteral("watch-measure: the polling interval, 0 for continuous"), QStringLiteral("ms"), QStringLiteral("1000")});
     arguments.addOption({QStringLiteral("seconds"), QStringLiteral("watch-measure: how long to measure after a 3 s warm-up"), QStringLiteral("seconds"), QStringLiteral("20")});
+    arguments.addOption({QStringLiteral("scroll"), QStringLiteral("watch-measure: scroll the Watchlist through its rows and back while measuring")});
+    arguments.addOption({QStringLiteral("cache-buffer"), QStringLiteral("watch-measure: the Watchlist's cacheBuffer for this run instead of its own"), QStringLiteral("px")});
     arguments.addOption({QStringLiteral("watch-batch-test"), QStringLiteral("Check the Watchlist's struct Fields read in one Batch against the device's --watch-load profile (--expect-no-batch: with --read-many-only)")});
     arguments.addOption({QStringLiteral("batch-test"), QStringLiteral("Check ordered Mixed Batch and independent operation results against a disposable emulator")});
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
@@ -719,6 +738,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
+    arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -766,7 +786,8 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
-                      int(arguments.isSet(QStringLiteral("recording-window-check")));
+                      int(arguments.isSet(QStringLiteral("recording-window-check"))) +
+                      int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch && !watchBatch) ||
         (lifecycle != arguments.isSet(QStringLiteral("lifecycle-control"))) ||
@@ -874,6 +895,8 @@ int main(int argc, char** argv)
         // user would (View > Advanced > Batch) before driving it.
         if (bottomCheck)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
+            return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (filesOnlyCheck)
             return runFilesOnlyCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (workspaceCheck)
@@ -918,7 +941,10 @@ int main(int argc, char** argv)
             measure.mixed = arguments.isSet(QStringLiteral("mixed"));
             measure.intervalMs = arguments.value(QStringLiteral("interval")).toInt();
             measure.seconds = arguments.value(QStringLiteral("seconds")).toInt();
-            if (measure.rows < 1 || measure.rows > 1024 || measure.intervalMs < 0 || measure.seconds < 1)
+            measure.scroll = arguments.isSet(QStringLiteral("scroll"));
+            if (arguments.isSet(QStringLiteral("cache-buffer")))
+                measure.cacheBufferPx = arguments.value(QStringLiteral("cache-buffer")).toInt();
+            if (measure.rows < 1 || measure.rows > 8192 || measure.intervalMs < 0 || measure.seconds < 1)
                 return false;
             return runWatchMeasure(connection, device, window, host, devicePort, measure);
         }
@@ -1540,7 +1566,12 @@ int main(int argc, char** argv)
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-replace.png")));
                         }
-                        QMetaObject::invokeMethod(content, "undo");
+                        // One step of the file's own history (UR-1).
+                        auto* history = content->property("history").value<QObject*>();
+                        replacedAll = replacedAll && history &&
+                                      history->property("undoText").toString().startsWith(QStringLiteral("Replace 1 place in "));
+                        if (history)
+                            QMetaObject::invokeMethod(history, "undo");
                         replacedAll = replacedAll && !content->property("modified").toBool();
                     }
                     if (content)
@@ -2096,6 +2127,9 @@ int main(int argc, char** argv)
             // closes it again.
             auto* method = app.method(QStringLiteral("emulated"));
             auto* emulated = method ? method->property("device").value<QObject*>() : nullptr;
+            // Where the Watchlist fills and empties, the creations still in
+            // progress: a row left half made shows here first.
+            const auto probe = [&](const char* where) { printCreations(app.engine(), where); };
             const bool offered = click(findItem(QStringLiteral("startMethod_emulated")));
             QElapsedTimer timer;
             timer.start();
@@ -2167,6 +2201,7 @@ int main(int argc, char** argv)
                     groupWatched = toggle(signalGroup) && device.watchCount() == 65 &&
                                    statusText() == QStringLiteral("Added 65") &&
                                    undo->isVisible();
+                    probe("after 65 added");
                     groupStates = device.watchState(signalGroup) == Qt::Checked &&
                                   device.watchState(fields) == Qt::PartiallyChecked &&
                                   device.watchState(measure) == Qt::Unchecked && device.watchState(config) == Qt::Unchecked;
@@ -2286,6 +2321,7 @@ int main(int argc, char** argv)
                     const int beforePolling = device.watchCount();
                     pollingSaid = statusText() != QStringLiteral("Stop polling to change the Watchlist.");
                     pollingSaid = toggle(signalGroup) && pollingSaid && device.watchCount() != beforePolling;
+                    probe("polling, after 65 added");
                     if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                         const QFileInfo file(path);
                         window.grabWindow().save(
@@ -2297,6 +2333,7 @@ int main(int argc, char** argv)
                         wait(50);
                     device.clearWatch();
                     wait(50);
+                    probe("after the Watchlist was cleared");
                 }
                 std::printf("tree: closed=%d group watched=%d all, some, none=%d undo=%d every Field and none=%d "
                             "rows show their node's box=%d boxes while polling=%d\n",
@@ -2417,6 +2454,7 @@ int main(int argc, char** argv)
                                     history.recent().isEmpty();
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
+            probe("at the check's end");
             return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
                    undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
                    remembered;
@@ -2519,11 +2557,14 @@ int main(int argc, char** argv)
             }
             // The menus read as written: every title and item, in order.
             const QStringList menus = call(root, "menuTexts").toStringList();
+            // Edit's Undo and Redo name the step they would take (UR-1).
+            const auto undoName = app.workspaceHistory().undoText();
+            const auto redoName = app.workspaceHistory().redoText();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
                 QStringLiteral("&Recent projects"), QStringLiteral("&Clear the list"),
                 QStringLiteral("Sa&ve project"), QStringLiteral("Save project as…"), QStringLiteral("Project &settings…"),
-                QStringLiteral("Close pro&ject"),
+                QStringLiteral("Clear record&ings…"), QStringLiteral("Close pro&ject"),
                 QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
                 QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),
@@ -2532,7 +2573,9 @@ int main(int argc, char** argv)
                 QStringLiteral("Close a&ll\tCtrl+Shift+W"), QStringLiteral("Copy &path\tAlt+Shift+C"),
                 QStringLiteral("Copy local pat&h"), QStringLiteral("Show in &folder\tAlt+Shift+R"),
                 QStringLiteral("Open in another pro&gram"), QStringLiteral("E&xit"),
-                QStringLiteral("&Edit"), QStringLiteral("&Undo\tCtrl+Z"), QStringLiteral("&Redo\tCtrl+Y"),
+                QStringLiteral("&Edit"),
+                undoName.isEmpty() ? QStringLiteral("&Undo\tCtrl+Z") : QStringLiteral("&Undo: %1\tCtrl+Z").arg(undoName),
+                redoName.isEmpty() ? QStringLiteral("&Redo\tCtrl+Y") : QStringLiteral("&Redo: %1\tCtrl+Y").arg(redoName),
                 QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
@@ -2741,21 +2784,26 @@ int main(int argc, char** argv)
     timer.start(25);
     const int result = application.exec();
     timer.stop();
-    // A finished check can leave a view delegate being incubated. Complete it
-    // while its engine and borrowed models still exist, rather than classifying
-    // Qt's engine-destruction warning as harmless. Never wait without a bound.
+    // A finished check can leave a view delegate being made. Complete it while
+    // its engine and borrowed models still exist, rather than classifying Qt's
+    // engine-destruction warning as harmless. The gate is the count that
+    // warning reports, at zero for five turns of 16 ms: incubatingObjectCount()
+    // alone missed a delegate left half made, which no incubator holds any
+    // more. Never wait without a bound.
     QElapsedTimer incubationDeadline;
     incubationDeadline.start();
-    int incubating = 0;
+    int quietTurns = 0;
     do {
         if (auto* controller = app.engine().incubationController())
             controller->incubateFor(5);
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
-        auto* controller = app.engine().incubationController();
-        incubating = controller ? controller->incubatingObjectCount() : 0;
-    } while (incubating > 0 && incubationDeadline.elapsed() < 2000);
-    const bool incubationIdle = incubating == 0;
-    std::printf("QML incubation before teardown: %d pending, %s\n", incubating, incubationIdle ? "idle" : "FAILED");
+        wait(16);
+        quietTurns = creationsInProgress(app.engine()) == 0 ? quietTurns + 1 : 0;
+    } while (quietTurns < 5 && incubationDeadline.elapsed() < 2000);
+    const bool incubationIdle = quietTurns >= 5;
+    auto* incubation = app.engine().incubationController();
+    std::printf("QML creations before teardown: %d in progress, %d incubating, %s\n",
+                creationsInProgress(app.engine()), incubation ? incubation->incubatingObjectCount() : 0,
+                incubationIdle ? "idle" : "FAILED");
     const bool teardownQmlClean = app.warnings() == 0;
     ownedApp.reset();
     std::printf("Native Qt warnings: %u\n", nativeWarnings.count());

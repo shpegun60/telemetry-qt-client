@@ -2,10 +2,11 @@
 
 The owner asked on 14 November 2026 what the Watchlist does with many values
 ("what if it had 100,000 parameters?"), and whether it reads them in the best
-way the protocol allows. The Watchlist holds at most 1024 values
+way the protocol allows. The Watchlist held at most 1024 values
 (`watchlistRowLimit`). This note gives the numbers measured at 32, 256 and 1024
-values, what owns a cycle's time, and what would change it. Raising the limit
-is for the owner to decide on these numbers; nothing here changes it.
+values, what owned a cycle's time, and what would change it. On these numbers
+the owner raised the limit to 8192 the next day (WL-7); the section "At 4096
+and 8192 values" measures it.
 
 ## How it was measured
 
@@ -113,12 +114,47 @@ line ("A cycle of 1,024 values takes 160 ms") says the same in the window.
     session already has `pumpSoon` for some paths).
   - It is an SDK change, for the owner to decide. Expected: a 1024-value
     cycle near the wire's own time on TCP.
-- **More rows.** Nothing measured here argues against more than 1024 rows on
-  TCP: the cycle time and the GUI lag would grow in proportion. The limits are
+- **More rows.** Measured since (WL-7, the section below): 8192 rows on TCP
+  grow the cycle in proportion and leave the GUI responsive. The limits left are
   elsewhere:
   - the row model and the tree of rows (not measured beyond 1024);
   - recording, not measured;
   - a serial link's bytes.
+
+## At 4096 and 8192 values (WL-7)
+
+On 15 November 2026 the owner let the Watchlist grow past 1024 values, and it
+now holds 8192 (`watchlistRowLimit`). The same runner measured 32 to 8192
+values, with the load profile grown to 8192 `f32` values in 128 groups of 64
+(`load00.V00` to `load127.V63`; the first 16 groups keep their names). The
+client was built with the SDK at #62, where an exchange no longer waits for the
+session's 5 ms timer, and the UX library at WL-7. The machine was also building
+and running other checks during part of the run, so the processor shares are
+upper bounds. Raw results: [results.json](evidence/watchlist-scale-wl7-2026-11-15/results.json)
+and [results.md](evidence/watchlist-scale-wl7-2026-11-15/results.md).
+
+| Values | Kind | Interval | Cycle (median) | Period achieved | Exchanges a cycle | Client processor | GUI lag p95 / max |
+|---|---|---|---|---|---|---|---|
+| 1024 | scalars | 1000 ms | 44 ms | 1000 ms | 32 ReadMany | 8.1 % | 1 / 5 ms |
+| 1024 | scalars | continuous | 45 ms | 46 ms | 32 ReadMany | 95.6 % | 2 / 4 ms |
+| 4096 | scalars | 1000 ms | 163 ms | 1000 ms | 128 ReadMany | 17.9 % | 1 / 3 ms |
+| 4096 | scalars | 250 ms | 161 ms | 250 ms | 128 ReadMany | 64.8 % | 1 / 4 ms |
+| 4096 | mixed | 1000 ms | 145 ms | 1000 ms | 104 ReadMany, 1 Batch | 14.9 % | 1 / 4 ms |
+| 8192 | scalars | 1000 ms | 371 ms | 1000 ms | 256 ReadMany | 35.1 % | 1 / 6 ms |
+| 8192 | scalars | 250 ms | 385 ms | 500 ms, behind | 256 ReadMany | 79.7 % | 2 / 9 ms |
+| 8192 | scalars | continuous | 340 ms | 347 ms | 256 ReadMany | 96.8 % | 2 / 8 ms |
+| 8192 | mixed | 1000 ms | 337 ms | 1000 ms | 232 ReadMany, 1 Batch | 35.0 % | 1 / 5 ms |
+
+What it shows:
+- A cycle grows in proportion to the values: about 44 µs a value on TCP to
+  127.0.0.1, 1024 values in 44 ms and 8192 in 340-370 ms. The ~5 ms timer of
+  the earlier table is gone (1024 scalars: 158 ms then, 44 ms now).
+- 8192 values keep a one-second interval with room to spare; a 250 ms interval
+  is not kept above about 3000 values, and the Watchlist says it is behind.
+- The window stays responsive at every size: the GUI thread's p95 lag is 1-2 ms
+  and its worst 9 ms.
+- The client's processor share at one second grows with the values, 8 % at 1024
+  and 35 % at 8192; most of it is decoding and the rows' updates, not the wire.
 
 ## The timer experiment
 
@@ -133,6 +169,52 @@ each, continuous reading:
 
 The change was reverted; no build with it was kept.
 
+## Scrolling, and the rows made past the edge
+
+On 15 November 2026 the Watchlist's list stopped making rows past its edge in
+the background (telemetry-ux, `cacheBuffer: 0`). A row still being made when
+the rows changed was dropped half made. Qt then either warned
+"DelegateModel::cancel: index out range 19 0" or counted the row's controls as
+still being created when the engine closed. The emulated-device check failed
+34 of 90 runs that way, and none of 120 without the buffer.
+
+**How it was measured:**
+- One build: the client of 15 November 2026 with the SDK's 5 ms wait removed,
+  and the UX with the change. Each run set the list's `cacheBuffer` to Qt's
+  default 320 px or to 0 (`--cache-buffer`), the two alternating.
+- 1024 values, scalars and mixed, at all three intervals; 15 s a run.
+- **Scrolling:** `--scroll` moves the list through its rows and back, 40 px
+  every 16 ms. The list showed 127-144 px, about six rows. Two runs of each
+  combination.
+- **Still:** the list does not move. One run of each combination.
+- The offscreen platform with the software renderer, as in the table above.
+  Other builds and checks were running on the host at the same time.
+- **Raw results:** [scroll](evidence/watchlist-scroll-2026-11-15/scroll-results.json),
+  [still](evidence/watchlist-scroll-2026-11-15/still-results.json), and the
+  check's runs before and after (`demo-device-*.json` there).
+
+| | Runs | GUI lag p95, median (range) | GUI lag max, median (range) | Frames/s, median | Client processor, median (range) |
+|---|---|---|---|---|---|
+| Scrolling, 320 px | 12 | 7 ms (5-29) | 13 ms (10-60) | 77 | 79 % (55-100) |
+| Scrolling, 0 | 12 | 5 ms (4-19) | 11 ms (8-47) | 64 | 73 % (53-100) |
+| Still, 320 px | 6 | 1 ms (1-2) | 5 ms (4-5) | 4 | 15 % (6-95) |
+| Still, 0 | 6 | 1 ms (1-2) | 4 ms (2-6) | 4 | 16 % (5-96) |
+
+The same comparison on the build before the SDK change gave the same picture
+(`*-earlier.json` there).
+
+**Findings:**
+1. **No difference was measured beyond the spread of one setting.** Two runs of
+   the same combination differed by more than the two buffers did.
+2. **Without the buffer the window shows one frame per scroll step.** About 64
+   frames a second against 62.5 steps. With the buffer it drew more: the rows
+   made past the edge also asked for frames.
+3. **Moving the list is what costs.** While it scrolls, the client takes half
+   to all of a core with either buffer, and one run of each fell behind its
+   interval. Here the software renderer draws on the GUI thread.
+4. **Not established:** a real display with the native renderer, and a slower
+   computer.
+
 ## How to repeat
 
 ```text
@@ -141,5 +223,8 @@ python tests/measure_watchlist.py --emulator <build>/telemetry-demo-device.exe \
 ```
 
 `--quick` runs one size and interval for 3 s, as a check that the runner works.
+The scrolling comparison above was
+`--rows 1024 --seconds 15 --scroll --repeat 2 --cache-buffer 320 --cache-buffer 0`,
+and the still one the same without `--scroll` and `--repeat`.
 Qt's `bin` folder must be on `PATH`, and `__COMPAT_LAYER` must not be set: the
 checks run on the native platform.
