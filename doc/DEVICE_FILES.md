@@ -972,9 +972,9 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
   brackets in its tooltip; Edit › Edit the bytes, Paste over the bytes and
   Replace… read "(read-only)" and are off, as are the hex grid's own menu items;
   Ctrl+H opens Find with the reason; the hex state line says "Read-only", the
-  reason on hover. Save as… stays: a copy saved outside the device's folder
-  and opened from the Project tree is an ordinary file, editable, and a
-  failing parse there only warns.
+  reason on hover. Save as… (Save a copy as… since FL-1e) stays: a copy saved
+  outside the device's folder and opened from the Project tree is an ordinary
+  file, editable, and a failing parse there only warns.
 - **A broken copy offers its way back.** When a codec cannot read a file, the
   viewer follows the reason with [Restore the device's version] - while the
   device's bytes as read are known and differ - and [Read again from the
