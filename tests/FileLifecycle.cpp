@@ -403,11 +403,16 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     }
     check(savedDifferent && readCopy() != deviceSettings, "settings.csv is saved in the project with one byte changed");
     auto* replaceDialog = root->findChild<QObject*>(QStringLiteral("replaceCopyDialog"));
+    // Asked, and done opening: its buttons are laid out where they stay. A
+    // click while the dialog still opens can land on another button.
     const auto asked = [&] {
-        return await([&] { return replaceDialog && replaceDialog->property("visible").toBool(); }, 5000);
+        const bool shownWhole = await([&] { return replaceDialog && replaceDialog->property("opened").toBool(); }, 5000);
+        settle(150);
+        return shownWhole;
     };
     auto& transfers = app.fileTransfers();
     const int rowsBefore = transfers.rowCount();
+    const int tabsAsked = open.count();
     openDevice("/config/settings.csv");
     check(asked(), "Open over a saved copy asks first");
     check(replaceDialog && replaceDialog->property("title").toString() ==
@@ -428,9 +433,10 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "Open the device's version is the primary button, Replace the project's copy beside it");
     shot("-replace-question.png");
     click(cancel);
+    settle(300);
     check(await([&] { return !replaceDialog->property("visible").toBool(); }) && readCopy() != deviceSettings &&
-              transfers.rowCount() == rowsBefore,
-          "Cancel reads nothing and keeps the copy");
+              transfers.rowCount() == rowsBefore && open.count() == tabsAsked,
+          "Cancel reads nothing, opens nothing and keeps the copy");
     const int tabsBefore = open.count();
     openDevice("/config/settings.csv");
     check(asked(), "asked again");
