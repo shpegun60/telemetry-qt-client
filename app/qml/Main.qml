@@ -421,6 +421,7 @@ ApplicationWindow {
                     sourceComponent: TrendContent {
                         watchlistShown: watchDock.isOpen
                         onShowWatchlistRequested: workspaceViews.show("watch")
+                        onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                     }
                 }
                 Label {
