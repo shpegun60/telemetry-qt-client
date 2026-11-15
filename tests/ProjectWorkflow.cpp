@@ -169,6 +169,28 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
           "an interval outside 1 to 10 s is not taken");
     call(root, "restoreDevicePreviews", QVariantMap{});
     check(expression(root, QStringLiteral("!treePanel.previewValues")).toBool(), "a project that saved none keeps them off");
+    // The live Plot (LP-1f): the curves chosen and their looks are saved
+    // with the project, and plotted again in their order.
+    check(expression(root, QStringLiteral(
+              "device.watchTraces.plot('device.A') === '' && device.watchTraces.plot('device.B') === '' && "
+              "device.watchTraces.setAppearance('device.B', '#ff7e8f', 100, 0.5)")).toBool(),
+          "two curves are plotted, one scaled and coloured");
+    check(call(root, "saveProject").toBool(), "Save project keeps the Plot");
+    const auto livePlot = app.project().state().value(QStringLiteral("livePlot")).toMap();
+    check(livePlot.value(QStringLiteral("plotted")).toStringList() == QStringList({QStringLiteral("device.A"), QStringLiteral("device.B")}),
+          "the project keeps the chosen curves in order");
+    check(expression(root, QStringLiteral(
+              "device.watchTraces.unplot('device.A'); device.watchTraces.unplot('device.B'); "
+              "device.watchTraces.setAppearance('device.B', '', 1, 0)")).toBool(),
+          "the Plot is emptied");
+    check(call(root, "restoreLivePlot", livePlot).toBool() &&
+              expression(root, QStringLiteral(
+                  "device.watchTraces.plotted.join(',') === 'device.A,device.B' && "
+                  "device.watchTraces.multiplier('device.B') === 100 && device.watchTraces.color('device.B') === '#ff7e8f'")).toBool(),
+          "a saved project plots its curves again, with their looks");
+    check(call(root, "restoreLivePlot", QVariantMap{}).toBool() &&
+              expression(root, QStringLiteral("device.watchTraces.plotted.length === 0")).toBool(),
+          "a project that saved no Plot starts with an empty one");
     const auto saved = read(app.project().filePath(QStringLiteral(".telemetry/project.json")));
     check(!saved.contains(first.toUtf8()) && !saved.contains(outside.toUtf8()) &&
           QJsonDocument::fromJson(saved).object().value(QStringLiteral("format")) == QStringLiteral("telemetry-project"),
