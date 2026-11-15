@@ -82,11 +82,15 @@ def journey(emulator, client, output, mode):
         native = summaries[0]
         trace = [record for record in peer.records if record.get('encoded')]
         if mode == 'mixed':
-            demand(native['writes'] == 2 and native['commands'] == native['services'] == 3,
+            # The first Batch runs twice: again after its Service item's factor
+            # was set on the item (BA-4a).
+            demand(native['writes'] == 3 and native['commands'] == native['services'] == 4,
                    'Unexpected mutation count or automatic replay')
             batches = [record for record in trace if record['operation'] == 6]
-            demand(len(batches) == 4, 'Only the four explicit Batch requests may execute')
-            first, second, by_path, typed = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            demand(len(batches) == 5, 'Only the five explicit Batch requests may execute')
+            first, edited, second, by_path, typed = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            demand(struct.unpack('<f', edited[3]['payload'])[0] == 8,
+                   'The item edited after the first run did not reach the device as edited')
             # The fourth was typed with its values (BA-2): SetEnabled false, so
             # Power reads 0 after it and Config's Enabled is off, and Scale
             # 2.5 by 3 is 7.5.
@@ -125,8 +129,8 @@ def journey(emulator, client, output, mode):
                    'Only explicit Config reads may supplement Batch')
             sessions = sorted({record['session'] for record in trace})
             demand(len(sessions) == 2 and sessions[1] > sessions[0] and
-                   all(record['session'] == sessions[0] for record in batches[:2]) and
-                   all(record['session'] == sessions[1] for record in batches[2:]),
+                   all(record['session'] == sessions[0] for record in batches[:3]) and
+                   all(record['session'] == sessions[1] for record in batches[3:]),
                    'Reconnect replayed Batch or reused admission')
             result.update(portions=[len(first), len(second), len(by_path), len(typed)], sessions=sessions,
                           endpointStatuses=[[row['endpointStatus'] for row in values]
