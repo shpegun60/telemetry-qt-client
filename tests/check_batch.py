@@ -69,7 +69,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 60 if mode == 'mixed' else 4
+        expected_checks = 56 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -91,9 +91,9 @@ def journey(emulator, client, output, mode):
             first, edited, second, by_path, typed = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
             demand(struct.unpack('<f', edited[3]['payload'])[0] == 8,
                    'The item edited after the first run did not reach the device as edited')
-            # The fourth was typed with its values (BA-2): SetEnabled false, so
-            # Power reads 0 after it and Config's Enabled is off, and Scale
-            # 2.5 by 3 is 7.5.
+            # The fourth was added by name with its values set on the items
+            # (BA-4b): SetEnabled false, so Power reads 0 after it and Config's
+            # Enabled is off, and Scale 2.5 by 3 is 7.5.
             demand([(row['operation'], row['endpoint']) for row in typed] == [(2, 1), (4, 2), (3, 0), (4, 65536)] and
                    all(row['dispatch'] == row['endpointStatus'] == 0 for row in typed) and
                    typed[0]['payload'] == b'' and
