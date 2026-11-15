@@ -174,7 +174,8 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.values()->rowCount() == 0 && provider.responses()->rowCount() == 0, "Retired values and responses are cleared");
     REQUIRE(!oldGain.isValid() || !oldGain.data(ux::ValueModel::ValueRole).isValid(), "Old snapshot handle cannot publish a value");
     REQUIRE(await([&] {
-        const auto* label = control(window.contentItem(), mixedBatch ? QStringLiteral("batchOutcomeLabel") : QStringLiteral("commandOutcomeLabel"));
+        // Details keeps its outcome on its status line (BA-4·0b).
+        const auto* label = control(window.contentItem(), mixedBatch ? QStringLiteral("batchOutcomeLabel") : QStringLiteral("endpointStatusLine"));
         return label && label->property("text").toString().contains(QStringLiteral("OutcomeUnknown"));
     }), "Actual QML outcome label shows OutcomeUnknown");
     phase(QStringLiteral("outcome-unknown"), {{QStringLiteral("facts"), QJsonObject::fromVariantMap(commandFact)}});
