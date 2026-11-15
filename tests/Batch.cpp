@@ -152,14 +152,16 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     provider.setAllowMutations(false);
     REQUIRE(readConfig() && member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Explicit readback after reconnect observes actual device");
     // By name or path (BA-1): reads go in from what is typed, every line of a
-    // paste or none; an endpoint that takes input is left to its draft.
+    // paste or none; an endpoint that takes input asks for its values (BA-2).
     REQUIRE(provider.clearBatch() && provider.batchCount() == 0, "Batch emptied before adding by path");
     const auto power = provider.checkBatchPath(QStringLiteral("Power"));
     const auto config = provider.checkBatchPath(QStringLiteral("Config"));
     REQUIRE(power.value(QStringLiteral("status")) == QStringLiteral("adds") &&
             config.value(QStringLiteral("status")) == QStringLiteral("adds"), "A Field's name resolves to its read");
-    REQUIRE(provider.checkBatchPath(QStringLiteral("SetEnabled")).value(QStringLiteral("status")) == QStringLiteral("input"),
-            "A Command that takes input is sent to its draft");
+    const auto off = provider.checkBatchPath(QStringLiteral("SetEnabled"));
+    REQUIRE(off.value(QStringLiteral("status")) == QStringLiteral("permission") &&
+                off.value(QStringLiteral("message")) == QStringLiteral("Changes are off. Allow changes to add a Command or a Service."),
+            "With changes off a Command is refused at once, before its values");
     const QStringList byPath{power.value(QStringLiteral("path")).toString(), config.value(QStringLiteral("path")).toString()};
     REQUIRE(provider.addBatchPaths({byPath[0], QStringLiteral("nope.Missing")}).value(QStringLiteral("status")) ==
                 QStringLiteral("refused") && provider.batchCount() == 0, "A paste with a missing path adds nothing");
@@ -173,6 +175,46 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.selectBatch(1) &&
             member(*provider.batchResponses(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5",
             "The Struct read by path shows the device's Config");
+    // Values typed after the path (BA-2): checked as Details checks them, never
+    // paired with arguments by order, and sent as the request typed.
+    provider.setAllowMutations(true);
+    const auto enabled = provider.checkBatchPath(QStringLiteral("SetEnabled"));
+    REQUIRE(enabled.value(QStringLiteral("status")) == QStringLiteral("needs") &&
+                enabled.value(QStringLiteral("next")) == QStringLiteral("enabled") &&
+                enabled.value(QStringLiteral("line")) == QStringLiteral("SetEnabled enabled="),
+            "A Command that takes a value asks for it by name, and Enter writes it");
+    REQUIRE(provider.checkBatchPath(QStringLiteral("control.SetEnabled enabled=maybe")).value(QStringLiteral("status")) ==
+                QStringLiteral("error"),
+            "A value that is not a bool is refused");
+    const auto unnamed = provider.checkBatchPath(QStringLiteral("control.Scale 2 3"));
+    REQUIRE(unnamed.value(QStringLiteral("status")) == QStringLiteral("unnamed") &&
+                unnamed.value(QStringLiteral("named")) == QStringLiteral("control.Scale value=2 factor=3"),
+            "Two values typed without names get their names written in, not an order");
+    REQUIRE(provider.checkBatchPath(QStringLiteral("control.Scale value=2.5 factor=3")).value(QStringLiteral("status")) ==
+                QStringLiteral("adds"),
+            "A Service with every value named adds");
+    const QStringList typed{QStringLiteral("control.SetEnabled enabled=false"), byPath[0],
+                            QStringLiteral("control.Scale value=2.5 factor=3"), byPath[1]};
+    REQUIRE(provider.clearBatch() && provider.addBatchPaths(typed).value(QStringLiteral("added")).toInt() == 4 &&
+                provider.batchCount() == 4 && completions == 3,
+            "A Command and a Service added with their values, nothing sent");
+    REQUIRE(rows->index(0, 0).data(Qt::DisplayRole).toString().contains(typed[0]) &&
+                rows->index(2, 0).data(Qt::DisplayRole).toString().contains(typed[2]),
+            "Each typed item is named with its values as typed");
+    provider.setAllowMutations(false);
+    REQUIRE(!provider.executeBatch() && completions == 3, "The typed Command still needs changes allowed to run");
+    provider.setAllowMutations(true);
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 4 && !provider.batchPending(); }),
+            "The typed Batch runs");
+    REQUIRE(facts(0).value("executed").toBool() && facts(1).value("succeeded").toBool() &&
+                facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool(),
+            "Each typed step succeeded");
+    REQUIRE(provider.selectBatch(1) && provider.batchResponses()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "0",
+            "The typed false reached the device: power reads 0");
+    REQUIRE(provider.selectBatch(2) &&
+                member(*provider.batchResponses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "7.5",
+            "The typed 2.5 and 3 reached the Service");
+    provider.setAllowMutations(false);
     if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
     QCoreApplication::processEvents();
     QTextStream(stdout) << "Batch passed: " << checks << " checks; mode=mixed" << Qt::endl;
