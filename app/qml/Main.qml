@@ -1145,6 +1145,8 @@ ApplicationWindow {
         }
         Object.assign(state, presentation)
         state.recordingView = historyView.capture()
+        // The live Plot (LP-1f): the curves chosen, in order, and their looks.
+        state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
         state.filesExplorer = filesExplorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
@@ -1167,6 +1169,12 @@ ApplicationWindow {
             treePanel.previewIntervalMs = Math.round(previews.intervalMs)
         treePanel.previewValues = previews.values === true
     }
+    // The live Plot as a project saved it: its curves plotted again in their
+    // order and colours, each waiting for its first reading if it has none.
+    function restoreLivePlot(saved) {
+        if (!device.watchTraces) return true
+        return device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
+    }
     function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
@@ -1183,6 +1191,8 @@ ApplicationWindow {
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
             projectProblem(projectPresentation.error)
+        else if (!restoreLivePlot(state.livePlot))
+            projectProblem(qsTr("Some curves of the saved Plot could not be restored."))
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
                 const local = project.filePath(document.path)
