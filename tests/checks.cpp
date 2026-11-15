@@ -1552,7 +1552,12 @@ int main(int argc, char** argv)
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-replace.png")));
                         }
-                        QMetaObject::invokeMethod(content, "undo");
+                        // One step of the file's own history (UR-1).
+                        auto* history = content->property("history").value<QObject*>();
+                        replacedAll = replacedAll && history &&
+                                      history->property("undoText").toString().startsWith(QStringLiteral("Replace 1 place in "));
+                        if (history)
+                            QMetaObject::invokeMethod(history, "undo");
                         replacedAll = replacedAll && !content->property("modified").toBool();
                     }
                     if (content)
@@ -2538,6 +2543,9 @@ int main(int argc, char** argv)
             }
             // The menus read as written: every title and item, in order.
             const QStringList menus = call(root, "menuTexts").toStringList();
+            // Edit's Undo and Redo name the step they would take (UR-1).
+            const auto undoName = app.workspaceHistory().undoText();
+            const auto redoName = app.workspaceHistory().redoText();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
                 QStringLiteral("Save project &state"), QStringLiteral("Project &settings…"),
@@ -2550,7 +2558,9 @@ int main(int argc, char** argv)
                 QStringLiteral("Close a&ll\tCtrl+Shift+W"), QStringLiteral("Copy &path\tAlt+Shift+C"),
                 QStringLiteral("Copy local pat&h"), QStringLiteral("Show in &folder\tAlt+Shift+R"),
                 QStringLiteral("Open in another pro&gram"), QStringLiteral("E&xit"),
-                QStringLiteral("&Edit"), QStringLiteral("&Undo\tCtrl+Z"), QStringLiteral("&Redo\tCtrl+Y"),
+                QStringLiteral("&Edit"),
+                undoName.isEmpty() ? QStringLiteral("&Undo\tCtrl+Z") : QStringLiteral("&Undo: %1\tCtrl+Z").arg(undoName),
+                redoName.isEmpty() ? QStringLiteral("&Redo\tCtrl+Y") : QStringLiteral("&Redo: %1\tCtrl+Y").arg(redoName),
                 QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
