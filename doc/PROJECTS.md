@@ -1,48 +1,182 @@
 # Projects
 
-A project is a folder containing the Client's working files and saved workspace.
-Create or open one before opening a file in the Viewer, making a working copy
-of a device file, or starting a recorded Watch run. Connecting to a device,
-inspecting its tree and reading a selected Field in Details do not require a
-project. The window's Watch Start and F5 actions do require one.
+A project is a file, `bench-a.tproj`, inside the folder that holds its working
+files: recordings, device copies, imports and your own files. Create or open one
+before opening a file in the Viewer, making a working copy of a device file, or
+starting a recorded Watch run. Connecting to a device, inspecting its tree and
+reading a selected Field in Details do not require a project. The window's Watch
+Start and F5 actions do require one.
 
 ## Start and reopen
 
-1. Choose **File > New project…** (`Ctrl+Alt+N`) and choose a folder. The folder
-   may already contain user files; New refuses an existing Telemetry project
-   rather than replacing its metadata.
-2. Use the **Project** section in the Files dock to browse local files. The
-   **Device** section lists the connected device's files independently. Opening
-   a project never connects a device.
+1. Choose **File > New project…** (`Ctrl+Alt+N`). The dialog asks for a
+   **Name** and a **Location** (**Browse…** picks a folder), with **Create a
+   folder for the project** on. Below them it shows what it will make —
+   "Creates C:\measurements\bench-a\bench-a.tproj" — or why it cannot:
+
+   | Words | When |
+   | --- | --- |
+   | Enter a name. | the name is empty |
+   | Use a name without \ / : * ? " < > \|. | the name holds a character a file name cannot |
+   | C:\measurements\bench-a already holds a project. **Open it** | the new folder is a project's folder |
+   | C:\measurements already holds the project rig-b. Choose another location. | without a folder of its own, the location is a project's folder |
+   | This location is inside the project bench-a. Choose one outside it. | the location is a project's folder or inside one |
+
+   The checks are made as you type; nothing is made on disk until **Create**.
+2. Use the **Project** section in the Files dock to browse local files. Its
+   header names the project; its tooltip says where the file is
+   ("bench-a.tproj in C:\measurements\bench-a"), and **Show the project file in
+   its folder** opens that folder. The **Device** section lists the connected
+   device's files independently. Opening a project never connects a device.
 3. **File > Open file…** (`Ctrl+O`) opens a file already inside the project. A
    file outside it is imported into `imports/`, and the Viewer opens that copy.
    The external original is not edited.
-4. Choose **File > Save project state** (`Ctrl+Alt+S`), or close normally, to
-   save the workspace. **File > Open project…** (`Ctrl+Alt+O`) reopens its folder.
+4. Choose **File > Save project** (`Ctrl+Alt+S`), or close normally, to save the
+   workspace. **File > Open project…** (`Ctrl+Alt+O`) opens a `.tproj` in the
+   system's dialog ("Telemetry project (*.tproj)"); the second filter,
+   "Older Telemetry project (project.json)", finds a project an earlier version
+   made (see [Projects from earlier versions](#projects-from-earlier-versions)).
+5. **File > Close project** saves it, closes its documents and leaves the window
+   as without a project: the Watchlist, the Plot's curves and the history go with
+   the project; a connected device stays connected.
+6. **File > Save project as…** copies the project, never moves it (see
+   [Save as](#save-as)).
 
-Without a project, a file operation or Watch Start offers New or Open project and continues
-after a successful choice. Cancelling does not create a temporary working
-project. A project can also be selected explicitly on the command line:
+## Save as
+
+**Save project as…** opens the New dialog as **Save project as**: the name
+proposed is "bench-a copy", beside the project, and the copy always gets a new
+folder. **Leave recordings out (2.8 GB)**, off by default, leaves
+`devices/<source>/recordings/` behind and drops the saved Trend selection
+(`recordingView`) from the copy. The preview says what happens: "Copies 3.4 GB
+to D:\rig-b\rig-b.tproj and opens the copy. bench-a stays as it is." A drive
+without room says so before anything is copied: "D: has 1.1 GB free; the copy
+needs 3.4 GB. Leave recordings out, or choose another drive."
+
+The project is saved first and the Trend's database closed; then a worker
+copies every file of the folder but `*.lock`, SQLite's `-shm` and the import
+staging, in 64 KiB blocks (the engine imports use), under **Saving a copy of
+bench-a**, "Copying 1.2 GB of 3.4 GB", with Cancel ("Cancelling…" until it
+stops). The copy's `.tproj` is written last, so a copy without it is never a
+project. Stopped — cancelled or failed — it removes exactly the files and
+folders it made: "Save as cancelled. Nothing was left in D:\rig-b." in the Log,
+or "The copy stopped: <file> could not be read: <reason>. Nothing was left in
+D:\rig-b; bench-a is unchanged." Made, the window opens the copy; the project
+stays as it was. Closing the window during a copy cancels it first.
+
+**Project file missing** offers Save project as… too: the work in the window is
+copied with the folder's files to a new place, and the file that went is not
+made again.
+
+## Recent projects
+
+The last ten projects created or opened are listed, newest first: in
+**File > Recent projects** (each "bench-a — C:\measurements\bench-a", then
+**Clear the list**), on the Start card, in the Files section while no project is
+open (three), and in "Open a project first" (five). A row shows the name, its
+folder and when it was last opened ("C:\…\bench-a · yesterday"); × takes it
+off the list. The list keeps only paths and times, in `recent-projects.ini` under
+the program's settings folder (`%LOCALAPPDATA%\Telemetry\Telemetry Client`), the one
+setting kept outside a project. Whether each file is still there is asked off
+the window's thread, since a disconnected drive may take long to answer; a file
+that is gone reads "Not found · C:\…" and, chosen, asks:
+
+> **Project not found**
+>
+> bench-a.tproj is not in C:\measurements\bench-a. It may have been moved or renamed, or
+> be on a drive that is not connected.
+>
+> **Find it…** · **Remove from the list** · **Cancel**
+
+Renaming a project moves its entry with it.
+
+## Where to start
+
+While no project is open and no device is connected, the Watchlist's place shows
+the Start card: **Open a project** (the recent ones, then New project… and Open
+project…; without any, "A project keeps your recordings, files and Watchlist
+together."), then **Connect to a device**. The project part stays out of sight
+while a dropped connection waits for Reconnect.
+
+A project keeps the last connection made while it was open — the method and its
+settings, never a secret — and selects it when it opens, first on the Start card
+as "Used with bench-a". Opening a project never connects; a device given with
+`--host` is selected over it.
+
+Polling and file operations need a project. Without one they ask **Open a project
+first**, naming what waits: "Polling records its values into a project. Open or
+create one, and polling starts." or "Files you open or download are kept in a
+project. Open or create one, and the file opens.", with five recent projects,
+New project…, Open project… and Cancel.
+
+The window title is "bench-a — Telemetry Client", and with a device connected
+"power-analyzer — bench-a — Telemetry Client".
+
+Without a project, a file operation or Watch Start offers New or Open project and
+continues after a successful choice. Cancelling does not create a temporary
+working project. A project can also be given on the command line, as its file or
+the folder that holds it:
 
 ```powershell
-.\telemetry-qt-client.exe --create-project C:\measurements\bench-a
+.\telemetry-qt-client.exe C:\measurements\bench-a\bench-a.tproj
 .\telemetry-qt-client.exe --project C:\measurements\bench-a
 ```
 
-These options are mutually exclusive and do not imply `--connect`.
+The argument is how a double-clicked `.tproj` arrives: one window per project.
+Neither form implies `--connect`, and a project from an earlier version given
+this way is converted without asking (the Log says so).
 
 Project changes wait for imports, transfers, foreground requests and Watchlist
 recording to finish. Stop polling and let the accepted read and storage flush
-finish first. Unsaved local file edits offer Save,
-Discard or Cancel before a switch; Cancel keeps the old project and editors.
-An unavailable or locked target does not replace the active project.
+finish first. Unsaved local file edits offer Save, Discard or Cancel before a
+switch; Cancel keeps the old project and editors. An unavailable or locked
+target does not replace the active project.
+
+## One window, one project
+
+A project is open in one window at a time. Opening it a second time is refused
+with the window that has it in mind:
+
+- "bench-a is already open in another Telemetry Client window. Switch to that
+  window to work with it."
+- "bench-a is open on BENCH-PC-2. Close it there, then open it here." when the
+  lock was taken on another computer.
+
+When the project was given at start (a double-click, the argument), the second
+program shows that sentence in a small window of its own and exits when it is
+closed: no empty main window.
+
+## Renaming and moving
+
+The project's name is its file's name. **Project settings…** shows the file,
+read-only, and a new name there renames it: "Renames the file to rig-b.tproj.
+Its folder keeps its name." Renaming never replaces another file. Renaming the
+file in Explorer renames the project the next time it opens.
+
+Move a project as one item: its folder. Paths inside it are relative, so the
+folder can go anywhere.
+
+- **The file moved or renamed while open.** Saving never makes it again. A save
+  — Save project, a switch, Close project or closing the window — asks
+  **Project file missing**: "bench-a.tproj is no longer in C:\measurements\bench-a,
+  so the project cannot be saved there. If you renamed or moved it, close the
+  project and open the file from its new place." **Save project as…** keeps the
+  work in a copy; **Close without saving** closes it (and goes on with the switch
+  or the close); **Cancel** keeps it open.
+- **The file without its folder.** A `.tproj` copied on its own opens, its
+  documents unavailable, and one problem says what happened: "bench-a.tproj has
+  no files beside it: its recordings and files were not copied with it."
+
+A folder holds one project. A folder with two `.tproj` files is refused — "C:\x
+holds two project files, a.tproj and b.tproj. Open one of them." — and New makes
+no project in a project's folder or anywhere inside it.
 
 ## Where things live
 
 ```text
 bench-a/
-  .telemetry/
-    project.json           project name and presentation state
+  bench-a.tproj            the project: its state (Watchlist, open files, views)
+  .telemetry/              this computer's state, never a document
     project.lock           held while the project is open
     layout.json            Measure arrangement
     layout.json.files      Files arrangement
@@ -59,16 +193,21 @@ bench-a/
         history.sqlite-*   SQLite-managed sidecars while open
 ```
 
+The `.tproj` lives inside its folder, as a KiCad, Qt Creator or Visual Studio
+project does: the folder is the root every project path is relative to, and the
+project moves as one item. `.telemetry/` is like Visual Studio's `.vs/`.
+
 Conflict copies and import staging also remain inside this project. The normal
 working path has no fallback beside the executable, in application data or in an
 application-created temporary project. With no project, the default layout is
 kept in memory; an explicit `--layout-file` remains a separate host/test option.
 
-The Project tree hides only the root `.telemetry` metadata directory. User
-dotfiles and a nested user directory named `.telemetry` remain visible. Directory
-enumeration is lazy and follows filesystem changes. Enter opens a file or
-expands a directory; the context menu offers Open, Copy path and Show in folder.
-The tree itself never renames, deletes or edits files.
+The Project tree hides the root `.telemetry` directory and the project's own
+`.tproj`. User dotfiles, a nested user directory named `.telemetry` and a `.tproj`
+below the root remain visible. Directory enumeration is lazy and follows
+filesystem changes. Enter opens a file or expands a directory; the context menu
+offers Open, Copy path and Show in folder. The tree itself never renames, deletes
+or edits files.
 
 Import copies in 64 KiB blocks on one worker thread, reports progress and can be
 cancelled. Existing files are not overwritten: another import of the same name
@@ -85,20 +224,19 @@ different operations; see [Device files](DEVICE_FILES.md).
 
 ## What is restored
 
-- The project's display name, its Files section proportions, and its workspace
-  arrangements and zoom.
+- Its Files section proportions, and its workspace arrangements and zoom.
 - Open local documents and their requested view modes: automatic, decoded,
   table, text or hex. Paths are relative to the project, so moving the whole
   folder does not depend on its former absolute path. Restoring a document reads
   its local copy; it does not download it again. Already-open documents are not
-  reloaded, so restoring metadata cannot overwrite their unsaved edits.
+  reloaded, so restoring the state cannot overwrite their unsaved edits.
 - The ordered Watchlist bindings, interval and explicit ReadMany/Individual
   preference. Live samples, a running poll and unfinished operations are not
   saved or resumed.
 - The selected history database and recorded series. Its path is relative to
   the project; restoring it opens only local history with following off. It
   does not connect, poll or resume a recording. Recorded samples already live
-  in the database rather than in `project.json`.
+  in the database rather than in the `.tproj`.
 
 Watch bindings store the original **group name and endpoint name separately**,
 and a value inside a struct or array Field adds its **member** apart (`Gain`,
@@ -117,10 +255,10 @@ An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
 user starts it*. A Watchlist holds up to 1 024 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
 portions; a saved list does not create a new client or FIFO. The Watchlist's
-`version` is 1 while it holds whole Fields only, so an older Client still opens
-the project, and 2 once it holds a value inside a Field:
-`{"group": "device", "name": "Config", "member": "Gain"}`. Version 1 entries have
-two keys; version 2 entries two or three, the member a non-empty string.
+`version` is 1 while it holds whole Fields only, and 2 once it holds a value
+inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
+Version 1 entries have two keys; version 2 entries two or three, the member a
+non-empty string.
 
 How the Watchlist is shown is saved beside it as `view`:
 `{"tree": true, "folded": ["device.Config"], "format": "hex", "rowFormats":
@@ -130,14 +268,17 @@ most 4 096, kept whether or not those nodes have rows now. `format` is how the
 Watchlist shows its numbers (`original`, `dec` or `hex`, Original when absent)
 and `rowFormats` the rows that have a form of their own, by path, at most 4 096. The view
 is applied as soon as the project opens, connected or not, and changes neither
-the version nor the rows; an older Client ignores it and shows a list.
+the version nor the rows.
 
 Unavailable local documents remain saved. Opening the project offline retains
 the desired names while waiting for a device; it does not treat every offline
 Field as missing. Project settings can forget confirmed unavailable documents
 explicitly; a Watchlist path a device lacks is removed from the Watchlist like
-any row. Forgetting changes saved metadata only; it does not remove Watchlist
+any row. Forgetting changes the saved state only; it does not remove Watchlist
 rows, close documents, discard drafts or issue a device request.
+
+- The connection last made with it (`connection`: method, settings, label),
+  selected on open and never connected by itself.
 
 The project does not save a connection's credentials, automatically reconnect,
 enable mutations, resume file Live mode, or repeat Command/Service/Write work.
@@ -147,14 +288,13 @@ changes the Details selection or applies its draft.
 
 ## Format and ownership
 
-`.telemetry/project.json` is a UTF-8 JSON document of at most 1 MiB:
+The `.tproj` is a UTF-8 JSON document of at most 1 MiB:
 
 ```json
 {
   "format": "telemetry-project",
-  "version": 1,
+  "version": 2,
   "state": {
-    "projectName": "Voltage bench",
     "watchlist": {
       "version": 1,
       "fields": [{"group": "measure", "name": "Voltage"}],
@@ -169,23 +309,39 @@ changes the Details selection or applies its draft.
 }
 ```
 
-`devicePath` is optional metadata for a local copy of a device file, not a host
-filename or permission to write that device. Paths under `.telemetry` cannot be
-opened as project documents. Invalid paths, duplicate watch bindings, invalid
-intervals and unsupported view modes are refused before presentation restoration.
-The host-only `ProjectPresentation` helper exposes `capture`, `restore`,
+The name is not in the file: it is the file's name. `devicePath` is optional
+metadata for a local copy of a device file, not a host filename or permission to
+write that device. Neither `.telemetry/` nor the `.tproj` can be opened as a
+project document. Invalid paths, duplicate watch bindings, invalid intervals and
+unsupported view modes are refused before presentation restoration. The
+host-only `ProjectPresentation` helper exposes `capture`, `restore`,
 `unresolved`, `unavailableCount` and `forgetUnresolved`; it borrows the existing
 Session, provider and OpenFiles. This project facility belongs to the Client,
 not to the portable SDK or a second persistence subsystem inside UX.
 
-The metadata file is published through `QSaveFile`, and layout files are saved
+`ProjectState.generation` changes when another project, or none, takes the open
+one's place (create, open, close, and the switch to a copy after Save as), never
+on a save or a rename: per-project memory such as an undo history starts again
+when it changes.
+
+The `.tproj` is published through `QSaveFile`, and layout files are saved
 separately through their existing workspace owner. This is not a transaction
-covering every project file. A cooperative `QLockFile` prevents another Client
-from opening the same project for writing. Ordinary local filesystems are the
-intended target: symbolic links, junctions and linked path components are
-refused at project/file boundaries. This is not a security sandbox against a
-hostile process racing filesystem changes, a database, or a guarantee for all
-network filesystems. Back up a project using normal file tools while it is closed.
+covering every project file. The window does not hold the `.tproj` open while
+the project is: `QSaveFile` replaces the file by a rename, which an open handle
+would block; the check before every save covers a file that went. A cooperative
+`QLockFile`, `.telemetry/project.lock`, prevents another Client from opening the
+same project for writing. Ordinary local filesystems are the intended target:
+symbolic links, junctions and linked path components are refused at
+project/file boundaries. This is not a security sandbox against a hostile
+process racing filesystem changes, a database, or a guarantee for all network
+filesystems. Back up a project using normal file tools while it is closed.
+
+A project may lie at any depth. Past Windows' MAX_PATH (260 characters) the
+project lock, like each recording and its lock, is handed to Windows by its
+extended-length name (`\\?\C:\...`): QLockFile deletes its file only under that
+name, so with the plain one a closed project would stay locked to the window
+that made it. `app/LocalPath.cpp` holds that spelling and the one check for
+linked path components every project, import and recording path passes.
 
 Keep a project on a local disk. Two things the Client relies on do not hold in a
 network folder (SMB, NFS, a synchronised cloud folder):
@@ -193,12 +349,44 @@ network folder (SMB, NFS, a synchronised cloud folder):
 - **The locks never expire.** `project.lock` and each recording's `.lock` are
   taken with no stale time, so a lock left by a Client that crashed or a computer
   that lost power is never taken over by itself. The next Client refuses the
-  project with "Another writer owns ..." until the lock file is deleted by hand,
-  which is safe only once no Client has the project open anywhere.
+  project with "… is open on …" until the lock file is deleted by hand, which is
+  safe only once no Client has the project open anywhere.
 - **SQLite's WAL needs shared memory between its readers and its writer.** A
   network filesystem does not provide it, so a recording there may be refused,
   read inconsistently by Trend, or damaged. The Client does not detect the
   filesystem type and does not refuse such a folder.
+
+## Projects from earlier versions
+
+An earlier version kept a project as a folder with `.telemetry/project.json`
+(format version 1) and a display name inside it. Opening such a project — its
+folder, or its `project.json` through the "Older Telemetry project" filter —
+asks once:
+
+> **Convert an older project**
+>
+> bench-a was made by an earlier version. Opening it adds bench-a.tproj to its
+> folder; open the project from that file from now on. Earlier versions can no
+> longer open it. Recordings and files stay where they are.
+>
+> **Convert and open** · **Cancel**
+
+The command line converts without asking. Either way the Log says "Converted
+bench-a to C:\measurements\bench-a\bench-a.tproj." The conversion
+(`app/ProjectMigration.cpp`, the only code that knows the older form):
+
+1. takes `.telemetry/project.lock`, the lock earlier versions take, so a project
+   still open in one is refused and nothing is written;
+2. reads the version 1 `project.json`;
+3. writes `<name>.tproj` with `QSaveFile` — the display name, else the folder's
+   name, without the characters a file name cannot hold — then reads it back and
+   compares;
+4. only then removes `project.json`.
+
+It moves no data: the folder stays the root, so every recording, import and
+device copy is where it was. It is one-way, and safe to repeat or interrupt: cut
+short before step 3 publishes, the next open converts again; cut after it, the
+`.tproj` is the project and the leftover `project.json` is removed.
 
 ## Boundaries and checks
 
@@ -213,10 +401,14 @@ document. Those remain separate [roadmap](ROADMAP.md) slices. Earlier recording
 proposals in that roadmap are design history; the implemented contract is in
 the two documents linked above.
 
-Maintained checks cover metadata/locking (`ProjectStateCheck.cpp`), asynchronous
-copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`),
-name rebinding and no implicit device work over real localhost TCP
+Maintained checks cover the project file, the lock (past MAX_PATH too), New's
+refusals and renaming (`ProjectStateCheck.cpp`), the conversion of earlier projects with a real
+recording past MAX_PATH (`ProjectMigrationCheck.cpp`), Save as with its
+exclusions, Cancel, a failed read and a deep target (`ProjectCopyCheck.cpp`),
+asynchronous copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`), name
+rebinding and no implicit device work over real localhost TCP
 (`ProjectPresentationCheck.cpp`), and the integrated window (`ProjectWorkflow.cpp`).
 Run them through the [client test instructions](../tests/README.md); the focused
-window options are `--project-check` and `--project-presentation-check`. Those
-checks are not physical STM32, network-filesystem or power-loss qualification.
+window options are `--project-check`, `--project-start-check` and
+`--project-presentation-check`. Those checks are not physical STM32,
+network-filesystem or power-loss qualification.

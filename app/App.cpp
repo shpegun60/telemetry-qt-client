@@ -387,7 +387,7 @@ void prepareApplication()
     // never numeric codes or parsing the SDK's diagnostic sentences.
     qmlRegisterUncreatableType<telemetry::integration::qt::ConnectionSession>(
         "Telemetry.Client", 1, 0, "ConnectionSession", QStringLiteral("The application owns its connection"));
-    // The library's C++ QML types (the Viewer's hex grid).
+    // The library's C++ QML types (the Viewer's hex grid, the UndoRouter).
     telemetry::ux::registerQmlTypes();
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
@@ -412,8 +412,9 @@ void prepareApplication()
 }
 
 App::App(const Options& options)
-    : options_(options), binding_(&connection_), history_(options.settingsFile), zoom_(options.settingsFile),
-      methods_(makeConnectionMethods(connection_))
+    : options_(options), recent_(options.recentProjectsFile), noProjectLayout_(options.layoutFile),
+      noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
+      zoom_(options.settingsFile), methods_(makeConnectionMethods(connection_))
 {
     // Every item starts at the saved zoom; the window binds the rest.
     zoom_.apply();
@@ -424,23 +425,27 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    compare_ = binding_.createProvider();
-    // Both providers' changes are steps of the window's history (UR-1).
+    // The device's changes are steps of the workspace's history; the Compare
+    // dock's second provider records none (its tree offers no watching).
     device_->setHistory(&workspaceHistory_);
-    compare_->setHistory(&workspaceHistory_);
+    compare_ = binding_.createProvider();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
-    historyView_ = std::make_unique<HistoryView>(&project_, &historyReader_);
-    projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), historyView_.get(), &historyReader_);
-    QObject::connect(watchRecording_.get(), &WatchRecording::opened, historyView_.get(),
+    recordedTraces_ = std::make_unique<RecordedTraces>(&project_, &historyReader_);
+    projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
+    QObject::connect(watchRecording_.get(), &WatchRecording::opened, recordedTraces_.get(),
         [this](const QString& path, const QString& run) {
-            // Keep an intentionally selected historical range until the user
-            // follows again. A first recording opens its own project history.
-            if (!historyView_->hasDatabase() || historyView_->follow()) {
-                if (historyView_->open(path, run)) historyView_->setFollow(true);
-            }
+            // The Trend follows a new run when it showed none, or the run
+            // before it as it was written; an earlier run chosen stays, and
+            // the new one waits in its run picker.
+            const bool following = recordedTraces_->showsLiveRun();
+            recordedTraces_->setLiveRunId(run);
+            if (!recordedTraces_->hasDatabase() || following)
+                recordedTraces_->open(path, run);
         });
+    QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
+        [this](const QString&) { recordedTraces_->setLiveRunId({}); });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
@@ -450,11 +455,22 @@ App::App(const Options& options)
     });
     // After the warnings hook, so a problem loading Theme is counted too.
     applyThemePalette(engine_);
-    if (!options_.projectFolder.isEmpty()) {
-        const bool opened = options_.createProject ? project_.create(options_.projectFolder)
-                                                  : project_.open(options_.projectFolder);
-        if (!opened) errors_.append(project_.error());
-    }
+    // A conversion at start (a project from before the file, given on the
+    // command line) asks nothing; the Log says what it did.
+    QObject::connect(&project_, &ProjectState::converted, &engine_, [this](const QString& name, const QString& file) {
+        log_.append(0, QCoreApplication::translate("App", "Project"),
+                    QCoreApplication::translate("App", "Converted %1 to %2.").arg(name, QDir::toNativeSeparators(file)));
+    });
+    // Every project created or opened goes first in Recent, the one given at
+    // start included.
+    QObject::connect(&project_, &ProjectState::generationChanged, &engine_, [this] {
+        recentGeneration_ = project_.generation();
+        recentFile_ = project_.file();
+        if (project_.active())
+            recent_.add(project_.file());
+    });
+    if (!options_.project.isEmpty() && !project_.open(options_.project))
+        errors_.append(project_.error());
     if (project_.active()) {
         options_.layoutFile = project_.filePath(QStringLiteral(".telemetry/layout.json"));
         options_.settingsFile = project_.filePath(QStringLiteral(".telemetry/ui.ini"));
@@ -463,7 +479,7 @@ App::App(const Options& options)
         zoom_.setStorage(options_.settingsFile);
     }
     projectPath_ = project_.rootPath();
-    projectFiles_.setProjectRoot(projectPath_);
+    projectFiles_.setProjectRoot(projectPath_, project_.file());
     // No project: layouts and preferences stay in RAM. An explicit test/CLI
     // layout path keeps its defaults beside that path, never in a temp folder.
     const auto defaultsFile = options_.layoutFile.isEmpty() || project_.active() ? QString()
@@ -478,7 +494,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
-    context->setContextProperty(QStringLiteral("historyView"), historyView_.get());
+    context->setContextProperty(QStringLiteral("recordedTraces"), recordedTraces_.get());
     context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
@@ -514,18 +530,28 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("eventLogShown"), &logShown_);
     context->setContextProperty(QStringLiteral("sessionProblems"), &problems_);
     context->setContextProperty(QStringLiteral("project"), &project_);
+    context->setContextProperty(QStringLiteral("recentProjects"), &recent_);
     context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);
     context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
+    context->setContextProperty(QStringLiteral("projectCopy"), &projectCopy_);
     projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
     context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
     QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
+        // A renamed file stays hidden from the tree under its new name, and
+        // Recent follows it.
+        projectFiles_.setProjectRoot(project_.rootPath(), project_.file());
+        if (project_.active() && project_.generation() == recentGeneration_ && project_.file() != recentFile_) {
+            recent_.replace(recentFile_, project_.file());
+            recentFile_ = project_.file();
+        }
         if (projectPath_ == project_.rootPath()) return;
         projectPath_ = project_.rootPath();
-        projectFiles_.setProjectRoot(projectPath_);
-        const auto settings = project_.filePath(QStringLiteral(".telemetry/ui.ini"));
-        history_.setStorage({});
+        // Without a project (Close project), the storage the program started with.
+        const auto settings = project_.active() ? project_.filePath(QStringLiteral(".telemetry/ui.ini")) : noProjectSettings_;
+        const auto layout = project_.active() ? project_.filePath(QStringLiteral(".telemetry/layout.json")) : noProjectLayout_;
+        history_.setStorage(project_.active() ? QString() : noProjectSettings_);
         zoom_.setStorage(settings);
-        (void)workspace_->setStorage(project_.filePath(QStringLiteral(".telemetry/layout.json")), settings);
+        (void)workspace_->setStorage(layout, settings);
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
@@ -551,7 +577,7 @@ App::~App()
 
 bool App::load()
 {
-    if (!device_ || !compare_ || (!options_.projectFolder.isEmpty() && !project_.active()))
+    if (!device_ || !compare_ || (!options_.project.isEmpty() && !project_.active()))
         return false;
     engine_.load(QUrl(QStringLiteral("qrc:/Main.qml")));
     if (engine_.rootObjects().size() != 1)
@@ -566,6 +592,16 @@ bool App::load()
     closeFilter_ = std::make_unique<LayoutCloseFilter>(options_.saveLayoutOnClose);
     root()->installEventFilter(closeFilter_.get());
     return true;
+}
+
+bool App::showStartProblem()
+{
+    if (options_.project.isEmpty() || project_.active() || project_.error().isEmpty() ||
+        !engine_.rootObjects().isEmpty())
+        return false;
+    engine_.setInitialProperties({{QStringLiteral("message"), project_.error()}});
+    engine_.load(QUrl(QStringLiteral("qrc:/StartProblem.qml")));
+    return engine_.rootObjects().size() == 1;
 }
 
 ConnectionMethod* App::method(const QString& id) const

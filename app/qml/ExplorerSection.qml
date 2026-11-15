@@ -9,6 +9,8 @@ FocusScope {
     id: section
     required property string title
     property string subtitle: ""
+    // Shown over the header while it is hovered: what the subtitle stands for.
+    property string subtitleTip: ""
     property string countText: ""
     property bool expanded: true
     property bool working: false
@@ -62,6 +64,9 @@ FocusScope {
                 }
                 Accessible.name: section.expanded ? qsTr("Collapse %1").arg(section.title)
                                                  : qsTr("Expand %1").arg(section.title)
+                ToolTip.visible: hovered && section.subtitleTip.length > 0
+                ToolTip.delay: 600
+                ToolTip.text: section.subtitleTip
             }
             Row {
                 id: tools

@@ -2,7 +2,6 @@
 #ifndef TELEMETRY_CLIENT_MULTI_HISTORY_FIXTURE_HPP
 #define TELEMETRY_CLIENT_MULTI_HISTORY_FIXTURE_HPP
 #pragma once
-#include "HistoryView.hpp"
 #include "ProjectState.hpp"
 #include "RecordingStore.hpp"
 #include <QCoreApplication>
@@ -26,39 +25,12 @@ inline bool waitHistory(const std::function<bool()> &done, int timeout = 10000) 
   return done();
 }
 struct MultiHistoryFixture {
+  // Two states beside the eighteen numbers: measure.Ready, measure.Mode.
+  static constexpr quint32 readyField = 19, modeField = 20;
   RecordingContext context;
   QString database, otherRun, error;
   qint64 sequence = 0;
 
-  static int index(const HistoryView &view, const QString &run, qint64 session,
-                   quint32 field) {
-    const auto catalog = view.series();
-    for (int i = 0; i < catalog.size(); ++i) {
-      const auto row = catalog[i].toMap();
-      if (row.value("runId").toString() == run &&
-          row.value("session").toString() == QString::number(session) &&
-          row.value("field").toString() == QString::number(field))
-        return i;
-    }
-    return -1;
-  }
-  int index(const HistoryView &view, quint32 field) const {
-    return index(view, context.runId, 1, field);
-  }
-  static QString key(const HistoryView &view, int index) {
-    for (const auto &entry : view.traces()) {
-      const auto trace = entry.toMap();
-      if (trace.value("index").toInt() == index)
-        return trace.value("key").toString();
-    }
-    return {};
-  }
-  static QVariantMap trace(const HistoryView &view, const QString &key) {
-    for (const auto &entry : view.traces())
-      if (entry.toMap().value("key").toString() == key)
-        return entry.toMap();
-    return {};
-  }
   bool ready(RecordingStore &store) {
     if (!waitHistory([&] {
           const auto state = store.progress().state;
@@ -95,6 +67,12 @@ struct MultiHistoryFixture {
       row.field = field;
       row.width = 8;
       quint64 bits = 0;
+      if (field == readyField || field == modeField) {
+        // A bool true on odd seconds; an enum Idle, Running, Fault in turn.
+        row.width = 1;
+        row.raw[0] = quint8(field == readyField ? second % 2 : second % 3);
+        continue;
+      }
       if (field == 3)
         bits = Q_UINT64_C(0xffffffffffffffff);
       else if (field == 4)
@@ -133,6 +111,12 @@ struct MultiHistoryFixture {
                              field == 3 ? RecordedScalar::U64 : field == 4 ? RecordedScalar::S64
                                                                          : RecordedScalar::F64,
                              false});
+    session.fields.append({readyField, QStringLiteral("measure"), QStringLiteral("Ready"), RecordedScalar::Boolean, false});
+    RecordedField states{modeField, QStringLiteral("measure"), QStringLiteral("Mode"), RecordedScalar::U8, true};
+    states.labels = {{QByteArray(1, '\0'), QStringLiteral("Idle")}, {QByteArray(1, '\1'), QStringLiteral("Running")},
+                     {QByteArray(1, '\2'), QStringLiteral("Fault")}};
+    states.labelsComplete = true;
+    session.fields.append(states);
     {
       RecordingStore store;
       if (!store.start(context) || !ready(store)) return false;
@@ -141,6 +125,7 @@ struct MultiHistoryFixture {
       for (int second = 1; second <= 8; ++second) {
         if (second <= 6 && !append(store, 1, second, {1})) return false;
         if (second >= 3 && !append(store, 1, second, {2}, second == 5)) return false;
+        if (!append(store, 1, second, {readyField, modeField})) return false;
       }
       if (!append(store, 1, 4, {3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18})) return false;
       auto next = session;

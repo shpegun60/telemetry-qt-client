@@ -3,6 +3,7 @@
 #define TELEMETRY_CLIENT_RECORDING_STORE_HPP
 #pragma once
 
+#include "LocalPath.hpp"
 #include <QtCore/QByteArray>
 #include <QtCore/QObject>
 #include <QtCore/QString>
@@ -14,10 +15,8 @@ class QSqlDatabase;
 class QThread;
 
 namespace telemetry_client {
-// A recording may lie deeper than Windows' MAX_PATH (260). Qt's file APIs reach
-// it; SQLite and QLockFile's unlock need these names (RecordingStore.cpp says
-// why). Hand them only to SQLite and QLockFile; show and compare the plain path.
-QString extendedLengthPath(const QString& path);
+// A recording may lie deeper than Windows' MAX_PATH (260): SQLite opens it by
+// its extended-length name (LocalPath.hpp), through the long-path VFS.
 void nameRecordingDatabase(QSqlDatabase& db, const QString& path, const QString& options);
 
 // These values are the recording format, NOT casts of SDK enum ordinals.

@@ -14,10 +14,9 @@ MenuBar {
     required property QtObject provider
     required property QtObject commands
     required property Action paletteAction
-    // The window's history (UR-1): Edit's Undo and Redo name and take its
-    // steps - the Watchlist's, the Plot's and the Batch's. A file's bytes
-    // keep their own, on the toolbar and Ctrl+Z in the bytes.
-    required property UndoHistory history
+    // The window's UndoRouter (UR-1): Undo and Redo name the step they take,
+    // of the history the keys were last in - the workspace's or a file's.
+    required property UndoRouter router
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -45,6 +44,9 @@ MenuBar {
     signal deviceMenuOpening()
     property bool downloadsExist: false
     signal aboutRequested()
+    // File > Recent projects: RecentProjects' entries, newest first.
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     // File › Open file…: a downloaded file, or any, in the Viewer.
     signal exitRequested()
 
@@ -70,9 +72,39 @@ MenuBar {
         title: qsTr("&File")
         MenuItem { objectName: "menuNewProject"; action: bar.commands.newProjectAction }
         MenuItem { objectName: "menuOpenProject"; action: bar.commands.openProjectAction }
+        Menu {
+            id: recentMenu
+            objectName: "menuRecentProjects"
+            title: qsTr("&Recent projects")
+            enabled: bar.commands.openProjectAction.enabled
+            // Asked again each time: a drive may have come or gone.
+            onAboutToShow: if (bar.recentProjects) bar.recentProjects.check()
+            Instantiator {
+                model: bar.recentProjects ? bar.recentProjects.entries : []
+                delegate: MenuItem {
+                    required property var modelData
+                    required property int index
+                    objectName: "menuRecentProject_" + index
+                    text: modelData.found === false ? qsTr("%1 — Not found · %2").arg(modelData.name).arg(modelData.folder)
+                                                    : qsTr("%1 — %2").arg(modelData.name).arg(modelData.folder)
+                    onTriggered: bar.recentProjectRequested(modelData.path)
+                }
+                onObjectAdded: function(index, object) { recentMenu.insertItem(index, object) }
+                onObjectRemoved: function(index, object) { recentMenu.removeItem(object) }
+            }
+            MenuSeparator {}
+            MenuItem {
+                objectName: "menuClearRecentProjects"
+                text: qsTr("&Clear the list")
+                enabled: !!bar.recentProjects && bar.recentProjects.entries.length > 0
+                onTriggered: bar.recentProjects.clear()
+            }
+        }
         MenuItem { objectName: "menuSaveProject"; action: bar.commands.saveProjectAction }
+        MenuItem { objectName: "menuSaveProjectAs"; action: bar.commands.saveProjectAsAction }
         MenuItem { objectName: "menuProjectSettings"; action: bar.commands.projectSettingsAction }
         MenuItem { objectName: "menuClearRecordings"; action: bar.commands.clearRecordingsAction }
+        MenuItem { objectName: "menuCloseProject"; action: bar.commands.closeProjectAction }
         MenuSeparator {}
         MenuItem {
             objectName: "menuConnect"
@@ -86,9 +118,9 @@ MenuBar {
         }
         MenuItem {
             objectName: "menuSave"
-            // A device's file is saved to its copy here, never on the device.
-            text: bar.viewerContent && bar.viewerContent.devicePath.length > 0 ? qsTr("&Save locally\tCtrl+S")
-                                                                               : qsTr("&Save\tCtrl+S")
+            // Every file in the Viewer is the project's; a device's file is
+            // saved to its copy there, never on the device.
+            text: qsTr("&Save in the project\tCtrl+S")
             enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.save()
         }
@@ -102,13 +134,19 @@ MenuBar {
         }
         MenuItem {
             objectName: "menuSaveAs"
-            text: qsTr("Save &as…\tCtrl+Shift+S")
+            // What the tab shows, edits not saved included.
+            text: qsTr("Save a cop&y as…\tCtrl+Shift+S")
             enabled: bar.viewerReady
-            onTriggered: bar.viewer.saveAsRequested(bar.viewerContent.localFile)
+            onTriggered: bar.viewer.saveCopy()
         }
         MenuItem {
             objectName: "menuReload"
-            text: qsTr("&Reload\tCtrl+R")
+            // The device's file read into the project's copy again.
+            text: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0 && !bar.viewer.reloadable
+                  ? qsTr("&Read again from the device (not connected)\tCtrl+R")
+                  : qsTr("&Read again from the device\tCtrl+R")
+            visible: !bar.viewerContent || bar.viewerContent.devicePath.length > 0
+            height: visible ? implicitHeight : 0
             enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading && !bar.writing
             onTriggered: bar.viewer.askReload()
         }
@@ -159,17 +197,17 @@ MenuBar {
         MenuItem {
             objectName: "menuUndo"
             // A step that waits keeps its name, greyed.
-            text: bar.history.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.history.undoText)
-                                                  : qsTr("&Undo\tCtrl+Z")
-            enabled: bar.history.canUndo
-            onTriggered: bar.history.undo()
+            text: bar.router.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.router.undoText)
+                                                 : qsTr("&Undo\tCtrl+Z")
+            enabled: bar.router.canUndo
+            onTriggered: bar.router.undo()
         }
         MenuItem {
             objectName: "menuRedo"
-            text: bar.history.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.history.redoText)
-                                                  : qsTr("&Redo\tCtrl+Y")
-            enabled: bar.history.canRedo
-            onTriggered: bar.history.redo()
+            text: bar.router.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.router.redoText)
+                                                 : qsTr("&Redo\tCtrl+Y")
+            enabled: bar.router.canRedo
+            onTriggered: bar.router.redo()
         }
         MenuSeparator {}
         MenuItem {

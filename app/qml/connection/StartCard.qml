@@ -1,17 +1,31 @@
-// Disconnected with nothing watched: where to connect, built from Recent and
-// the connection methods. A click on a recent entry or on a method without
-// settings connects; nothing connects by itself. MIT.
+// Disconnected with nothing watched: the project to work in while none is
+// open, then where to connect, built from the open project's connection,
+// Recent and the connection methods. A click on a connection or on a method
+// without settings connects; nothing connects by itself. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
+import ".."
 import "Format.js" as Format
 
 Rectangle {
     id: card
     required property QtObject controller
     required property QtObject session
+    // The project (ProjectState), the recent ones (RecentProjects), the
+    // connection the open one was last used with ({method, settings, label}),
+    // and New and Open.
+    property QtObject project: null
+    property QtObject projects: null
+    property var projectConnection: null
+    property Action newProjectAction
+    property Action openProjectAction
+    readonly property bool projectShown: !!project && !project.active && !!projects && !controller.recoveryPending
+    readonly property bool usedShown: !!project && project.active && !!projectConnection &&
+                                      !controller.recoveryPending && controller.methodById(projectConnection.method) !== null
+    signal projectRequested(string path)
 
     objectName: "startCard"
     color: Theme.surfaceWindow
@@ -75,96 +89,178 @@ Rectangle {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 48, 480)
-        spacing: Type.tight
-        Label {
-            objectName: "startHeading"
-            text: card.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Connect to a device")
-            font.pointSize: Type.heading
-            font.weight: Type.headingWeight
-            color: Theme.textPrimary
-            Layout.bottomMargin: Type.padding
-        }
-        Label {
-            objectName: "startFailure"
-            Layout.fillWidth: true
-            Layout.bottomMargin: Type.padding
-            visible: card.controller.failure.length > 0
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            color: Theme.error
-            text: qsTr("The last attempt failed: %1").arg(card.controller.failure)
-        }
-        // After a drop with a request in flight: one sentence, then the one
-        // way forward, the primary button. The whole explanation stays in
-        // the connection chip's tooltip.
-        Label {
-            objectName: "startRecoveryText"
-            visible: card.controller.recoveryPending
-            Layout.fillWidth: true
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            color: Theme.textSecondary
-            text: qsTr("Reconnect to see whether the last request to %1 ran; other devices wait until then.")
-                      .arg(card.controller.recoveryText)
-        }
-        Button {
-            objectName: "startReconnect"
-            visible: card.controller.recoveryPending
-            highlighted: true
-            enabled: !card.controller.linkBusy
-            Layout.topMargin: Type.padding
-            Layout.bottomMargin: Type.groupSpacing
-            text: qsTr("Reconnect")
-            onClicked: card.controller.retry()
-            Accessible.name: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
-            ToolTip.visible: hovered
-            ToolTip.delay: 700
-            ToolTip.text: qsTr("If %1 will not come back, restarting the program gives the request up.")
-                              .arg(card.controller.recoveryText)
-        }
-        // Until Reconnect settles it, no other device can be chosen: the
-        // choices wait out of sight rather than greyed without a reason.
-        SectionLabel {
-            visible: card.controller.recentShown.length > 0 && !card.controller.recoveryPending
-            text: qsTr("Recent")
-        }
-        Repeater {
-            model: card.controller.recoveryPending ? [] : card.controller.recentShown
-            delegate: StartRow {
-                required property var modelData
-                required property int index
-                objectName: "startRecent_" + index
-                key: "recent:" + index
-                caption: qsTr("%1 · %2").arg(card.controller.methodById(modelData.method).title).arg(modelData.label)
-                detail: Format.whenText(modelData.time)
+    // Centred while it fits, scrolled when the projects and connections do not.
+    Flickable {
+        id: scroller
+        anchors.fill: parent
+        contentWidth: width
+        contentHeight: Math.max(height, content.implicitHeight + 2 * Type.groupSpacing)
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        ScrollBar.vertical: ScrollBar {}
+        ColumnLayout {
+            id: content
+            x: (scroller.width - width) / 2
+            y: Math.max(Type.groupSpacing, (scroller.height - implicitHeight) / 2)
+            width: Math.min(scroller.width - 48, 480)
+            spacing: Type.tight
+            // No project open: which one to work in, before where to connect.
+            Label {
+                objectName: "startProjectHeading"
+                visible: card.projectShown
+                text: qsTr("Open a project")
+                font.pointSize: Type.heading
+                font.weight: Type.headingWeight
+                color: Theme.textPrimary
+                Layout.bottomMargin: Type.padding
+            }
+            Label {
+                objectName: "startProjectEmpty"
+                visible: card.projectShown && recentProjects.count === 0
+                Layout.fillWidth: true
+                text: qsTr("A project keeps your recordings, files and Watchlist together.")
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+            }
+            RecentProjectRows {
+                id: recentProjects
+                objectName: "startRecentProjects"
+                Layout.fillWidth: true
+                visible: card.projectShown && count > 0
+                projects: card.projects
+                shown: 5
+                onOpenRequested: function(path) { card.projectRequested(path) }
+            }
+            RowLayout {
+                visible: card.projectShown
+                spacing: Type.groupSpacing
+                Layout.bottomMargin: Type.groupSpacing
+                LinkButton {
+                    objectName: "startNewProject"
+                    action: card.newProjectAction
+                    text: qsTr("New project…")
+                    tint: Theme.accent
+                    enabled: !!card.newProjectAction && card.newProjectAction.enabled
+                }
+                LinkButton {
+                    objectName: "startOpenProject"
+                    action: card.openProjectAction
+                    text: qsTr("Open project…")
+                    tint: Theme.accent
+                    enabled: !!card.openProjectAction && card.openProjectAction.enabled
+                }
+            }
+            Label {
+                objectName: "startHeading"
+                text: card.controller.recoveryPending ? qsTr("Connection dropped") : qsTr("Connect to a device")
+                font.pointSize: Type.heading
+                font.weight: Type.headingWeight
+                color: Theme.textPrimary
+                Layout.bottomMargin: Type.padding
+            }
+            Label {
+                objectName: "startFailure"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Type.padding
+                visible: card.controller.failure.length > 0
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: Theme.error
+                text: qsTr("The last attempt failed: %1").arg(card.controller.failure)
+            }
+            // After a drop with a request in flight: one sentence, then the one
+            // way forward, the primary button. The whole explanation stays in
+            // the connection chip's tooltip.
+            Label {
+                objectName: "startRecoveryText"
+                visible: card.controller.recoveryPending
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                color: Theme.textSecondary
+                text: qsTr("Reconnect to see whether the last request to %1 ran; other devices wait until then.")
+                          .arg(card.controller.recoveryText)
+            }
+            Button {
+                objectName: "startReconnect"
+                visible: card.controller.recoveryPending
+                highlighted: true
+                enabled: !card.controller.linkBusy
+                Layout.topMargin: Type.padding
+                Layout.bottomMargin: Type.groupSpacing
+                text: qsTr("Reconnect")
+                onClicked: card.controller.retry()
+                Accessible.name: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
+                ToolTip.visible: hovered
+                ToolTip.delay: 700
+                ToolTip.text: qsTr("If %1 will not come back, restarting the program gives the request up.")
+                                  .arg(card.controller.recoveryText)
+            }
+            // The open project's own connection, first: selected when it opened,
+            // connected only by a click.
+            SectionLabel {
+                objectName: "startUsedWith"
+                visible: card.usedShown
+                text: qsTr("Used with %1").arg(card.project ? card.project.name : "")
+            }
+            StartRow {
+                objectName: "startProjectConnection"
+                visible: card.usedShown
+                key: "project"
+                caption: card.usedShown
+                         ? qsTr("%1 · %2").arg(card.controller.methodById(card.projectConnection.method).title)
+                                         .arg(card.projectConnection.label)
+                         : ""
+                detail: ""
+                Layout.bottomMargin: card.usedShown ? 10 : 0
                 onClicked: activated()
                 onActivated: {
                     card.controller.startingKey = key
-                    if (card.controller.select(modelData.method, modelData.settings))
+                    if (card.controller.select(card.projectConnection.method, card.projectConnection.settings))
                         card.controller.connectSelected()
                 }
             }
-        }
-        SectionLabel {
-            visible: !card.controller.recoveryPending
-            text: qsTr("New connection")
-            Layout.topMargin: card.controller.recentShown.length > 0 ? 10 : 0
-        }
-        Repeater {
-            model: card.controller.recoveryPending ? [] : card.controller.methods
-            delegate: StartRow {
-                required property var modelData
-                objectName: "startMethod_" + modelData.id
-                key: "method:" + modelData.id
-                caption: modelData.title
-                detail: modelData.description
-                onClicked: activated()
-                onActivated: {
-                    card.controller.startingKey = key
-                    card.controller.startWith(modelData)
+            // Until Reconnect settles it, no other device can be chosen: the
+            // choices wait out of sight rather than greyed without a reason.
+            SectionLabel {
+                visible: card.controller.recentShown.length > 0 && !card.controller.recoveryPending
+                text: qsTr("Recent")
+            }
+            Repeater {
+                model: card.controller.recoveryPending ? [] : card.controller.recentShown
+                delegate: StartRow {
+                    required property var modelData
+                    required property int index
+                    objectName: "startRecent_" + index
+                    key: "recent:" + index
+                    caption: qsTr("%1 · %2").arg(card.controller.methodById(modelData.method).title).arg(modelData.label)
+                    detail: Format.whenText(modelData.time)
+                    onClicked: activated()
+                    onActivated: {
+                        card.controller.startingKey = key
+                        if (card.controller.select(modelData.method, modelData.settings))
+                            card.controller.connectSelected()
+                    }
+                }
+            }
+            SectionLabel {
+                visible: !card.controller.recoveryPending
+                text: qsTr("New connection")
+                Layout.topMargin: card.controller.recentShown.length > 0 ? 10 : 0
+            }
+            Repeater {
+                model: card.controller.recoveryPending ? [] : card.controller.methods
+                delegate: StartRow {
+                    required property var modelData
+                    objectName: "startMethod_" + modelData.id
+                    key: "method:" + modelData.id
+                    caption: modelData.title
+                    detail: modelData.description
+                    onClicked: activated()
+                    onActivated: {
+                        card.controller.startingKey = key
+                        card.controller.startWith(modelData)
+                    }
                 }
             }
         }

@@ -1,4 +1,5 @@
-// Project presentation only; the host validates and atomically saves the name. MIT.
+// Project settings: the name, which is the project file's, and where that file
+// is. The host checks the name and renames the file. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -15,8 +16,8 @@ Dialog {
     property string forgetProblem: ""
     readonly property int unavailableCount: presentation ? presentation.unavailableCount : 0
     readonly property string typedName: nameField.text.trim()
-    readonly property string nameProblem: typedName.length === 0 ? qsTr("Enter a project name.")
-        : /[\u0000-\u001f\u007f-\u009f]/.test(typedName) ? qsTr("Use printable characters in the project name.") : ""
+    // The host's words: a name a file can carry, not taken in the folder.
+    readonly property string nameProblem: visible && typedName !== project.name ? project.renameProblem(typedName) : ""
     readonly property bool canSave: project.active && nameProblem.length === 0 && typedName !== project.name
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -25,6 +26,9 @@ Dialog {
     title: qsTr("Project settings")
     closePolicy: Popup.CloseOnEscape
 
+    function nativePath(path) {
+        return Qt.platform.os === "windows" ? String(path).replace(/\//g, "\\") : String(path)
+    }
     function saveName() {
         if (!canSave)
             return
@@ -73,23 +77,26 @@ Dialog {
                 : dialog.attempted ? dialog.project.error : ""
         }
         Label {
+            objectName: "projectSettingsRenames"
             Layout.fillWidth: true
-            text: qsTr("This name appears in the window. Renaming it does not move its folder.")
+            visible: dialog.canSave
+            text: qsTr("Renames the file to %1.tproj. Its folder keeps its name.").arg(dialog.typedName)
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: Theme.textSecondary
         }
         Label {
             Layout.topMargin: Type.spacing
-            text: qsTr("Project folder")
+            text: qsTr("Project file")
             color: Theme.textSecondary
         }
         TextField {
-            objectName: "projectSettingsFolder"
+            objectName: "projectSettingsFile"
             Layout.fillWidth: true
             readOnly: true
-            text: dialog.project.rootPath
+            text: dialog.nativePath(dialog.project.file)
             selectByMouse: true
-            Accessible.name: qsTr("Project folder, read only")
+            Accessible.name: qsTr("Project file, read only")
         }
         ColumnLayout {
             Layout.fillWidth: true

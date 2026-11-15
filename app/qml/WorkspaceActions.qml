@@ -13,6 +13,9 @@ QtObject {
     required property QtObject project
     // ProjectRecordings: Clear recordings; null where the host has none.
     property QtObject recordings: null
+    // The window's UndoRouter (UR-1): Undo and Redo act on the history the
+    // keys were in before the palette opened.
+    required property QtObject router
     property var watchStartHandler: null
     property var watchStopHandler: null
     property bool watchOperationActive: false
@@ -36,6 +39,8 @@ QtObject {
     signal newProjectRequested()
     signal openProjectRequested()
     signal saveProjectRequested()
+    signal saveProjectAsRequested()
+    signal closeProjectRequested()
     signal projectSettingsRequested()
     signal clearRecordingsRequested()
 
@@ -43,18 +48,26 @@ QtObject {
     // translated text on the Action, rather than copying a command's state.
     readonly property var entries: [
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
+        { key: "undo", category: qsTr("Edit"), action: undoAction, shortcut: "Ctrl+Z", reason: router.undoReason },
+        { key: "redo", category: qsTr("Edit"), action: redoAction, shortcut: "Ctrl+Y", reason: router.redoReason },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
         { key: "newProject", category: qsTr("Project"), action: newProjectAction,
-          reason: newProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: newProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "openProject", category: qsTr("Project"), action: openProjectAction,
-          reason: openProjectAction.enabled ? "" : qsTr("Wait for the current file operation to finish.") },
+          reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "saveProjectAs", category: qsTr("Project"), action: saveProjectAsAction,
+          reason: saveProjectAsAction.enabled ? "" : !commands.project.active ? qsTr("Create or open a project first.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
           reason: clearRecordingsAction.enabled ? "" : !commands.project.active
                   ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
+        { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
+          reason: closeProjectAction.enabled ? "" : !commands.project.active ? qsTr("No project is open.")
+                  : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -87,6 +100,20 @@ QtObject {
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
     ]
 
+    // No shortcut of their own: the router answers Ctrl+Z, Ctrl+Y and
+    // Ctrl+Shift+Z; an Action's would make the keys ambiguous.
+    readonly property Action undoAction: Action {
+        objectName: "commandUndo"
+        text: commands.router.undoText.length > 0 ? qsTr("&Undo: %1").arg(commands.router.undoText) : qsTr("&Undo")
+        enabled: commands.router.canUndo
+        onTriggered: commands.router.undo()
+    }
+    readonly property Action redoAction: Action {
+        objectName: "commandRedo"
+        text: commands.router.redoText.length > 0 ? qsTr("&Redo: %1").arg(commands.router.redoText) : qsTr("&Redo")
+        enabled: commands.router.canRedo
+        onTriggered: commands.router.redo()
+    }
     readonly property Action connectAction: Action {
         objectName: "commandConnect"
         text: commands.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")
@@ -123,10 +150,22 @@ QtObject {
     }
     readonly property Action saveProjectAction: Action {
         objectName: "commandSaveProject"
-        text: qsTr("Save project &state")
+        text: qsTr("Sa&ve project")
         shortcut: "Ctrl+Alt+S"
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.saveProjectRequested()
+    }
+    readonly property Action saveProjectAsAction: Action {
+        objectName: "commandSaveProjectAs"
+        text: qsTr("Save project as…")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.saveProjectAsRequested()
+    }
+    readonly property Action closeProjectAction: Action {
+        objectName: "commandCloseProject"
+        text: qsTr("Close pro&ject")
+        enabled: commands.project.active && !commands.projectBusy
+        onTriggered: commands.closeProjectRequested()
     }
     readonly property Action projectSettingsAction: Action {
         objectName: "commandProjectSettings"

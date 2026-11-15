@@ -226,7 +226,9 @@ Files are downloaded for two uses, and both decide how:
   `descriptor.bin` is the input of the SDK's static interface generator and of a
   static client. So a download is the device's bytes exactly: nothing is decoded
   or re-encoded, the file keeps its device name, its size is checked against Stat,
-  and a descriptor's fingerprint is checked against the one read at connect.
+  and a descriptor's fingerprint is checked against the one read at connect: one
+  of another fingerprint is kept as downloaded, and its row says so and stays
+  (FL-1f).
   A file that grows while it is read, such as a log, is complete at the length
   where the device reports its end; it is not reported as damaged for differing
   from the earlier Stat.
@@ -970,9 +972,9 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
   brackets in its tooltip; Edit › Edit the bytes, Paste over the bytes and
   Replace… read "(read-only)" and are off, as are the hex grid's own menu items;
   Ctrl+H opens Find with the reason; the hex state line says "Read-only", the
-  reason on hover. Save as… stays: a copy saved outside the device's folder
-  and opened from the Project tree is an ordinary file, editable, and a
-  failing parse there only warns.
+  reason on hover. Save as… (Save a copy as… since FL-1e) stays: a copy saved
+  outside the device's folder and opened from the Project tree is an ordinary
+  file, editable, and a failing parse there only warns.
 - **A broken copy offers its way back.** When a codec cannot read a file, the
   viewer follows the reason with [Restore the device's version] - while the
   device's bytes as read are known and differ - and [Read again from the
@@ -1028,6 +1030,110 @@ at 12:10 and not written to the device. Reading the device's file replaces it.
   copy the same as the device's is read without a question, and one whose
   record was forgotten asks with the "not known" body.
 
+### The state line, the marks and one document (FL-1e)
+
+Two places only, the device and the project, said everywhere in those words.
+
+- **The Viewer's footer** says first how the project's copy stands with the
+  device's file, then its size, format and path (`FileViewer.stateText` in
+  telemetry-ux, the designer's words):
+  - "Same as the device's · read 12:04" - with the date when not today;
+  - "Saved in the project · 3 bytes differ from the device's", in the info
+    colour of the hex view's device layer; it is about the copy as saved, so an
+    edit not saved leaves it - the tab's `●` and the hex state line say those;
+  - "Written 12:10 · read back the same", or in the warning colour "Written
+    12:10 · 1 byte reads back different", until the copy is saved again;
+  - "! The device's file changed after 12:04", in the warning colour, when a
+    write found it so, or the connected device gave another descriptor;
+  - "The device's bytes are not known", muted;
+  - "Read-only · made by the device's firmware" for the descriptor,
+    "· holds the device's name" for identity.bin, "· one of the connection's
+    own files" for the others - the copy the same as the device's; a broken
+    or different one says that instead;
+  - each followed by "· not connected" while the copy's device is not the one
+    connected. A file of the project alone has no state: size, format and path.
+
+  On hover: the copy's path in the project, the device's path, when the
+  device's bytes were read (or written and read back), and when the copy was
+  saved. A change of the state is announced to a screen reader
+  (`Accessible.announce`), so a save, a read or a write is heard; the first
+  state of a file is not.
+- **The words.** File › Save in the project (Ctrl+S), its pictogram "Save
+  settings.csv in the project. The device's file is unchanged."; File › Read
+  again from the device (Ctrl+R; was Reload), "(not connected)" when it cannot,
+  shown for a device's file only, as Write to the device is; File › Save a
+  copy as… (Ctrl+Shift+S), which writes what the tab shows, edits not saved
+  included - it replaces both Save as… and Save the edited bytes as…, in the
+  File menu and the tab's menu. The hex state line reads "Saved in the project
+  · 1 byte differs from the device's"; the tab of a copy beside a device's
+  file of the same name says "project" (was "here"); the Write question says
+  "Unsaved edits are saved in the project first." and "not known in the
+  project"; the rename "Its folder in the project is now …".
+- **The marks.** A `≠` after the name, in the info colour, on the Device
+  tree's row of a file whose copy in the project is saved differently from the
+  device's bytes as read, and on that copy's row in the Project tree
+  (`DeviceFilesModel.copyFolder` and `copyDiffers` in telemetry-ux;
+  `ProjectFilesModel`'s `deviceDiffers` here). On hover: "The project's copy
+  differs from this file as read at 12:04: 3 bytes. Open it to write or
+  restore." - the Project tree's "This copy differs from the device's file as
+  read at 12:04: …". In the spoken name: ", the project's copy differs" and
+  ", differs from the device's". The comparison is kept until the copy or a
+  record changes (`DeviceBytes::compare`), and the trees are told when a copy
+  is saved or a transfer ends.
+- **`.device-bytes` is hidden** in the Project tree, wherever a device's folder
+  keeps it: it is the program's record of the device's bytes, not a file to
+  open.
+- **One document from either tree.** A copy opened from the Project tree is the
+  device's file its record names (`DeviceFileTransfers::devicePathOf`): the
+  same tab as from the Device tree, read-only for the connection's own files,
+  with its state, Restore, Read again and Write. Documents restored with a
+  project take the same path. Read again and Write act only for a copy in the
+  connected device's folder: a copy of another device's file says "not
+  connected" and "This copy is another device's: connect to it to write".
+- Checked by telemetry-ux `device_files` (the comparison, the facts and every
+  state of the line with its colour, the announcement, the menus, the Device
+  tree's mark) and by `--file-lifecycle-check`: the state line read and saved,
+  the menus' words, the Save pictogram's words, both trees' marks with their
+  words, `.device-bytes` not in the Project tree, the open tab found from the
+  Project tree and the copy opened from it as the device's file, and the
+  descriptor's "Read-only · made by the device's firmware".
+
+### The device's firmware changed (FL-1f)
+
+A device whose firmware changed gives another descriptor at connect. The
+project's copy of the earlier one, read before, is the device's bytes as read
+then, so reading the device's file would replace it without a question.
+
+- **On connect**, the copy's fingerprint (its header's) is compared with the
+  connected device's. When they differ, the copy is kept as a device version:
+  copied with its record to `device versions/<time>/telemetry/descriptor.bin`
+  in the device's folder - once for each fingerprint, so connecting again does
+  not keep it twice - and the Log says "The project's descriptor is not the
+  connected device's (3f2a… against 9b10…): the firmware changed. It is kept as
+  a device version in devices/…/descriptor.bin." The copy itself is left as it
+  is (`DeviceFileTransfers::keepOtherDescriptor` in telemetry-ux).
+- **In the Viewer**, a descriptor from a device whose fingerprint is not the
+  connected device's - the old copy, or the version - shows the designer's
+  banner over its view: "This descriptor is not the connected device's (3f2a…
+  against 9b10…)", the first four digits of each, the whole fingerprints on
+  hover, with Read again from the device. The old copy's state line says "! The
+  device's file changed after 12:04". Read again replaces it with the device's
+  descriptor, without a question, and the banner goes. The version stays
+  read-only, as the device's descriptor.
+- **A download is checked** against the descriptor read at connect, as the
+  static generators need: one of another fingerprint is kept as downloaded and
+  its row ends "… · its fingerprint 0x… is not the one read at connect (0x…):
+  connect again", and stays.
+- Checked by telemetry-ux `device_files` (the version kept with its record,
+  once for a fingerprint, nothing for the connected device's own or a file
+  that is not a descriptor; the download's note; the banner and its going) and
+  by `--file-lifecycle-check`: the device disconnected, the project's copy
+  made an earlier firmware's descriptor as read an hour ago, the device
+  connected again; the Log's line, the version with its record, the copy left
+  as it is, the copy opened from the Project tree with the banner and "! The
+  device's file changed after …", Read again through the banner without a
+  question, and the version opened read-only with the banner.
+
 ## Slices from here
 
 | Slice | What |
@@ -1062,3 +1168,5 @@ at 12:10 and not written to the device. Reading the device's file replaces it.
 | FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |
 | FL-1c | Done: the connection's own files are read-only in the Viewer when opened from the device, each with the designer's reason ("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy outside the device's folder."); Edit, Paste and Replace off with it; a copy a codec cannot read offers Restore the device's version and Read again from the device |
 | FL-1d | Done: Open or Read again over a project's copy saved differently from the device's bytes as read, or whose device's bytes are not known, asks first - "Replace the project's copy of settings.csv?" with Open the device's version (primary), Replace the project's copy, Cancel (focused); `DeviceFileTransfers::copyState` in telemetry-ux |
+| FL-1e | Done: the Viewer's footer says first how the copy stands with the device's file ("Same as the device's · read 12:04", "Saved in the project · 3 bytes differ from the device's", "Written 12:10 · read back the same", "! The device's file changed after 12:04", "The device's bytes are not known", "Read-only · made by the device's firmware", "· not connected"), the times on hover, a change announced; Save in the project, Read again from the device, Save a copy as…; a `≠` after a file whose copy differs in both trees; `.device-bytes` hidden; a copy opened from the Project tree is the device's file. See [the state line](#the-state-line-the-marks-and-one-document-fl-1e) |
+| FL-1f | Done: on connect, a project's descriptor of another fingerprint is kept as a device version once and the Log says so; its viewer shows "This descriptor is not the connected device's (3f2a… against 9b10…)" with Read again; a downloaded descriptor is checked against the one read at connect. See [the firmware changed](#the-devices-firmware-changed-fl-1f) |

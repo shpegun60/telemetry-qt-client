@@ -123,7 +123,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     auto* root = app.root();
     auto& provider = app.device();
     auto& recording = app.watchRecording();
-    auto& history = app.historyView();
+    auto& history = app.recordedTraces();
     REQUIRE(root && !app.project().active() && !app.connection().ready() && !recording.busy(),
         "fresh native window has no implicit project or recording");
     demo::DemoDevice peer;
@@ -150,6 +150,10 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) && required &&
         await([&] { return required->property("opened").toBool(); }),
         "native Watch Start requests a project before starting recording");
+    auto* requiredText = root->findChild<QObject*>(QStringLiteral("projectRequiredText"));
+    REQUIRE(requiredText && requiredText->property("text").toString() ==
+        QStringLiteral("Polling records its values into a project. Open or create one, and polling starts."),
+        "the question says polling waits for the project");
     REQUIRE(!recording.busy() && !provider.watchActive() && peer.requests() == requests && !app.project().active(),
         "the project decision sends zero TCP requests and creates no implicit project");
     REQUIRE(click(popupButton(required, QStringLiteral("Cancel"))) &&
@@ -187,7 +191,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     // Drive that actual QML entry without opening a platform-native file picker.
     QMetaObject::invokeMethod(required, "close");
     const auto project = QDir(artifactRoot).filePath(QStringLiteral("Recorded project"));
-    const bool activatedProject = !QFileInfo::exists(project) && call(root, "activateProject", project, true).toBool();
+    const bool activatedProject = !QFileInfo::exists(project) &&
+        call(root, "activateProject", project + QStringLiteral("/Recorded project.tproj"), true).toBool();
     const bool resumed = activatedProject && await([&] {
         return app.project().active() && !root->property("projectChanging").toBool() && recording.busy() && provider.watchActive();
     });
@@ -200,6 +205,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(provider.watchCount() == watched && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
         startingHadNoReads && startedRequests > 0 && pendingAfterReady,
         "New project preserves the chosen Watchlist and no accepted read precedes committed recording metadata");
+    REQUIRE(await([&] { return history.hasDatabase() && history.writing() && history.run().value(QStringLiteral("recording")).toBool(); }),
+        "the Trend opens the run being written, and follows it");
     REQUIRE(await([&] { return completions > 0; }) && click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Stop"))) &&
         await([&] { return !recording.busy() && !provider.watchActive() && !provider.watchPending(); }),
         "actual Stop halts new polling, drains the accepted request and flushes the worker");
@@ -210,31 +217,35 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(database.startsWith(app.project().deviceFilesRoot() + QLatin1Char('/')) && QFileInfo::exists(database) && closedRuns(database, 1),
         "real SQLite history is retained under the active project and its first run is closed");
     history.refresh();
-    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && history.series().size() == watched && !history.points().isEmpty(); }),
-        "the actual app reads its committed recording through the independent history worker");
+    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && !history.writing() && history.values().size() == watched &&
+                               !history.run().value(QStringLiteral("recording")).toBool(); }),
+        "the actual app reads its committed recording through the independent history worker; the run is no longer written");
     REQUIRE(expression(root, QStringLiteral("workspaceViews.show('trend')")).toBool() &&
-        await([&] { return item(window.contentItem(), QStringLiteral("historyPlot")) != nullptr; }),
-        "the existing Trend dock presents the project history graph");
+        await([&] { return item(window.contentItem(), QStringLiteral("trendPlot")) != nullptr; }),
+        "the Trend dock presents the run on the Plot's component");
     const auto queriesAt = peer.requests();
-    const auto x = history.points().first().toMap().value(QStringLiteral("x")).toDouble();
-    REQUIRE(history.cursor(x, QStringLiteral("native-exact")) && await([&] {
-        return history.cursorResult().value(QStringLiteral("token")) == QStringLiteral("native-exact");
-    }) && !history.cursorResult().value(QStringLiteral("text")).toString().isEmpty(),
-        "the actual stored sample exposes exact cursor text with an independent response token");
-    REQUIRE(call(root, "saveProject").toBool(), "Save project includes the selected recorded Field");
+    const auto path = history.values().first().toMap().value(QStringLiteral("path")).toString();
+    REQUIRE(history.add(path).isEmpty() && await([&] { return !history.busy() && !history.loading() && history.watchTraces().count(path) > 0; }),
+        "+ Value reads the recorded value's readings from the file");
+    const auto* readings = history.watchTraces().readings(path);
+    REQUIRE(readings && readings->front().ns >= history.watchTraces().anchor().monotonicNs && peer.requests() == queriesAt,
+        "its readings are on the run's own clock, and reading them asks nothing of the device");
+    REQUIRE(call(root, "saveProject").toBool(), "Save project includes the Trend's run and values");
     const auto recordedView = app.project().state().value(QStringLiteral("recordingView")).toMap();
     REQUIRE(recordedView.value(QStringLiteral("database")).toString() == app.project().relativePath(database) &&
         recordedView.value(QStringLiteral("session")).metaType().id() == QMetaType::QString &&
-        !recordedView.value(QStringLiteral("runId")).toString().isEmpty(),
-        "project metadata keeps a relative history path and exact run/session/Field identity");
+        !recordedView.value(QStringLiteral("runId")).toString().isEmpty() &&
+        recordedView.value(QStringLiteral("plotted")).toStringList() == QStringList{path},
+        "project metadata keeps a relative history path, the run and session, and the values plotted");
     REQUIRE(history.restore({}) && !history.hasDatabase(), "clearing a presentation does not remove the recording file");
     call(root, "restoreProject", false, false);
-    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && !history.points().isEmpty(); }) &&
-        !history.follow() && peer.requests() == queriesAt,
-        "restoring the saved history does not poll the device or resume Follow");
+    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && !history.loading() &&
+                               history.watchTraces().plotted() == QStringList{path} && history.watchTraces().count(path) > 0; }) &&
+        !history.writing() && peer.requests() == queriesAt,
+        "restoring the saved Trend reads the recording again, and does not poll the device");
     call(root, "openLocalFile", database);
-    REQUIRE(await([&] { return !history.busy() && !history.points().isEmpty(); }) && peer.requests() == queriesAt &&
-        app.openFiles().rowOf(database) < 0,
+    REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && history.watchTraces().count(path) > 0; }) &&
+        peer.requests() == queriesAt && app.openFiles().rowOf(database) < 0,
         "opening the project SQLite file reveals history without creating a binary editor or device request");
     if (!screenshot.isEmpty()) REQUIRE(window.grabWindow().save(screenshot), "native recorded-workspace screenshot is retained");
 
@@ -263,7 +274,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(!QFileInfo::exists(database) && !QFileInfo::exists(database + QStringLiteral("-wal")) &&
         !QFileInfo::exists(database + QStringLiteral("-shm")) && !QFileInfo::exists(database + QStringLiteral(".lock")),
         "the database, its sidecars and its lock are gone");
-    REQUIRE(!history.hasDatabase() && history.series().isEmpty() && app.historyReader().statistics().open == 0 &&
+    REQUIRE(!history.hasDatabase() && history.runs().isEmpty() && app.historyReader().statistics().open == 0 &&
         recording.databasePath().isEmpty(),
         "Trend's earlier runs are empty; no connection, and no counter of the removed run, is left");
     REQUIRE(click(popupButton(clearDialog, QStringLiteral("Close"))) &&
@@ -278,7 +289,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         QFileInfo::exists(database),
         "while recording, Clear recordings refuses with the reason and never stops the recording");
     const auto other = QDir(artifactRoot).filePath(QStringLiteral("Forbidden while recording"));
-    REQUIRE(!call(root, "activateProject", other, true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
+    REQUIRE(!call(root, "activateProject", other + QStringLiteral("/Forbidden while recording.tproj"), true).toBool() && app.project().rootPath() == QFileInfo(project).canonicalFilePath() &&
         !QFileInfo::exists(other), "project change is refused while recording owns accepted work");
     auto* projectError = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
     REQUIRE(projectError && await([&] { return projectError->property("opened").toBool(); }) &&

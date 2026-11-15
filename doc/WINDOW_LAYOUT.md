@@ -262,6 +262,9 @@ would leave the box at "some", and the next click would try again without end.
 
 **Undo** lives in the provider, the only place that sees every change. It holds
 one record, and it is off once anything else has changed the Watchlist.
+(Superseded by UR-1, November 2026: the provider records steps into the
+window's one history, `UndoHistory`, and one `UndoRouter` answers Ctrl+Z;
+`undoWatch` and `canUndoWatch` are gone. See ROADMAP, UR-1.)
 
 ## Slice 1, frames off: the designer's spec (12 November 2026)
 
@@ -570,14 +573,17 @@ Waiting:
   and JetBrains' Project window. A drag from Device to Project downloads; the
   other way writes to the device.
 - **Section headers:** 22 px, collapsible, a chevron, "Project" with the
-  folder's name muted, then a count. Actions show on hover or focus: Reveal in
-  Explorer and Refresh for Project; Download marked and Refresh for Device.
+  project's name muted (its tooltip: "bench-a.tproj in C:\measurements\bench-a"),
+  then a count. Actions show on hover or focus: Show the project file in its
+  folder and Refresh for Project; Download marked and Refresh for Device.
 - **Height:** two open sections share it through a splitter; a collapsed one
   shrinks to its header at the bottom.
 - **Defaults:** Project open. Device open while connected, otherwise collapsed
   with "Not connected" in its header. Remembered per project.
-- **No project open:** the Project section offers New project… and Open
-  project….
+- **No project open:** the Project section says "Open a project to keep files
+  and recordings.", lists three recent projects and offers New project… and
+  Open project….
+- **Hidden:** the root `.telemetry/` and the project's own `.tproj`.
 - **The saved state** (watched Fields, layout, open files) comes back when the
   project opens and is not shown as files.
 

@@ -15,7 +15,7 @@ this is:
 
 1. Install a **Qt 6.12 desktop kit**. For the Windows MinGW build, use the
    matching **MinGW 15.1.0 64-bit** compiler, **CMake** and **Ninja** from the Qt
-   installer. Include **Qt Graphs**, **Qt Quick 3D**, **Qt Shader Tools**,
+   installer. Include **Qt Quick 3D**, **Qt Shader Tools**,
    **Qt Quick Timeline**, **Qt Task Tree** (used by Qt's bundled QML asset
    tooling), and **Qt SQL with the SQLite driver**. Install Git and
    make it available to Qt Creator. The first configuration needs internet access.
@@ -148,12 +148,20 @@ device.
   reads newly committed history; it does not send device requests. Panning or
   zooming pauses following. Gaps stay visible. See [Watch history](doc/HISTORY.md)
   for storage, precision and query limits.
-- **Projects:** **File → New project…** chooses a folder; **Open project…** opens
-  it again with its local documents, watched Field names, interval and layouts.
+- **Projects:** a project is a file, `bench-a.tproj`, inside the folder that
+  holds its recordings and files. **File → New project…** asks for a name and a
+  location and shows the file it will make; **Open project…** opens a `.tproj`
+  again with its local documents, watched Field names, interval and layouts.
   Opening a project never connects, reads a device, starts polling or resumes a
-  write. **Project settings…** changes its display name without moving the folder.
-  `--project <folder>` and `--create-project <folder>` provide the same startup
-  choices. See [Projects](doc/PROJECTS.md) for the format and ownership rules.
+  write. **Project settings…** renames the file; the folder keeps its name. A
+  project from an earlier version (a folder with `.telemetry/project.json`) is
+  converted once, after asking. **Recent projects** (File, the Start card,
+  Files) reopens one; **Close project** leaves the window as without one;
+  **Save project as…** copies it to a new folder, recordings in or out, and
+  opens the copy.
+  `telemetry-qt-client <project>` and
+  `--project <project>` open one at start, by its file or its folder. See
+  [Projects](doc/PROJECTS.md) for the format and ownership rules.
 - **Files** (a tab beside Device tree; **View → Files**): two independent sections,
   **Project** for local files and **Device** for the remote file list.
   - Working files are kept in the chosen project, in `devices\<device>\` under
@@ -333,11 +341,13 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
-| Project folders, atomic metadata and exclusive writer; asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-import-checks` |
+| The project file in its folder, New's refusals, rename, one writer; conversion of earlier projects; Save as (exclusions, Cancel, a failed read, a deep target); asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-migration-checks`, `telemetry-project-copy-checks`, `telemetry-project-import-checks` |
 | Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-recording-store-checks`, `telemetry-recording-history-checks`, `telemetry-history-view-checks` |
 | Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
-| New/Open, name settings, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
+| New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
+| A project open in another window, given at start: refused in its own small window, no main window | `telemetry-qt-client-checks --project-start-check` |
+| Recent projects (a file gone, Remove), Close project, the Start card's projects, Project file missing and Close without saving, the remembered connection, Save project as (the copy opened, Cancel, from Project file missing) | `telemetry-qt-client-checks --project-check` |
 | Real TCP watch-name restoration, schema change, preserved drafts, missing documents and no automatic polling | `telemetry-qt-client-checks --project-presentation-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
 | The lifecycle of a device's files: the Files explorer's buttons always shown, each disabled one saying why; a changed descriptor copy said in words, values.bin beside it still read; the connection's own files read-only with their reasons, a broken copy restored; reading over a saved copy asks first | `telemetry-qt-client-checks --file-lifecycle-check` |

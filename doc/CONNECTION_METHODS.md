@@ -164,9 +164,12 @@ method appears everywhere by itself.
   readable, and its tooltip lists every setting. The method's own window (the
   emulated device's settings) is offered in the Device menu only while connected
   with that method.
-- **Start card** (disconnected with nothing watched): Recent, then one row per
-  method with its description. A method without settings connects on click; any
-  other opens the header panel on that method.
+- **Start card** (disconnected with nothing watched): while no project is open,
+  **Open a project** first (recent projects, New, Open; see
+  [Projects](PROJECTS.md#where-to-start)); with one open, its own connection
+  first ("Used with bench-a"); then Recent, then one row per method with its
+  description. A method without settings connects on click; any other opens the
+  header panel on that method.
 - **Errors** worded by kind, not by the library's text: "Nothing at
   10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
   goes into the tooltip and the Log. This needs error kinds from the session; until

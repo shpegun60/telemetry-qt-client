@@ -11,7 +11,7 @@
 
 namespace telemetry_client {
 class HistoryReader;
-class HistoryView;
+class RecordedTraces;
 class ProjectState;
 class WatchRecording;
 
@@ -31,7 +31,7 @@ class ProjectRecordings final : public QObject {
     Q_PROPERTY(QString result READ result NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
-    ProjectRecordings(ProjectState* project, WatchRecording* recording, HistoryView* history,
+    ProjectRecordings(ProjectState* project, WatchRecording* recording, RecordedTraces* history,
                       HistoryReader* reader, QObject* parent = nullptr);
     bool clearing() const { return clearing_; }
     // What the last Clear did, in a sentence; empty before one.
@@ -58,7 +58,7 @@ private:
     void finish(const QString& root);
     QPointer<ProjectState> project_;
     QPointer<WatchRecording> recording_;
-    QPointer<HistoryView> history_;
+    QPointer<RecordedTraces> history_;
     QPointer<HistoryReader> reader_;
     bool clearing_ = false;
     QString result_, error_;

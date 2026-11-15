@@ -68,7 +68,7 @@ Step counts from documented walkthroughs; ours measured in today's screenshots.
 | Watch many | Drag nodes from the tree onto the watch view (UaExpert, CANape); a grid with Name/Value/Type/Min/Max columns (J-Scope) | Tick boxes, Add, unfold the Watchlist, Start; rows without headers, value above its name |
 | Plot several together | Drag series onto a plot; colour, scale and visibility per series; several plots | One Field per Trend, tabbed over the Watchlist so values and plot are never seen together |
 | Change a parameter | Parameter window beside the plot (CANape); working and reference pages (INCA) | Allow, select, Edit, change, Apply + Refresh; the result is a line of text; no device-versus-new view, no Revert |
-| Save and reopen | Ctrl+S / Ctrl+O project files with an unsaved marker | Only the dock geometry, on exit |
+| Save and reopen | Ctrl+S / Ctrl+O project files with an unsaved marker | A `.tproj` project file inside its folder (PF-1): New, Open and Save project on Ctrl+Alt+N/O/S, saved on close; Recent projects, Save project as and Close project; no unsaved marker |
 | Lost connection | Not described in the documents fetched; UaExpert shows a status per item | The Watchlist is emptied; 4 or more actions plus adding every Field again |
 | Measure vs configure | Qt Creator mode bar (Ctrl+1…); CANape measurement and parameter windows side by side; a device web panel the team built lists measurements first | No distinction; the centre is an empty editor |
 

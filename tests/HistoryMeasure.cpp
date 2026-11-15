@@ -1,14 +1,19 @@
-// Trend's Follow measured: a live recording of N curves, read every 500 ms
-// through the production HistoryView and, unless --headless, the production
-// HistoryContent in a window. Prints the cost of one refresh - its wall time,
-// the GUI thread's busy time, the process's processor time - and, with
-// --digest, a hash of a fixed set of reader results on a fixed recording, so
-// two builds can be shown to read the same values. Not part of run_all: a
-// measurement, not a check. MIT.
+// Trend's Follow measured (TR-2): a live recording of N curves, followed
+// through the production RecordedTraces - every reading recorded since the
+// last, twice a second - and, unless --headless, drawn by the production
+// HistoryContent and TracePlot in a window. Prints the cost of one refresh -
+// from the Follow tick asking to the readings in the traces, their delivery
+// included: its wall time and the GUI thread's busy time - the GUI thread's
+// and the process's load over the run, and, with --digest, a hash of a fixed
+// set of reader results on a fixed recording, so two builds can be shown to
+// read the same values. --span 10 follows the last 10 s instead of the whole
+// run, as the Trend did before. Not part of run_all: a measurement, not a
+// check. MIT.
 //
 //   telemetry-history-measure <output dir> [--seconds 20] [--curves 16]
-//       [--rate 100] [--backlog 600] [--headless] [--digest]
-#include "HistoryView.hpp"
+//       [--rate 100] [--backlog 600] [--span 0] [--headless] [--digest]
+#include "RecordedTraces.hpp"
+#include <Telemetry/UX/QmlTypes.hpp>
 #include "ProjectState.hpp"
 #include "RecordingHistory.hpp"
 #include "RecordingStore.hpp"
@@ -303,13 +308,16 @@ QString digest(ProjectState& project, int& queries)
 int main(int argc, char** argv)
 {
     TimedApplication app(argc, argv);
+    // As the program does: the plot's own types are the library's C++ types.
+    telemetry::ux::registerQmlTypes();
     QCommandLineParser arguments;
     arguments.addPositionalArgument(QStringLiteral("output"), QStringLiteral("Directory for the measured project"));
     arguments.addOption({QStringLiteral("seconds"), QStringLiteral("Measured Follow time"), QStringLiteral("s"), QStringLiteral("20")});
     arguments.addOption({QStringLiteral("curves"), QStringLiteral("Curves on the plot (at most 16)"), QStringLiteral("n"), QStringLiteral("16")});
     arguments.addOption({QStringLiteral("rate"), QStringLiteral("Frames a second, every curve in each"), QStringLiteral("hz"), QStringLiteral("100")});
     arguments.addOption({QStringLiteral("backlog"), QStringLiteral("Seconds recorded before Follow starts"), QStringLiteral("s"), QStringLiteral("600")});
-    arguments.addOption({QStringLiteral("headless"), QStringLiteral("HistoryView only, without its window")});
+    arguments.addOption({QStringLiteral("span"), QStringLiteral("Seconds in view while following; 0 for the whole run"), QStringLiteral("s"), QStringLiteral("0")});
+    arguments.addOption({QStringLiteral("headless"), QStringLiteral("RecordedTraces only, without its window")});
     arguments.addOption({QStringLiteral("digest"), QStringLiteral("Also hash a fixed set of reader results")});
     arguments.process(app);
     const auto output = arguments.positionalArguments().value(0);
@@ -318,12 +326,13 @@ int main(int argc, char** argv)
     const int rate = std::clamp(arguments.value(QStringLiteral("rate")).toInt(), 1, 1000);
     const int backlog = std::max(0, arguments.value(QStringLiteral("backlog")).toInt());
     const bool headless = arguments.isSet(QStringLiteral("headless"));
+    const int span = std::clamp(arguments.value(QStringLiteral("span")).toInt(), 0, 600);
     if (output.isEmpty() || !QDir().mkpath(output)) { std::fprintf(stderr, "an output directory is needed\n"); return 2; }
     QQuickStyle::setStyle(QStringLiteral("TelemetryDark"));
     QQuickStyle::setFallbackStyle(QStringLiteral("Basic"));
     QTemporaryDir folder(QDir(output).filePath(QStringLiteral("history-measure-XXXXXX")));
     ProjectState project;
-    if (!folder.isValid() || !project.create(folder.filePath(QStringLiteral("project")))) { std::fprintf(stderr, "no project\n"); return 2; }
+    if (!folder.isValid() || !project.create(folder.filePath(QStringLiteral("project/project.tproj")))) { std::fprintf(stderr, "no project\n"); return 2; }
 
     QString digestText;
     int digestQueries = 0;
@@ -346,29 +355,26 @@ int main(int argc, char** argv)
     std::printf("backlog: %lld frames x %d curves recorded in %lld ms\n", live.sequence, curves, prepared.elapsed());
     std::fflush(stdout);
 
-    HistoryView view(&project);
+    HistoryReader reader;
+    RecordedTraces view(&project, &reader);
     WatchRecording recorder(&project, nullptr, nullptr);
-    const auto idle = [&] { return settle([&] { return !view.busy(); }, 1800000) && view.error().isEmpty(); };
+    const auto idle = [&] {
+        return settle([&] { return !view.busy() && !view.loading(); }, 1800000) && view.error().isEmpty();
+    };
     if (!view.open(live.database, live.context.runId) || !idle()) { std::fprintf(stderr, "open: %s\n", qPrintable(view.error())); return 4; }
-    // Each added curve reads every curve's whole recorded range again: the
-    // last addition is the whole range of all of them.
-    double wholeMs = 0;
+    // Every curve read whole: the buckets of the run, or every reading of it.
+    QElapsedTimer whole;
+    whole.start();
     for (int field = 1; field <= curves; ++field) {
-        int index = -1;
-        const auto catalog = view.series();
-        for (int i = 0; i < catalog.size(); ++i)
-            if (catalog[i].toMap().value(QStringLiteral("field")).toString() == QString::number(field)) index = i;
-        QElapsedTimer step;
-        step.start();
-        if (index < 0 || !(field == 1 ? view.select(index) : view.addSeries(index)) || !idle()) {
-            std::fprintf(stderr, "series %d: %s\n", field, qPrintable(view.error()));
-            return 4;
-        }
-        wholeMs = double(step.elapsed());
+        const auto why = view.add(QStringLiteral("measure.Signal %1").arg(field, 2, 10, QLatin1Char('0')));
+        if (!why.isEmpty()) { std::fprintf(stderr, "series %d: %s\n", field, qPrintable(why)); return 4; }
     }
-    std::printf("whole range: %d curves of %lld frames read in %.0f ms\n", curves, live.sequence, wholeMs);
+    if (!idle()) { std::fprintf(stderr, "whole: %s\n", qPrintable(view.error())); return 4; }
+    const double wholeMs = double(whole.elapsed());
+    std::printf("whole run: %d curves of %lld frames read in %.0f ms\n", curves, live.sequence, wholeMs);
     std::fflush(stdout);
     std::unique_ptr<QQmlApplicationEngine> engine;
+    QObject* plotView = nullptr;
     if (!headless) {
         engine = std::make_unique<QQmlApplicationEngine>();
         engine->addImportPath(QStringLiteral("qrc:/"));
@@ -377,6 +383,9 @@ int main(int argc, char** argv)
         engine->load(QUrl(QStringLiteral("qrc:/MultiHistoryWindowFixture.qml")));
         auto* window = engine->rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine->rootObjects().first());
         if (!window || !settle([&] { return window->isExposed(); })) { std::fprintf(stderr, "no window\n"); return 5; }
+        plotView = window->findChild<QObject*>(QStringLiteral("plotView"));
+        if (plotView && span > 0)
+            QMetaObject::invokeMethod(plotView, "choosePreset", Q_ARG(int, span));
         run(1000);
     }
 
@@ -393,89 +402,73 @@ int main(int argc, char** argv)
     writing.start();
     writer.start(std::max(1, 1000 / rate));
 
-    // One refresh: from the view turning busy - or, when a refresh outlasts
-    // the 500 ms tick and the view never goes idle, from the plot before - to
-    // the published plot, QML's handling of it included. The live tail
-    // changes every refresh, so each one publishes.
+    // One refresh: from the Follow tick asking for what was recorded since
+    // the last to every curve's readings in the traces, the event that
+    // carries them to the view included.
     std::vector<double> wall, gui;
     QElapsedTimer clock;
     clock.start();
-    qint64 lastEndNs = -1, lastEndBusy = 0, riseNs = -1, riseBusy = 0;
-    bool wasBusy = false;
+    qint64 startNs = -1, startBusy = 0;
     int refreshes = 0;
     QObject probe;
-    QObject::connect(&view, &HistoryView::changed, &probe, [&] {
-        const bool busy = view.busy();
-        if (busy && !wasBusy) { riseNs = clock.nsecsElapsed(); riseBusy = app.busyNs; }
-        wasBusy = busy;
+    QObject::connect(&view, &RecordedTraces::refreshing, &probe, [&] {
+        startNs = clock.nsecsElapsed();
+        startBusy = app.busyNs;
     });
-    QObject::connect(&view, &HistoryView::tracesChanged, &probe, [&] {
-        const auto startNs = riseNs >= 0 ? riseNs : lastEndNs;
-        const auto startBusy = riseNs >= 0 ? riseBusy : lastEndBusy;
-        riseNs = -1;
-        // Counted once the event carrying the plot to QML has been delivered.
-        QTimer::singleShot(0, &probe, [&, startNs, startBusy] {
-            const auto endNs = clock.nsecsElapsed();
-            if (startNs >= 0) {
-                wall.push_back(double(endNs - startNs) / 1e6);
-                gui.push_back(double(app.busyNs - startBusy) / 1e6);
-                ++refreshes;
-            }
-            lastEndNs = endNs;
-            lastEndBusy = app.busyNs;
+    QObject::connect(&view, &RecordedTraces::refreshed, &probe, [&] {
+        if (startNs < 0)
+            return;
+        const auto fromNs = startNs, fromBusy = startBusy;
+        startNs = -1;
+        QTimer::singleShot(0, &probe, [&, fromNs, fromBusy] {
+            wall.push_back(double(clock.nsecsElapsed() - fromNs) / 1e6);
+            gui.push_back(double(app.busyNs - fromBusy) / 1e6);
+            ++refreshes;
         });
     });
-    view.setFollow(true);
-    run(2000); // the first refreshes read the whole window cold
+    view.setLiveRunId(live.context.runId);
+    run(2000);
     wall.clear(); gui.clear(); refreshes = 0;
-    lastEndNs = -1; // a refresh still running is not counted from its start
     const auto busyBefore = app.busyNs;
     const auto processorBefore = processorMs();
     QElapsedTimer measured;
     measured.start();
-#ifdef TELEMETRY_CLIENT_HISTORY_READER
-    auto* history = view.findChild<RecordingHistory*>();
-    const auto statisticsBefore = history ? history->reader().statistics() : HistoryReader::Statistics{};
-#endif
+    const auto statisticsBefore = reader.statistics();
     run(seconds * 1000);
     const double elapsedMs = double(measured.elapsed());
     const double guiMs = double(app.busyNs - busyBefore) / 1e6;
     const double processor = processorMs() - processorBefore;
-    view.setFollow(false);
+    view.setLiveRunId({});
     writer.stop();
-    const auto traces = view.traces();
     qsizetype points = 0;
-    for (const auto& trace : traces) points += trace.toMap().value(QStringLiteral("points")).toList().size();
+    for (int field = 1; field <= curves; ++field)
+        points += view.watchTraces().count(QStringLiteral("measure.Signal %1").arg(field, 2, 10, QLatin1Char('0')));
 
     QJsonObject result{{QStringLiteral("curves"), curves}, {QStringLiteral("rateHz"), rate}, {QStringLiteral("wholeRangeMs"), wholeMs},
                        {QStringLiteral("backlogFrames"), live.sequence - written}, {QStringLiteral("liveFrames"), written},
-                       {QStringLiteral("window"), !headless}, {QStringLiteral("seconds"), elapsedMs / 1000},
-                       {QStringLiteral("refreshes"), refreshes},
-                       {QStringLiteral("pointsPublished"), qint64(points)},
+                       {QStringLiteral("window"), !headless}, {QStringLiteral("spanSeconds"), span},
+                       {QStringLiteral("seconds"), elapsedMs / 1000}, {QStringLiteral("refreshes"), refreshes},
+                       {QStringLiteral("readingsHeld"), qint64(points)},
                        {QStringLiteral("refreshWallMsMedian"), percentile(wall, 0.5)},
                        {QStringLiteral("refreshWallMsP95"), percentile(wall, 0.95)},
                        {QStringLiteral("refreshGuiMsMedian"), percentile(gui, 0.5)},
                        {QStringLiteral("refreshGuiMsP95"), percentile(gui, 0.95)},
                        {QStringLiteral("refreshGuiMsMean"), mean(gui)},
                        {QStringLiteral("guiBusyPercent"), 100.0 * guiMs / elapsedMs},
+                       {QStringLiteral("guiMsPerRefreshPeriod"), refreshes ? guiMs / refreshes : 0.0},
                        {QStringLiteral("processorMsPerRefresh"), refreshes ? processor / refreshes : 0.0},
                        {QStringLiteral("processorPercent"), 100.0 * processor / elapsedMs}};
-#ifdef TELEMETRY_CLIENT_HISTORY_READER
-    if (history) {
-        const auto after = history->reader().statistics();
-        result.insert(QStringLiteral("queries"), qint64(after.queries - statisticsBefore.queries));
-        result.insert(QStringLiteral("connectionsOpened"), qint64(after.connections - statisticsBefore.connections));
-        result.insert(QStringLiteral("schemaChecks"), qint64(after.schemaChecks - statisticsBefore.schemaChecks));
-        result.insert(QStringLiteral("threadsStarted"), qint64(after.threads - statisticsBefore.threads));
-    }
-#endif
+    const auto statisticsAfter = reader.statistics();
+    result.insert(QStringLiteral("queries"), qint64(statisticsAfter.queries - statisticsBefore.queries));
     if (!digestText.isEmpty()) result.insert(QStringLiteral("digest"), digestText);
     std::printf("%s\n", QJsonDocument(result).toJson(QJsonDocument::Compact).constData());
-    std::printf("Follow, %d curves at %d Hz%s: %d refreshes in %.1f s; a refresh %.1f ms (p95 %.1f) wall, "
-                "%.2f ms (p95 %.2f) of the GUI thread, %.1f ms of processor; GUI thread busy %.1f %%, process %.1f %% of a core\n",
-                curves, rate, headless ? ", no window" : ", production window", refreshes, elapsedMs / 1000,
+    std::printf("Follow, %d curves at %d Hz%s, %s: %d refreshes in %.1f s; a refresh %.1f ms (p95 %.1f) wall, "
+                "%.2f ms (p95 %.2f) of the GUI thread; GUI thread busy %.1f %% (%.1f ms a refresh period), "
+                "process %.1f %% of a core\n",
+                curves, rate, headless ? ", no window" : ", production window",
+                span > 0 ? qPrintable(QStringLiteral("last %1 s").arg(span)) : "the whole run", refreshes, elapsedMs / 1000,
                 percentile(wall, 0.5), percentile(wall, 0.95), percentile(gui, 0.5), percentile(gui, 0.95),
-                refreshes ? processor / refreshes : 0.0, 100.0 * guiMs / elapsedMs, 100.0 * processor / elapsedMs);
+                100.0 * guiMs / elapsedMs, refreshes ? guiMs / refreshes : 0.0, 100.0 * processor / elapsedMs);
     engine.reset();
     if (!live.finish()) return 6;
     return refreshes > 0 ? 0 : 7;
