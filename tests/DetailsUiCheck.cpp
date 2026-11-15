@@ -468,8 +468,8 @@ int main(int argc, char** argv)
                 const auto popup = choice ? choice->property("popup").value<QObject*>() : nullptr;
                 CHECK(popup, "The actual style supplies a bool choice popup");
                 CHECK(await([&] { return popup->property("visible").toBool(); }), "Native click on the value opens the bool choices");
-                CHECK(choice->property("currentText").toString() == (width == 480 ? QStringLiteral("false") : QStringLiteral("true")),
-                      "The choice shows the value; its code is in the item tooltip");
+                CHECK(choice->property("currentText").toString() == (width == 480 ? QStringLiteral("false (0)") : QStringLiteral("true (1)")),
+                      "The choice shows the value with its code");
                 save(*window, output, QStringLiteral("command-bool-popup-%1.png").arg(width));
                 if (width == 480) {
                     QTest::keyClick(window, Qt::Key_Down); QTest::keyClick(window, Qt::Key_Return);
