@@ -226,7 +226,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "with a project the Project buttons act");
     reveal = visibleItem(QStringLiteral("projectFilesReveal"));
     check(reveal && expression(reveal, QStringLiteral("ToolTip.text")).toString() ==
-                        QStringLiteral("Show the project folder") &&
+                        QStringLiteral("Show the project file in its folder") &&
               expression(reveal, QStringLiteral("Accessible.description")).toString().isEmpty(),
           "an enabled button says no reason");
 
