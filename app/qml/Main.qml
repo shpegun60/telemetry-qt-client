@@ -1336,10 +1336,10 @@ ApplicationWindow {
             return false
         }
         // The history's database closes while it is copied.
-        historyView.restore(({}))
+        recordedTraces.restore(({}))
         window.copyTarget = file
         if (!projectCopy.start(file, state, leaveRecordingsOut)) {
-            historyView.restore(state.recordingView || ({}))
+            recordedTraces.restore(state.recordingView || ({}))
             projectProblem(projectCopy.error)
             return false
         }
@@ -1360,7 +1360,7 @@ ApplicationWindow {
                 return
             }
             if (project.active)
-                historyView.restore(project.state.recordingView || ({}))
+                recordedTraces.restore(project.state.recordingView || ({}))
             if (cancelled) {
                 window.logEvent(qsTr("Save as cancelled. Nothing was left in %1.").arg(folder), false, qsTr("Project"))
             } else if (error.length > 0) {
