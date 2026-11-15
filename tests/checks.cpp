@@ -21,6 +21,10 @@
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/DeviceBytes.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
+#include <Telemetry/UX/UndoScope.hpp>
+#include <QtTest/QSignalSpy>
+#include <QtTest/QTest>
 #include <QtCore/QDateTime>
 #include <QtGui/QWheelEvent>
 
@@ -433,6 +437,157 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
                "capture the exclusive native perspective menu and its shortcut labels");
         if (perspectiveMenu) QMetaObject::invokeMethod(perspectiveMenu, "close");
         if (viewMenu) QMetaObject::invokeMethod(viewMenu, "close");
+    }
+    // One press, one step (UR-1): Ctrl+Z with the keys on every place of the
+    // real window - each control the Tab key reaches and every list - takes
+    // exactly one step of the workspace and says it once; a text field keeps
+    // its own typing undo, the Compare dock does nothing, and Details only
+    // says why. The Edit menu acts from Details, since it names its step.
+    {
+        for (const auto& key : {QStringLiteral("compare"), QStringLiteral("details"), QStringLiteral("batch"),
+                                QStringLiteral("files"), QStringLiteral("plot")})
+            call(root, "showPanelByName", key);
+        window.requestActivate();
+        const bool active = QTest::qWaitForWindowActive(&window);
+        wait(150);
+        auto* router = root->findChild<QObject*>(QStringLiteral("undoRouter"));
+        auto& history = app.workspaceHistory();
+        telemetry::ux::UndoHistory::declareKind(QStringLiteral("check.walk"));
+        int undone = 0, redone = 0;
+        telemetry::ux::UndoFunctions target(
+            [&](const QString&, const QVariantMap& state, const QStringList&) {
+                (state.value(QStringLiteral("k")).toInt() == 0 ? undone : redone)++;
+                return telemetry::ux::UndoOutcome{};
+            },
+            [] { return QString(); });
+        const auto record = [&](const QString& text) {
+            return history.record(text, {telemetry::ux::UndoPart{&target, QStringLiteral("check.walk"),
+                                                                 {{QStringLiteral("k"), 0}}, {{QStringLiteral("k"), 1}}}});
+        };
+        const auto twoSteps = [&] {
+            history.clear();
+            record(QStringLiteral("Add device.First to the Watchlist"));
+            record(QStringLiteral("Add device.Second to the Watchlist"));
+        };
+        QSignalSpy announced(router, SIGNAL(announced(QString,bool)));
+        const auto typing = [](const QQuickItem* item) {
+            return item && (item->inherits("QQuickTextInput") || item->inherits("QQuickTextEdit")) &&
+                   !item->property("readOnly").toBool();
+        };
+        QList<QQuickItem*> places;
+        const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+            if (!item->isVisible() || !item->isEnabled() || item->width() <= 0 || item->height() <= 0)
+                return;
+            if (item->activeFocusOnTab() || item->inherits("QQuickItemView") || item->inherits("QQuickTableView"))
+                places << item;
+            for (auto* child : item->childItems())
+                walk(child);
+        };
+        walk(window.contentItem());
+        int walked = 0, taken = 0, typed = 0, refused = 0, inert = 0, missed = 0;
+        QStringList wrong;
+        const auto pressAt = [&](QQuickItem* place) {
+            place->forceActiveFocus(Qt::TabFocusReason);
+            wait(10);
+            auto* focus = window.activeFocusItem();
+            if (!focus || !(focus == place || place->isAncestorOf(focus))) {
+                ++missed;
+                return;
+            }
+            twoSteps();
+            undone = 0;
+            const auto heard = announced.count();
+            QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
+            wait(10);
+            const auto* scope = telemetry::ux::UndoScope::of(window.activeFocusItem());
+            // What went wrong, said: the place, what was heard and taken.
+            const auto name = QStringLiteral("%1 %2 (heard %3, undone %4, said \"%5\", focus window %6)")
+                                  .arg(QString::fromLatin1(place->metaObject()->className()), place->objectName())
+                                  .arg(announced.count() - heard)
+                                  .arg(undone)
+                                  .arg(announced.isEmpty() ? QString() : announced.last().at(0).toString())
+                                  .arg(int(QGuiApplication::focusWindow() == &window));
+            if (typing(window.activeFocusItem()) || (scope && scope->inert())) {
+                if (announced.count() != heard || undone != 0)
+                    wrong << name;
+                typing(window.activeFocusItem()) ? ++typed : ++inert;
+            } else if (scope && !scope->refusal().isEmpty()) {
+                if (announced.count() != heard + 1 || undone != 0 ||
+                    announced.last().at(0).toString() != scope->refusal())
+                    wrong << name;
+                ++refused;
+            } else {
+                if (announced.count() != heard + 1 || undone != 1 ||
+                    history.undoText() != QStringLiteral("Add device.First to the Watchlist"))
+                    wrong << name;
+                ++taken;
+            }
+            ++walked;
+        };
+        for (auto* place : std::as_const(places))
+            pressAt(place);
+        // Details and the Compare dock are places too, whatever they show
+        // with no device - a click in them gives them the keys - each shown in
+        // turn, since they may share a dock's tabs.
+        for (const auto& [key, name] : {std::pair{QStringLiteral("details"), QStringLiteral("detailsPanel")},
+                                        std::pair{QStringLiteral("compare"), QStringLiteral("compareTreePanel")}}) {
+            call(root, "showPanelByName", key);
+            wait(100);
+            auto* item = root->findChild<QQuickItem*>(name);
+            if (!item || !item->isVisible()) {
+                wrong << name + QStringLiteral(" not shown");
+                continue;
+            }
+            pressAt(item);
+            for (auto* inner : std::as_const(places))
+                if (item->isAncestorOf(inner) && inner->isVisible())
+                    pressAt(inner);
+        }
+        std::printf("workspace undo walk: %d places, %d took a step, %d text, %d refused, %d inert, %d not reached\n",
+                    walked, taken, typed, refused, inert, missed);
+        if (!wrong.isEmpty())
+            std::printf("workspace undo walk wrong at: %s\n", qPrintable(wrong.join(QStringLiteral(" | "))));
+        // A text field keeps its typing undo: held in telemetry-ux's
+        // undo-keys check; here one shows only when a panel offers it.
+        expect(active && router && wrong.isEmpty() && walked >= 20 && taken >= 10 && refused >= 1 && inert >= 1,
+               "one Ctrl+Z on any place of the window takes one step, says it once, or does nothing where it should");
+        // Ctrl+Y and Ctrl+Shift+Z redo one step each; the menu acts from
+        // Details; the toolbar's pair never takes the keys.
+        twoSteps();
+        undone = redone = 0;
+        auto* plain = root->findChild<QQuickItem*>(QStringLiteral("connectButton"));
+        if (plain)
+            plain->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
+        wait(20);
+        QTest::keyClick(&window, Qt::Key_Y, Qt::ControlModifier);
+        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
+        wait(20);
+        if (undone != 2 || redone != 2)
+            std::printf("workspace redo: undone %d, redone %d, focus window %d\n", undone, redone,
+                        int(QGuiApplication::focusWindow() == &window));
+        expect(undone == 2 && redone == 2 && !history.canRedo(), "Ctrl+Y and Ctrl+Shift+Z redo, one step each");
+        auto* undoButton = root->findChild<QQuickItem*>(QStringLiteral("undoButton"));
+        expect(undoButton && undoButton->property("text").toString() ==
+                                 QStringLiteral("Undo: Add device.Second to the Watchlist") &&
+                   undoButton->property("focusPolicy").toInt() == Qt::NoFocus,
+               "the toolbar's Undo names its step and never takes the keys");
+        auto* details = root->findChild<QQuickItem*>(QStringLiteral("detailsPanel"));
+        undone = 0;
+        if (details)
+            details->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(&window, Qt::Key_Z, Qt::ControlModifier);
+        wait(20);
+        const bool refusedThere = undone == 0;
+        auto* menuUndo = root->findChild<QObject*>(QStringLiteral("menuUndo"));
+        const bool named = menuUndo && menuUndo->property("text").toString() ==
+                                           QStringLiteral("&Undo: Add device.Second to the Watchlist\tCtrl+Z");
+        if (menuUndo)
+            QMetaObject::invokeMethod(menuUndo, "triggered");
+        wait(20);
+        expect(details && refusedThere && named && undone == 1, "Details refuse Ctrl+Z; the Edit menu still acts there");
+        history.clear();
     }
     std::printf("workspace: %u passed, %u failed\n", passed, failed);
     return failed == 0;
@@ -1552,12 +1707,14 @@ int main(int argc, char** argv)
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-replace.png")));
                         }
-                        // One step of the file's own history (UR-1).
-                        auto* history = content->property("history").value<QObject*>();
-                        replacedAll = replacedAll && history &&
-                                      history->property("undoText").toString().startsWith(QStringLiteral("Replace 1 place in "));
-                        if (history)
-                            QMetaObject::invokeMethod(history, "undo");
+                        // One step: the router acts on the file, which recorded
+                        // last (UR-1), and the Edit menu names it.
+                        auto* router = root->findChild<QObject*>(QStringLiteral("undoRouter"));
+                        auto* menuUndo = root->findChild<QObject*>(QStringLiteral("menuUndo"));
+                        replacedAll = replacedAll && router && menuUndo &&
+                                      menuUndo->property("text").toString().startsWith(QStringLiteral("&Undo: Replace 1 place in "));
+                        if (router)
+                            QMetaObject::invokeMethod(router, "undo");
                         replacedAll = replacedAll && !content->property("modified").toBool();
                     }
                     if (content)
@@ -2171,7 +2328,7 @@ int main(int argc, char** argv)
                 auto* tree = findVisibleItem(QStringLiteral("endpointTreePane"));
                 auto* view = findVisibleItem(QStringLiteral("endpointTree"));
                 auto* status = findVisibleItem(QStringLiteral("endpointWatchSelectionStatus"));
-                auto* undo = tree ? tree->findChild<QQuickItem*>(QStringLiteral("endpointWatchUndo")) : nullptr;
+                auto* undo = tree ? tree->findChild<QQuickItem*>(QStringLiteral("undoNoticeLink")) : nullptr;
                 treeClosed = view && view->property("rows").toInt() == 3;
                 const auto fields = named({}, QStringLiteral("Fields"));
                 const auto signalGroup = named({}, QStringLiteral("signals"));
@@ -2191,8 +2348,10 @@ int main(int argc, char** argv)
                     groupStates = device.watchState(signalGroup) == Qt::Checked &&
                                   device.watchState(fields) == Qt::PartiallyChecked &&
                                   device.watchState(measure) == Qt::Unchecked && device.watchState(config) == Qt::Unchecked;
-                    undone = click(undo) && device.watchCount() == 0 &&
-                             device.watchState(signalGroup) == Qt::Unchecked && !undo->isVisible();
+                    undone = undo->property("text").toString() == QStringLiteral("Undo") && click(undo) &&
+                             device.watchCount() == 0 && device.watchState(signalGroup) == Qt::Unchecked &&
+                             undo->isVisible() && undo->property("text").toString() == QStringLiteral("Redo") &&
+                             statusText().startsWith(QStringLiteral("Undone: Add "));
                     // Everything the Watchlist can hold: 69 Fields and Config's
                     // 3 values (S3-A), then none.
                     const bool all = toggle(fields) && device.watchCount() == 72 &&
@@ -2543,9 +2702,9 @@ int main(int argc, char** argv)
             }
             // The menus read as written: every title and item, in order.
             const QStringList menus = call(root, "menuTexts").toStringList();
-            // Edit's Undo and Redo name the step they would take (UR-1).
-            const auto undoName = app.workspaceHistory().undoText();
-            const auto redoName = app.workspaceHistory().redoText();
+            auto* router = root->findChild<QObject*>(QStringLiteral("undoRouter"));
+            const auto undoName = router ? router->property("undoText").toString() : QString();
+            const auto redoName = router ? router->property("redoText").toString() : QString();
             const QStringList expectedMenus{
                 QStringLiteral("&File"), QStringLiteral("&New project…"), QStringLiteral("Open &project…"),
                 QStringLiteral("Save project &state"), QStringLiteral("Project &settings…"),

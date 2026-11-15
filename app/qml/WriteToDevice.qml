@@ -136,6 +136,10 @@ Item {
         const row = transfers.upload(content.devicePath, file.fileIndex, content.localFile, deviceFolder(),
                                      !content.hasReference, viewerFiles)
         if (row >= 0) {
+            // Never a step (UR-1): the first Ctrl+Z in the file says so.
+            content.history.noteIrreversible(
+                qsTr("Writing %1 to the device is not undone; Undo changes only the copy on this computer.")
+                    .arg(nameOf(content.devicePath)))
             writeStarted()
             return
         }

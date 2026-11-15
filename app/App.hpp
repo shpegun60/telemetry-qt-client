@@ -155,8 +155,8 @@ public:
     telemetry::integration::qt::ConnectionSession& connection() { return connection_; }
     telemetry::ux::QtConnectionBinding& binding() { return binding_; }
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
-    // The window's one history (UR-1): the providers' Watchlist, Plot and
-    // Batch record their steps here; Edit > Undo and Redo take them back.
+    // The workspace's one history (UR-1): the device's Watchlist, Plot and
+    // Batch record their steps here; the window's UndoRouter takes them back.
     telemetry::ux::UndoHistory& workspaceHistory() { return workspaceHistory_; }
     EndpointSelection& endpointSelection() { return *endpointSelection_; }
     EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }

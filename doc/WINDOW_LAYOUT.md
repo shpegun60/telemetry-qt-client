@@ -262,6 +262,9 @@ would leave the box at "some", and the next click would try again without end.
 
 **Undo** lives in the provider, the only place that sees every change. It holds
 one record, and it is off once anything else has changed the Watchlist.
+(Superseded by UR-1, November 2026: the provider records steps into the
+window's one history, `UndoHistory`, and one `UndoRouter` answers Ctrl+Z;
+`undoWatch` and `canUndoWatch` are gone. See ROADMAP, UR-1.)
 
 ## Slice 1, frames off: the designer's spec (12 November 2026)
 

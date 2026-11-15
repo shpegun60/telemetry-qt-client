@@ -2,6 +2,7 @@
 #include "SmokeTest.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDebug>
@@ -100,7 +101,14 @@ bool runEmulatorSmoke(telemetry::integration::qt::ConnectionSession& connection,
     bool confirmed = false;
     auto appliedConnection = QObject::connect(&provider, &ux::DynamicConfiguratorProvider::applyFinished,
         &callbacks, [&](bool value) { ++applied; confirmed = value; });
+    const int steps = provider.history() ? provider.history()->count() : -1;
     REQUIRE(provider.apply(), "Write submitted");
+    // Never a step (UR-1): the steps stay, and the first Ctrl+Z will say so.
+    REQUIRE(provider.history() && provider.history()->count() == steps &&
+            provider.history()->irreversibleNote() ==
+                QStringLiteral("The write to %1 is not undone; apply the old value to go back.").arg(provider.selection()),
+            "Apply is no step of the workspace's history and leaves its words for Ctrl+Z");
+    provider.history()->acknowledgeIrreversible();
     REQUIRE(await([&] { return applied == 1; }) && confirmed, "Write and independent readback confirmed");
     REQUIRE(text(provider.values(), member(provider.values(), QStringLiteral("Gain"))) == QStringLiteral("4.25"), "readback is edited value");
     connection.disconnect();
