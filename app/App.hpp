@@ -12,6 +12,7 @@
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/SessionProblems.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
 #include "methods/Methods.hpp"
@@ -154,6 +155,9 @@ public:
     telemetry::integration::qt::ConnectionSession& connection() { return connection_; }
     telemetry::ux::QtConnectionBinding& binding() { return binding_; }
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
+    // The window's one history (UR-1): the providers' Watchlist, Plot and
+    // Batch record their steps here; Edit > Undo and Redo take them back.
+    telemetry::ux::UndoHistory& workspaceHistory() { return workspaceHistory_; }
     EndpointSelection& endpointSelection() { return *endpointSelection_; }
     EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }
     WatchRecording& watchRecording() { return *watchRecording_; }
@@ -185,6 +189,8 @@ private:
     ProjectImport projectImport_{&project_};
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
+    // Made before the providers that record into it, so it outlives them.
+    telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
     telemetry::ux::DynamicConfiguratorProvider* compare_ = nullptr;
