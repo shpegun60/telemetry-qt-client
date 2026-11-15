@@ -104,7 +104,8 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
                connection.identityState() != Identity::Reading && !files.loading();
     };
     const auto unknown = [&] {
-        return mixedBatch ? provider.batchStatus().contains(QStringLiteral("OutcomeUnknown"))
+        // The Batch's status line says it in words (BA-4c).
+        return mixedBatch ? provider.batchStatus().startsWith(QStringLiteral("The reply was lost"))
                           : provider.commandOutcome().startsWith(QStringLiteral("OutcomeUnknown"));
     };
     QObject::connect(&provider, &ux::DynamicConfiguratorProvider::commandFinished, &callbacks,
@@ -144,8 +145,9 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.selectEndpoint(endpoint(*provider.endpoints(), QStringLiteral("SetEnabled"))), "Command selected");
     REQUIRE(provider.setScalarText(member(*provider.values(), QStringLiteral("enabled")), QStringLiteral("false")), "Command argument edited");
     if (mixedBatch) {
-        REQUIRE(provider.addBatch(QStringLiteral("command")) && provider.batchCount() == 1,
-                "Batch captures one Command without sending");
+        REQUIRE(provider.addBatchPaths({QStringLiteral("SetEnabled")}).value(QStringLiteral("added")).toInt() == 1 &&
+                    provider.batchCount() == 1,
+                "Batch adds one Command, at enabled false, without sending");
         REQUIRE(provider.executeBatch(), "Batch submitted once");
     } else {
         REQUIRE(provider.executeCommand(), "Command submitted once");
@@ -176,7 +178,8 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(await([&] {
         // Details keeps its outcome on its status line (BA-4·0b).
         const auto* label = control(window.contentItem(), mixedBatch ? QStringLiteral("batchOutcomeLabel") : QStringLiteral("endpointStatusLine"));
-        return label && label->property("text").toString().contains(QStringLiteral("OutcomeUnknown"));
+        return label && label->property("text").toString().contains(
+            mixedBatch ? QStringLiteral("The reply was lost") : QStringLiteral("OutcomeUnknown"));
     }), "Actual QML outcome label shows OutcomeUnknown");
     phase(QStringLiteral("outcome-unknown"), {{QStringLiteral("facts"), QJsonObject::fromVariantMap(commandFact)}});
     REQUIRE(marker("restart-ready.json"), "Fresh peer is ready before explicit reconnect");
