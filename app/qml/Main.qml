@@ -1154,6 +1154,8 @@ ApplicationWindow {
         }
         Object.assign(state, presentation)
         state.recordingView = historyView.capture()
+        // The live Plot (LP-1f): the curves chosen, in order, and their looks.
+        state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
         state.filesExplorer = filesExplorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
@@ -1176,6 +1178,12 @@ ApplicationWindow {
             treePanel.previewIntervalMs = Math.round(previews.intervalMs)
         treePanel.previewValues = previews.values === true
     }
+    // The live Plot as a project saved it: its curves plotted again in their
+    // order and colours, each waiting for its first reading if it has none.
+    function restoreLivePlot(saved) {
+        if (!device.watchTraces) return true
+        return device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
+    }
     function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
@@ -1192,6 +1200,8 @@ ApplicationWindow {
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
             projectProblem(projectPresentation.error)
+        else if (!restoreLivePlot(state.livePlot))
+            projectProblem(qsTr("Some curves of the saved Plot could not be restored."))
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
                 const local = project.filePath(document.path)
@@ -1321,7 +1331,8 @@ ApplicationWindow {
     function openDeviceFile(file) {
         openDeviceFileAs(file, "")
     }
-    function openDeviceFileAs(file, view) {
+    // `replace` is true once the user chose to read over a saved copy.
+    function openDeviceFileAs(file, view, replace) {
         if (!requireProject(function() {
             const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
             if (current.path !== undefined) window.openDeviceFileAs(current, view)
@@ -1337,6 +1348,15 @@ ApplicationWindow {
                                function() { window.openDeviceFileAs(file, view) })
             return
         }
+        // Reading replaces the project's copy: asked first when it was saved
+        // differently from the device's bytes as read, or those are not known.
+        if (replace !== true && local.length > 0) {
+            const copy = fileTransfers.copyState(local, file.path)
+            if (replaceCopy.needed(copy)) {
+                replaceCopy.ask(file, view, copy)
+                return
+            }
+        }
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
@@ -1348,6 +1368,15 @@ ApplicationWindow {
             const viewer = viewerPages.itemAt(row)
             if (viewer)
                 viewer.mode = view
+        }
+    }
+    ReplaceCopyDialog {
+        id: replaceCopy
+        onOpenDeviceVersionRequested: function(file) { window.openDeviceVersion(file.path) }
+        onReplaceRequested: function(file, view) {
+            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
+            if (current.path !== undefined)
+                window.openDeviceFileAs(current, view, true)
         }
     }
     // Whether the viewer's copy is being written to the device.

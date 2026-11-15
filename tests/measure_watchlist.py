@@ -1,6 +1,6 @@
-"""Measure the Watchlist at 32, 256 and 1024 values (WL-6).
+"""Measure the Watchlist at 32 to 8192 values (WL-6, WL-7).
 
-For every combination of values (32, 256, 1024), kind (scalars only, or mixed:
+For every combination of values (32, 256, 1024, 4096, 8192), kind (scalars only, or mixed:
 whole structs and arrays first) and interval (1000 ms, 250 ms, continuous),
 starts the standalone device with its --watch-load profile and runs the
 client's --watch-measure against it: a 3 s warm-up, then the measured run.
@@ -29,7 +29,7 @@ def device_ready(peer, started):
     raise AssertionError('No device readiness within ten seconds')
 
 
-def one(emulator, client, folder, environment, rows, mixed, interval, seconds):
+def one(emulator, client, folder, environment, rows, mixed, interval, seconds, scroll=False, cache_buffer=None):
     started = time.monotonic()
     captures = []
     try:
@@ -41,6 +41,10 @@ def one(emulator, client, folder, environment, rows, mixed, interval, seconds):
                      '--rows', str(rows), '--interval', str(interval), '--seconds', str(seconds)]
         if mixed:
             arguments.append('--mixed')
+        if scroll:
+            arguments.append('--scroll')
+        if cache_buffer is not None:
+            arguments += ['--cache-buffer', str(cache_buffer)]
         actual = Capture('client', arguments, folder, environment)
         captures.append(actual)
         while actual.process.poll() is None and time.monotonic() - started < seconds + 30:
@@ -72,8 +76,10 @@ def table(results):
             if r.get(key):
                 exchanges.append(f"{r[key]} {word}")
         interval = 'continuous' if r['intervalMs'] == 0 else f"{r['intervalMs']} ms"
+        kind = ('mixed' if r['mixed'] else 'scalars') + (f", {r['scrollPasses']} scroll passes" if 'scrollPasses' in r else '')
+        kind += f", cacheBuffer {r['cacheBufferPx']}" if r.get('cacheBufferPx', -1) >= 0 else ''
         rows.append(
-            f"| {r['rows']} | {'mixed' if r['mixed'] else 'scalars'} | {interval} | {r['medianCycleMs']:.0f} ms | "
+            f"| {r['rows']} | {kind} | {interval} | {r['medianCycleMs']:.0f} ms | "
             f"{r['achievedPeriodMs']:.0f} ms | {'yes' if r['behind'] else 'no'} | {', '.join(exchanges)} | "
             f"{r['cyclesPerSecond']:.2f} | {100 * r['clientProcessorShare']:.1f} % | "
             f"{r['guiLagP95Ms']:.0f} / {r['guiLagMaxMs']:.0f} ms | {r['frames'] * 1000 / r['wallMs']:.1f} |")
@@ -90,21 +96,29 @@ def run(args):
     demand(emulator.is_file() and client.is_file(), 'Both built programs are required')
     output.mkdir(parents=True)
     environment = qt_test_environment()
-    sizes = [32] if args.quick else [32, 256, 1024]
+    sizes = [32] if args.quick else args.rows or [32, 256, 1024, 4096, 8192]
     intervals = [1000] if args.quick else [1000, 250, 0]
     seconds = 3 if args.quick else args.seconds
     results = []
     for rows in sizes:
         for mixed in (False, True):
             for interval in intervals:
-                folder = output/f"{rows}-{'mixed' if mixed else 'scalars'}-{interval}"
-                folder.mkdir()
-                try:
-                    results.append(one(emulator, client, folder, environment, rows, mixed, interval, seconds))
-                except Exception as error:
-                    results.append(dict(rows=rows, mixed=mixed, intervalMs=interval, error=f'{type(error).__name__}: {error}'))
-                print(json.dumps(results[-1]), flush=True)
-    summary = dict(schema='telemetry-watchlist-measure-v1', hardware=False, seconds=seconds,
+                # Repeats and cache buffers alternate, so a busy moment on the
+                # host falls on both sides of a comparison.
+                for repeat in range(args.repeat):
+                    for buffer in args.cache_buffer or [None]:
+                        folder = output/(f"{rows}-{'mixed' if mixed else 'scalars'}-{interval}" +
+                                         (f"-buffer{buffer}" if buffer is not None else '') +
+                                         (f"-{repeat + 1}" if args.repeat > 1 else ''))
+                        folder.mkdir()
+                        try:
+                            results.append(one(emulator, client, folder, environment, rows, mixed, interval, seconds,
+                                               args.scroll, buffer))
+                        except Exception as error:
+                            results.append(dict(rows=rows, mixed=mixed, intervalMs=interval,
+                                                error=f'{type(error).__name__}: {error}'))
+                        print(json.dumps(results[-1]), flush=True)
+    summary = dict(schema='telemetry-watchlist-measure-v1', hardware=False, seconds=seconds, scroll=args.scroll,
                    host=dict(system=platform.system(), release=platform.release(), machine=platform.machine(),
                              processor=platform.processor()),
                    binaries=[dict(path=p.name, sha256=digest(p)) for p in (emulator, client)],
@@ -122,6 +136,13 @@ def main():
     parser.add_argument('--output-dir', type=Path, required=True)
     parser.add_argument('--seconds', type=int, default=20, help='Measured seconds a run, after a 3 s warm-up')
     parser.add_argument('--quick', action='store_true', help='One size and interval, 3 s: a smoke run')
+    parser.add_argument('--rows', type=int, action='append', choices=(32, 256, 1024),
+                        help='Only this many values; repeat for several (default: 32, 256 and 1024)')
+    parser.add_argument('--scroll', action='store_true',
+                        help='Scroll the Watchlist through its rows and back during every measured run')
+    parser.add_argument('--cache-buffer', type=int, action='append',
+                        help="The Watchlist's cacheBuffer in px instead of its own; repeat to alternate several")
+    parser.add_argument('--repeat', type=int, default=1, help='Runs of each combination (default 1)')
     args = parser.parse_args()
     try:
         return run(args)

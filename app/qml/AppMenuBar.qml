@@ -24,6 +24,9 @@ MenuBar {
     signal renameRequested()
     readonly property var viewerContent: viewer ? viewer.content : null
     readonly property bool viewerReady: !!viewer && viewer.ready
+    // Why the file in front is not edited here (a file the connection makes or uses), or empty.
+    readonly property string viewerReadOnly: viewerContent && viewerContent.readOnlyReason
+                                             ? viewerContent.readOnlyReason : ""
     // Files open in the Viewer, for Close others.
     property int fileCount: 0
     signal closeOthersRequested()
@@ -162,21 +165,24 @@ MenuBar {
         MenuSeparator {}
         MenuItem {
             objectName: "menuPaste"
-            text: qsTr("&Paste over the bytes\tCtrl+V")
+            text: bar.viewerReadOnly.length > 0 ? qsTr("&Paste over the bytes (read-only)\tCtrl+V")
+                                                : qsTr("&Paste over the bytes\tCtrl+V")
             enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.paste()
         }
         MenuItem {
             objectName: "menuReplace"
-            text: qsTr("Repl&ace…\tCtrl+H")
+            text: bar.viewerReadOnly.length > 0 ? qsTr("Repl&ace… (read-only)\tCtrl+H") : qsTr("Repl&ace…\tCtrl+H")
             enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.openReplace()
         }
         MenuSeparator {}
         MenuItem {
             objectName: "menuEditBytes"
-            text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes") : qsTr("&Edit the bytes")
+            text: bar.viewerContent && bar.viewerContent.editing ? qsTr("S&top editing the bytes")
+                : bar.viewerReadOnly.length > 0 ? qsTr("&Edit the bytes (read-only)") : qsTr("&Edit the bytes")
             enabled: !!bar.viewerContent && bar.viewerContent.loaded && bar.viewerContent.size > 0 && !bar.writing
+                     && bar.viewerReadOnly.length === 0
             onTriggered: bar.viewerContent.editing ? bar.viewer.stopEditing() : bar.viewer.startEditing()
         }
         MenuItem {

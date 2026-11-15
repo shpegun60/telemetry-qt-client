@@ -29,6 +29,13 @@ if(TELEMETRY_CLIENT_BUILD_CHECKS)
     set_target_properties(telemetry-demo-device PROPERTIES FOLDER "Checks")
     target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
     target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
+    # Its 8192 values (WL-7) are packed into a descriptor at compile time, past
+    # the compilers' default constexpr budget; only this test file needs more.
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-ops-limit=4294967296")
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-steps=4294967295")
+    endif()
     add_test(NAME demo-device-model COMMAND telemetry-demo-device --self-test)
     add_test(NAME demo-device-load-profile COMMAND telemetry-demo-device --self-test --watch-load)
 endif()

@@ -486,6 +486,22 @@ App::App(const Options& options)
     // device's folder (.device-bytes); each copy is compared against them.
     transfers_.setKeepDeviceBytes(true);
     openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
+    // The connection's own files are not edited in the Viewer: the firmware
+    // makes the descriptor, the rename writes the identity, the rest belong
+    // to the protocol (FL-1c, the designer's words). A copy saved elsewhere
+    // is opened from disk and stays editable.
+    openFiles_.setReadOnlyLookup([this](const QString& devicePath) -> QString {
+        if (!connection_.protocolFile(devicePath))
+            return {};
+        const auto name = devicePath.mid(devicePath.lastIndexOf(QLatin1Char('/')) + 1);
+        if (devicePath == QStringLiteral("/telemetry/descriptor.bin"))
+            return QCoreApplication::translate("App", "Read-only: the device's firmware makes %1. To change its "
+                                                      "bytes, save a copy outside the device's folder.").arg(name);
+        if (devicePath == QStringLiteral("/telemetry/identity.bin"))
+            return QCoreApplication::translate("App", "Read-only: %1 holds the device's name. Use Device \u203a "
+                                                      "Rename the device\u2026").arg(name);
+        return QCoreApplication::translate("App", "Read-only: %1 is one of the connection's own files.").arg(name);
+    });
     telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [this] {
         return project_.active() ? QStringList{project_.deviceFilesRoot()} : QStringList{};
     });

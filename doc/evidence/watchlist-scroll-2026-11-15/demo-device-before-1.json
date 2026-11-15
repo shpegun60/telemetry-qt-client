@@ -1,0 +1,30 @@
+{
+ "check": "telemetry-qt-client-checks --demo-device-check",
+ "build": "client 5cd7d16 with these checks, UX 51e46e0 (Qt default cacheBuffer); creation counts printed at each Watchlist step",
+ "runs": 20,
+ "failed": 7,
+ "engineDestructionWarning": 1,
+ "cancelWarning": 6,
+ "results": [
+  {"run": 1, "exit": 0, "seconds": 6.0, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 2, "exit": 0, "seconds": 5.8, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 3, "exit": 1, "seconds": 5.5, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 4, "exit": 0, "seconds": 5.7, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 5, "exit": 1, "seconds": 5.7, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 6, "exit": 0, "seconds": 5.8, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1"]},
+  {"run": 7, "exit": 0, "seconds": 5.5, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 8, "exit": 0, "seconds": 5.4, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1"]},
+  {"run": 9, "exit": 1, "seconds": 5.5, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 10, "exit": 0, "seconds": 5.4, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=3/1"]},
+  {"run": 11, "exit": 1, "seconds": 5.5, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 12, "exit": 0, "seconds": 5.5, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1"]},
+  {"run": 13, "exit": 1, "seconds": 5.6, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 14, "exit": 0, "seconds": 5.5, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 15, "exit": 0, "seconds": 5.5, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1"]},
+  {"run": 16, "exit": 1, "seconds": 5.6, "destroyed": 0, "cancel": ["cancel: index out range 19 0"], "nonzero": ["after 65 added=1/1", "polling, after 65 added=1/1", "stopped, before clearWatch=1/1"]},
+  {"run": 17, "exit": 0, "seconds": 5.7, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1", "polling, after 65 added=3/1"]},
+  {"run": 18, "exit": 0, "seconds": 5.3, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1"]},
+  {"run": 19, "exit": 1, "seconds": 5.1, "destroyed": 2, "cancel": [], "nonzero": ["after 65 added=3/1", "after Undo of 65=2/0", "after 72 added=2/0", "after the tree was opened and folded=2/0", "after 72 removed=2/0", "polling, before 65 added=2/0", "polling, after 65 added=2/0", "stopped, before clearWatch=2/0", "right after clearWatch=2/0", "50 ms after clearWatch=2/0", "reconnected=2/0", "after the last clearWatch=2/0", "at the check's end=2/0", "before teardown=2/0"]},
+  {"run": 20, "exit": 0, "seconds": 5.3, "destroyed": 0, "cancel": [], "nonzero": ["after 65 added=1/1"]}
+ ]
+}
