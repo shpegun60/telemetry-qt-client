@@ -1,6 +1,7 @@
 // telemetry-demo-device: the demo device without a window, for the client's
 // checks that need the device in another process (a peer that exits after a
 // Command, a second TCP client). Not part of the program the user runs. MIT.
+#include "LoadProfile.hpp"
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
@@ -22,6 +23,8 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("self-test"), QStringLiteral("Check device validation without opening a network listener")});
     options.addOption({QStringLiteral("legacy-profile"), QStringLiteral("Use the original Descriptor-only device without ReadMany or synthetic signals")});
     options.addOption({QStringLiteral("read-many-only"), QStringLiteral("Advertise ReadMany without Mixed Batch")});
+    options.addOption({QStringLiteral("watch-load"), QStringLiteral(
+        "Serve the Watchlist load profile instead of the demo's: 1024 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
     options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
     options.addOption({QStringLiteral("trace-encoded"), QStringLiteral("Print bounded-test Encoded reply summaries to stdout")});
     options.addOption({QStringLiteral("config-file"), QStringLiteral("Opt in to explicit configuration persistence at this path"), QStringLiteral("path")});
@@ -29,7 +32,8 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("device-name"), QStringLiteral("The name its identity file gives"), QStringLiteral("name"), QStringLiteral("Emulated device")});
     options.process(app);
     if (options.isSet(QStringLiteral("self-test"))) {
-        const bool passed = emulator::modelSelfTest();
+        const bool passed = options.isSet(QStringLiteral("watch-load")) ? emulator::load::selfTest()
+                                                                          : emulator::modelSelfTest();
         QTextStream(stdout) << "emulator-model " << (passed ? "PASS" : "FAIL") << Qt::endl;
         return passed ? 0 : 1;
     }
@@ -38,10 +42,14 @@ int main(int argc, char** argv)
     const auto quitAfter = options.value(QStringLiteral("quit-after")).toInt(&timeoutOk);
     if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
         (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("read-many-only"))) ||
+        (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("watch-load"))) ||
+        (options.isSet(QStringLiteral("config-file")) && options.isSet(QStringLiteral("watch-load"))) ||
         (options.isSet(QStringLiteral("config-file")) && options.value(QStringLiteral("config-file")).isEmpty())) {
         QTextStream(stderr) << "Invalid port/timeout/configuration path or conflicting profiles" << Qt::endl;
         return 2;
     }
+    if (options.isSet(QStringLiteral("watch-load")))
+        emulator::load::install();
     demo::DemoDevice device;
     demo::DemoDevice::Options settings;
     settings.port = static_cast<quint16>(port);
@@ -60,7 +68,7 @@ int main(int argc, char** argv)
         const auto& model = emulator::device();
         QTextStream(stdout) << "{\"summary\":true,\"writes\":" << model.writes
             << ",\"commands\":" << model.commands << ",\"services\":" << model.services
-            << ",\"signalReads\":" << model.signalReads
+            << ",\"signalReads\":" << model.signalReads << ",\"loadReads\":" << emulator::load::reads()
             << ",\"requests\":" << (device.server() ? device.server()->requests() : 0) << "}" << Qt::endl;
     });
     if (quitAfter > 0)

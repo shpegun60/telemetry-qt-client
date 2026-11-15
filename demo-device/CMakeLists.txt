@@ -23,9 +23,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(TELEMETRY_CLIENT_BUILD_CHECKS)
-    qt_add_executable(telemetry-demo-device main.cpp)
+    # The load profile (WL-6) only here: the client's own emulated device is
+    # unchanged.
+    qt_add_executable(telemetry-demo-device main.cpp LoadProfile.cpp LoadProfile.hpp)
     set_target_properties(telemetry-demo-device PROPERTIES FOLDER "Checks")
     target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
     target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
     add_test(NAME demo-device-model COMMAND telemetry-demo-device --self-test)
+    add_test(NAME demo-device-load-profile COMMAND telemetry-demo-device --self-test --watch-load)
 endif()

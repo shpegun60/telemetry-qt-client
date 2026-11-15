@@ -137,6 +137,7 @@ telemetry-demo-device --self-test
 telemetry-demo-device --pause
 telemetry-demo-device --legacy-profile
 telemetry-demo-device --read-many-only
+telemetry-demo-device --watch-load --port 0
 telemetry-demo-device --config-file C:/example/device-config.json
 ```
 
@@ -150,7 +151,15 @@ telemetry-demo-device --config-file C:/example/device-config.json
   compatibility checks.
 - `--read-many-only` advertises ReadMany without Batch.
 - `--trace-encoded` prints Encoded reply bytes, for bounded local tests.
-- `--self-test` runs the native model check; it is registered with CTest.
+- `--watch-load` serves the Watchlist load profile (WL-6) instead of the demo's:
+  1024 f32 values in 16 groups of 64 (`load00.V00` to `load15.V63`), 16 structs
+  of 64 bytes (`structs.S00` to `S15`), 8 arrays of 256 bytes (`arrays.A0` to
+  `A7`) and one array of 6 KiB (`arrays.Big`), larger than a Batch reply can
+  carry. Every value moves a little at each read. The summary adds `loadReads`.
+  Only this executable has it; the client's own emulated device does not. It
+  cannot be combined with `--legacy-profile` or `--config-file`.
+- `--self-test` runs the native model check; it is registered with CTest, and
+  with `--watch-load` checks the load profile instead.
 
 No option touches hardware. Its checks are described in
 [tests/README.md](../tests/README.md).
