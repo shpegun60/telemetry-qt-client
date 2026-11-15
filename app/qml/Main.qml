@@ -71,6 +71,7 @@ ApplicationWindow {
         entries: [
             { key: "tree", name: qsTr("Device tree"), menuText: qsTr("&Device tree"), dock: treeDock },
             { key: "watch", name: qsTr("Watchlist"), menuText: qsTr("&Watchlist"), dock: watchDock },
+            { key: "plot", name: qsTr("Plot"), menuText: qsTr("&Plot"), dock: plotDock },
             { key: "trend", name: qsTr("Trend"), menuText: qsTr("&Trend"), dock: trendDock },
             { key: "details", name: qsTr("Details"), menuText: qsTr("D&etails"), dock: endpointDock },
             { key: "files", name: qsTr("Files"), menuText: qsTr("F&iles"), dock: filesDock },
@@ -372,6 +373,35 @@ ApplicationWindow {
                     wrapMode: Text.Wrap
                     visible: connection.filesOnly
                     // The Watchlist's card explains; the other docks say it once, quietly.
+                    text: qsTr("No telemetry on this device.")
+                    font.pointSize: Type.caption
+                    color: Theme.textMuted
+                }
+            }
+        }
+        // The live Plot (LP-1): what the Watchlist reads, following the
+        // newest reading; values are put on it from the Watchlist's menu.
+        KDDW.DockWidget {
+            id: plotDock
+            uniqueName: "telemetry.plot"
+            title: workspaceViews.titleFor("plot")
+            Rectangle {
+                property var kddockwidgets_min_size: Qt.size(320, 220)
+                anchors.fill: parent
+                color: Theme.surfaceWindow
+                TracePlot {
+                    objectName: "livePlot"
+                    anchors.fill: parent
+                    visible: !connection.filesOnly
+                    traces: device.watchTraces
+                }
+                Label {
+                    objectName: "filesOnlyPlotHint"
+                    anchors.centerIn: parent
+                    width: parent.width - 2 * Type.groupSpacing
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.Wrap
+                    visible: connection.filesOnly
                     text: qsTr("No telemetry on this device.")
                     font.pointSize: Type.caption
                     color: Theme.textMuted
@@ -735,19 +765,20 @@ ApplicationWindow {
                 }
             }
         }
-        // Measure: one Explorer stack, a central Trend/Viewer, Details on
+        // Measure: one Explorer stack, a central Plot/Trend/Viewer, Details on
         // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
-            docks.addDockWidget(trendDock, KDDW.KDDockWidgets.Location_OnLeft)
+            docks.addDockWidget(plotDock, KDDW.KDDockWidgets.Location_OnLeft)
             // Split the work area vertically before adding its right column.
             // The global left insertion then leaves the Explorer full height.
-            docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnBottom, trendDock, Qt.size(700, 240))
+            docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnBottom, plotDock, Qt.size(700, 240))
             docks.addDockWidget(treeDock, KDDW.KDDockWidgets.Location_OnLeft, null, Qt.size(300, 700))
-            docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, trendDock, Qt.size(300, 500))
+            docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, plotDock, Qt.size(300, 500))
             treeDock.addDockWidgetAsTab(filesDock)
             treeDock.setAsCurrentTab()
-            trendDock.addDockWidgetAsTab(viewerDock)
-            trendDock.setAsCurrentTab()
+            plotDock.addDockWidgetAsTab(trendDock)
+            plotDock.addDockWidgetAsTab(viewerDock)
+            plotDock.setAsCurrentTab()
             viewerDock.close()
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
@@ -776,6 +807,7 @@ ApplicationWindow {
                 // Files: retain the Explorer's left tab group and the
                 // central Viewer, with no empty telemetry/bottom regions.
                 treeDock.close()
+                plotDock.close()
                 trendDock.close()
                 endpointDock.close()
                 watchDock.close()
@@ -786,6 +818,7 @@ ApplicationWindow {
                     return window.finishDefaults(false)
                 // Diagnose: move Watchlist out of Measure's bottom group
                 // before positioning Details beside it and history below all.
+                plotDock.close()
                 trendDock.close()
                 filesDock.close()
                 docks.addDockWidget(watchDock, KDDW.KDDockWidgets.Location_OnRight, treeDock, Qt.size(700, 500))

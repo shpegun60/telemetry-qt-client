@@ -3,8 +3,10 @@
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
+#include <Telemetry/UX/WatchTraces.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
@@ -13,6 +15,7 @@
 #include <QtCore/QThread>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <cmath>
 #include <functional>
 
 namespace ux = telemetry::ux;
@@ -126,6 +129,19 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     auto* panel = item(window.contentItem(), QStringLiteral("watchlistExpanded"));
     REQUIRE(panel && panel->setProperty("checked", true), "Actual QML Watchlist expanded");
     REQUIRE(item(window.contentItem(), QStringLiteral("watchlistView")), "Actual QML Watchlist view instantiated");
+    // The live Plot (LP-1): every value just read is kept for it; one put on
+    // the Plot is drawn in the window's Plot dock, its right edge at now.
+    {
+        auto* traces = qobject_cast<ux::WatchTraces*>(provider.watchTraces());
+        const auto path = provider.watchlist()->index(0, 0).data(ux::WatchlistModel::NameRole).toString();
+        REQUIRE(traces && !path.isEmpty() && traces->count(path) >= 1, "Each value read is kept for the Plot");
+        REQUIRE(traces->plot(path).isEmpty() && traces->isPlotted(path), "A value is put on the Plot");
+        auto* view = item(window.contentItem(), QStringLiteral("plotView"));
+        REQUIRE(view && await([&] { return view->property("drawnCurves").toInt() == 1; }), "The Plot dock draws it");
+        REQUIRE(std::abs(view->property("rightUtcMs").toDouble() - double(QDateTime::currentMSecsSinceEpoch())) < 2000,
+                "Following, the Plot's right edge is now");
+        traces->unplot(path);
+    }
 
     phase(QStringLiteral("stop-drain"));
     provider.setWatchIntervalMs(1);

@@ -169,7 +169,7 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         auto* watchPane = root->findChild<QQuickItem*>(QStringLiteral("watchlistPane"));
         auto* card = root->findChild<QQuickItem*>(QStringLiteral("filesOnlyCard"));
         bool hints = true;
-        for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyTrendHint"), QStringLiteral("filesOnlyDetailsHint")}) {
+        for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyPlotHint"), QStringLiteral("filesOnlyDetailsHint")}) {
             auto* hint = root->findChild<QQuickItem*>(name);
             hints = hints && hint && hint->isVisible() &&
                 hint->property("text").toString() == QStringLiteral("No telemetry on this device.");
@@ -200,7 +200,7 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
             window.resize(1024, 640);
             settle();
             bool boundedHints = window.width() >= window.minimumWidth();
-            for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyTrendHint"), QStringLiteral("filesOnlyDetailsHint")}) {
+            for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyPlotHint"), QStringLiteral("filesOnlyDetailsHint")}) {
                 auto* hint = root->findChild<QQuickItem*>(name);
                 const auto rect = hint ? hint->mapRectToScene(QRectF(0, 0, hint->width(), hint->height())) : QRectF{};
                 boundedHints = boundedHints && hint && rect.left() >= 0 && rect.right() <= window.width() + 1;
