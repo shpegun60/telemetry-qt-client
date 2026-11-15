@@ -260,9 +260,10 @@ int main(int argc, char** argv)
     const double narrow = share();
     std::printf("graph share: %.1f %% at 420x320\n", narrow * 100);
     check(narrow >= 0.75, "The graph takes most of a 420 x 320 dock");
-    check(item(window, QStringLiteral("plotPresetChoice")) && !item(window, QStringLiteral("plotPresets")) &&
-              std::abs(centreY(item(window, QStringLiteral("trendRunPicker"))) - centreY(item(window, QStringLiteral("plotPresetChoice")))) < 4,
-          "A narrow dock keeps one header row, the spans a list");
+    check(item(window, QStringLiteral("plotSpanButton")) && !item(window, QStringLiteral("plotPresets")) &&
+              item(window, QStringLiteral("plotMeasureToggle")) &&
+              std::abs(centreY(item(window, QStringLiteral("trendRunPicker"))) - centreY(item(window, QStringLiteral("plotSpanButton")))) < 4,
+          "A narrow dock keeps one header row, the spans folded into one button");
     check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")), "Compact screenshot saved");
     window->resize(960, 570);
 
