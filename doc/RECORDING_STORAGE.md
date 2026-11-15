@@ -46,6 +46,14 @@ asking the database for every sample.
 Keep the project on a local disk: the WAL and the lock files are not reliable in
 a network folder ([PROJECTS.md](PROJECTS.md#format-and-ownership)).
 
+A project may lie at any depth. On Windows the writer and the reader hand SQLite
+the database as an extended-length path (`\\?\C:\...`, `\\?\UNC\server\...`) in
+a URI that selects SQLite's `win32-longpath` VFS, and name the ownership lock the
+same way; a plain path stops working once the database or a sidecar passes 260
+characters, and QLockFile then leaves its lock behind. The user still sees the
+plain path. RecordingHistoryCheck records twice into a project whose root alone
+is past 260 characters and reads both runs back.
+
 Runs, admissions, field definitions, request completions and samples have
 separate identities. A field uses separate group/name strings and its native ID,
 scoped by run and admission. A schema fingerprint is not a physical device ID.
