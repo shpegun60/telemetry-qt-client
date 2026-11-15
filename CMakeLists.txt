@@ -10,13 +10,13 @@ set_property(GLOBAL PROPERTY AUTOGEN_TARGETS_FOLDER "Generated")
 # Check the complete desktop kit before downloading/building dependencies.
 find_package(Qt6 6.12 REQUIRED COMPONENTS
     Core
+    Concurrent
     Gui
     Network
     Qml
     Quick
     QuickControls2
-    Sql
-    Graphs)
+    Sql)
 # KDDockWidgets links Qt's private targets, which Qt ships as packages of their
 # own; one not found here, at the top, makes every executable warn "GuiPrivate
 # ... mentioned as a dependency ... but not declared".

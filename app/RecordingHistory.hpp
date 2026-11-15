@@ -30,11 +30,18 @@ struct HistoryRequest {
     // apply to RawRange, PlotRange and LatestPlot; a cursor query (Nearest,
     // AtOrBefore) always answers with its one exact point.
     enum class Shape { Points, Columns };
+    // How much of a PlotRange comes back: Envelope, a number's first, lowest,
+    // highest and last reading per bucket and every reading of a state;
+    // Every, every reading of either, with the gap events (the Trend's exact
+    // view of a short range); Changes, a state's readings that differ from the
+    // one before them, with the gap events (a long run's lane).
+    enum class Detail { Envelope, Every, Changes };
     QString projectRoot, relativeDatabase, runId;
     qint64 session = 0;
     qint64 field = 0; // the series: a Field's id, or a value's key above 2^32
     Mode mode = Mode::PlotRange;
     Shape shape = Shape::Points;
+    Detail detail = Detail::Envelope;
     qint64 fromNs = 0, throughNs = 0, cursorNs = 0, latestWindowNs = 10000000000LL;
     HistoryKey after;
     quint64 generation = 0; // host view/project generation, returned unchanged
@@ -45,6 +52,11 @@ struct HistorySeries {
     QString runId, sourceId, sourceConfidence, nativeSession, admission, group, name;
     QByteArray fingerprint;
     qint64 session = 0, runMonotonicOriginNs = 0, firstSampleNs = 0, lastSampleNs = 0;
+    // The run's start on this PC's clock (UTC ms at runMonotonicOriginNs: the
+    // anchor of every time of day), its state ("open" while written, "closed",
+    // or how it ended otherwise), and its session's start likewise.
+    qint64 runUtcMs = 0, sessionUtcMs = 0, sessionMonotonicNs = 0;
+    QString runState;
     bool hasSamples = false;
     qint64 field = 0;
     quint32 endpoint = 0;

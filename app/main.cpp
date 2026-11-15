@@ -3,6 +3,7 @@
 #include "App.hpp"
 
 #include <QtCore/QCommandLineParser>
+#include <QtCore/QStandardPaths>
 #include <QtGui/QGuiApplication>
 #include <cstdio>
 
@@ -25,13 +26,15 @@ int main(int argc, char** argv)
     const QCommandLineOption layoutOption(QStringLiteral("layout-file"),
         QStringLiteral("Use this layout file when no project is selected"), QStringLiteral("path"));
     const QCommandLineOption projectOption(QStringLiteral("project"),
-        QStringLiteral("Open this project folder"), QStringLiteral("folder"));
-    const QCommandLineOption createProjectOption(QStringLiteral("create-project"),
-        QStringLiteral("Create a project in this folder"), QStringLiteral("folder"));
-    arguments.addOptions({hostOption, portOption, connectOption, layoutOption, projectOption, createProjectOption});
+        QStringLiteral("Open this project: its .tproj file, or the folder that holds it"), QStringLiteral("project"));
+    arguments.addOptions({hostOption, portOption, connectOption, layoutOption, projectOption});
+    // A double-clicked .tproj arrives as the one argument: a window per project.
+    arguments.addPositionalArgument(QStringLiteral("project"),
+        QStringLiteral("Open this project: its .tproj file, or the folder that holds it"), QStringLiteral("[project]"));
     arguments.process(application);
-    if (arguments.isSet(projectOption) && arguments.isSet(createProjectOption)) {
-        std::fprintf(stderr, "Choose --project or --create-project, not both\n");
+    const auto positional = arguments.positionalArguments();
+    if (positional.size() > 1 || (!positional.isEmpty() && arguments.isSet(projectOption))) {
+        std::fprintf(stderr, "Give one project: as the argument or with --project\n");
         return 2;
     }
     bool portOk = false;
@@ -51,12 +54,18 @@ int main(int argc, char** argv)
     }
     options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
-    options.createProject = arguments.isSet(createProjectOption);
-    options.projectFolder = arguments.value(options.createProject ? createProjectOption : projectOption);
+    options.project = positional.isEmpty() ? arguments.value(projectOption) : positional.first();
+    // Recent projects: the one setting kept outside a project, paths and times only.
+    options.recentProjectsFile = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
+                                 QStringLiteral("/recent-projects.ini");
     telemetry_client::App app(options);
     if (!app.load()) {
         for (const auto& error : app.errors())
             std::fprintf(stderr, "%s\n", qPrintable(error));
+        // A project already open in another window, or not there: said in a
+        // window of its own until it is closed, and no empty main window.
+        if (app.showStartProblem())
+            application.exec();
         return 1;
     }
     return application.exec();

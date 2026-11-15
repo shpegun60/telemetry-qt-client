@@ -77,8 +77,8 @@ bool runProjectCloseCheck(telemetry_client::App& app, QQuickWindow& window, cons
     auto* root = app.root();
     if (!check(!app.project().active() && app.workspaceState().savedPath(QStringLiteral("measure")).isEmpty(),
                "startup has no project or implicit saved layout path")) return false;
-    const auto projectFolder = QDir(folder).filePath(QStringLiteral("close-project"));
-    if (!check(call(root, "activateProject", projectFolder, true).toBool() &&
+    const auto projectFile = QDir(folder).filePath(QStringLiteral("close-project/close-project.tproj"));
+    if (!check(call(root, "activateProject", projectFile, true).toBool() &&
                await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }),
                "create project after startup through the real QML workflow")) return false;
     const auto note = app.project().filePath(QStringLiteral("files/note.txt"));
@@ -102,15 +102,15 @@ bool runProjectCloseCheck(telemetry_client::App& app, QQuickWindow& window, cons
           "Cancel preserves the document, disk bytes and every dock placement");
     if (!check(content->save().isEmpty(), "save the editor copy before testing metadata failure")) return false;
 
-    const auto manifest = app.project().filePath(QStringLiteral(".telemetry/project.json"));
+    const auto manifest = app.project().file();
     const auto backup = app.project().filePath(QStringLiteral(".telemetry/close-backup.json"));
     const auto priorManifest = read(manifest);
-    if (!check(QFile::rename(manifest, backup) && QDir().mkpath(manifest), "prepare actual metadata publication refusal")) return false;
+    if (!check(QFile::rename(manifest, backup) && QDir().mkpath(manifest), "prepare actual project file refusal: a folder where the file was")) return false;
     const auto beforeFailure = placements(root);
-    auto* error = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+    auto* error = root->findChild<QObject*>(QStringLiteral("projectMissingDialog"));
     check(!window.close() && window.isVisible() && error &&
           await([&] { return error->property("visible").toBool(); }) && !root->property("quitting").toBool(),
-          "failed project save refuses native Close and reports the error");
+          "a project file gone refuses native Close and asks Project file missing");
     check(placements(root) == beforeFailure && app.openFiles().count() == 1,
           "failed metadata save does not tear down docks or local documents");
     if (!check(QDir().rmdir(manifest) && QFile::rename(backup, manifest) && read(manifest) == priorManifest,

@@ -17,6 +17,9 @@ Dialog {
     // asks for it, which renames it when nothing in it is open, and says
     // whether it now carries the device's name.
     property var folderAfter: function() { return ({ name: "", followed: false }) }
+    // The workspace's history (UR-1): a rename is never a step; the first
+    // Ctrl+Z after it says so.
+    property var history: null
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -66,6 +69,9 @@ Dialog {
             Qt.callLater(settleFocus)
             return
         }
+        if (history)
+            history.noteIrreversible(qsTr("Renaming the device to %1 is not undone; rename it again to go back.")
+                                     .arg(typed))
         running = true
     }
     // Where its folder is now: named after it, or as it was while something
@@ -74,8 +80,8 @@ Dialog {
         const folder = folderAfter()
         if (folder.name.length === 0)
             return ""
-        return folder.followed ? qsTr("Its folder here is now %1.").arg(folder.name)
-                               : qsTr("Its folder here stays %1 while something in it is open; it is still found by its ID.").arg(folder.name)
+        return folder.followed ? qsTr("Its folder in the project is now %1.").arg(folder.name)
+                               : qsTr("Its folder in the project stays %1 while something in it is open; it is still found by its ID.").arg(folder.name)
     }
     // Back to the field after a failure; to Close after a rename.
     function settleFocus() {

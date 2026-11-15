@@ -15,6 +15,8 @@ FocusScope {
     property Action newProjectAction
     property Action openProjectAction
     property Action settingsProjectAction
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     signal localFileRequested(string localFile)
     signal showInFolderRequested(string localPath)
     property int modelRevision: 0
@@ -49,6 +51,14 @@ FocusScope {
         if (["txt", "log", "md", "ini", "yaml", "yml", "xml", "conf"].indexOf(suffix) >= 0)
             return "fileText"
         return "file"
+    }
+    // "12:04", with the date when not today.
+    function timeText(when) {
+        if (!when || !(when instanceof Date) || isNaN(when.getTime()))
+            return ""
+        return when.toDateString() === new Date().toDateString()
+               ? when.toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+               : when.toLocaleString(Qt.locale(), Locale.ShortFormat)
     }
     function checkedContextPath() {
         const revision = modelRevision
@@ -85,9 +95,17 @@ FocusScope {
         visible: !panel.project.active
         Label {
             Layout.fillWidth: true
-            text: qsTr("Choose a project folder.")
+            text: qsTr("Open a project to keep files and recordings.")
             wrapMode: Text.Wrap
             color: Theme.textSecondary
+        }
+        RecentProjectRows {
+            objectName: "projectExplorerRecent"
+            Layout.fillWidth: true
+            visible: count > 0
+            projects: panel.recentProjects
+            shown: 3
+            onOpenRequested: function(path) { panel.recentProjectRequested(path) }
         }
         LinkButton {
             objectName: "projectExplorerNew"
@@ -109,7 +127,7 @@ FocusScope {
         anchors.margins: Type.padding
         visible: panel.project.active && !(panel.importer && panel.importer.active) &&
                  (!panel.projectFiles.ready || panel.entryCount === 0)
-        text: panel.projectFiles.ready ? qsTr("The project folder is empty.") : qsTr("Reading project files…")
+        text: panel.projectFiles.ready ? qsTr("Nothing in the project yet.") : qsTr("Reading project files…")
         wrapMode: Text.Wrap
         color: Theme.textSecondary
     }
@@ -161,6 +179,13 @@ FocusScope {
             readonly property string name: model && typeof model.name === "string" ? model.name : ""
             readonly property bool directory: !!model && model.directory === true
             readonly property string relativePath: model && typeof model.relativePath === "string" ? model.relativePath : ""
+            // A device's file saved here differently from its bytes as read (FL-1e).
+            readonly property real deviceDiffers: model && typeof model.deviceDiffers === "number" ? model.deviceDiffers : 0
+            readonly property var deviceReadAt: model ? model.deviceReadAt : null
+            readonly property string differsTip: deviceDiffers <= 0 ? ""
+                : deviceDiffers === 1
+                  ? qsTr("This copy differs from the device's file as read at %1: 1 byte. Open it to write or restore.").arg(panel.timeText(deviceReadAt))
+                  : qsTr("This copy differs from the device's file as read at %1: %L2 bytes. Open it to write or restore.").arg(panel.timeText(deviceReadAt)).arg(deviceDiffers)
             implicitWidth: tree.width
             implicitHeight: Type.rowHeight
             indentation: Type.iconSize + Type.spacing
@@ -184,11 +209,26 @@ FocusScope {
                     color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.textSecondary
                 }
                 Label {
+                    id: nameLabel
                     Layout.fillWidth: true
                     text: localRow.name
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.textPrimary
+                    // Room for the mark, which stands right after the name.
+                    rightPadding: deviceMark.visible ? deviceMark.implicitWidth + Type.tight : 0
+                    // A device's file saved here differently from its bytes as read.
+                    Label {
+                        id: deviceMark
+                        objectName: "projectFileDeviceDiffers"
+                        visible: localRow.deviceDiffers > 0
+                        x: nameLabel.leftPadding + Type.tight
+                           + Math.min(nameLabel.implicitWidth - nameLabel.leftPadding - nameLabel.rightPadding,
+                                      nameLabel.width - nameLabel.leftPadding - nameLabel.rightPadding)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\u2260"  // untranslated: a sign, the same in every language
+                        color: localRow.highlighted && tree.activeFocus ? Theme.selectedForeground : Theme.info
+                    }
                 }
             }
             onDoubleClicked: if (!directory) panel.activate(row)
@@ -198,8 +238,10 @@ FocusScope {
             }
             ToolTip.visible: hovered
             ToolTip.delay: 600
-            ToolTip.text: relativePath
-            Accessible.name: directory ? qsTr("%1, folder").arg(name) : name
+            ToolTip.text: differsTip.length > 0 ? qsTr("%1\n%2").arg(relativePath).arg(differsTip) : relativePath
+            Accessible.name: directory ? qsTr("%1, folder").arg(name)
+                           : deviceDiffers > 0 ? qsTr("%1, differs from the device's").arg(name) : name
+            Accessible.description: differsTip
         }
         ScrollBar.vertical: ScrollBar {}
         Connections {

@@ -1,7 +1,7 @@
 # Qt Creator setup
 
 Install Qt 6.12 desktop, its matching compiler, CMake and Ninja with Qt Online
-Installer. The client needs Qt Graphs and Qt Sql as well as Qt Quick. On Windows,
+Installer. The client needs Qt Sql as well as Qt Quick. On Windows,
 the Qt 6.12.0 MinGW binaries used here were built with MinGW 15.1.0 64-bit.
 
 1. Open the client's root `CMakeLists.txt` in Qt Creator.

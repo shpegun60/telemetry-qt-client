@@ -6,10 +6,9 @@
 The build directory must hold telemetry-qt-client-checks and
 telemetry-demo-device (TELEMETRY_CLIENT_BUILD_CHECKS=ON). Every
 check starts its own disposable emulated device; nothing contacts real hardware.
-The full suite needs a desktop and a working Qt Graphs renderer. Use the native
-Windows platform, or a real/Xvfb display on Linux. Do not force the offscreen
-platform or a Qt Quick backend that cannot render Graphs: the suite also checks
-floating-window activation and rendered frames.
+The full suite needs a desktop. Use the native Windows platform, or a
+real/Xvfb display on Linux. Do not force the offscreen platform: the suite also
+checks floating-window activation and rendered frames.
 Exit code 0 only when every check passed.
 """
 import argparse
@@ -125,27 +124,32 @@ def main() -> int:
             [checks, '--endpoint-selection-ui-check']),
         run('Details: client style, unread schema, request/response geometry and one Service',
             [program(arguments.build, 'telemetry-details-ui-checks'), output / 'details-ui']),
-        run('Project storage: paths, atomic metadata and one writer',
+        run('Project file: the .tproj in its folder, New, Open, rename and one writer',
             [program(arguments.build, 'telemetry-project-state-checks')]),
+        run('Project conversion: older projects once, safe to repeat or interrupt, a deep recording kept',
+            [program(arguments.build, 'telemetry-project-migration-checks')]),
         run('Project import: asynchronous copy, cancellation and shutdown',
             [program(arguments.build, 'telemetry-project-import-checks')]),
+        run('Save project as: a whole copy, its exclusions, Cancel and a failed read leaving nothing, a deep target',
+            [program(arguments.build, 'telemetry-project-copy-checks')]),
         run('Recording storage: exact samples, bounded backpressure and transactions',
             [program(arguments.build, 'telemetry-recording-store-checks')]),
         run('History queries: bounded catalog, envelopes, exact cursor and cancellation',
             [program(arguments.build, 'telemetry-recording-history-checks')]),
-        run('History presentation: bounded queries, live tail, exact cursor and saved selection',
-            [program(arguments.build, 'telemetry-history-view-checks')]),
+        run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
+            [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',
             [program(arguments.build, 'telemetry-watch-recording-checks'), output / 'watch-recording']),
         run('Recording window: project choice, native Start/Stop and close after flush',
             [checks, '--recording-window-check']),
-        run('History plot: native zoom, pan, exact cursor, gaps and resize geometry',
-            [program(arguments.build, 'telemetry-history-plot-checks'), output / 'history-plot']),
-        run('History composition: follow, local viewport and exact recording state',
+        run('Trend composition: one header row, run picker, + Value, empty states, narrow docks',
             [program(arguments.build, 'telemetry-history-content-checks'), output / 'history-content']),
-        run('History multiseries: real SQLite, production QML, legend and exact cursor',
+        run('Trend analysis: real SQLite on the component of the Plot, Measure, copy, box zoom, find, saved Trend',
             [program(arguments.build, 'telemetry-history-multi-checks'), output / 'history-multi']),
-        run('Project window: files, settings, import, saved state and switching', [checks, '--project-check']),
+        run('Project window: New and Open, conversion, rename, files, import, saved state and switching',
+            [checks, '--project-check']),
+        run('Project at start: one open elsewhere is refused in its own window, no main window',
+            [checks, '--project-start-check']),
         run('Project presentation: saved watch names, local documents and admission',
             [checks, '--project-presentation-check']),
         run('Project native Close: cancellation, refused save and pre-teardown layout',
@@ -154,7 +158,7 @@ def main() -> int:
             [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
-        run('File lifecycle: Files buttons say why not; descriptor in words; protocol files read-only; replace asked',
+        run('File lifecycle: Files buttons say why not; descriptor in words; protocol files read-only; replace asked; state line and marks; firmware changed',
             [checks, '--file-lifecycle-check', '--screenshot', output / 'file-lifecycle.png']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
         with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),

@@ -18,6 +18,9 @@ Rectangle {
     property Action newProjectAction
     property Action openProjectAction
     property Action settingsProjectAction
+    // RecentProjects, shown while no project is open.
+    property QtObject recentProjects: null
+    signal recentProjectRequested(string path)
     property real projectFraction: 0.5
     signal localFileRequested(string localFile)
     signal downloadRequested(var selection)
@@ -26,6 +29,12 @@ Rectangle {
     signal showInFolderRequested(string localPath)
     color: Theme.surfaceWindow
 
+    function fileName(path) {
+        return String(path).substring(String(path).lastIndexOf("/") + 1)
+    }
+    function nativePath(path) {
+        return Qt.platform.os === "windows" ? String(path).split("/").join("\\") : String(path)
+    }
     function applyProportion() {
         if (!sections.resizing && projectSection.expanded && deviceSection.expanded && sections.height > 0)
             projectSection.SplitView.preferredHeight = projectFraction * sections.height
@@ -61,6 +70,8 @@ Rectangle {
             title: qsTr("Project")
             subtitle: explorer.importing ? qsTr("Importing… %1%").arg(Math.round(explorer.importer.progress * 100))
                      : explorer.project.active ? explorer.project.name : ""
+            subtitleTip: explorer.project.active ? qsTr("%1 in %2").arg(explorer.fileName(explorer.project.file))
+                                                       .arg(explorer.nativePath(explorer.project.rootPath)) : ""
             countText: explorer.project.active ? String(projectTree.entryCount) : ""
             SplitView.minimumHeight: expanded ? headerHeight + 3 * Type.rowHeight : headerHeight
             SplitView.maximumHeight: expanded ? Infinity : headerHeight
@@ -95,10 +106,10 @@ Rectangle {
                     height: Type.rowHeight
                     implicitWidth: Type.rowHeight
                     iconName: "folder"
-                    text: qsTr("Show the project folder")
+                    text: qsTr("Show the project file in its folder")
                     enabled: explorer.project.active
                     disabledReason: qsTr("no project open")
-                    onClicked: explorer.showInFolderRequested(explorer.project.rootPath)
+                    onClicked: explorer.showInFolderRequested(explorer.project.file)
                 },
                 IconToolButton {
                     objectName: "projectFilesRefresh"
@@ -121,6 +132,8 @@ Rectangle {
                 newProjectAction: explorer.newProjectAction
                 openProjectAction: explorer.openProjectAction
                 settingsProjectAction: explorer.settingsProjectAction
+                recentProjects: explorer.recentProjects
+                onRecentProjectRequested: function(path) { explorer.recentProjectRequested(path) }
                 onLocalFileRequested: function(localFile) { explorer.localFileRequested(localFile) }
                 onShowInFolderRequested: function(localPath) { explorer.showInFolderRequested(localPath) }
             }

@@ -1,6 +1,7 @@
 // Rebind project names to current metadata, without requests or another queue. MIT.
 #include "ProjectPresentation.hpp"
 #include "ProjectState.hpp"
+#include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/FileContent.hpp>
@@ -337,7 +338,11 @@ bool ProjectPresentation::restoreFiles()
         }
         // Reopening an existing document would reload its local bytes. Leave
         // every already-open editor, including its unsaved changes, untouched.
-        if (files_->rowOf(local) < 0) files_->open(local, document.value(QStringLiteral("devicePath")).toString());
+        // A copy of a device's file saved before it was opened as one is that
+        // file still: its record names the device's path (FL-1e).
+        auto device = document.value(QStringLiteral("devicePath")).toString();
+        if (device.isEmpty()) device = ux::DeviceBytes::devicePathOf(local);
+        if (files_->rowOf(local) < 0) files_->open(local, device);
         if (!alive || !usable() || generation_ != generation) return false;
     }
     return true;

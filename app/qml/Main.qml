@@ -1,6 +1,7 @@
 // Telemetry Client window: the header, the menus, and the reusable Telemetry UX
 // panels in movable docks. The connection's state and actions live in
 // connection/ConnectionController.qml. Design: doc/WINDOW_DESIGN.md. MIT.
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -13,6 +14,7 @@ import "connection"
 ApplicationWindow {
     id: window
     readonly property QtObject activeProject: project
+    readonly property QtObject recentList: recentProjects
     readonly property QtObject localProjectFiles: projectFiles
     readonly property QtObject remoteFiles: deviceFiles
     readonly property QtObject transfersModel: fileTransfers
@@ -85,17 +87,32 @@ ApplicationWindow {
         ]
     }
 
+    // The window's one Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z (UR-1): it takes a step
+    // of the history the keys were last in - a file's in its Viewer, else the
+    // workspace's - and says what it did once; the status line shows the words
+    // when no panel's notice does.
+    UndoRouter {
+        id: undoRouter
+        objectName: "undoRouter"
+        workspace: workspaceHistory
+        onAnnounced: function(text, noticed) {
+            if (!noticed)
+                statusBar.say(text)
+        }
+    }
+
     WorkspaceActions {
         id: workspaceActions
         controller: connectionController
         session: connection
         provider: device
+        router: undoRouter
         zoom: uiZoom
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject
         projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
-                     || projectRecordings.clearing
+                     || projectRecordings.clearing || projectCopy.active
         recordings: projectRecordings
         watchOperationActive: watchRecording.busy
         watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
@@ -103,6 +120,8 @@ ApplicationWindow {
         onNewProjectRequested: window.chooseProject(true)
         onOpenProjectRequested: window.chooseProject(false)
         onSaveProjectRequested: window.saveProject()
+        onSaveProjectAsRequested: window.saveProjectAs()
+        onCloseProjectRequested: window.closeProject(false)
         onProjectSettingsRequested: projectSettings.open()
         onClearRecordingsRequested: clearRecordings.ask()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
@@ -197,9 +216,17 @@ ApplicationWindow {
                 stopHandler: function() { window.stopRecordedWatch() }
             }
             ToolSeparator {}
-            // The Viewer's file in front: Edit, Save, Write to the device, Undo, Redo.
+            // Undo and Redo for the history the keys were last in, then the
+            // Viewer's file in front: Edit, Save, Write to the device.
+            UndoButtons {
+                objectName: "windowUndoButtons"
+                router: undoRouter
+            }
             FileEditTools {
                 objectName: "windowEditTools"
+                // Keys brought here by Tab stay with the file in front.
+                UndoScope.history: window.frontViewer && window.frontViewer.content
+                                   ? window.frontViewer.content.history : null
                 viewer: window.frontViewer
                 writeBlocked: deviceWriter.blocked(window.frontViewer)
                 writing: window.uploading(window.frontViewer)
@@ -220,7 +247,7 @@ ApplicationWindow {
 
     menuBar: AppMenuBar {
         controller: connectionController
-        history: workspaceHistory
+        router: undoRouter
         session: connection
         provider: device
         commands: workspaceActions
@@ -241,6 +268,8 @@ ApplicationWindow {
         onDeviceFolderRequested: window.showDeviceFolder()
         onAboutRequested: about.open()
         onExitRequested: window.close()
+        recentProjects: window.recentList
+        onRecentProjectRequested: function(path) { window.openRecent(path) }
     }
 
     footer: StatusBar {
@@ -263,6 +292,7 @@ ApplicationWindow {
     RenameDevice {
         id: renameDevice
         session: connection
+        history: workspaceHistory
         folderAfter: function() {
             const folder = window.deviceFolder()
             const name = folder.substring(folder.lastIndexOf("/") + 1)
@@ -316,7 +346,13 @@ ApplicationWindow {
                     anchors.fill: parent
                     controller: connectionController
                     session: connection
+                    project: window.activeProject
+                    projects: window.recentList
+                    projectConnection: window.projectConnection
+                    newProjectAction: workspaceActions.newProjectAction
+                    openProjectAction: workspaceActions.openProjectAction
                     visible: !connection.ready && !connection.filesOnly && device.watchCount === 0
+                    onProjectRequested: function(path) { window.openRecent(path) }
                 }
                 ColumnLayout {
                     objectName: "filesOnlyCard"
@@ -441,7 +477,7 @@ ApplicationWindow {
                     width: parent.width - 2 * Type.groupSpacing
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
-                    visible: connection.filesOnly && !historyView.hasDatabase
+                    visible: connection.filesOnly && !recordedTraces.hasDatabase
                     // The Watchlist's card explains; the other docks say it once, quietly.
                     text: qsTr("No telemetry on this device.")
                     font.pointSize: Type.caption
@@ -457,7 +493,16 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(300, 200)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                EndpointPanel { anchors.fill: parent; visible: !connection.filesOnly; provider: device; framed: false }
+                // What Details sends is not undone: Ctrl+Z here says so (UR-1).
+                EndpointPanel {
+                    id: detailsPanel
+                    objectName: "detailsPanel"
+                    anchors.fill: parent
+                    visible: !connection.filesOnly
+                    provider: device
+                    framed: false
+                    UndoScope.refusal: detailsPanel.undoRefusal
+                }
                 Label {
                     objectName: "filesOnlyDetailsHint"
                     anchors.centerIn: parent
@@ -490,14 +535,20 @@ ApplicationWindow {
                 property var kddockwidgets_min_size: Qt.size(560, 300)
                 anchors.fill: parent
                 color: Theme.surfaceWindow
+                // A second device: nothing here is a step of the workspace,
+                // and Ctrl+Z does nothing (UR-1).
+                UndoScope.inert: true
                 SplitView {
                     anchors.fill: parent
                     orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
                     EndpointTreePanel {
                         id: compareTreePanel
+                        objectName: "compareTreePanel"
                         selectionHandler: function(index) { return compareEndpointSelection.request(index) }
                         framed: false
                         openOnLoad: false
+                        // Its Watchlist is not the one on screen: no watching here.
+                        watchBoxes: false
                         SplitView.preferredWidth: 240
                         SplitView.preferredHeight: 230
                         SplitView.minimumWidth: 220
@@ -563,6 +614,8 @@ ApplicationWindow {
                 newProjectAction: workspaceActions.newProjectAction
                 openProjectAction: workspaceActions.openProjectAction
                 settingsProjectAction: workspaceActions.projectSettingsAction
+                recentProjects: window.recentList
+                onRecentProjectRequested: function(path) { window.openRecent(path) }
                 onDownloadRequested: function(selection) { window.downloadFiles(selection) }
                 onOpenRequested: function(file) { window.openDeviceFile(file) }
                 onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
@@ -679,7 +732,7 @@ ApplicationWindow {
                                         if (theirs.length < k || theirs[theirs.length - k] !== folder)
                                             return folder
                                     }
-                                    return devicePath.length > 0 ? qsTr("device") : qsTr("here")
+                                    return devicePath.length > 0 ? qsTr("device") : qsTr("project")
                                 }
                                 // Room for the tab's × at its end.
                                 rightPadding: closeTab.width + 8
@@ -750,18 +803,27 @@ ApplicationWindow {
                                 // file's in its tab's menu (a right click, or the Menu key).
                                 editToolsShown: false
                                 menuButtonShown: false
-                                reloadable: deviceFiles.available && content.devicePath.length > 0
+                                // Its device is the one connected: a copy of another
+                                // device's file is not read again from this one.
+                                deviceConnected: deviceFiles.available && window.ofConnectedDevice(content.localFile)
+                                reloadable: deviceConnected && content.devicePath.length > 0
+                                readOnlyNote: window.readOnlyNote(content)
                                 onReloadRequested: window.reopenDeviceFile(content.devicePath)
                                 onCancelRequested: window.closeViewerTab(index)
                                 onOpenExternallyRequested: function(localFile) {
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
                                 }
                                 onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
-                                onSaveAsRequested: function(localFile) { window.saveViewerFileAs(localFile) }
                                 onCloseRequested: window.closeViewerTab(index)
                                 // Open with ▸ Another program: once read, handed over.
                                 onReadyChanged: if (ready && window.takeExternal(content.localFile))
                                     Qt.openUrlExternally(fileTransfers.urlOfLocalFile(content.localFile))
+                                // While the copy is written to the device its steps wait (UR-1).
+                                Binding {
+                                    target: content
+                                    property: "writing"
+                                    value: fileTransfers.activeCount >= 0 && fileTransfers.uploading(content.localFile)
+                                }
                             }
                         }
                     }
@@ -860,6 +922,7 @@ ApplicationWindow {
         // left unrestored would be saved empty over its own state on close.
         if (!workspaceState.initialize() && workspaceState.error.length > 0)
             window.problemsModel.raise("workspace.layout", 1, qsTr("Workspace"), workspaceState.error, "")
+        window.showProjectAlone()
         if (project.active)
             window.restoreProject()
     }
@@ -987,6 +1050,8 @@ ApplicationWindow {
                 showDock(filesDock)
         } else if (key === "workspace.layout" || key === "project.restore") {
             showDock(logDock)
+        } else if (key === "project.alone") {
+            showDock(filesDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
         }
@@ -1015,6 +1080,7 @@ ApplicationWindow {
             if (id.length === 0)
                 return
             const local = fileTransfers.localFileAt(row)
+            window.copiesChanged(local)
             const key = "transfer:" + id
             if (state === 4)
                 window.problemsModel.raise(key, 2, qsTr("Transfers"),
@@ -1092,31 +1158,69 @@ ApplicationWindow {
         if (project.active) return true
         afterProjectOpened = continuation
         afterProjectKeepsWatch = keepsWatch === true
+        projectRequired.polling = keepsWatch === true
         projectRequired.open()
         return false
     }
+    // A recent project: opened, or, when its file is not there, the question
+    // what to do about it.
+    function openRecent(path) {
+        projectRequired.close()
+        if (!recentProjects.exists(path)) {
+            projectNotFound.ask(path)
+            return false
+        }
+        return window.openProject(path)
+    }
+    // New: the in-app dialog (a name, a location, the file they make). Open:
+    // the system's dialog, for a .tproj or an older project's project.json.
     function chooseProject(creating) {
         projectRequired.close()
-        projectFolderDialog.creating = creating
-        if (project.active)
-            projectFolderDialog.currentFolder = fileTransfers.urlOfLocalFile(project.rootPath)
-        projectFolderDialog.open()
+        if (creating) {
+            newProjectDialog.show(window.newProjectLocation())
+        } else {
+            if (project.active)
+                openProjectDialog.currentFolder = fileTransfers.urlOfLocalFile(window.parentFolder(project.rootPath))
+            openProjectDialog.open()
+        }
     }
-    function activateProject(folder, creating) {
+    function parentFolder(path) {
+        const parent = String(path).substring(0, String(path).lastIndexOf("/"))
+        return parent.endsWith(":") || parent.length === 0 ? parent + "/" : parent
+    }
+    // Where New offers to put a project: beside the one in use, else Documents.
+    function newProjectLocation() {
+        return project.active ? window.parentFolder(project.rootPath)
+                              : fileTransfers.localFileOf(StandardPaths.writableLocation(StandardPaths.DocumentsLocation))
+    }
+    // A project from before the file asks once before it is converted; the
+    // command line converts without asking, and the Log says so.
+    function openProject(path) {
+        const older = project.olderProject(path)
+        if (typeof older.name === "string") {
+            convertProject.path = path
+            convertProject.name = older.name
+            convertProject.fileName = older.fileName
+            convertProject.open()
+            return false
+        }
+        return activateProject(path, false)
+    }
+    function activateProject(path, creating) {
         if (projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
-            if (project.active && !window.saveProject()) return
+            if (project.active && !window.saveProjectThen(function() { window.activateProject(path, creating) })) return
             window.projectChanging = true
-            const opened = creating ? project.create(folder) : project.open(folder)
+            const opened = creating ? project.create(path) : project.open(path)
             if (!opened) {
                 window.projectChanging = false
                 window.projectProblem(project.error)
@@ -1145,8 +1249,33 @@ ApplicationWindow {
         return true
     }
     function saveProject() {
+        return saveProjectThen(null)
+    }
+    // afterMissing: what to do once the project is closed without saving, when
+    // its file turns out to be gone (the window close, a switch).
+    function saveProjectThen(afterMissing) {
         if (!project.active) return true
         if (projectChanging || projectImport.active) return false
+        if (project.fileMissing()) {
+            projectMissing.ask(typeof afterMissing === "function" ? afterMissing : null)
+            return false
+        }
+        const state = captureProjectState()
+        if (!state)
+            return false
+        if (!workspaceState.save()) {
+            projectProblem(workspaceState.error)
+            return false
+        }
+        if (!project.saveState(state)) {
+            projectProblem(project.error)
+            return false
+        }
+        return true
+    }
+    // The open project's state as the window shows it, for Save and Save as;
+    // null, with the problem shown, when it cannot be taken.
+    function captureProjectState() {
         const state = Object.assign({}, project.state)
         const viewModes = ({})
         for (let i = 0; i < viewerPages.count; ++i) {
@@ -1159,25 +1288,123 @@ ApplicationWindow {
         const presentation = projectPresentation.capture(viewModes)
         if (!presentation.watchlist || !presentation.openFiles) {
             projectProblem(projectPresentation.error)
-            return false
+            return null
         }
         Object.assign(state, presentation)
-        state.recordingView = historyView.capture()
+        state.recordingView = recordedTraces.capture()
         // The live Plot (LP-1f): the curves chosen, in order, and their looks.
         state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
         state.filesExplorer = filesExplorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
         state.currentPerspective = workspaceState.currentKey
-        if (!workspaceState.save()) {
-            projectProblem(workspaceState.error)
+        // The last connection made with this project open: never a secret,
+        // never connected by itself.
+        if (window.projectConnection)
+            state.connection = window.projectConnection
+        return state
+    }
+    // Save project as: a copy in a new folder, made off the window's thread;
+    // the window then works in the copy, and the project stays as it is.
+    property string copyTarget: ""
+    function saveProjectAs() {
+        if (!project.active || projectChanging) return false
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
-        if (!project.saveState(state)) {
-            projectProblem(project.error)
-            return false
+        const ask = function() {
+            newProjectDialog.showSaveAs(window.parentFolder(project.rootPath), qsTr("%1 copy").arg(project.name))
         }
+        const names = openFiles.modifiedNames()
+        if (names.length > 0)
+            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
+                               function() { openFiles.discardAll() }, ask)
+        else ask()
         return true
+    }
+    function copyProject(file, leaveRecordingsOut) {
+        if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            return false
+        }
+        const state = captureProjectState()
+        if (!state) return false
+        // Saved first, unless its file is gone: then the copy is the way out.
+        if (!project.fileMissing() && (!workspaceState.save() || !project.saveState(state))) {
+            projectProblem(workspaceState.error.length > 0 ? workspaceState.error : project.error)
+            return false
+        }
+        // The history's database closes while it is copied.
+        recordedTraces.restore(({}))
+        window.copyTarget = file
+        if (!projectCopy.start(file, state, leaveRecordingsOut)) {
+            recordedTraces.restore(state.recordingView || ({}))
+            projectProblem(projectCopy.error)
+            return false
+        }
+        copyProgress.open()
+        return true
+    }
+    property bool closingAfterCopy: false
+    Connections {
+        target: projectCopy
+        function onFinished(file, error, cancelled) {
+            copyProgress.close()
+            const folder = window.nativePath(window.parentFolder(String(window.copyTarget).replace(/\\/g, "/")))
+            // Made: the window works in the copy now, unless it is closing.
+            if (file.length > 0 && !window.closingAfterCopy) {
+                const open = function() { window.activateProject(file, false) }
+                if (project.fileMissing()) window.closeProject(true, open)
+                else open()
+                return
+            }
+            if (project.active)
+                recordedTraces.restore(project.state.recordingView || ({}))
+            if (cancelled) {
+                window.logEvent(qsTr("Save as cancelled. Nothing was left in %1.").arg(folder), false, qsTr("Project"))
+            } else if (error.length > 0) {
+                window.logEvent(error, true, qsTr("Project"))
+                if (!window.closingAfterCopy) window.projectProblem(error)
+            }
+            if (window.closingAfterCopy) {
+                window.closingAfterCopy = false
+                Qt.callLater(window.close)
+            }
+        }
+    }
+    Dialog {
+        id: copyProgress
+        objectName: "copyProgressDialog"
+        title: qsTr("Saving a copy of %1").arg(project.name)
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        contentItem: ColumnLayout {
+            spacing: Type.padding
+            Label {
+                objectName: "copyProgressText"
+                Layout.fillWidth: true
+                text: qsTr("Copying %1 of %2").arg(projectCopy.sizeText(projectCopy.copied))
+                                            .arg(projectCopy.sizeText(projectCopy.total))
+                textFormat: Text.PlainText
+            }
+            ProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: Math.max(1, projectCopy.total)
+                value: projectCopy.copied
+            }
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "copyProgressCancel"
+                text: projectCopy.cancelling ? qsTr("Cancelling…") : qsTr("Cancel")
+                enabled: !projectCopy.cancelling
+                onClicked: projectCopy.cancel()
+            }
+        }
     }
     // The Device tree's values as a project saved them; off when it did not,
     // and an interval outside 1 to 10 s is not taken.
@@ -1196,10 +1423,11 @@ ApplicationWindow {
     function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
+        restoreProjectConnection(state.connection)
         filesExplorer.restoreState(state.filesExplorer)
         restoreDevicePreviews(state.devicePreviews)
-        if (!historyView.restore(state.recordingView || ({})))
-            projectProblem(historyView.error)
+        if (!recordedTraces.restore(state.recordingView || ({})))
+            projectProblem(recordedTraces.error)
         if (keepCurrentWatch === true) {
             // A new project adopts the Fields already chosen by its user. It
             // must not clear them in the middle of Start -> Choose project.
@@ -1237,28 +1465,273 @@ ApplicationWindow {
         const live = projectPresentation.capture(({}))
         return live.watchlist ? Object.assign({}, state, { watchlist: live.watchlist }) : state
     }
-    FolderDialog {
-        id: projectFolderDialog
-        objectName: "projectFolderDialog"
-        property bool creating: false
-        title: creating ? qsTr("Choose a folder for the new project") : qsTr("Open a project folder")
-        onAccepted: window.activateProject(fileTransfers.localFileOf(selectedFolder), creating)
+    // The connection last made with the open project: {method, settings,
+    // label}, saved with it and selected when it opens; nothing connects.
+    property var projectConnection: null
+    // A device given on the command line is selected over the project's, once.
+    property bool keepStartSelection: !!(startSelection && startSelection.method)
+    function restoreProjectConnection(saved) {
+        const valid = !!saved && typeof saved === "object" && typeof saved.method === "string" &&
+                      !!saved.settings && typeof saved.settings === "object" &&
+                      connectionController.methodById(saved.method) !== null
+        const active = connectionController.activeMethod
+        projectConnection = valid ? { method: saved.method, settings: saved.settings,
+                                      label: typeof saved.label === "string" ? saved.label : "" }
+            // A project without one, opened while connected, keeps this one.
+            : connectionController.linkEstablished && active
+            ? { method: active.id, settings: connectionController.activeSettings,
+                label: active.label(connectionController.activeSettings) } : null
+        const keep = keepStartSelection
+        keepStartSelection = false
+        if (valid && !keep && !connectionController.linkBusy)
+            connectionController.select(projectConnection.method, projectConnection.settings)
+    }
+    Connections {
+        target: connectionController
+        function onRemembered(method, settings, label) {
+            if (project.active)
+                window.projectConnection = { method: method, settings: settings, label: label }
+        }
+    }
+    // Close project: the window as without one. Its documents close and its
+    // Watchlist, Plot and history go with it; a connected device stays.
+    // withoutSaving: its file is gone (Project file missing). after: what
+    // waited for the project to close.
+    function closeProject(withoutSaving, after) {
+        if (!project.active || projectChanging) return false
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            return false
+        }
+        const finish = function() {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+                window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+                return
+            }
+            if (withoutSaving !== true && !window.saveProjectThen(function() { window.closeProject(true, after) })) return
+            window.projectChanging = true
+            while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            window.deviceVersions = ({})
+            window.externalPending = ({})
+            window.chosenDownloadFolder = ""
+            project.close()
+            device.clearWatch()
+            restoreLivePlot(({}))
+            restoreDevicePreviews(({}))
+            filesExplorer.restoreState(({}))
+            window.projectConnection = null
+            window.projectChanging = false
+            if (typeof after === "function") Qt.callLater(after)
+        }
+        const names = openFiles.modifiedNames()
+        if (names.length > 0)
+            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
+                               function() { openFiles.discardAll() }, finish)
+        else finish()
+        return true
+    }
+    function nativePath(path) {
+        return Qt.platform.os === "windows" ? String(path).split("/").join("\\") : String(path)
+    }
+    NewProjectDialog {
+        id: newProjectDialog
+        project: window.activeProject
+        paths: window.transfersModel
+        copier: projectCopy
+        onCreateRequested: function(file) {
+            newProjectDialog.close()
+            window.activateProject(file, true)
+        }
+        onCopyRequested: function(file, leaveRecordingsOut) {
+            newProjectDialog.close()
+            window.copyProject(file, leaveRecordingsOut)
+        }
+        onOpenRequested: function(path) { window.openProject(path) }
+        onRejected: window.afterProjectOpened = null
+    }
+    FileDialog {
+        id: openProjectDialog
+        objectName: "openProjectDialog"
+        title: qsTr("Open project")
+        acceptLabel: qsTr("Open")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("Telemetry project (*.tproj)"), qsTr("Older Telemetry project (project.json)")]
+        onAccepted: window.openProject(fileTransfers.localFileOf(selectedFile))
         onRejected: window.afterProjectOpened = null
     }
     Dialog {
-        id: projectRequired
-        objectName: "projectRequiredDialog"
-        title: qsTr("Keep files in a project")
-        width: Math.min(420, window.width - 2 * Type.groupSpacing)
+        id: convertProject
+        objectName: "convertProjectDialog"
+        property string path: ""
+        property string name: ""
+        property string fileName: ""
+        title: qsTr("Convert an older project")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
         anchors.centerIn: Overlay.overlay
         modal: true
-        contentItem: Label { text: qsTr("Create or open a project to keep its files and working state together."); wrapMode: Text.Wrap }
+        contentItem: Label {
+            objectName: "convertProjectText"
+            text: qsTr("%1 was made by an earlier version. Opening it adds %2 to its folder; open the project from that file from now on. Earlier versions can no longer open it. Recordings and files stay where they are.")
+                  .arg(convertProject.name).arg(convertProject.fileName)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "convertProjectAccept"
+                text: qsTr("Convert and open")
+                highlighted: true
+                onClicked: {
+                    convertProject.close()
+                    window.activateProject(convertProject.path, false)
+                }
+            }
+            Button {
+                objectName: "convertProjectCancel"
+                text: qsTr("Cancel")
+                onClicked: convertProject.reject()
+            }
+        }
+        onRejected: window.afterProjectOpened = null
+    }
+    // Polling and files need a project: which one, naming what waits for it.
+    Dialog {
+        id: projectRequired
+        objectName: "projectRequiredDialog"
+        property bool polling: false
+        title: qsTr("Open a project first")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        contentItem: ColumnLayout {
+            spacing: Type.padding
+            Label {
+                objectName: "projectRequiredText"
+                Layout.fillWidth: true
+                text: projectRequired.polling
+                      ? qsTr("Polling records its values into a project. Open or create one, and polling starts.")
+                      : qsTr("Files you open or download are kept in a project. Open or create one, and the file opens.")
+                wrapMode: Text.Wrap
+            }
+            RecentProjectRows {
+                objectName: "projectRequiredRecent"
+                Layout.fillWidth: true
+                visible: count > 0
+                projects: window.recentList
+                shown: 5
+                onOpenRequested: function(path) { window.openRecent(path) }
+            }
+        }
         footer: DialogButtonBox {
             Button { text: qsTr("New project…"); onClicked: window.chooseProject(true) }
             Button { text: qsTr("Open project…"); onClicked: window.chooseProject(false) }
             Button { text: qsTr("Cancel"); onClicked: { window.afterProjectOpened = null; projectRequired.close() } }
         }
+        onAboutToShow: recentProjects.check()
         onRejected: window.afterProjectOpened = null
+    }
+    // A recent project whose file is not where it was.
+    Dialog {
+        id: projectNotFound
+        objectName: "projectNotFoundDialog"
+        property string path: ""
+        readonly property string fileName: path.substring(path.lastIndexOf("/") + 1)
+        readonly property string folder: window.nativePath(path.substring(0, path.lastIndexOf("/")))
+        function ask(file) {
+            path = file
+            open()
+        }
+        title: qsTr("Project not found")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        contentItem: Label {
+            objectName: "projectNotFoundText"
+            text: qsTr("%1 is not in %2. It may have been moved or renamed, or be on a drive that is not connected.")
+                  .arg(projectNotFound.fileName).arg(projectNotFound.folder)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "projectNotFoundFind"
+                text: qsTr("Find it…")
+                highlighted: true
+                onClicked: {
+                    projectNotFound.close()
+                    openProjectDialog.currentFolder = fileTransfers.urlOfLocalFile(window.parentFolder(projectNotFound.path))
+                    openProjectDialog.open()
+                }
+            }
+            Button {
+                objectName: "projectNotFoundRemove"
+                text: qsTr("Remove from the list")
+                onClicked: {
+                    recentProjects.remove(projectNotFound.path)
+                    projectNotFound.close()
+                }
+            }
+            Button {
+                objectName: "projectNotFoundCancel"
+                text: qsTr("Cancel")
+                onClicked: projectNotFound.reject()
+            }
+        }
+        onRejected: window.afterProjectOpened = null
+    }
+    // The open project's file was renamed, moved or deleted: it cannot be
+    // saved where it was, and saving never makes it again.
+    Dialog {
+        id: projectMissing
+        objectName: "projectMissingDialog"
+        property var after: null
+        readonly property string fileName: project.file.substring(project.file.lastIndexOf("/") + 1)
+        function ask(continuation) {
+            after = continuation
+            open()
+        }
+        title: qsTr("Project file missing")
+        width: Math.min(480, window.width - 2 * Type.groupSpacing)
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        contentItem: Label {
+            objectName: "projectMissingText"
+            text: qsTr("%1 is no longer in %2, so the project cannot be saved there. If you renamed or moved it, close the project and open the file from its new place.")
+                  .arg(projectMissing.fileName).arg(window.nativePath(project.rootPath))
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "projectMissingSaveAs"
+                text: qsTr("Save project as…")
+                highlighted: true
+                onClicked: {
+                    projectMissing.after = null
+                    projectMissing.close()
+                    window.saveProjectAs()
+                }
+            }
+            Button {
+                objectName: "projectMissingClose"
+                text: qsTr("Close without saving")
+                onClicked: {
+                    const after = projectMissing.after
+                    projectMissing.after = null
+                    projectMissing.close()
+                    window.closeProject(true, after)
+                }
+            }
+            Button {
+                objectName: "projectMissingCancel"
+                text: qsTr("Cancel")
+                onClicked: projectMissing.reject()
+            }
+        }
+        onRejected: {
+            after = null
+            window.afterProjectOpened = null
+        }
     }
     Dialog {
         id: projectError
@@ -1276,17 +1749,121 @@ ApplicationWindow {
         project: window.activeProject
         presentation: projectPresentation
         onNameAccepted: function(name) {
-            if (project.setName(name)) close()
+            if (project.rename(name)) close()
         }
+    }
+    // A .tproj opened without the folder it was made in: its documents and
+    // recordings stayed behind. One problem, until another project opens.
+    function showProjectAlone() {
+        if (project.active && project.alone)
+            window.problemsModel.raise("project.alone", 1, qsTr("Project"),
+                qsTr("%1 has no files beside it: its recordings and files were not copied with it.")
+                    .arg(project.file.substring(project.file.lastIndexOf("/") + 1)))
+        else
+            window.problemsModel.resolve("project.alone")
+    }
+    Connections {
+        target: project
+        function onStateChanged() { window.showProjectAlone() }
     }
     // Device copies, byte references and conflict versions share the active
     // project's device folder. There is no executable/app-data/temp fallback.
     function deviceFolder() {
         if (!project.active) return ""
-        const name = connectionController.activeFolderName
-        const label = "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
         const root = project.filePath("devices")
-        return root.length > 0 ? fileTransfers.deviceFolder(root, label, openFiles) : ""
+        const folder = root.length > 0 ? fileTransfers.deviceFolder(root, deviceFolderLabel(), openFiles) : ""
+        // Made or renamed just now: the Device tree compares its copies there.
+        if (deviceFiles.available)
+            deviceFiles.copyFolder = folder
+        return folder
+    }
+    // The name the device's folder takes without an identity.
+    function deviceFolderLabel() {
+        const name = connectionController.activeFolderName
+        return "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
+    }
+    // The connected device's folder as it is - nothing made or renamed - for
+    // the Device tree's marks (FL-1e) and the descriptor's check (FL-1f).
+    function updateCopyFolder() {
+        deviceFiles.copyFolder = project.active && deviceFiles.available
+            ? fileTransfers.deviceFolderFound(project.filePath("devices"), deviceFolderLabel()) : ""
+    }
+    // Whether a copy in the project is one of the connected device's files.
+    function ofConnectedDevice(localFile) {
+        const folder = String(deviceFiles.copyFolder).replace(/\\/g, "/")
+        if (!deviceFiles.available || folder.length === 0 || !localFile)
+            return false
+        return String(localFile).replace(/\\/g, "/").toLowerCase().startsWith(folder.toLowerCase() + "/")
+    }
+    // After "Read-only · " in a viewer's state line: why, in a few words.
+    function readOnlyNote(content) {
+        if (!content || content.readOnlyReason.length === 0)
+            return ""
+        if (content.devicePath === "/telemetry/descriptor.bin")
+            return qsTr("made by the device's firmware")
+        if (content.devicePath === "/telemetry/identity.bin")
+            return qsTr("holds the device's name")
+        return qsTr("one of the connection's own files")
+    }
+    // A copy saved, read again or written: the trees mark it again.
+    function copiesChanged(localFile) {
+        projectFiles.refreshDeviceState(localFile)
+        deviceFiles.refreshCopies()
+    }
+    Connections {
+        target: openFiles
+        function onFileSaved(localFile) { window.copiesChanged(localFile) }
+    }
+    // FL-1f: the device's firmware changed since the project's copy of its
+    // descriptor was read. That copy is kept as a device version, once for
+    // each fingerprint, and the Log says so; the copy itself stays until the
+    // device's file is read again, its viewer saying it is not the connected
+    // device's. Once a connection.
+    property string descriptorCheckedIn: ""
+    function checkDescriptorCopy() {
+        if (!project.active || !connection.ready) {
+            descriptorCheckedIn = ""
+            return
+        }
+        const folder = deviceFiles.copyFolder
+        if (folder.length === 0 || descriptorCheckedIn === folder)
+            return
+        descriptorCheckedIn = folder
+        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
+        const other = fileTransfers.keepOtherDescriptor(folder, folder + "/" + qsTr("device versions") + "/" + stamp)
+        if (other.copy === undefined)
+            return
+        const start = function(fingerprint) { return String(fingerprint).substring(2, 6).toLowerCase() }
+        if (other.problem !== undefined)
+            window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…), and could not be kept as a device version: %3")
+                            .arg(start(other.copy)).arg(start(other.connected)).arg(other.problem), true, qsTr("Files"))
+        else
+            window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed. It is kept as a device version in %3.")
+                            .arg(start(other.copy)).arg(start(other.connected))
+                            .arg(project.relativePath(other.version)), false, qsTr("Files"))
+        window.copiesChanged(other.version || "")
+    }
+    Connections {
+        target: connection
+        function onStateChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
+        function onIdentityChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
+    }
+    Connections {
+        target: deviceFiles
+        function onStateChanged() { window.updateCopyFolder() }
+    }
+    Connections {
+        target: project
+        function onStateChanged() {
+            window.updateCopyFolder()
+            window.checkDescriptorCopy()
+        }
     }
     // Whether anything was ever downloaded, beside the program or in the
     // fallback folder; nothing is made to find out.
@@ -1529,7 +2106,7 @@ ApplicationWindow {
         commandPalette.dismiss()
         if (window.quitting)
             return true
-        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording) return false
+        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording || closingAfterCopy) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
             return false
@@ -1539,8 +2116,15 @@ ApplicationWindow {
             projectImport.cancel()
             return false
         }
+        // A copy being saved stops first, and leaves nothing.
+        if (projectCopy.active) {
+            window.closingAfterCopy = true
+            projectCopy.cancel()
+            return false
+        }
         const persist = function() {
-            return project.active ? window.saveProject() : !shouldSaveLayout || workspaceState.save()
+            return project.active ? window.saveProjectThen(function() { window.close() })
+                                  : !shouldSaveLayout || workspaceState.save()
         }
         const finishRecording = function() {
             if (!watchRecording.busy) return true
@@ -1612,15 +2196,7 @@ ApplicationWindow {
     // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
-    // Save as: the local copy, byte for byte, where a save dialog says.
-    function saveViewerFileAs(localFile) {
-        if (!localFile || localFile.length === 0)
-            return
-        saveAsDialog.pending = localFile
-        saveAsDialog.selectedFile = fileTransfers.urlOfLocalFile(localFile)
-        saveAsDialog.open()
-    }
-    // Reload in the Viewer: the same device file read again, by its path.
+    // Read again from the device: the same device file read again, by its path.
     function reopenDeviceFile(devicePath) {
         const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
         if (file.path !== undefined)
@@ -1658,7 +2234,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Shift+S"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
-        onActivated: window.saveViewerFileAs(window.currentViewer().content.localFile)
+        onActivated: window.currentViewer().saveCopy()
     }
     Shortcut {
         sequence: "Alt+Shift+C"
@@ -1707,19 +2283,15 @@ ApplicationWindow {
         MenuSeparator {}
         MenuItem {
             objectName: "viewerTabMenuReload"
-            text: qsTr("&Reload%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
+            // A device's file only: a file of the project alone has no device to read.
+            visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
+            height: visible ? implicitHeight : 0
+            text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !window.uploading(tabMenu.viewer)
             onTriggered: tabMenu.viewer.askReload()
         }
         MenuSeparator {}
         // The edits' actions, while there are edits.
-        MenuItem {
-            objectName: "viewerTabMenuSaveEdited"
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
-            height: visible ? implicitHeight : 0
-            text: qsTr("Save the &edited bytes as…")
-            onTriggered: tabMenu.viewer.saveEditedCopy()
-        }
         MenuItem {
             objectName: "viewerTabMenuWrite"
             visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
@@ -1747,9 +2319,10 @@ ApplicationWindow {
         }
         MenuItem {
             objectName: "viewerTabMenuSaveAs"
-            text: qsTr("&Save as…\tCtrl+Shift+S")
+            // What the tab shows, edits not saved included.
+            text: qsTr("Save a cop&y as…\tCtrl+Shift+S")
             enabled: !!tabMenu.viewer && tabMenu.viewer.ready
-            onTriggered: window.saveViewerFileAs(tabMenu.viewer.content.localFile)
+            onTriggered: tabMenu.viewer.saveCopy()
         }
         MenuItem {
             objectName: "viewerTabMenuCopyPath"
@@ -1792,14 +2365,16 @@ ApplicationWindow {
             return -1
         }
         if (localFile.toLowerCase().endsWith(".sqlite")) {
-            if (historyView.open(localFile)) workspaceViews.show("trend")
-            else projectProblem(historyView.error)
+            if (recordedTraces.open(localFile)) workspaceViews.show("trend")
+            else projectProblem(recordedTraces.error)
             return -1
         }
         // Activating a file already open must focus its existing draft, never
         // reload disk bytes over unsaved edits.
+        // A copy of a device's file is that file, as when opened from the
+        // device: its record names the device's path.
         const existing = openFiles.rowOf(localFile)
-        const row = existing >= 0 ? existing : openFiles.open(localFile)
+        const row = existing >= 0 ? existing : openFiles.open(localFile, fileTransfers.devicePathOf(localFile))
         showViewerTab(row)
         return row
     }
@@ -1808,20 +2383,6 @@ ApplicationWindow {
         title: qsTr("Open a file in the Viewer")
         fileMode: FileDialog.OpenFile
         onAccepted: window.openLocalFile(fileTransfers.localFileOf(selectedFile))
-    }
-    FileDialog {
-        id: saveAsDialog
-        property string pending: ""
-        title: qsTr("Save a copy of the file")
-        fileMode: FileDialog.SaveFile
-        onAccepted: {
-            const target = fileTransfers.localFileOf(selectedFile)
-            const problem = fileTransfers.copyFile(pending, target)
-            if (problem.length > 0)
-                connectionController.logged(problem, true)
-            pending = ""
-        }
-        onRejected: pending = ""
     }
     Shortcut {
         sequence: "Ctrl+Tab"

@@ -12,9 +12,9 @@ configuration for an already configured command-line toolchain.
 - **Devices:** each check starts its own disposable emulated device, and nothing
   contacts real hardware.
 - **Display:** the full suite checks floating-window activation, focus and
-  rendered Qt Graphs frames. Use the native Windows platform without forcing
-  `QT_QPA_PLATFORM` or `QT_QUICK_BACKEND`. On headless Linux, use an Xvfb desktop
-  with a working Qt Graphs renderer. The `offscreen` platform is suitable only
+  rendered frames. Use the native Windows platform without forcing
+  `QT_QPA_PLATFORM` or `QT_QUICK_BACKEND`. On headless Linux, use an Xvfb
+  desktop. The `offscreen` platform is suitable only
   for component checks that do not need those windowing or rendering features;
   it is not a replacement for the desktop in this full suite.
 
@@ -26,34 +26,77 @@ It checks exact raw values, independent numeric statuses, transaction failures,
 bounded backpressure and project-owned paths. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
 
-## Recorded-history rendering
+## Projects
 
-`telemetry-history-plot-checks <output-prefix>` and
-`telemetry-history-content-checks <output-prefix>` load the client's actual
-`HistoryPlot.qml`, `HistoryContent.qml` and style resources. They use native Qt
-Graphs and public Qt Test pointer/key events with bounded offline fixture data.
-The first checks zoom, pan, axis alignment after resize, gaps, exact cursor text,
-stale replies and invalid display input. The second checks Follow/Refresh,
-committed viewport publication, exact recording counters and the empty state.
-Both save screenshots and JSON results beside the supplied output prefix and
-reject Qt/QML diagnostics, including renderer teardown.
+`telemetry-project-state-checks` uses Qt Core alone. It checks the `.tproj` in
+its folder: create, open by the file or the folder, the lock and its two
+sentences, two files in a folder, New's refusals in the designer's words, rename
+in place, a save that finds the file gone, a file opened without its folder,
+links refused at every boundary, and a project deeper than MAX_PATH whose lock
+(past 260 characters too) is released on close, so the same process opens it
+again while a second writer is still kept out.
 
-These fixtures validate the rendering contract. The separate history-reader,
-HistoryView and recording-window checks cover SQLite and project integration;
-rendering fixtures alone do not establish end-to-end database behaviour.
+`telemetry-project-migration-checks` converts projects from before the file
+(`.telemetry/project.json`) in temporary folders: by the folder and by the
+manifest, with and without a display name, twice, under an earlier version's
+lock, after a write cut short and after a crash before the manifest went, and
+refused when the manifest cannot be converted. Its last case records a real
+SQLite history in a project whose lock also passes MAX_PATH, converts the
+project in the same process and requires every recording file byte for byte,
+then reads it again through `RecordedTraces`.
 
-`telemetry-history-multi-checks <output-prefix>` instead uses a real project,
-`RecordingStore`, SQLite and `HistoryView` with the production `HistoryContent`
-and Qt Graphs renderer. It drives Add, visibility, focus, removal and zoom,
-checks exact per-series cursor strings and gaps, and captures narrow layouts.
-It also enters color and `k*x+b` settings through real input events, checks
-Apply/Cancel and restored settings, and verifies that both curves remain drawn
-after repeated visibility changes. These automated input checks are separate
-from a manual Qt Creator launch.
-The headless `telemetry-history-view-checks` also checks the 16-series bound,
-run/session refusal, identity-based restore, common Follow tail, stale replies
-and atomic publication when a later curve query fails. Both are offline checks;
-neither sends device requests or establishes human usability.
+In the window, `--project-check` drives New project with typed keys (the
+preview and every refusal), Project settings' rename, the hidden project file,
+the conversion question (Cancel, then Convert and open, and the Log's line), a
+file opened without its folder, Recent projects (a file gone and Project not
+found, Remove, ×, a row that opens), Close project and its released lock, the
+Start card's and Files' recent rows, Project file missing with Close without
+saving, and the connection the project keeps (made to the emulated device,
+selected again on open, never connected), and Save project as: its proposal and
+preview, the copy opened, Cancel with nothing left, and from Project file
+missing. The recent list is a temporary file.
+
+`telemetry-project-copy-checks` copies a project with a real recording: every
+file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
+holding the state; recordings left out with their `recordingView`; a folder that
+exists refused; Cancel at once and in the middle of a 96 MiB file removing every
+file and folder it made (folders above the new one included); a file another
+program holds open stopping the copy in the designer's words with nothing left;
+and a deep target whose recording and project lock pass MAX_PATH, opened again
+through `RecordedTraces`. `--project-start-check` holds a project, starts
+the program on it and requires no main window and the refusal in its own window.
+These use temporary folders only; they never open a project of the user's.
+
+## The Trend (TR-2)
+
+`telemetry-recorded-traces-checks` reads real recordings through
+`RecordedTraces` and the program's one reader, with no window or device: the
+runs and their words, a short value read whole, a failed read as a gap, the
+16-value bound in the Trend's words, a run switched, the saved Trend of this
+version and of versions 1 and 3, a long run read as buckets with its extremes
+kept, a state as its changes and its enum names, a zoomed view read in full
+and merged in order, and a run followed as it is written and then ended.
+
+`telemetry-history-content-checks <output-prefix>` loads the production
+`HistoryContent` and `TracePlot` over a real recording: the run picker and
++ Value at the head of the Plot's one header row, the Trend's words (no Follow
+for a finished run, the axis from the run's start, the chip at the right edge
+of the view), + Value's filter and tick, a lane, "No readings here", the run
+picker's runs and path, Copy path, another run chosen, the graph's share of a
+760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states.
+
+`telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
+real recording through native input: four values added with + Value, two in
+lanes with their state names, the reference and the end pinned by clicks with
+the chip's difference, Measure's statistics from the readings as recorded (a
+failed read counted as failed), copy values and CSV, Esc, a level box zoom
+and Back, Ctrl+Right to the next change, the curve dialog's k and b with the
+readings unchanged, points, the axis switch, x, and the saved Trend restored
+after the window closes.
+
+Both save screenshots and a JSON receipt beside the output prefix and reject
+Qt and QML diagnostics, teardown included. They are offline: neither sends
+device requests or establishes human usability.
 
 ## Window checks
 
@@ -78,11 +121,12 @@ with mouse and key events.
   through all its rows and back, 40 px every 16 ms, while it measures. The
   numbers and what they mean are in [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
 - `telemetry-history-measure <output dir> [--curves 16] [--rate 100]
-  [--backlog 600] [--seconds 20] [--headless] [--digest]` (LP-1) measures
-  Trend's Follow: a recording of N curves at a rate, its backlog written first,
-  a live tail written while the production HistoryView and window follow it,
-  and each refresh's wall time, GUI-thread time and processor time printed as
-  a JSON line. `--digest` hashes 76 reader results over a fixed recording, to
+  [--backlog 600] [--seconds 20] [--span 0] [--headless] [--digest]` (LP-1,
+  TR-2) measures Trend's Follow: a recording of N curves at a rate, its
+  backlog written first, a live tail written while the production
+  RecordedTraces and window follow it (the whole run in view, or the last
+  `--span` seconds), and each refresh's wall time and GUI-thread time, the GUI
+  thread's and the process's load printed as a JSON line. `--digest` hashes 76 reader results over a fixed recording, to
   show two builds read the same. Not in `run_all.py`: a measurement. The
   numbers are in [RECORDING_STORAGE.md](../doc/RECORDING_STORAGE.md#reading-cost).
 - `check_watchlist_batch.py` (WL-6) starts the device with its `--watch-load`
@@ -133,9 +177,22 @@ with mouse and key events.
   stays editable. Last, settings.csv saved with a changed byte must make Open
   ask before replacing it: Cancel keeps it, Open the device's version reads
   beside it, Replace reads over it, and a copy the same as the device's, or
-  one whose device's bytes are not known, behaves as the design says. With
-  `--screenshot` it saves the header before and after, the changed
-  descriptor before and after it is read-only, and the question.
+  one whose device's bytes are not known, behaves as the design says. Then
+  the state line (FL-1e): settings.csv the same as the device's, then saved
+  in the project with a byte that differs; the menus' and the Save
+  pictogram's words; the `≠` on its Device and Project tree rows with their
+  words; `.device-bytes` absent from the Project tree; the copy opened from
+  the Project tree as the device's file, in the same tab; the descriptor's
+  "Read-only · made by the device's firmware". Last, the firmware changed
+  (FL-1f): disconnected, the project's descriptor made an earlier firmware's
+  as read an hour ago, connected again - the Log's line, the version kept
+  with its record, the copy left, its banner and "! The device's file changed
+  after …", Read again through the banner without a question, and the
+  version read-only with the banner. It runs the same without `--screenshot`:
+  every click waits for the question to finish opening. With `--screenshot`
+  it saves the header before and after, the changed descriptor before and
+  after it is read-only, the question, the trees' marks and the firmware's
+  banner.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,

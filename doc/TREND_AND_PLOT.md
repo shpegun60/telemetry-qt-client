@@ -242,3 +242,44 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
   - peak memory
   - EXPLAIN QUERY PLAN for every query (no full-range temp B-tree)
   - WAL size while Trend follows a live recording
+
+## TR-2: the Trend drawn by TracePlot (built 15 November 2026)
+
+The owner, 15 November 2026: "the Plot with the Trends finished and convenient for analysis", and "the texts take a
+lot of space; the graph should take that space". The Trend is now the live Plot's `TracePlot` over a recorded run,
+so everything the Plot has works on a recording: the cursor and reference with Δ, the end pin and Measure, box zoom
+and Back, copy picture, copy values and CSV, lanes for bools and enums, the curve dialog (colour, k·x+b),
+measurement points, the axis switch and find. HistoryView, HistoryPlot.qml (Qt Graphs), its curve dialog and the Qt
+Graphs dependency are gone.
+
+- **The adapter.** `RecordedTraces` (client) holds a `WatchTraces` and fills it from the persistent reader for the
+  run and session chosen: each reading as `TraceReading{recorded mono_ns, value}`, NaN for a gap, a bool or an enum
+  as a state with its names, and the run's anchor (`runs.utc` at `runs.origin_ns`), so "From run start" counts from
+  the run's origin and every time of day is the run's UTC plus the steady clock since.
+- **Reading.** A value is read whole first: one page of every reading when that holds it (4,096), else the first,
+  lowest, highest and last reading of 2,048 buckets (two reads of the reader's 1,024), so All draws at once with no
+  peak lost; a state as its changes (the reader's new `Detail::Changes`, never its range's last left out). A value of
+  at most 16,384 readings is then read in full (`Detail::Every`). Zoomed in to a view whose readings fit 16,384,
+  every reading of the view (with half a view either side) is read and merged in place of the buckets there, at most
+  every 150 ms, a newer view's read taking an older one's place on the curve's lane. A run this program writes is
+  followed: every 500 ms each value's readings after its newest are read and appended
+  (`WatchTraces::appendRecorded`), without copying the rest.
+- **The dock.** `HistoryContent` puts the run picker ("Today 22:26 · session 1") and + Value at the head of the
+  Plot's header row and the recording's tag at its end (`TracePlot.leading`, `trailing`). The run picker's list
+  holds every run and session, newest first, "– now · Recording" while written, "ended unexpectedly" for a run whose
+  writer did not stop cleanly, and the file's path with Copy path and Show in folder at its foot. + Value filters the
+  run's values and ticks the plotted ones, 16 at most. Follow appears only for a run being written; All is the
+  default and the presets end at the run's end; the axis defaults to "From run start (s)". The empty states are the
+  designer's. `TracePlot.recording` gives the Plot the Trend's words and rules (UX).
+- **Saved.** `recordingView` in project.json is version 4: the file, the run and session, the values plotted and
+  their looks, and the axis. Versions 1 to 3 (a series by run, session and Field id, with a colour, a visibility and
+  k and b) are read: each visible series is plotted by its path, its colour (a palette colour kept as the
+  palette's) and k and b kept.
+- **Found on the way (UX).** A curve drawn per pixel was a stroked line through each column's first, lowest, highest
+  and last; 16 curves of 6,000 readings took 2.2 s a paint, which held the GUI thread whole while All followed a run.
+  It is now a filled bar per column, the same pixels, 5 ms. A level Ctrl-drag did nothing (`QRectF::intersected`
+  made a box with no height empty); it zooms the time again.
+- **Not built.** "From another run…" in + Value (earlier runs overlaid from run start or side by side on time of
+  day, with a " · 18:02" chip suffix) needs a time base per curve in TraceView. Measure past 16,384 readings a curve
+  in view measures the buckets; the audit's raw statistics in a worker ("Measuring…") are still to do. Pins are not
+  saved with the run.

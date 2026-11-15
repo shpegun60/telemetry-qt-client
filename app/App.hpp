@@ -20,10 +20,12 @@
 #include "ProjectState.hpp"
 #include "ProjectFilesModel.hpp"
 #include "ProjectImport.hpp"
+#include "ProjectCopy.hpp"
 #include "ProjectPresentation.hpp"
+#include "RecentProjects.hpp"
 #include "EndpointSelection.hpp"
 #include "WatchRecording.hpp"
-#include "HistoryView.hpp"
+#include "RecordedTraces.hpp"
 #include "ProjectRecordings.hpp"
 
 #include <QtCore/QSettings>
@@ -133,9 +135,13 @@ struct Options {
     bool saveLayoutOnClose = true;
     // Empty: memory only; checks can supply an isolated file.
     QString settingsFile;
-    // Empty starts without a project. Files are kept only after New/Open.
-    QString projectFolder;
-    bool createProject = false;
+    // Empty starts without a project; files are kept only after New/Open.
+    // Otherwise the project to open: its .tproj, the folder that holds it, or
+    // a project from before the file, which opening converts.
+    QString project;
+    // The recent projects' INI file (QStandardPaths' AppConfigLocation in the
+    // program, a temporary one in the checks); empty keeps them in memory.
+    QString recentProjectsFile;
 };
 
 // Owns everything the window shows. Members are declared so that the QML engine
@@ -147,29 +153,36 @@ public:
     App(const App&) = delete;
     App& operator=(const App&) = delete;
 
-    // Loads Main.qml; false (with errors()) when the window could not be created.
+    // Loads Main.qml; false (with errors()) when the window could not be
+    // created, or when the project given at start could not be opened.
     bool load();
+    // After load() refused the project given at start: says why in a small
+    // window of its own (StartProblem.qml), never an empty main window.
+    // Closing it quits. False when there is nothing to show.
+    bool showStartProblem();
     QQuickWindow* window() const;
     QObject* root() const;
 
     telemetry::integration::qt::ConnectionSession& connection() { return connection_; }
     telemetry::ux::QtConnectionBinding& binding() { return binding_; }
     telemetry::ux::DynamicConfiguratorProvider& device() { return *device_; }
-    // The window's one history (UR-1): the providers' Watchlist, Plot and
-    // Batch record their steps here; Edit > Undo and Redo take them back.
+    // The workspace's one history (UR-1): the device's Watchlist, Plot and
+    // Batch record their steps here; the window's UndoRouter takes them back.
     telemetry::ux::UndoHistory& workspaceHistory() { return workspaceHistory_; }
     EndpointSelection& endpointSelection() { return *endpointSelection_; }
     EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }
     WatchRecording& watchRecording() { return *watchRecording_; }
-    HistoryView& historyView() { return *historyView_; }
+    RecordedTraces& recordedTraces() { return *recordedTraces_; }
     HistoryReader& historyReader() { return historyReader_; }
     ProjectRecordings& projectRecordings() { return *projectRecordings_; }
     ConnectionHistory& history() { return history_; }
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
     ProjectState& project() { return project_; }
+    RecentProjects& recentProjects() { return recent_; }
     ProjectFilesModel& projectFiles() { return projectFiles_; }
     ProjectImport& projectImport() { return projectImport_; }
+    ProjectCopy& projectCopy() { return projectCopy_; }
     ProjectPresentation& projectPresentation() { return *projectPresentation_; }
     QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
@@ -185,8 +198,16 @@ public:
 private:
     Options options_;
     ProjectState project_;
+    RecentProjects recent_;
+    // The file and generation Recent last saw: a rename keeps the generation.
+    QString recentFile_;
+    int recentGeneration_ = 0;
+    // Where the workspace and its settings live without a project: memory,
+    // or the files a check or --layout-file gave.
+    QString noProjectLayout_, noProjectSettings_;
     ProjectFilesModel projectFiles_;
     ProjectImport projectImport_{&project_};
+    ProjectCopy projectCopy_{&project_};
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     // Made before the providers that record into it, so it outlives them.
@@ -200,7 +221,7 @@ private:
     // The one reader of recordings: before its consumers, so it goes after them.
     HistoryReader historyReader_;
     std::unique_ptr<WatchRecording> watchRecording_;
-    std::unique_ptr<HistoryView> historyView_;
+    std::unique_ptr<RecordedTraces> recordedTraces_;
     std::unique_ptr<ProjectRecordings> projectRecordings_;
     // The device's files and their downloads, on the same connection; after it,
     // so they go first and a read still in flight is handed to the session.

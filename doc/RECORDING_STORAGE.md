@@ -1,7 +1,7 @@
 # Project recording storage
 
 The client owns `WatchRecording`, `RecordingStore`, `RecordingHistory` and
-`HistoryView`; the portable SDK and UX have no SQL dependency. The window's
+`RecordedTraces`; the portable SDK and UX have no SQL dependency. The window's
 Watch Start and read-once actions use these components. The low-level storage
 component itself never sends a device request. See [Watch history](HISTORY.md)
 for the window workflow.
@@ -50,9 +50,11 @@ A project may lie at any depth. On Windows the writer and the reader hand SQLite
 the database as an extended-length path (`\\?\C:\...`, `\\?\UNC\server\...`) in
 a URI that selects SQLite's `win32-longpath` VFS, and name the ownership lock the
 same way; a plain path stops working once the database or a sidecar passes 260
-characters, and QLockFile then leaves its lock behind. The user still sees the
-plain path. RecordingHistoryCheck records twice into a project whose root alone
-is past 260 characters and reads both runs back.
+characters, and QLockFile then leaves its lock behind. The project's own lock,
+`.telemetry/project.lock`, is named the same way. Both spellings come from one
+place, `app/LocalPath.cpp`, with the one check for linked path components. The
+user still sees the plain path. RecordingHistoryCheck records twice into a
+project whose root alone is past 260 characters and reads both runs back.
 
 Runs, admissions, field definitions, request completions and samples have
 separate identities. A field uses separate group/name strings and its native ID,
@@ -141,7 +143,7 @@ slice) is to read through the same one.
   always answers with its one exact point. Exact bytes and statuses stay with
   the points.
 
-`RecordingHistory` keeps its contract over this reader for HistoryView: one
+`RecordingHistory` keeps its contract over this reader: one
 outstanding query (`query()` returns 0 while busy), `changed()` then
 `finished()`, a cancel up to the moment of delivery, the same refusal and
 error messages. With no reader given it has one of its own.
@@ -166,11 +168,20 @@ are explicit. These are result/decoding bounds, not a constant-time guarantee
 for SQLite's internal scans or a slow filesystem. The window asks for at most
 2,048 historical points and adds at most one visual break per point.
 
-`HistoryView` keeps one latest main intent and one latest cursor intent over
-that single reader. Tokens and project/series revisions reject old results.
-Follow latest checks committed history every 500 ms while enabled; it neither
-starts Watch nor creates another device FIFO. Opening a project restores local
-history with following off.
+A plot range's `detail` chooses what comes back. `Envelope`, the default, is
+the above. `Every` returns every reading of a number too, with the gap events:
+the Trend's full read of a value or of a zoomed view. `Changes` returns a
+state's readings that differ from the one before them, and the range's last:
+a long run's lane. Its continuation resumes after the last row read, kept or
+not, so a long run of one state does not make every page read it again.
+
+`RecordedTraces` (TR-2) reads the Trend through that reader, one consumer
+with three lanes a curve - the whole value, the zoomed view, the run's newest
+readings - so a newer read on a lane takes the place of the older one.
+Generations and tickets reject old results. Follow reads what was committed
+since the last read every 500 ms while this program writes the run shown; it
+neither starts Watch nor creates another device FIFO. Opening a project reads
+the saved Trend again with nothing followed until a run is written.
 
 The historical graph can select up to 16 Fields in one recorded run/session.
 It stages the curves through the same single reader before publishing them
@@ -217,7 +228,7 @@ the window's journey is in [Watch history](HISTORY.md#clear-recordings)).
 ## Reading cost
 
 `telemetry-history-measure` (tests/HistoryMeasure.cpp) records N curves through
-RecordingStore, opens them in the production HistoryView and window, keeps a
+RecordingStore, opens them in the production RecordedTraces and window, keeps a
 live tail coming and measures Follow: each refresh's wall time, the GUI
 thread's busy time (every event it delivers, timed) and the process's
 processor time. With `--digest` it also hashes every field of 76 reader
@@ -261,12 +272,50 @@ SQL's. Medians, with p95 in brackets.
 - **What is left is the GUI thread.** At 100 Hz each refresh publishes about
   16,000 points, one QVariantMap each, and QML walks them: 55 ms of the GUI
   thread a refresh, 12 % of it at two refreshes a second; 136 ms a refresh on
-  a 10-minute recording (not explained). That is HistoryView's and
-  HistoryPlot's, for Trend drawn by the Plot's component (LP-1's slice 9).
+  a 10-minute recording (not explained). That was HistoryView's and
+  HistoryPlot's; TR-2 below replaced both.
 - **Long ranges are still slow.** 16 whole ranges of 60,000 rows each take
   21 s: each page still sorts what remains of the range. That is TR-3's work
   (rollups, deferred), not Follow's: Follow of the same recording refreshes in
   262 (305) ms.
+
+### The Trend on TracePlot (TR-2)
+
+Measured on 15 November 2026 on the same PC, same tool and build type: 16 F64
+curves in the production window, a backlog of 600 s, Follow on, the live tail
+still being written; medians with p95 in brackets. "Before" is origin/main
+(HistoryView and the Qt Graphs plot, following the last 10 s); "after" is
+RecordedTraces and TracePlot, following the last 10 s as before and the whole
+run, the new default. A refresh is, before, from the view turning busy to the
+plot published to QML and, after, from the Follow tick asking to every curve's
+readings in the traces; both include the event that hands them to the view.
+
+| | before, last 10 s | after, last 10 s | after, the whole run |
+| --- | --- | --- | --- |
+| 10 Hz: a refresh, wall | 34.4 (65.3) ms | 11.5 (12.4) ms | 11.9 (17.8) ms |
+| ... GUI thread per refresh | 10.3 (20.5) ms | 2.4 (3.2) ms | 2.3 (4.7) ms |
+| ... GUI thread busy | 2.5 % | 4.1 % | 2.4 % |
+| ... the process, of one core | 10.3 % | 12.7 % | 6.2 % |
+| 100 Hz: a refresh, wall | 230 (269) ms | 13.8 (187) ms | 27.2 (30.9) ms |
+| ... GUI thread per refresh | 128 (144) ms | 2.2 (158) ms | 4.1 (10.8) ms |
+| ... GUI thread busy | 23.1 % | 21.1 % | 9.5 % |
+| ... the process, of one core | 56.2 % | 45.8 % | 28.0 % |
+| 16 curves read whole, 10 Hz (6,000 readings each) | 0.75 s | 1.1 s | 1.1 s |
+| ... 100 Hz (60,000 readings each) | 20.7 s | 16.9 s | 16.9 s |
+
+- **What changed.** A refresh reads each curve's readings after its newest
+  and appends them to the traces; nothing is published as a QVariantMap per
+  point, and nothing already drawn is copied again.
+- **What the GUI thread still spends** is the drawing: at 100 Hz on the last
+  10 s every curve is drawn as its readings, an antialiased line of about
+  1,000 points, and those paints are the p95. On the whole run the curves are
+  drawn per pixel as filled bars; drawn as a stroked line through each column
+  (as TracePlot did before this change) one paint of these 16 curves took
+  2.2 s and held the GUI thread whole.
+- **Reading whole is the reader's cost**: 16,384 readings a value is read in
+  full, more as 2,048 buckets; the 100 Hz values are buckets, read in pages
+  that each sort what is left of the range (TR-3).
+
 
 ## Checks
 
