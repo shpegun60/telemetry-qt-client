@@ -986,6 +986,48 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
   copy restored through its link and saved until it reads, identity.bin's and
   values.bin's reasons, and settings.csv still editable.
 
+### Reading over a copy saved in the project (FL-1d)
+
+The architect found that Reload silently overwrote a copy saved in the project
+that differed from the device. Opening a device's file, or reading it again
+(Reload, the tab's menu, the broken copy's [Read again from the device]),
+reads the device's file into the project's copy at
+`devices/<Name [id]>/<path>`. Before it does, the window now asks - the
+designer's words:
+
+```
+Replace the project's copy of settings.csv?
+The project's copy differs from the device's file in 3 bytes. It was saved
+at 12:10 and not written to the device. Reading the device's file replaces it.
+        [Open the device's version]  [Replace the project's copy]  [Cancel]
+```
+
+- **When:** the copy exists and differs from the device's bytes as read (its
+  `.device-bytes` record), or its device's bytes are not known
+  (`DeviceFileTransfers::copyState` in telemetry-ux). A copy the same as the
+  device's bytes is read again without a question, as before.
+- **The time** is the copy's last write, "12:10", with the date when not today.
+- **The device's bytes not known** (no record, or one that no longer checks):
+  "The device's bytes are not known for the project's copy, so it may differ
+  from the device's file. It was saved at 12:10. Reading the device's file
+  replaces it." The designer gave no words for this case; these are this
+  slice's.
+- **Open the device's version** is the primary button: the device's file is
+  read into a tab of its own (`device versions/<time>/`, the existing
+  `openDeviceVersion`), the project's copy left as it is. **Replace the
+  project's copy** reads over it. **Cancel** has the keyboard and reads nothing.
+- **Edits not saved** keep today's Save / Discard / Cancel question first; once
+  they are saved or discarded, the copy is looked at again and this question
+  follows when it still differs.
+- Checked by telemetry-ux `device_files` (`copyState`: the same, a byte saved
+  differently, a length changed, a record of another path, no record, no copy)
+  and by `--file-lifecycle-check`: settings.csv saved with one byte changed,
+  then Open asks - the title, the body's count and words, Cancel focused, the
+  primary button - Cancel reads nothing, Open the device's version adds a tab
+  under `device versions`, Replace reads the device's bytes over the copy, a
+  copy the same as the device's is read without a question, and one whose
+  record was forgotten asks with the "not known" body.
+
 ## Slices from here
 
 | Slice | What |
@@ -1019,3 +1061,4 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
 | FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |
 | FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |
 | FL-1c | Done: the connection's own files are read-only in the Viewer when opened from the device, each with the designer's reason ("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy outside the device's folder."); Edit, Paste and Replace off with it; a copy a codec cannot read offers Restore the device's version and Read again from the device |
+| FL-1d | Done: Open or Read again over a project's copy saved differently from the device's bytes as read, or whose device's bytes are not known, asks first - "Replace the project's copy of settings.csv?" with Open the device's version (primary), Replace the project's copy, Cancel (focused); `DeviceFileTransfers::copyState` in telemetry-ux |

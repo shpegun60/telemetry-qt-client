@@ -1312,7 +1312,8 @@ ApplicationWindow {
     function openDeviceFile(file) {
         openDeviceFileAs(file, "")
     }
-    function openDeviceFileAs(file, view) {
+    // `replace` is true once the user chose to read over a saved copy.
+    function openDeviceFileAs(file, view, replace) {
         if (!requireProject(function() {
             const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
             if (current.path !== undefined) window.openDeviceFileAs(current, view)
@@ -1328,6 +1329,15 @@ ApplicationWindow {
                                function() { window.openDeviceFileAs(file, view) })
             return
         }
+        // Reading replaces the project's copy: asked first when it was saved
+        // differently from the device's bytes as read, or those are not known.
+        if (replace !== true && local.length > 0) {
+            const copy = fileTransfers.copyState(local, file.path)
+            if (replaceCopy.needed(copy)) {
+                replaceCopy.ask(file, view, copy)
+                return
+            }
+        }
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
@@ -1339,6 +1349,15 @@ ApplicationWindow {
             const viewer = viewerPages.itemAt(row)
             if (viewer)
                 viewer.mode = view
+        }
+    }
+    ReplaceCopyDialog {
+        id: replaceCopy
+        onOpenDeviceVersionRequested: function(file) { window.openDeviceVersion(file.path) }
+        onReplaceRequested: function(file, view) {
+            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
+            if (current.path !== undefined)
+                window.openDeviceFileAs(current, view, true)
         }
     }
     // Whether the viewer's copy is being written to the device.

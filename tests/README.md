@@ -116,8 +116,12 @@ with mouse and key events.
   device's descriptor. The protocol files must be read-only with their
   reasons - the toolbar's Edit and the Edit menu off, editing refused - and
   the broken descriptor mended through its Restore link and Save; a data file
-  stays editable. With `--screenshot` it saves the header before and after,
-  and the changed descriptor before and after it is read-only.
+  stays editable. Last, settings.csv saved with a changed byte must make Open
+  ask before replacing it: Cancel keeps it, Open the device's version reads
+  beside it, Replace reads over it, and a copy the same as the device's, or
+  one whose device's bytes are not known, behaves as the design says. With
+  `--screenshot` it saves the header before and after, the changed
+  descriptor before and after it is read-only, and the question.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,
