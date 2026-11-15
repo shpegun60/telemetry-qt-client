@@ -88,6 +88,9 @@ Item {
                 : qsTr("%1 is one of the connection's own files and is not written from here").arg(content.devicePath)
         if (!session.ready && !session.filesOnly)
             return qsTr("Connect to write")
+        // A copy opened from another device's folder is not this device's.
+        if (!viewer.deviceConnected)
+            return qsTr("This copy is another device's: connect to it to write")
         if (files.loading)
             return qsTr("Reading the device's list of files…")
         if (!content.loaded)
@@ -205,7 +208,7 @@ Item {
                 wrapMode: Text.Wrap
                 text: !question.content ? ""
                     : !question.known
-                      ? qsTr("The device's bytes are not known here, so the difference cannot be counted. The whole file, %1, is sent to the device's %2.")
+                      ? qsTr("The device's bytes are not known in the project, so the difference cannot be counted. The whole file, %1, is sent to the device's %2.")
                             .arg(writer.files.formatSize(question.content.size)).arg(question.content.devicePath)
                     : question.content.referenceDiffers === 1
                       ? qsTr("1 byte differs from %1. The whole file, %2, is sent to the device's %3.")
@@ -219,7 +222,7 @@ Item {
                 visible: !!question.content && question.content.modified
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Unsaved edits are saved on this computer first.")
+                text: qsTr("Unsaved edits are saved in the project first.")
             }
             Label {
                 objectName: "writeToDeviceProblem"
@@ -252,7 +255,7 @@ Item {
         property bool known: true
         property string label: ""
         title: known ? qsTr("The device's %1 has changed").arg(writer.nameOf(devicePath))
-                     : qsTr("The device's %1 is not known here").arg(writer.nameOf(devicePath))
+                     : qsTr("The device's %1 is not known in the project").arg(writer.nameOf(devicePath))
         ColumnLayout {
             width: parent.width
             Label {
@@ -261,7 +264,7 @@ Item {
                 text: conflict.label.length > 0
                       ? qsTr("%1 is different now from %2. Writing replaces the device's version with this copy.")
                             .arg(conflict.devicePath).arg(conflict.label)
-                      : qsTr("Nothing here records what %1 was, so it cannot be compared. Writing replaces the device's version with this copy.")
+                      : qsTr("Nothing in the project records what %1 was, so it cannot be compared. Writing replaces the device's version with this copy.")
                             .arg(conflict.devicePath)
             }
         }

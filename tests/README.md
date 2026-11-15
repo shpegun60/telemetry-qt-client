@@ -133,9 +133,22 @@ with mouse and key events.
   stays editable. Last, settings.csv saved with a changed byte must make Open
   ask before replacing it: Cancel keeps it, Open the device's version reads
   beside it, Replace reads over it, and a copy the same as the device's, or
-  one whose device's bytes are not known, behaves as the design says. With
-  `--screenshot` it saves the header before and after, the changed
-  descriptor before and after it is read-only, and the question.
+  one whose device's bytes are not known, behaves as the design says. Then
+  the state line (FL-1e): settings.csv the same as the device's, then saved
+  in the project with a byte that differs; the menus' and the Save
+  pictogram's words; the `≠` on its Device and Project tree rows with their
+  words; `.device-bytes` absent from the Project tree; the copy opened from
+  the Project tree as the device's file, in the same tab; the descriptor's
+  "Read-only · made by the device's firmware". Last, the firmware changed
+  (FL-1f): disconnected, the project's descriptor made an earlier firmware's
+  as read an hour ago, connected again - the Log's line, the version kept
+  with its record, the copy left, its banner and "! The device's file changed
+  after …", Read again through the banner without a question, and the
+  version read-only with the banner. It runs the same without `--screenshot`:
+  every click waits for the question to finish opening. With `--screenshot`
+  it saves the header before and after, the changed descriptor before and
+  after it is read-only, the question, the trees' marks and the firmware's
+  banner.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,

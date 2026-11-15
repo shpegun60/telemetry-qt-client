@@ -9,7 +9,10 @@
 
 namespace telemetry_client {
 // Qt owns lazy enumeration and filesystem notifications. The host chooses the
-// project; this proxy hides its internal metadata and refuses linked paths.
+// project; this proxy hides its internal metadata - `.telemetry` at the root,
+// the device's bytes as read (`.device-bytes`) in a device's folder - and
+// refuses linked paths. A copy of a device's file saved differently from the
+// device's bytes as read says so (DeviceDiffersRole, FL-1e).
 class ProjectFilesModel final : public QSortFilterProxyModel {
     Q_OBJECT
     Q_PROPERTY(QString rootPath READ rootPath NOTIFY changed)
@@ -21,7 +24,13 @@ public:
         RelativePathRole,
         DirectoryRole,
         LocalFileRole,
-        SizeRole
+        SizeRole,
+        // A copy in a device's folder saved differently from the device's
+        // bytes as read: how many bytes; 0 for the same, a file without a
+        // record, a folder or any file outside `devices`.
+        DeviceDiffersRole,
+        // When those device's bytes were read; invalid when not known.
+        DeviceReadAtRole
     };
     Q_ENUM(Role)
 
@@ -44,6 +53,10 @@ public:
     // A checked existing file or directory for Copy path / Show in folder.
     Q_INVOKABLE QString pathAt(const QModelIndex& index) const;
     Q_INVOKABLE bool isDirectory(const QModelIndex& index) const;
+    // A copy's record may have changed without the copy - written to the
+    // device and read back, read again, forgotten: its row is compared again.
+    // Empty: every row shown.
+    Q_INVOKABLE void refreshDeviceState(const QString& localFile = {});
 
     QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
     QHash<int, QByteArray> roleNames() const override;

@@ -893,7 +893,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
-    arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy")});
+    arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy, the state line and the trees' marks, a changed firmware")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -1607,11 +1607,15 @@ int main(int argc, char** argv)
                             QCoreApplication::sendEvent(tab, &shiftF10);
                         wait(150);
                         auto* discard = root->findChild<QObject*>(QStringLiteral("viewerTabMenuDiscard"));
-                        auto* saveEdited = root->findChild<QObject*>(QStringLiteral("viewerTabMenuSaveEdited"));
+                        // Save a copy as… writes what the tab shows, edits included:
+                        // one item, no separate "Save the edited bytes as…" (FL-1e).
+                        auto* saveCopy = root->findChild<QObject*>(QStringLiteral("viewerTabMenuSaveAs"));
                         tabMenuEdits = tabMenu->property("visible").toBool() &&
                                        tabMenu->property("row").toInt() == app.openFiles().rowOf(capturePath) &&
-                                       discard && discard->property("visible").toBool() && saveEdited &&
-                                       saveEdited->property("visible").toBool() &&
+                                       discard && discard->property("visible").toBool() && saveCopy &&
+                                       saveCopy->property("text").toString() ==
+                                           QStringLiteral("Save a cop&y as…\tCtrl+Shift+S") &&
+                                       !root->findChild<QObject*>(QStringLiteral("viewerTabMenuSaveEdited")) &&
                                        findVisibleItem(QStringLiteral("fileViewerTopRow")) == nullptr &&
                                        findVisibleItem(QStringLiteral("fileViewerMore")) == nullptr;
                         if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
@@ -1659,7 +1663,7 @@ int main(int argc, char** argv)
                         deviceLayer = content->property("hasReference").toBool() &&
                                       content->property("referenceDiffers").toLongLong() == 1 && state &&
                                       state->property("text").toString() ==
-                                          QStringLiteral("Saved locally · 1 byte differs from device");
+                                          QStringLiteral("Saved in the project · 1 byte differs from the device's");
                         if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-device-layer.png")));
@@ -2193,7 +2197,7 @@ int main(int argc, char** argv)
                     const auto before = QFileInfo(call(root, "deviceFolder").toString()).fileName();
                     const auto kept = renameTo(QStringLiteral("Bench R"), true);
                     folderKept = kept.startsWith(QStringLiteral("Renamed to Bench R.")) &&
-                                 kept.contains(QStringLiteral("Its folder here stays %1 while something in it is open").arg(before)) &&
+                                 kept.contains(QStringLiteral("Its folder in the project stays %1 while something in it is open").arg(before)) &&
                                  connection.deviceName() == QStringLiteral("Bench R") && renamedDevice &&
                                  renamedDevice->property("deviceName").toString() == QStringLiteral("Bench R");
                     call(root, "closeAllViewerTabs");
@@ -2203,7 +2207,7 @@ int main(int argc, char** argv)
                     const auto renamed = renameTo(longName, false);
                     const auto folderName = app.fileTransfers().deviceFolderName();
                     renamedHere = renamed.startsWith(QStringLiteral("Renamed to %1.").arg(longName)) &&
-                                  renamed.contains(QStringLiteral("Its folder here is now %1.").arg(folderName)) &&
+                                  renamed.contains(QStringLiteral("Its folder in the project is now %1.").arg(folderName)) &&
                                   folderName.startsWith(QStringLiteral("Bay 2_ pump")) &&
                                   call(root, "deviceFolder").toString().endsWith(QLatin1Char('/') + folderName) &&
                                   renamedDevice->property("deviceName").toString() == longName;
@@ -2710,9 +2714,9 @@ int main(int argc, char** argv)
                 QStringLiteral("Save project &state"), QStringLiteral("Project &settings…"),
                 QStringLiteral("Clear record&ings…"),
                 QStringLiteral("&Connect"), QStringLiteral("&Disconnect"),
-                QStringLiteral("&Open file…"), QStringLiteral("&Save\tCtrl+S"),
+                QStringLiteral("&Open file…"), QStringLiteral("&Save in the project\tCtrl+S"),
                 QStringLiteral("&Write to the device…"),
-                QStringLiteral("Save &as…\tCtrl+Shift+S"), QStringLiteral("&Reload\tCtrl+R"),
+                QStringLiteral("Save a cop&y as…\tCtrl+Shift+S"), QStringLiteral("&Read again from the device\tCtrl+R"),
                 QStringLiteral("Clos&e\tCtrl+W"), QStringLiteral("Close o&thers"),
                 QStringLiteral("Close a&ll\tCtrl+Shift+W"), QStringLiteral("Copy &path\tAlt+Shift+C"),
                 QStringLiteral("Copy local pat&h"), QStringLiteral("Show in &folder\tAlt+Shift+R"),

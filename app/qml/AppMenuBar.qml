@@ -85,9 +85,9 @@ MenuBar {
         }
         MenuItem {
             objectName: "menuSave"
-            // A device's file is saved to its copy here, never on the device.
-            text: bar.viewerContent && bar.viewerContent.devicePath.length > 0 ? qsTr("&Save locally\tCtrl+S")
-                                                                               : qsTr("&Save\tCtrl+S")
+            // Every file in the Viewer is the project's; a device's file is
+            // saved to its copy there, never on the device.
+            text: qsTr("&Save in the project\tCtrl+S")
             enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.save()
         }
@@ -101,13 +101,19 @@ MenuBar {
         }
         MenuItem {
             objectName: "menuSaveAs"
-            text: qsTr("Save &as…\tCtrl+Shift+S")
+            // What the tab shows, edits not saved included.
+            text: qsTr("Save a cop&y as…\tCtrl+Shift+S")
             enabled: bar.viewerReady
-            onTriggered: bar.viewer.saveAsRequested(bar.viewerContent.localFile)
+            onTriggered: bar.viewer.saveCopy()
         }
         MenuItem {
             objectName: "menuReload"
-            text: qsTr("&Reload\tCtrl+R")
+            // The device's file read into the project's copy again.
+            text: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0 && !bar.viewer.reloadable
+                  ? qsTr("&Read again from the device (not connected)\tCtrl+R")
+                  : qsTr("&Read again from the device\tCtrl+R")
+            visible: !bar.viewerContent || bar.viewerContent.devicePath.length > 0
+            height: visible ? implicitHeight : 0
             enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading && !bar.writing
             onTriggered: bar.viewer.askReload()
         }
