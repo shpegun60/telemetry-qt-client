@@ -115,6 +115,10 @@ public:
     Progress progress() const;
     // True only for Recording with ordinary room for another maximum-size frame.
     bool hasCapacity() const;
+    // Back to Idle, forgetting a finished or failed run's progress and path:
+    // after its file was removed. False, and nothing changes, while a run is
+    // still starting, recording or draining.
+    bool reset();
 Q_SIGNALS:
     void changed();
     void ready(); // database/schema/initial session committed, not merely thread started

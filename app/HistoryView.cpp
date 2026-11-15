@@ -80,7 +80,9 @@ QVariantMap savedIdentity(const HistorySeries &definition) {
 }
 } // namespace
 HistoryView::HistoryView(ProjectState *project, QObject *parent)
-    : QObject(parent), project_(project), reader_(this) {
+    : HistoryView(project, nullptr, parent) {}
+HistoryView::HistoryView(ProjectState *project, HistoryReader *reader, QObject *parent)
+    : QObject(parent), project_(project), reader_(reader, this) {
   setObjectName(QStringLiteral("historyView"));
   timer_.setInterval(500);
   QObject::connect(&timer_, &QTimer::timeout, this, [this] {
@@ -317,6 +319,10 @@ void HistoryView::clear() {
   xMin_ = viewMin_ = 0;
   xMax_ = viewMax_ = 1;
   publish();
+}
+void HistoryView::closeDatabase() {
+  if (hasDatabase() || busy())
+    clear();
 }
 bool HistoryView::open(const QString &absolute, const QString &preferredRun) {
   return openChecked(absolute, preferredRun, {});
@@ -592,6 +598,9 @@ void HistoryView::plot(bool newView) {
     intent.targets.push_back(trace.definition);
   }
   intent.request.mode = follow_ ? HistoryRequest::Mode::LatestPlot : HistoryRequest::Mode::PlotRange;
+  // A curve needs each observation's time, plotted value and break: three
+  // arrays, rather than every observation's exact bytes and statuses.
+  intent.request.shape = HistoryRequest::Shape::Columns;
   if (!follow_ && !intent.targets.isEmpty()) {
     const auto origin = intent.targets.front().runMonotonicOriginNs;
     const auto from = nanos(viewMin_, origin), through = nanos(viewMax_, origin);
@@ -1033,9 +1042,8 @@ void HistoryView::finishPlot(const Intent &intent) {
     truncated = truncated || result.truncated;
   }
   const qint64 from = (std::max)(qint64(0), through - followWindowNs);
-  const auto included = [&](const HistoryPoint &point) {
-    return !intent.follow || !samples ||
-           (point.key.monotonicNs >= from && point.key.monotonicNs <= through);
+  const auto included = [&](qint64 time) {
+    return !intent.follow || !samples || (time >= from && time <= through);
   };
   auto staged = traces_;
   for (auto &trace : staged) {
@@ -1050,27 +1058,30 @@ void HistoryView::finishPlot(const Intent &intent) {
     auto &trace = staged[index];
     trace.definition = result.series;
     trace.truncated = result.truncated;
-    trace.recorded.reserve(result.points.size());
+    // The plot asked for columns: a value is NaN exactly where the reader
+    // found a gap or a value it cannot plot.
+    const auto &columns = result.columns;
+    trace.recorded.reserve(columns.size());
     int leading = -1, trailing = -1;
     const bool categorical = result.series.enumeration || result.series.scalar == RecordedScalar::Boolean;
     if (categorical && intent.follow && samples) {
       // Each LatestPlot used its own series tail. The common Follow viewport
       // may start later: retain its latest real predecessor, not an older
       // per-query anchor across an intervening observed state.
-      for (int i = 0; i < result.points.size(); ++i) {
-        const auto time = result.points[i].key.monotonicNs;
+      for (int i = 0; i < columns.size(); ++i) {
+        const auto time = columns.monotonicNs[i];
         if (time < from) leading = i;
         else if (time > through && trailing < 0) trailing = i;
       }
     }
-    for (int i = 0; i < result.points.size(); ++i) {
-      const auto &point = result.points[i];
-      if (!included(point) && i != leading && i != trailing)
+    for (int i = 0; i < columns.size(); ++i) {
+      const auto time = columns.monotonicNs[i];
+      if (!included(time) && i != leading && i != trailing)
         continue;
-      const double x = seconds(point.key.monotonicNs, result.series.runMonotonicOriginNs);
-      const bool valid = point.plot.has_value() && point.gap == HistoryPoint::Gap::None;
-      trace.recorded.push_back(RecordedPoint{x, valid ? point.plot : std::nullopt,
-                                             point.breakBefore});
+      const double x = seconds(time, result.series.runMonotonicOriginNs);
+      const double value = columns.values[i];
+      trace.recorded.push_back(RecordedPoint{x, std::isnan(value) ? std::nullopt : std::optional<double>(value),
+                                             bool(columns.flags[i] & HistoryColumns::BreakBefore)});
     }
   }
   double scale = 1, minimum = -1, maximum = 1;

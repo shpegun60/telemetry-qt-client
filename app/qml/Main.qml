@@ -96,8 +96,9 @@ ApplicationWindow {
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject
-        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy ||
-                     projectCopy.active
+        projectBusy: window.projectChanging || fileTransfers.activeCount > 0 || projectImport.active || watchRecording.busy
+                     || projectRecordings.clearing || projectCopy.active
+        recordings: projectRecordings
         watchOperationActive: watchRecording.busy
         watchStartHandler: function(polling) { window.startRecordedWatch(polling) }
         watchStopHandler: function() { window.stopRecordedWatch() }
@@ -107,6 +108,7 @@ ApplicationWindow {
         onSaveProjectAsRequested: window.saveProjectAs()
         onCloseProjectRequested: window.closeProject(false)
         onProjectSettingsRequested: projectSettings.open()
+        onClearRecordingsRequested: clearRecordings.ask()
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
@@ -127,6 +129,12 @@ ApplicationWindow {
         commands: workspaceActions
         views: workspaceViews
         hostWindow: window
+    }
+
+    ClearRecordings {
+        id: clearRecordings
+        recordings: projectRecordings
+        onFinished: function(text, complete) { window.logEvent(text, !complete, qsTr("History")) }
     }
 
     EndpointDiscardDialog {
@@ -216,6 +224,7 @@ ApplicationWindow {
 
     menuBar: AppMenuBar {
         controller: connectionController
+        history: workspaceHistory
         session: connection
         provider: device
         commands: workspaceActions
@@ -241,6 +250,7 @@ ApplicationWindow {
     }
 
     footer: StatusBar {
+        id: statusBar
         controller: connectionController
         session: connection
         provider: device
@@ -434,6 +444,7 @@ ApplicationWindow {
                     sourceComponent: TrendContent {
                         watchlistShown: watchDock.isOpen
                         onShowWatchlistRequested: workspaceViews.show("watch")
+                        onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                     }
                 }
                 Label {
@@ -1169,6 +1180,12 @@ ApplicationWindow {
             // Transfers were drained and edits resolved before publishing the
             // new storage root. A project change never reconnects or polls.
             while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            // The steps were the other project's: they go, said only when
+            // there were any (UR-1).
+            const lost = workspaceHistory.count > 0
+            workspaceHistory.clear()
+            if (lost)
+                statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
             window.deviceVersions = ({})
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
@@ -1761,7 +1778,8 @@ ApplicationWindow {
     function openDeviceFile(file) {
         openDeviceFileAs(file, "")
     }
-    function openDeviceFileAs(file, view) {
+    // `replace` is true once the user chose to read over a saved copy.
+    function openDeviceFileAs(file, view, replace) {
         if (!requireProject(function() {
             const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
             if (current.path !== undefined) window.openDeviceFileAs(current, view)
@@ -1777,6 +1795,15 @@ ApplicationWindow {
                                function() { window.openDeviceFileAs(file, view) })
             return
         }
+        // Reading replaces the project's copy: asked first when it was saved
+        // differently from the device's bytes as read, or those are not known.
+        if (replace !== true && local.length > 0) {
+            const copy = fileTransfers.copyState(local, file.path)
+            if (replaceCopy.needed(copy)) {
+                replaceCopy.ask(file, view, copy)
+                return
+            }
+        }
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
@@ -1788,6 +1815,15 @@ ApplicationWindow {
             const viewer = viewerPages.itemAt(row)
             if (viewer)
                 viewer.mode = view
+        }
+    }
+    ReplaceCopyDialog {
+        id: replaceCopy
+        onOpenDeviceVersionRequested: function(file) { window.openDeviceVersion(file.path) }
+        onReplaceRequested: function(file, view) {
+            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
+            if (current.path !== undefined)
+                window.openDeviceFileAs(current, view, true)
         }
     }
     // Whether the viewer's copy is being written to the device.

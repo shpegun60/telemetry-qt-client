@@ -21,6 +21,18 @@ Rectangle {
     property QtObject zoom: null
     signal problemsRequested()
     signal transfersRequested()
+    // Words that pass by in the status line for a while: a project switch
+    // that dropped the steps Undo had.
+    property string said: ""
+    function say(text) {
+        said = text
+        saidFor.restart()
+    }
+    Timer {
+        id: saidFor
+        interval: 8000
+        onTriggered: bar.said = ""
+    }
 
     // A row high: the error count's target with a little room.
     implicitHeight: Type.rowHeight
@@ -73,12 +85,12 @@ Rectangle {
         // the left, where nothing after it moves.
         StatusLabel {
             objectName: "statusPassing"
-            visible: bar.session.ready
-            text: bar.provider.statusText
+            visible: bar.session.ready || bar.said.length > 0
+            text: bar.said.length > 0 ? bar.said : bar.provider.statusText
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
-        Item { Layout.fillWidth: true; visible: !bar.session.ready }
+        Item { Layout.fillWidth: true; visible: !bar.session.ready && bar.said.length === 0 }
         // While a transfer runs: what and how far, with a line along its
         // foot; a click shows Transfers. A failure does not stay here - it
         // becomes a Problem.
