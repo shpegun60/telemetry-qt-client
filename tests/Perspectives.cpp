@@ -396,9 +396,12 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
                 sceneRect(group(details)).width(), detailsBody ? detailsBody->property("availableWidth").toDouble() : 0,
                 detailsBody ? detailsBody->property("minimumTableWidth").toDouble() : 0,
                 sceneRect(group(trend)).width());
-            check(treeView && lastHeader && detailsBody &&
+            // The tree shows its column headers only with rows (UX d7aba18);
+            // before a device connects its width alone is checked.
+            const bool noRows = treeView && treeView->property("rows").toInt() == 0;
+            check(treeView && (lastHeader || noRows) && detailsBody &&
                   treeView->property("contentWidth").toDouble() <= treeView->width() + 1 &&
-                  sceneRect(lastHeader).right() <= sceneRect(treeView).right() + 1 &&
+                  (!lastHeader || sceneRect(lastHeader).right() <= sceneRect(treeView).right() + 1) &&
                   detailsBody->property("availableWidth").toDouble() >= detailsBody->property("minimumTableWidth").toDouble(),
                   "fresh normal-width Measure shows all Device and Details columns without horizontal scrolling");
         }
@@ -569,12 +572,16 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
           app.eventLog().count() == beforeFailureLog + 2, "a successful save resolves the warning with one resolution event");
     const auto target = state.savedPath(QStringLiteral("diagnose"));
     const auto targetBytes = read(target);
+    // A saved target that cannot be read opens its default arrangement with a
+    // warning, as at start; leaving it keeps that default as the saved one.
     for (const auto& broken : {QByteArray(), QByteArray("{ not json"), QByteArray("{\"serializationVersion\":3}")}) {
         const bool corrupted = put(target, broken);
-        check(corrupted && !state.switchTo(QStringLiteral("diagnose")) && state.currentKey() == QStringLiteral("files") &&
-              window.geometry() == geometryBeforeFailure && floating(viewer) && untouched(),
-              broken.isEmpty() ? "an empty target layout is refused without losing current data or placement"
-                               : "an invalid target layout is refused without losing current data or placement");
+        check(corrupted && state.switchTo(QStringLiteral("diagnose")) && state.currentKey() == QStringLiteral("diagnose") &&
+              app.problems().has(QStringLiteral("workspace.layout")) && untouched(),
+              broken.isEmpty() ? "an empty target layout opens its default with a warning, the live data untouched"
+                               : "an invalid target layout opens its default with a warning, the live data untouched");
+        check(state.switchTo(QStringLiteral("files")) && state.currentKey() == QStringLiteral("files") &&
+              floating(viewer) && untouched(), "the previous arrangement comes back as it was left");
     }
     auto nativeRefusal = QJsonDocument::fromJson(targetBytes).object();
     auto mainWindows = nativeRefusal.value(QStringLiteral("mainWindows")).toArray();
@@ -588,13 +595,15 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
         telemetry_client::checks::ExpectedNativeWarningScope expected(
             QStringLiteral("Refusing to restore MainWindow with different options ; expected={}, has={} 1 0"));
         refusedNativeLayout = put(target, QJsonDocument(nativeRefusal).toJson()) &&
-            !state.switchTo(QStringLiteral("diagnose"));
+            state.switchTo(QStringLiteral("diagnose"));
         nativeRefusalWarnings = expected.count();
     }
     check(refusedNativeLayout && nativeRefusalWarnings == 1 &&
-          state.currentKey() == QStringLiteral("files") && exclusiveMenus(root, QStringLiteral("files")) &&
-          window.geometry() == geometryBeforeFailure && floating(viewer) && untouched(),
-          "one expected native refusal after dock teardown rolls the previous arrangement and its live data back");
+          state.currentKey() == QStringLiteral("diagnose") && exclusiveMenus(root, QStringLiteral("diagnose")) &&
+          app.problems().has(QStringLiteral("workspace.layout")) && untouched(),
+          "one expected native refusal opens the default arrangement with a warning, the live data untouched");
+    check(state.switchTo(QStringLiteral("files")) && state.currentKey() == QStringLiteral("files") && floating(viewer) &&
+          untouched(), "the arrangement left for the refusal comes back as it was");
     check(!targetBytes.isEmpty() && put(target, targetBytes) && state.switchTo(QStringLiteral("diagnose")) &&
           !app.problems().has(QStringLiteral("workspace.layout")), "repairing the target allows an explicit switch and clears its problem");
 

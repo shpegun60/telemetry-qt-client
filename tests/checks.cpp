@@ -2038,7 +2038,7 @@ int main(int argc, char** argv)
                     awaitItem("valuesTree", [&](QQuickItem*) { return live->property("reads").toInt() > before; });
                     connection.disconnect();
                     liveWaits = awaitItem("valuesLiveState", [](QQuickItem* item) {
-                        return item->property("text").toString().startsWith(QStringLiteral("Not connected · showing values read at"));
+                        return item->property("text").toString().startsWith(QStringLiteral("Not connected · values from "));
                     });
                     if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty() && liveWaits) {
                         const QFileInfo file(path);

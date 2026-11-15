@@ -228,7 +228,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         !recordedView.value(QStringLiteral("runId")).toString().isEmpty(),
         "project metadata keeps a relative history path and exact run/session/Field identity");
     REQUIRE(history.restore({}) && !history.hasDatabase(), "clearing a presentation does not remove the recording file");
-    call(root, "restoreProject", false);
+    call(root, "restoreProject", false, false);
     REQUIRE(await([&] { return history.hasDatabase() && !history.busy() && !history.points().isEmpty(); }) &&
         !history.follow() && peer.requests() == queriesAt,
         "restoring the saved history does not poll the device or resume Follow");

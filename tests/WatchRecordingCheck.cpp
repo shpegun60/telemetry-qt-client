@@ -406,7 +406,9 @@ int main(int argc, char** argv)
     });
     const auto base = argc > 1 ? QString::fromLocal8Bit(argv[1]) : QDir::currentPath();
     CHECK(QDir().mkpath(base));
-    QTemporaryDir artifacts(QDir(base).filePath(QStringLiteral("watch-recording-XXXXXX")));
+    // Short: SQLite takes no long-path prefix, and a journal beside a database
+    // whose path is near 259 characters cannot be made on Windows.
+    QTemporaryDir artifacts(QDir(base).filePath(QStringLiteral("wr-XXXXXX")));
     artifacts.setAutoRemove(false); // retain real database/error evidence
     CHECK(artifacts.isValid());
     const auto path = [&](const char* name) { return QDir(artifacts.path()).filePath(QString::fromLatin1(name)); };

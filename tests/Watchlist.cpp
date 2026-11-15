@@ -135,9 +135,16 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     REQUIRE(connection.busy(), "Accepted request remains in the shared FIFO");
     provider.stopWatch();
     REQUIRE(provider.watchActive() && provider.watchPending(), "Stop retains accepted backing until drain");
-    provider.clearWatch(); provider.removeWatch(0); provider.setWatchIndividual(true); provider.setWatchIntervalMs(12);
+    // While the read drains the mode and the interval stay as they are; the
+    // list itself takes changes between two reads (telemetry-ux Fix 8), a
+    // removal and its Undo here.
+    provider.setWatchIndividual(true); provider.setWatchIntervalMs(12);
     REQUIRE(provider.watchCount() == 65 && !provider.watchIndividual() && provider.watchIntervalMs() == 1,
-            "List and mode remain frozen during drain");
+            "Mode and interval remain frozen during drain");
+    REQUIRE(provider.removeWatchRows({0}).value(QStringLiteral("status")) == QStringLiteral("ok") &&
+            provider.watchCount() == 64 && provider.undoWatch().value(QStringLiteral("status")) == QStringLiteral("ok") &&
+            provider.watchCount() == 65 && provider.watchPending(),
+            "The list takes a removal and its Undo while the read drains");
     REQUIRE(await([&] { return !provider.watchActive(); }) && !provider.watchPending(), "Stop drains one read");
     REQUIRE(selectedGain.isValid(), "Stop preserves selected snapshot handle");
 
@@ -157,9 +164,14 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     REQUIRE(!connection.ready() && !provider.connected(), "Admission retired");
     REQUIRE(!provider.watchPending() && !provider.watchActive(), "Disconnect drains old Watchlist");
     REQUIRE(!selectedGain.isValid() || !selectedGain.data(ux::ValueModel::ValueRole).isValid(), "Old selected value inaccessible");
+    // The Watchlist outlives a disconnect (telemetry-ux WL-4c): every row is
+    // kept, its last value no longer live.
     if (auto* model = provider.watchlist()) {
+        REQUIRE(model->rowCount() == 65, "Watchlist rows kept across the disconnect");
+        bool live = false;
         for (int row = 0; row < model->rowCount(); ++row)
-            REQUIRE(model->index(row, 0).data(ux::WatchlistModel::TextRole).toString().isEmpty(), "Old watch text invalidated");
+            live = live || model->index(row, 0).data(ux::WatchlistModel::StatusRole).toString() == QStringLiteral("Ok");
+        REQUIRE(!live, "Old watch values are no longer live");
     }
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted");
     REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Reconnect handshake completes");
