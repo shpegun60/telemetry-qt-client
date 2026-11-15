@@ -1113,6 +1113,8 @@ ApplicationWindow {
         Object.assign(state, presentation)
         state.recordingView = historyView.capture()
         state.filesExplorer = filesExplorer.state()
+        // The Device tree's values (PV-2): off by default, and how often.
+        state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
         state.currentPerspective = workspaceState.currentKey
         if (!workspaceState.save()) {
             projectProblem(workspaceState.error)
@@ -1124,10 +1126,19 @@ ApplicationWindow {
         }
         return true
     }
+    // The Device tree's values as a project saved them; off when it did not,
+    // and an interval outside 1 to 10 s is not taken.
+    function restoreDevicePreviews(saved) {
+        const previews = saved && typeof saved === "object" ? saved : ({})
+        if (typeof previews.intervalMs === "number" && previews.intervalMs >= 1000 && previews.intervalMs <= 10000)
+            treePanel.previewIntervalMs = Math.round(previews.intervalMs)
+        treePanel.previewValues = previews.values === true
+    }
     function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
         filesExplorer.restoreState(state.filesExplorer)
+        restoreDevicePreviews(state.devicePreviews)
         if (!historyView.restore(state.recordingView || ({})))
             projectProblem(historyView.error)
         if (keepCurrentWatch === true) {
