@@ -62,6 +62,11 @@ with mouse and key events.
 - It never touches the user's layout or settings: a temporary file stands in for
   each.
 - It exits non-zero on any failed check or QML warning.
+- Before the engine closes, the engine's own count of objects still being
+  created must stay at zero for five 16 ms turns, within 2 s. That count is the
+  one Qt's "items in the process of being created at engine destruction" warning
+  reports; `incubatingObjectCount()` misses a delegate dropped half made. It
+  needs Qt's private QML header, for the checks only.
 - The Python drivers `check_watchlist.py`, `check_watchlist_batch.py`,
   `check_batch.py` and `check_process_lifecycle.py` start the windowless device,
   then this executable against it.
@@ -69,8 +74,9 @@ with mouse and key events.
   values, scalars or mixed, at 1 s, 250 ms and continuously, through
   `--watch-measure` against the device's `--watch-load` profile, and writes
   `results.json` and a Markdown table; it is not in `run_all.py`, since it takes
-  minutes. The numbers and what they mean are in
-  [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
+  minutes. `--rows 1024` limits it to one size; `--scroll` also moves the list
+  through all its rows and back, 40 px every 16 ms, while it measures. The
+  numbers and what they mean are in [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
 - `check_watchlist_batch.py` (WL-6) starts the device with its `--watch-load`
   profile, once with Batch and once with `--read-many-only`, and runs
   `--watch-batch-test`: the Watchlist watches two scalars, five struct and array

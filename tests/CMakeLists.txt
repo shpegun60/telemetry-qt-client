@@ -19,12 +19,15 @@ qt_add_executable(telemetry-qt-client-checks
     ProjectPresentationCheck.cpp ProjectPresentationCheck.hpp
     ProjectCloseCheck.cpp ProjectCloseCheck.hpp
     NativeWarnings.hpp)
-# WideValues writes a values file with the SDK's own writer.
+# WideValues writes a values file with the SDK's own writer. QmlPrivate is for
+# the checks alone: they read the engine's count of creations in progress.
+find_package(Qt6 6.12 REQUIRED COMPONENTS QmlPrivate)
 target_link_libraries(telemetry-qt-client-checks PRIVATE
     telemetry_qt_client_app
     Telemetry::core
     Telemetry::resource_adapter
-    Qt6::Test)
+    Qt6::Test
+    Qt6::QmlPrivate)
 qt_import_qml_plugins(telemetry-qt-client-checks)
 
 # Storage checks have their own QtCore event loop and no window/device.

@@ -133,6 +133,52 @@ each, continuous reading:
 
 The change was reverted; no build with it was kept.
 
+## Scrolling, and the rows made past the edge
+
+On 15 November 2026 the Watchlist's list stopped making rows past its edge in
+the background (telemetry-ux, `cacheBuffer: 0`). A row still being made when
+the rows changed was dropped half made. Qt then either warned
+"DelegateModel::cancel: index out range 19 0" or counted the row's controls as
+still being created when the engine closed. The emulated-device check failed
+34 of 90 runs that way, and none of 120 without the buffer.
+
+**How it was measured:**
+- One build: the client of 15 November 2026 with the SDK's 5 ms wait removed,
+  and the UX with the change. Each run set the list's `cacheBuffer` to Qt's
+  default 320 px or to 0 (`--cache-buffer`), the two alternating.
+- 1024 values, scalars and mixed, at all three intervals; 15 s a run.
+- **Scrolling:** `--scroll` moves the list through its rows and back, 40 px
+  every 16 ms. The list showed 127-144 px, about six rows. Two runs of each
+  combination.
+- **Still:** the list does not move. One run of each combination.
+- The offscreen platform with the software renderer, as in the table above.
+  Other builds and checks were running on the host at the same time.
+- **Raw results:** [scroll](evidence/watchlist-scroll-2026-11-15/scroll-results.json),
+  [still](evidence/watchlist-scroll-2026-11-15/still-results.json), and the
+  check's runs before and after (`demo-device-*.json` there).
+
+| | Runs | GUI lag p95, median (range) | GUI lag max, median (range) | Frames/s, median | Client processor, median (range) |
+|---|---|---|---|---|---|
+| Scrolling, 320 px | 12 | 7 ms (5-29) | 13 ms (10-60) | 77 | 79 % (55-100) |
+| Scrolling, 0 | 12 | 5 ms (4-19) | 11 ms (8-47) | 64 | 73 % (53-100) |
+| Still, 320 px | 6 | 1 ms (1-2) | 5 ms (4-5) | 4 | 15 % (6-95) |
+| Still, 0 | 6 | 1 ms (1-2) | 4 ms (2-6) | 4 | 16 % (5-96) |
+
+The same comparison on the build before the SDK change gave the same picture
+(`*-earlier.json` there).
+
+**Findings:**
+1. **No difference was measured beyond the spread of one setting.** Two runs of
+   the same combination differed by more than the two buffers did.
+2. **Without the buffer the window shows one frame per scroll step.** About 64
+   frames a second against 62.5 steps. With the buffer it drew more: the rows
+   made past the edge also asked for frames.
+3. **Moving the list is what costs.** While it scrolls, the client takes half
+   to all of a core with either buffer, and one run of each fell behind its
+   interval. Here the software renderer draws on the GUI thread.
+4. **Not established:** a real display with the native renderer, and a slower
+   computer.
+
 ## How to repeat
 
 ```text
@@ -141,5 +187,8 @@ python tests/measure_watchlist.py --emulator <build>/telemetry-demo-device.exe \
 ```
 
 `--quick` runs one size and interval for 3 s, as a check that the runner works.
+The scrolling comparison above was
+`--rows 1024 --seconds 15 --scroll --repeat 2 --cache-buffer 320 --cache-buffer 0`,
+and the still one the same without `--scroll` and `--repeat`.
 Qt's `bin` folder must be on `PATH`, and `__COMPAT_LAYER` must not be set: the
 checks run on the native platform.

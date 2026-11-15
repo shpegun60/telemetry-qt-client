@@ -11,6 +11,7 @@
 #include <QtCore/QTextStream>
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
+#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <algorithm>
 #include <ctime>
@@ -76,6 +77,15 @@ QStringList pathsOf(int n, bool mixed)
         paths << QStringLiteral("load%1.V%2").arg(i / 64, 2, 10, QLatin1Char('0')).arg(i % 64, 2, 10, QLatin1Char('0'));
     return paths;
 }
+QQuickItem* itemNamed(QQuickItem* item, const QString& name)
+{
+    if (!item || item->objectName() == name)
+        return item;
+    for (auto* child : item->childItems())
+        if (auto* found = itemNamed(child, name))
+            return found;
+    return nullptr;
+}
 }
 
 bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection, ux::DynamicConfiguratorProvider& provider,
@@ -92,6 +102,12 @@ bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection, 
                             << Qt::endl;
         return false;
     };
+    // --cache-buffer: the list's cacheBuffer for this run, to compare it with
+    // the panel's own in one build; the value used is always reported.
+    auto* list = itemNamed(window.contentItem(), QStringLiteral("watchlistView"));
+    if (list && measure.cacheBufferPx >= 0)
+        list->setProperty("cacheBuffer", measure.cacheBufferPx);
+    out.insert(QStringLiteral("cacheBufferPx"), list ? list->property("cacheBuffer").toInt() : -1);
     if (!connection.connectTcpReference(host, port) || !settle([&] { return connection.ready() && provider.connected(); }))
         return fail("no connection");
     const auto added = provider.addWatchPaths(pathsOf(measure.rows, measure.mixed));
@@ -105,6 +121,11 @@ bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection, 
     if (!provider.watchActive())
         return fail("polling did not start");
     run(measure.warmupMs);
+    // --scroll: down through every row and back up, a step each 16 ms, as a
+    // brisk drag would; each end reached is a pass.
+    auto* view = measure.scroll ? list : nullptr;
+    if (measure.scroll && (!view || !view->isVisible() || view->property("contentHeight").toReal() <= view->height()))
+        return fail("the Watchlist does not scroll");
     const auto before = provider.watchPace();
     // The GUI thread's lag: how late a 10 ms timer fires; frames swapped.
     std::vector<double> lag;
@@ -121,11 +142,30 @@ bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection, 
     });
     int frames = 0;
     const auto swapped = QObject::connect(&window, &QQuickWindow::frameSwapped, &window, [&frames] { ++frames; });
+    QTimer scroller;
+    scroller.setTimerType(Qt::PreciseTimer);
+    scroller.setInterval(16);
+    qreal direction = 1;
+    int passes = 0;
+    QObject::connect(&scroller, &QTimer::timeout, &window, [&] {
+        const qreal top = view->property("originY").toReal();
+        const qreal bottom = top + view->property("contentHeight").toReal() - view->height();
+        qreal y = view->property("contentY").toReal() + direction * measure.scrollStepPx;
+        if (y >= bottom || y <= top) {
+            y = std::clamp(y, top, bottom);
+            direction = -direction;
+            ++passes;
+        }
+        view->setProperty("contentY", y);
+    });
     const auto cpuBefore = processorMs();
     QElapsedTimer wall;
     wall.start();
     probe.start();
+    if (view)
+        scroller.start();
     run(measure.seconds * 1000);
+    scroller.stop();
     probe.stop();
     const auto wallMs = double(wall.elapsed());
     const auto cpuMs = processorMs() - cpuBefore;
@@ -148,6 +188,11 @@ bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection, 
     out.insert(QStringLiteral("guiLagMedianMs"), percentile(lag, 0.5));
     out.insert(QStringLiteral("guiLagP95Ms"), percentile(lag, 0.95));
     out.insert(QStringLiteral("guiLagMaxMs"), lag.empty() ? 0.0 : *std::max_element(lag.begin(), lag.end()));
+    if (view) {
+        out.insert(QStringLiteral("scrollStepPx"), measure.scrollStepPx);
+        out.insert(QStringLiteral("scrollPasses"), passes);
+        out.insert(QStringLiteral("scrollViewHeight"), view->height());
+    }
     QTextStream(stdout) << QJsonDocument(QJsonObject{{QStringLiteral("measure"), out}}).toJson(QJsonDocument::Compact)
                         << Qt::endl;
     connection.disconnect();
