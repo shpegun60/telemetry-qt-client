@@ -324,8 +324,6 @@ int main(int argc, char** argv)
         // A state: its changes, each second, and its last reading.
         CHECK(running && running->size() >= 100 && running->size() <= 102 && running->back().ns == run.ns(frames) &&
               kept.categorical(QStringLiteral("big.Running")) && kept.stateText(QStringLiteral("big.Running"), 1.0) == QStringLiteral("true"));
-        if (mode)
-            std::printf("mode: %d readings, code 2 is %s\n", int(mode->size()), qPrintable(kept.stateText(QStringLiteral("big.Mode"), 2.0)));
         CHECK(mode && mode->size() >= 20 && mode->size() <= 22 && kept.stateText(QStringLiteral("big.Mode"), 2.0) == QStringLiteral("Fault"));
         // The extremes are kept: the wave's highest reading is in the buckets.
         double high = -1e9;
@@ -380,6 +378,24 @@ int main(int argc, char** argv)
         traces.setLiveRunId({});
         CHECK(!traces.writing() && waitFor([&] { return ring(traces, QStringLiteral("big.Wave"))->back().ns == run.ns(frames + 3010); }));
         CHECK(settled(traces) && !traces.run().value(QStringLiteral("unclean")).toBool());
+    }
+
+    // Past a page, within 16,384: the buckets first, then every reading.
+    {
+        Long mid;
+        constexpr qint64 count = 10'000;
+        CHECK(mid.start(project, QStringLiteral("mid")) && mid.append(count) && mid.finish());
+        RecordedTraces traces(&project, &reader);
+        CHECK(traces.open(mid.database) && settled(traces) && traces.add(QStringLiteral("big.Wave")).isEmpty());
+        CHECK(waitFor([&] {
+            const auto* wave = ring(traces, QStringLiteral("big.Wave"));
+            return wave && qint64(wave->size()) == count && !traces.busy();
+        }));
+        const auto* wave = ring(traces, QStringLiteral("big.Wave"));
+        bool exact = wave && qint64(wave->size()) == count;
+        for (qint64 i = 0; exact && i < count; ++i)
+            exact = (*wave)[std::size_t(i)].ns == mid.ns(i + 1) && (*wave)[std::size_t(i)].value == Long::wave(i + 1);
+        CHECK(exact);
     }
 
     // A short value is read whole at once: one page, every reading.

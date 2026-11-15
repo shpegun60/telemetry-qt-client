@@ -760,18 +760,26 @@ void RecordedTraces::loadWhole(const QString& path)
     const auto readEvery = [this, path, request, first, last] {
         auto every = request;
         every.detail = HistoryRequest::Detail::Every;
+        curves_.at(path).wholePending = true;
         read(path, Overview, every, int(wholeReadings / pagePoints) + 1, [this, path, first, last](Curve* curve, Read& got) {
-            if (!curve || got.capped)
+            if (!curve)
                 return;
+            curve->wholePending = false;
+            if (got.capped) {
+                planRanges();
+                return;
+            }
             curve->overview = clipped(std::move(got.rows), first, last);
             curve->exact = true;
             curve->detail.reset();
+            // Every reading is here: a read of a view of them is not needed.
+            reader_->cancel(this, laneOf(curve->slot, Range));
             publish(path);
         });
     };
     if (curve.states) {
         request.detail = HistoryRequest::Detail::Changes;
-        read(path, Overview, request, int(wholeReadings / pagePoints), [this, path, first, last, readEvery](Curve* curve, Read& got) {
+        read(path, Overview, request, int(changesKept / pagePoints), [this, path, first, last, readEvery](Curve* curve, Read& got) {
             if (!curve)
                 return;
             curve->overview = clipped(std::move(got.rows), first, last);
@@ -1040,7 +1048,7 @@ void RecordedTraces::planRanges()
     bool need = false;
     for (auto& [path, curve] : curves_) {
         curve.detailWanted = false;
-        if (!curve.loaded || curve.exact)
+        if (!curve.loaded || curve.exact || curve.wholePending)
             continue;
         // Past the buckets the readings are Follow's, every one of them.
         const qint64 from = std::max(left, curve.series.firstSampleNs);

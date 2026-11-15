@@ -79,6 +79,9 @@ bool click(QQuickWindow* window, QQuickItem* control)
 {
     if (!control || !control->isVisible() || !control->isEnabled() || control->width() <= 0 || control->height() <= 0)
         return false;
+    // A menu is a window of its own (TelemetryDark's Popup.Window).
+    if (control->window())
+        window = control->window();
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                       control->mapToScene(QPointF(control->width() / 2, control->height() / 2)).toPoint());
     return true;
@@ -137,11 +140,8 @@ int main(int argc, char** argv)
                   checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) != nullptr; }),
               "+ Value opens the run's values");
         auto* filter = item(window, QStringLiteral("trendValueFilter"));
-        if (filter) {
-            filter->forceActiveFocus();
-            for (const auto c : path.section(QLatin1Char('.'), 1))
-                QTest::keyClick(window, c.toLatin1());
-        }
+        if (filter)
+            filter->setProperty("text", path.section(QLatin1Char('.'), 1));
         auto* list = item(window, QStringLiteral("trendValues"));
         check(list && checks::waitHistory([&] { return list->property("count").toInt() == 1; }) &&
                   click(window, item(window, QStringLiteral("trendValue_0"))) &&
@@ -151,6 +151,8 @@ int main(int argc, char** argv)
         checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) == nullptr; });
     }
     check(settled() && history.watchTraces().plotted() == chosen, "Four values plotted, in the order chosen");
+    QMetaObject::invokeMethod(view, "choosePreset", Q_ARG(int, 0));
+    check(checks::waitHistory([&] { return view->property("showAll").toBool(); }), "All: the whole run in view");
     check(checks::waitHistory([&] {
               return view->property("drawnCurves").toInt() == 4 &&
                      view->property("laneLabels").toStringList() == (QStringList{QStringLiteral("Ready"), QStringLiteral("Mode")});
@@ -171,8 +173,11 @@ int main(int argc, char** argv)
     QTest::mouseMove(window, at(5));
     QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, at(5));
     check(checks::waitHistory([&] { return view->property("endShown").toBool(); }), "Shift and a click pin the end");
-    auto* delta = chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipDelta"));
-    check(delta && delta->property("text").toString() == QStringLiteral("Δ +3"), "The chip gives the difference from the reference");
+    check(checks::waitHistory([&] {
+              auto* delta = chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipDelta"));
+              return delta && delta->property("text").toString() == QStringLiteral("Δ +3");
+          }),
+          "The chip gives the difference from the reference");
     view->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_M);
     check(checks::waitHistory([&] { return item(window, QStringLiteral("plotMeasure")) != nullptr; }), "M shows the Measure table");
@@ -210,16 +215,20 @@ int main(int argc, char** argv)
     check(checks::waitHistory([&] { return !view->property("endShown").toBool() && !view->property("referenceShown").toBool(); }),
           "Esc takes the end, then the reference away");
 
-    // Box zoom and Back.
+    // Box zoom and Back: a gesture of its own, past the 600 ms that join
+    // quick moves of the view into one step back.
+    QTest::qWait(700);
     QTest::mousePress(window, Qt::LeftButton, Qt::ControlModifier, at(3));
     QTest::mouseMove(window, at(3.5));
     QTest::mouseMove(window, at(4.2));
+    QTest::qWait(100);
     QTest::mouseRelease(window, Qt::LeftButton, Qt::ControlModifier, at(4.2));
+    QTest::qWait(100);
     check(checks::waitHistory([&] {
-              return !view->property("showAll").toBool() && view->property("spanSeconds").toDouble() < 1.5 &&
+              return !view->property("showAll").toBool() && view->property("spanSeconds").toDouble() < 1.5 && view->property("valueAuto").toBool() &&
                      view->property("canGoBack").toBool();
           }),
-          "Ctrl and a drag zoom to the box");
+          "Ctrl and a level drag zoom the time to the box, the values left fitted");
     view->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_Backspace);
     check(checks::waitHistory([&] { return view->property("showAll").toBool(); }), "Back returns to the whole run");
@@ -254,9 +263,10 @@ int main(int argc, char** argv)
     history.watchTraces().setShowPoints(true);
     check(checks::waitHistory([&] { return view->property("drawnDots").toInt() > 0; }), "Measurement points are drawn on the readings");
     // The axis switch.
-    check(click(window, item(window, QStringLiteral("plotTimeTitle"))) &&
-              checks::waitHistory([&] { return item(window, QStringLiteral("plotAxisTimeOfDay")) != nullptr; }) &&
-              click(window, item(window, QStringLiteral("plotAxisTimeOfDay"))) &&
+    auto* axisMenu = window->findChild<QObject*>(QStringLiteral("plotAxisMenu"));
+    check(click(window, item(window, QStringLiteral("plotTimeTitle"))) && axisMenu &&
+              checks::waitHistory([&] { return axisMenu->property("opened").toBool(); }) &&
+              click(window, window->findChild<QQuickItem*>(QStringLiteral("plotAxisTimeOfDay"))) &&
               checks::waitHistory([&] { return !history.fromStart(); }),
           "The axis switches to the time of day, and the Trend keeps it");
     check(window->grabWindow().save(prefix + QStringLiteral("-analysis.png")), "Analysis screenshot saved");

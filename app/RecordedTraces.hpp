@@ -27,11 +27,13 @@ class ProjectState;
 // Each plotted value is read whole first: every reading when the first page
 // of them holds the value (4,096), else first, lowest, highest and last per
 // bucket over the run, 2,048 buckets, so All draws at once; then every reading
-// again when the value has at most 65,536 of them. A state (a bool or an enum)
+// again when the value has at most 16,384 of them. A state (a bool or an enum)
 // is read as its changes. Zoomed in to a span whose readings fit the same
-// 65,536, every reading of the span is read and merged in place of the
+// 16,384, every reading of the span is read and merged in place of the
 // buckets there, so the lines, the cursor and Measure's statistics come from
-// the readings as recorded; a later view supersedes a read not yet done. A run
+// the readings as recorded; a later view supersedes a read not yet done. The
+// bound keeps a read of 16 values to a few pages each: the reader's pages of a
+// long range cost more the more of it is left. A run
 // this program is writing (liveRunId) is followed: twice a second the readings
 // after the last one read are added.
 //
@@ -79,7 +81,8 @@ class RecordedTraces final : public QObject {
 public:
     static constexpr int limit = telemetry::ux::WatchTraces::limit;
     static constexpr int overviewBuckets = 2048; // two reads of the reader's 1,024
-    static constexpr qint64 wholeReadings = 65536;
+    static constexpr qint64 wholeReadings = 16384;
+    static constexpr qint64 changesKept = 65536;
     static constexpr int followMs = 500;
 
     explicit RecordedTraces(ProjectState* project, HistoryReader* reader = nullptr, QObject* parent = nullptr);
@@ -171,6 +174,8 @@ private:
         qint64 lastNs = 0;        // the newest reading read
         std::optional<Detail> detail;
         bool detailWanted = false, following = false;
+        // Every reading of the whole value is being read: no view of it is.
+        bool wholePending = false;
     };
     enum Kind { Overview = 0, Range = 1, Tail = 2 };
     struct Read {
