@@ -65,7 +65,6 @@ protected:
 
 private:
     static bool inside(const QString& path, const QString& root);
-    static bool linkedComponent(const QString& path);
     QString safePath(const QString& path) const;
     QString pathFor(const QModelIndex& index) const;
     // The same check, remembered per source path for the view's roles, flags

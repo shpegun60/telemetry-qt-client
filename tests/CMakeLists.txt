@@ -30,7 +30,8 @@ qt_import_qml_plugins(telemetry-qt-client-checks)
 # Storage checks have their own QtCore event loop and no window/device.
 qt_add_executable(telemetry-project-state-checks ProjectStateCheck.cpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-project-state-checks PRIVATE ../app)
 target_link_libraries(telemetry-project-state-checks PRIVATE Qt6::Core)
 add_test(NAME project-state COMMAND telemetry-project-state-checks)
@@ -41,7 +42,8 @@ qt_add_executable(telemetry-project-migration-checks ProjectMigrationCheck.cpp M
     ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
     ../app/HistoryView.cpp ../app/HistoryView.hpp
     ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
-    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-project-migration-checks PRIVATE ../app)
 target_compile_features(telemetry-project-migration-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-migration-checks PRIVATE Qt6::Core Qt6::Sql)
@@ -50,7 +52,8 @@ qt_add_executable(telemetry-project-import-checks ProjectImportCheck.cpp
     ../app/ProjectImport.cpp ../app/ProjectImport.hpp
     ../app/ProjectCopy.cpp ../app/ProjectCopy.hpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-project-import-checks PRIVATE ../app)
 target_compile_features(telemetry-project-import-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-import-checks PRIVATE Qt6::Core Qt6::Concurrent)
@@ -63,7 +66,8 @@ qt_add_executable(telemetry-project-copy-checks ProjectCopyCheck.cpp MultiHistor
     ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
     ../app/HistoryView.cpp ../app/HistoryView.hpp
     ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
-    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-project-copy-checks PRIVATE ../app)
 target_compile_features(telemetry-project-copy-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-copy-checks PRIVATE Qt6::Core Qt6::Concurrent Qt6::Sql)
@@ -73,7 +77,8 @@ add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
 # exact samples, transaction failures and bounded backpressure without a GUI.
 find_package(Qt6 6.12 REQUIRED COMPONENTS Sql)
 qt_add_executable(telemetry-recording-store-checks RecordingStoreCheck.cpp
-    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-recording-store-checks PRIVATE ../app)
 target_compile_features(telemetry-recording-store-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-recording-store-checks PRIVATE
@@ -83,7 +88,8 @@ add_test(NAME recording-store COMMAND telemetry-recording-store-checks)
 
 qt_add_executable(telemetry-recording-history-checks RecordingHistoryCheck.cpp
     ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
-    ../app/RecordingStore.cpp ../app/RecordingStore.hpp)
+    ../app/RecordingStore.cpp ../app/RecordingStore.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-recording-history-checks PRIVATE ../app)
 target_compile_features(telemetry-recording-history-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-recording-history-checks PRIVATE
@@ -95,7 +101,8 @@ qt_add_executable(telemetry-watch-recording-checks WatchRecordingCheck.cpp
     ../app/WatchRecording.cpp ../app/WatchRecording.hpp
     ../app/RecordingStore.cpp ../app/RecordingStore.hpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-watch-recording-checks PRIVATE ../app)
 target_compile_features(telemetry-watch-recording-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-watch-recording-checks PRIVATE
@@ -122,7 +129,8 @@ qt_add_executable(telemetry-history-view-checks HistoryViewCheck.cpp MultiHistor
     ../app/RecordingHistory.cpp ../app/RecordingHistory.hpp
     ../app/RecordingStore.cpp ../app/RecordingStore.hpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
+    ../app/LocalPath.cpp ../app/LocalPath.hpp)
 target_include_directories(telemetry-history-view-checks PRIVATE ../app)
 target_compile_features(telemetry-history-view-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-history-view-checks PRIVATE

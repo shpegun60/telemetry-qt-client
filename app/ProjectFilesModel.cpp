@@ -1,5 +1,6 @@
 // Project-root filtering over Qt's existing lazy, read-only filesystem model. MIT.
 #include "ProjectFilesModel.hpp"
+#include "LocalPath.hpp"
 
 #include <QtCore/QDir>
 #include <QtCore/QFileInfo>
@@ -74,20 +75,6 @@ bool ProjectFilesModel::inside(const QString& path, const QString& root)
     const auto relative = QDir(root).relativeFilePath(path);
     return !QDir::isAbsolutePath(relative) && relative != QStringLiteral("..") &&
            !relative.startsWith(QStringLiteral("../"));
-}
-
-bool ProjectFilesModel::linkedComponent(const QString& path)
-{
-    auto current = QDir::cleanPath(QFileInfo(path).absoluteFilePath());
-    for (;;) {
-        const QFileInfo info(current);
-        if (info.isSymbolicLink() || info.isJunction() || info.isShortcut() || info.isAlias())
-            return true;
-        const auto parent = info.absolutePath();
-        if (parent == current)
-            return false;
-        current = parent;
-    }
 }
 
 void ProjectFilesModel::setProjectRoot(const QString& root, const QString& projectFile)

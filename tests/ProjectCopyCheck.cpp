@@ -212,17 +212,17 @@ int main(int argc, char** argv)
 #endif
 
     // A deep target: the recording past MAX_PATH, copied and read again.
-    // The copy's folder 228 characters long: its recording passes 260, its
-    // project lock does not (the lock past MAX_PATH is PF-1a's).
+    // The copy's folder 250 characters long: its recording and its project
+    // lock both pass 260.
     auto deep = home + QStringLiteral("/deep");
-    while (deep.size() + 35 < 224)
+    while (deep.size() + 35 < 246)
         deep += QStringLiteral("/a-folder-deep-in-the-measurements");
-    deep += QLatin1Char('/') + QString(qMax(1, 224 - int(deep.size()) - 1), QLatin1Char('d'));
+    deep += QLatin1Char('/') + QString(qMax(1, 246 - int(deep.size()) - 1), QLatin1Char('d'));
     const auto deepFile = deep + QStringLiteral("/far/far.tproj");
     check(run(deepFile, false) && outcome.error.isEmpty() &&
           (QFileInfo(deepFile).absolutePath() + QLatin1Char('/') + database).size() > 260 &&
-          (QFileInfo(deepFile).absolutePath() + QStringLiteral("/.telemetry/project.lock")).size() < 260,
-          "a copy whose recording lies past MAX_PATH");
+          (QFileInfo(deepFile).absolutePath() + QStringLiteral("/.telemetry/project.lock")).size() > 260,
+          "a copy whose recording and project lock lie past MAX_PATH");
     check(digests(QFileInfo(deepFile).absolutePath()).value(database) == sourceFiles.value(database),
           "the recording's bytes are the same there");
     {

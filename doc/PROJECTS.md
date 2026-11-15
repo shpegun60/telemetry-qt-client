@@ -336,6 +336,13 @@ project/file boundaries. This is not a security sandbox against a hostile
 process racing filesystem changes, a database, or a guarantee for all network
 filesystems. Back up a project using normal file tools while it is closed.
 
+A project may lie at any depth. Past Windows' MAX_PATH (260 characters) the
+project lock, like each recording and its lock, is handed to Windows by its
+extended-length name (`\\?\C:\...`): QLockFile deletes its file only under that
+name, so with the plain one a closed project would stay locked to the window
+that made it. `app/LocalPath.cpp` holds that spelling and the one check for
+linked path components every project, import and recording path passes.
+
 Keep a project on a local disk. Two things the Client relies on do not hold in a
 network folder (SMB, NFS, a synchronised cloud folder):
 
@@ -394,8 +401,8 @@ document. Those remain separate [roadmap](ROADMAP.md) slices. Earlier recording
 proposals in that roadmap are design history; the implemented contract is in
 the two documents linked above.
 
-Maintained checks cover the project file, the lock, New's refusals and renaming
-(`ProjectStateCheck.cpp`), the conversion of earlier projects with a real
+Maintained checks cover the project file, the lock (past MAX_PATH too), New's
+refusals and renaming (`ProjectStateCheck.cpp`), the conversion of earlier projects with a real
 recording past MAX_PATH (`ProjectMigrationCheck.cpp`), Save as with its
 exclusions, Cancel, a failed read and a deep target (`ProjectCopyCheck.cpp`),
 asynchronous copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`), name

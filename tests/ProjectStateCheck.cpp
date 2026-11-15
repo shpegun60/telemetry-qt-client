@@ -300,6 +300,31 @@ int main(int argc, char** argv)
     check(fourth.open(renamed) && fourth.name() == QStringLiteral("Bench B"), "another owner may open it now");
     check(QFile::rename(renamed, aside) && fourth.fileMissing() && QFile::rename(aside, renamed) && !fourth.fileMissing(),
           "fileMissing follows the file on disk");
+    // A project past MAX_PATH: its lock, past 260 characters too, is taken and
+    // given back, so the same process opens it again (PF-1a).
+    auto deep = home + QStringLiteral("/deep");
+    while (deep.size() < 260)
+        deep += QStringLiteral("/a-folder-deep-in-the-measurements");
+    const auto deepFile = deep + QStringLiteral("/far/far.tproj");
+    const auto deepLock = deep + QStringLiteral("/far/.telemetry/project.lock");
+    {
+        ProjectState far;
+        check(deepLock.size() > 260 && far.create(deepFile) && QFileInfo::exists(deepLock) &&
+              far.saveState(withFile(QStringLiteral("files/deep.bin"))), "a project deeper than MAX_PATH is made and saved");
+        check(far.close() && !QFileInfo::exists(deepLock), "closing it removes its lock");
+        check(far.open(deepFile) && far.state() == withFile(QStringLiteral("files/deep.bin")),
+              "the same owner opens it again");
+    }
+    check(!QFileInfo::exists(deepLock), "its owner gone, no lock is left behind");
+    {
+        ProjectState again;
+        check(again.open(deep + QStringLiteral("/far")) && again.name() == QStringLiteral("far"),
+              "another owner in the same process opens it by its folder");
+        ProjectState third;
+        check(!third.open(deepFile) && third.error() ==
+                  QStringLiteral("far is already open in another Telemetry Client window. Switch to that window to work with it."),
+              "and the lock past MAX_PATH still keeps a second writer out");
+    }
     std::printf("ProjectState: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

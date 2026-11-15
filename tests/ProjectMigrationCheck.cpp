@@ -195,8 +195,10 @@ int main(int argc, char** argv)
     }
 
     // A real recording past MAX_PATH: the same bytes, and it opens again.
+    // Deep enough that the project lock passes MAX_PATH too: the project is
+    // made, left and opened again in this one process.
     auto deep = home;
-    while (deep.size() < 200)
+    while (deep.size() < 245)
         deep += QStringLiteral("/a-folder-deep-in-the-measurements");
     deep += QStringLiteral("/deep");
     QString database;
@@ -208,8 +210,8 @@ int main(int argc, char** argv)
               recording.create(project, QStringLiteral("a-recording-whose-path-passes-max-path")),
               "a real recording in a deep project");
         database = recording.database;
-        check(database.size() > 260 && (deep + QStringLiteral("/.telemetry/project.lock")).size() < 260,
-              "its database is past MAX_PATH (the project lock is not: PF-1a)");
+        check(database.size() > 260 && (deep + QStringLiteral("/.telemetry/project.lock")).size() > 260,
+              "its database and its project lock are past MAX_PATH");
         const auto saved = QJsonDocument::fromJson(read(project.file())).object().value(QStringLiteral("state")).toObject();
         // As an earlier version would have left it.
         check(write(manifest(deep), older(withAlias(saved, QStringLiteral("Deep bench")))), "the deep project as an older one");

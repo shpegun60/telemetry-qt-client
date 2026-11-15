@@ -1,5 +1,6 @@
 // The project is the only implicit storage location; importing is explicit. MIT.
 #include "ProjectState.hpp"
+#include "LocalPath.hpp"
 #include "ProjectMigration.hpp"
 
 #include <QtCore/QDir>
@@ -29,20 +30,6 @@ bool within(const QString& root, const QString& path)
     const auto relative = QDir(root).relativeFilePath(path);
     return relative != QLatin1String("..") && !relative.startsWith(QLatin1String("../")) &&
            !QDir::isAbsolutePath(relative);
-}
-
-bool linkedComponent(const QString& path)
-{
-    auto current = QFileInfo(path).absoluteFilePath();
-    for (;;) {
-        const QFileInfo info(current);
-        if (info.isSymbolicLink() || info.isJunction() || info.isShortcut() || info.isAlias())
-            return true;
-        const auto parent = info.absolutePath();
-        if (parent == current)
-            return false;
-        current = parent;
-    }
 }
 
 QString native(const QString& path)
@@ -461,7 +448,8 @@ bool ProjectState::lock(const QString& root, const QString& name, std::unique_pt
         error = tr("Could not prepare %1 inside project %2.").arg(stateFolder, native(root));
         return false;
     }
-    held = std::make_unique<QLockFile>(QDir(metadata).filePath(QStringLiteral("project.lock")));
+    // The extended name: past MAX_PATH, QLockFile deletes its file only by it.
+    held = std::make_unique<QLockFile>(extendedLengthPath(QDir(metadata).filePath(QStringLiteral("project.lock"))));
     // A project is held for the whole editing session, not a short update.
     held->setStaleLockTime(0);
     if (held->tryLock(0))

@@ -157,17 +157,6 @@ void freeze(RecordedSession& session)
     }
     session.fields = std::move(fields);
 }
-bool linked(const QString& path)
-{
-    auto current = QFileInfo(path).absoluteFilePath();
-    for (;;) {
-        const QFileInfo file(current);
-        if (file.isSymbolicLink() || file.isJunction() || file.isShortcut() || file.isAlias()) return true;
-        const auto parent = file.absolutePath();
-        if (parent == current) return false;
-        current = parent;
-    }
-}
 bool safeToken(const QString& token)
 {
     if (token.isEmpty() || token.size() > 80) return false;
@@ -184,7 +173,7 @@ QString checkedDatabase(const RecordingContext& context)
 #else
     constexpr auto pathCase = Qt::CaseSensitive;
 #endif
-    if (!root.isDir() || linked(context.projectRoot) ||
+    if (!root.isDir() || linkedComponent(context.projectRoot) ||
         root.canonicalFilePath().compare(context.projectRoot, pathCase) != 0)
         throw std::runtime_error("The project root is unavailable or contains a linked component.");
     const auto parts = context.relativeDatabase.split(u'/', Qt::KeepEmptyParts);
@@ -195,7 +184,7 @@ QString checkedDatabase(const RecordingContext& context)
     auto path = context.projectRoot;
     for (qsizetype i = 0; i != parts.size(); ++i) {
         path = QDir(path).filePath(parts[i]);
-        if (linked(path)) throw std::runtime_error("A recording path component is linked.");
+        if (linkedComponent(path)) throw std::runtime_error("A recording path component is linked.");
         const QFileInfo file(path);
         if (i + 1 != parts.size()) {
             if (file.exists() && !file.isDir()) throw std::runtime_error("A recording parent is not a directory.");
@@ -205,7 +194,7 @@ QString checkedDatabase(const RecordingContext& context)
         }
     }
     for (const auto* suffix : {"", "-wal", "-shm", "-journal", ".lock"})
-        if (linked(path + QLatin1String(suffix))) throw std::runtime_error("A recording sidecar is linked.");
+        if (linkedComponent(path + QLatin1String(suffix))) throw std::runtime_error("A recording sidecar is linked.");
     return path;
 }
 
@@ -299,28 +288,6 @@ void insertFrame(Sql& sql, const QString& run, const RecordedFrame& frame, const
 }
 } // namespace
 
-// Qt's own file APIs reach past MAX_PATH because Qt hands Windows an
-// extended-length name (\\?\C:\... or \\?\UNC\server\share\...). SQLite opens
-// the name it is given, so a plain one fails once the database, or the -wal,
-// -shm or -journal name SQLite makes by appending to it, passes 260
-// characters. QLockFile creates its file under the extended name but deletes
-// it under the plain one, so past MAX_PATH it leaves the lock behind and the
-// next recording in that database finds it owned; given the extended name, it
-// deletes what it made. The path must be absolute and clean: Windows does not
-// normalise a name with this prefix. Always, not only when long: one spelling
-// for every recording, as Qt's own, rather than a threshold that the sidecar
-// suffixes would make easy to get wrong by a few characters.
-QString extendedLengthPath(const QString& path)
-{
-#ifdef Q_OS_WIN
-    const auto native = QDir::toNativeSeparators(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
-    if (native.startsWith(QLatin1String("\\\\")))
-        return QStringLiteral("\\\\?\\UNC\\") + native.mid(2);
-    return QStringLiteral("\\\\?\\") + native;
-#else
-    return path;
-#endif
-}
 // SQLite's default Windows VFS takes names up to 1040 bytes (a 1133-character
 // path failed with the prefix); its win32-longpath VFS, otherwise the same,
 // takes up to 65534 bytes, where Windows itself stops at 32767 characters. A

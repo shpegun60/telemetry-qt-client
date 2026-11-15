@@ -15,6 +15,7 @@ endif()
 
 set(client_app_sources
     App.cpp App.hpp
+    LocalPath.cpp LocalPath.hpp
     WorkspaceState.cpp WorkspaceState.hpp
     ProjectState.cpp ProjectState.hpp
     ProjectMigration.cpp ProjectMigration.hpp
@@ -88,7 +89,7 @@ qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
 set_target_properties(telemetry_qt_client_app PROPERTIES FOLDER "Application/Window")
 # Root groups only claim composition files; a broad TREE here would shadow
 # the responsibility groups below in CMake's IDE model.
-source_group("C++" FILES App.cpp App.hpp)
+source_group("C++" FILES App.cpp App.hpp LocalPath.cpp LocalPath.hpp)
 source_group("QML" FILES qml/Main.qml)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "QML/Connection methods"
     FILES ${client_methods_qml})
