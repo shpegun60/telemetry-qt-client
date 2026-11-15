@@ -49,6 +49,7 @@ set(client_ui_qml
     qml/ProblemsPanel.qml
     qml/PollingChip.qml
     qml/WriteToDevice.qml
+    qml/ReplaceCopyDialog.qml
     qml/RenameDevice.qml
     qml/connection/ConnectionController.qml
     qml/connection/ConnectionSelector.qml

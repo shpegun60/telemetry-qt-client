@@ -62,6 +62,11 @@ with mouse and key events.
 - It never touches the user's layout or settings: a temporary file stands in for
   each.
 - It exits non-zero on any failed check or QML warning.
+- Before the engine closes, the engine's own count of objects still being
+  created must stay at zero for five 16 ms turns, within 2 s. That count is the
+  one Qt's "items in the process of being created at engine destruction" warning
+  reports; `incubatingObjectCount()` misses a delegate dropped half made. It
+  needs Qt's private QML header, for the checks only.
 - The Python drivers `check_watchlist.py`, `check_watchlist_batch.py`,
   `check_batch.py` and `check_process_lifecycle.py` start the windowless device,
   then this executable against it.
@@ -69,8 +74,9 @@ with mouse and key events.
   values, scalars or mixed, at 1 s, 250 ms and continuously, through
   `--watch-measure` against the device's `--watch-load` profile, and writes
   `results.json` and a Markdown table; it is not in `run_all.py`, since it takes
-  minutes. The numbers and what they mean are in
-  [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
+  minutes. `--rows 1024` limits it to one size; `--scroll` also moves the list
+  through all its rows and back, 40 px every 16 ms, while it measures. The
+  numbers and what they mean are in [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
 - `check_watchlist_batch.py` (WL-6) starts the device with its `--watch-load`
   profile, once with Batch and once with `--read-many-only`, and runs
   `--watch-batch-test`: the Watchlist watches two scalars, five struct and array
@@ -105,6 +111,23 @@ with mouse and key events.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
   and closes through Disconnect. The same native window must emit no QML warning.
+- `--file-lifecycle-check` starts without a project or a connection, makes a
+  project and connects the emulated device in its own process. It checks that
+  the Files explorer's header buttons are shown with the pointer away, and that
+  each disabled one says why - in brackets in its tooltip on hover, and as its
+  accessible description - as the project and the connection come. It then
+  opens the device's descriptor, changes a byte of the copy on disk and reads
+  it again: the viewer must say why in words (its fingerprint no longer
+  matches), and values.bin beside it must still be read with the connected
+  device's descriptor. The protocol files must be read-only with their
+  reasons - the toolbar's Edit and the Edit menu off, editing refused - and
+  the broken descriptor mended through its Restore link and Save; a data file
+  stays editable. Last, settings.csv saved with a changed byte must make Open
+  ask before replacing it: Cancel keeps it, Open the device's version reads
+  beside it, Replace reads over it, and a copy the same as the device's, or
+  one whose device's bytes are not known, behaves as the design says. With
+  `--screenshot` it saves the header before and after, the changed
+  descriptor before and after it is read-only, and the question.
 - `check_perspectives.py` drives the native perspective checks, then starts a
   separate process with the same isolated settings and layout files to verify
   restoration. The views keep the same session, providers, pending requests,
