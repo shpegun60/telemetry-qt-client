@@ -102,9 +102,10 @@ does not imply that the complete historical range was returned.
 Each curve has at most 4096 published observation/gap points; the 16-series
 view has at most 65,536. Step rendering adds display-only corners, at most
 8191 vertices per curve or 131,056 across 16 curves. Corners are not stored
-samples and never supply cursor values. The reader executes one query at a time and
-publishes a complete staged update, so a failed curve query cannot combine
-new results with old results from other curves. Follow's 500 ms interval is a
+samples and never supply cursor values. The reader executes one query at a time,
+on one worker thread with one connection per recording, and Trend publishes a
+complete staged update, so a failed curve query cannot combine new results with
+old results from other curves. Follow's 500 ms interval is a
 requested refresh period, not a guaranteed completion time. Zoom, pan and
 cursor changes coalesce while the current query completes.
 
@@ -127,8 +128,36 @@ sequence range and the saved/accepted counters are distinct from the refused
 response count. The application does not promise to retain every failed frame
 in RAM after a filesystem error. There is no automatic retry of device work.
 
-Storage grows until the user manages the closed project; there is no automatic
+Storage grows until the user removes recordings; there is no automatic
 retention, unlimited-disk guarantee, Grafana adapter or history export in this
 slice. The owned raw database remains the source of truth; see
 [Recording storage](RECORDING_STORAGE.md)
 for worker, queue and query bounds.
+
+## Clear recordings
+
+Recordings are never removed automatically. The user removes them, a file at a
+time from the file manager, or every recording of the open project with
+**File > Clear recordings…** (also in the command palette, under Project).
+
+- It asks first, saying what goes and how much: "Deletes 3 runs in 1 recording
+  file, 12.4 MB on disk." **Cancel** has the focus, so Enter keeps them; the
+  destructive button reads **Clear recordings**. Afterwards the dialog says
+  what was cleared, and the Log keeps the same sentence.
+- **While recording it refuses, with the reason**: "Recording is in progress.
+  Stop it first: clearing never stops a recording." It does not offer to stop:
+  the run being recorded is the newest data, and a command that deletes should
+  not also end an acquisition. Stop, then clear.
+- What goes: every `devices/<source>/recordings/<name>.sqlite` with the
+  recording format's identity, its `-wal`, `-shm` and `-journal` sidecars and
+  its lock, and a recordings folder left empty. Another `.sqlite` file in a
+  recordings folder is not a recording and stays; the question says so. A
+  recording another program is still writing (its lock held) stays, and the
+  result names it.
+- Before a file is touched, Trend lets the recording go and the reader closes
+  its connections to the project, so nothing of this program holds the file or
+  a lock on it (Windows refuses to remove an open file). Trend then shows no
+  earlier runs until the next recording, and Trend's "Last recording" line,
+  which counted the removed run, is cleared.
+- A project that saved a Trend view of a removed recording reports it missing
+  when it is reopened; nothing is recreated.

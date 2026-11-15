@@ -345,6 +345,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | A project open in another window, given at start: refused in its own small window, no main window | `telemetry-qt-client-checks --project-start-check` |
 | Real TCP watch-name restoration, schema change, preserved drafts, missing documents and no automatic polling | `telemetry-qt-client-checks --project-presentation-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
+| The lifecycle of a device's files: the Files explorer's buttons always shown, each disabled one saying why; a changed descriptor copy said in words, values.bin beside it still read; the connection's own files read-only with their reasons, a broken copy restored; reading over a saved copy asks first | `telemetry-qt-client-checks --file-lifecycle-check` |
 | Independent perspectives, drafts and pending requests across switches, failed saves/restores, and the chosen view after a separate-process restart | `python tests/check_perspectives.py --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |

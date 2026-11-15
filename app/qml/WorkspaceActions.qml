@@ -11,6 +11,8 @@ QtObject {
     required property QtObject zoom
     required property QtObject workspace
     required property QtObject project
+    // ProjectRecordings: Clear recordings; null where the host has none.
+    property QtObject recordings: null
     property var watchStartHandler: null
     property var watchStopHandler: null
     property bool watchOperationActive: false
@@ -35,6 +37,7 @@ QtObject {
     signal openProjectRequested()
     signal saveProjectRequested()
     signal projectSettingsRequested()
+    signal clearRecordingsRequested()
 
     // A palette borrows these same Actions. Keep their enabled, checked and
     // translated text on the Action, rather than copying a command's state.
@@ -49,6 +52,9 @@ QtObject {
           reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
+        { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
+          reason: clearRecordingsAction.enabled ? "" : !commands.project.active
+                  ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -127,6 +133,13 @@ QtObject {
         text: qsTr("Project &settings…")
         enabled: commands.project.active && !commands.projectBusy
         onTriggered: commands.projectSettingsRequested()
+    }
+    // Asks first, and while recording says why it cannot: it never stops one.
+    readonly property Action clearRecordingsAction: Action {
+        objectName: "commandClearRecordings"
+        text: qsTr("Clear record&ings…")
+        enabled: commands.project.active && !!commands.recordings && !commands.recordings.clearing
+        onTriggered: commands.clearRecordingsRequested()
     }
     readonly property Action readWatchAction: Action {
         objectName: "commandReadWatch"

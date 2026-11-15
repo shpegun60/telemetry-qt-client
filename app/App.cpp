@@ -425,10 +425,14 @@ App::App(const Options& options)
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
     compare_ = binding_.createProvider();
+    // Both providers' changes are steps of the window's history (UR-1).
+    device_->setHistory(&workspaceHistory_);
+    compare_->setHistory(&workspaceHistory_);
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
-    historyView_ = std::make_unique<HistoryView>(&project_);
+    historyView_ = std::make_unique<HistoryView>(&project_, &historyReader_);
+    projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), historyView_.get(), &historyReader_);
     QObject::connect(watchRecording_.get(), &WatchRecording::opened, historyView_.get(),
         [this](const QString& path, const QString& run) {
             // Keep an intentionally selected historical range until the user
@@ -473,10 +477,12 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("compareDevice"), compare_);
+    context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
     context->setContextProperty(QStringLiteral("historyView"), historyView_.get());
+    context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
     // The Viewer reads the Telemetry formats (the descriptor, values.bin) with
@@ -487,6 +493,22 @@ App::App(const Options& options)
     // device's folder (.device-bytes); each copy is compared against them.
     transfers_.setKeepDeviceBytes(true);
     openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
+    // The connection's own files are not edited in the Viewer: the firmware
+    // makes the descriptor, the rename writes the identity, the rest belong
+    // to the protocol (FL-1c, the designer's words). A copy saved elsewhere
+    // is opened from disk and stays editable.
+    openFiles_.setReadOnlyLookup([this](const QString& devicePath) -> QString {
+        if (!connection_.protocolFile(devicePath))
+            return {};
+        const auto name = devicePath.mid(devicePath.lastIndexOf(QLatin1Char('/')) + 1);
+        if (devicePath == QStringLiteral("/telemetry/descriptor.bin"))
+            return QCoreApplication::translate("App", "Read-only: the device's firmware makes %1. To change its "
+                                                      "bytes, save a copy outside the device's folder.").arg(name);
+        if (devicePath == QStringLiteral("/telemetry/identity.bin"))
+            return QCoreApplication::translate("App", "Read-only: %1 holds the device's name. Use Device \u203a "
+                                                      "Rename the device\u2026").arg(name);
+        return QCoreApplication::translate("App", "Read-only: %1 is one of the connection's own files.").arg(name);
+    });
     telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [this] {
         return project_.active() ? QStringList{project_.deviceFilesRoot()} : QStringList{};
     });

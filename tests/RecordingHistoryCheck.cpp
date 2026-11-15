@@ -601,6 +601,257 @@ void deepProject(const QString& root)
     const auto series = read(reader, catalog);
     report("catalog", series.error);
     CHECK(series.error.isEmpty() && series.seriesList.size() == 12);
+    // Released, the reader holds nothing there: every file of the recording
+    // can be removed, past MAX_PATH too, while this reader still lives.
+    bool released = false, removed = false;
+    reader.reader().release(parameters.projectRoot, [&] {
+        released = true;
+        removed = QFile::remove(path);
+        for (const auto* suffix : {"-wal", "-shm"})
+            if (QFileInfo::exists(path + QLatin1String(suffix))) removed = QFile::remove(path + QLatin1String(suffix)) && removed;
+    });
+    CHECK(waitFor([&] { return released; }) && removed && reader.reader().statistics().open == 0);
+    CHECK(QDir(QFileInfo(path).absolutePath()).entryList(QDir::Files | QDir::Hidden).isEmpty());
+}
+
+// The persistent reader keeps one worker thread and one connection to a
+// database across its queries, checks the schema once and again only when it
+// changes, and lets an unused connection go.
+void reuse(const RecordingContext& parameters)
+{
+    const auto original = QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);
+    auto copied = parameters;
+    copied.relativeDatabase = QStringLiteral("devices/source_1/recordings/reuse.sqlite");
+    const auto path = QDir(parameters.projectRoot).filePath(copied.relativeDatabase);
+    CHECK(QFile::copy(original, path));
+    RecordingHistory history;
+    auto& reader = history.reader();
+    auto query = request(copied);
+    for (int i = 0; i < 60; ++i) {
+        query.mode = i % 3 == 0 ? HistoryRequest::Mode::PlotRange
+                   : i % 3 == 1 ? HistoryRequest::Mode::RawRange : HistoryRequest::Mode::Nearest;
+        query.cursorNs = 10 * i;
+        CHECK(read(history, query).error.isEmpty());
+    }
+    auto statistics = reader.statistics();
+    CHECK(statistics.threads == 1 && statistics.connections == 1 && statistics.open == 1 &&
+          statistics.schemaChecks == 1 && statistics.queries == 60 && statistics.closed == 0);
+    // The file's schema changes, as a later run's upgrade changes it: the next
+    // query checks it again, on the same connection.
+    {Db db(path); db.exec(QStringLiteral("CREATE INDEX reuse_extra ON samples(status)"));}
+    CHECK(read(history, query).error.isEmpty());
+    statistics = reader.statistics();
+    CHECK(statistics.connections == 1 && statistics.schemaChecks == 2);
+    // A file that stops being a recording is refused at once, and its
+    // connection closed; the next query opens afresh.
+    {Db db(path); db.exec(QStringLiteral("PRAGMA application_id=7"));}
+    CHECK(!read(history, query).error.isEmpty() && reader.statistics().open == 0);
+    {Db db(path); db.exec(QStringLiteral("PRAGMA application_id=1414287921"));}
+    CHECK(read(history, query).error.isEmpty() && reader.statistics().connections == 2);
+    // Unused, the connection closes and the file is free: Windows renames
+    // only a file nobody holds open.
+    reader.setIdleCloseMs(50);
+    CHECK(waitFor([&] { return reader.statistics().open == 0; }));
+    CHECK(QFile::rename(path, path + QStringLiteral(".aside")) && QFile::rename(path + QStringLiteral(".aside"), path));
+    CHECK(read(history, query).error.isEmpty() && reader.statistics().connections == 3 && reader.statistics().threads == 1);
+}
+
+// A newer query on the same consumer and lane takes the place of one that has
+// not started; cancel() reaches one lane; a consumer gone is not called.
+void superseding(const QString& root)
+{
+    auto parameters = context(root, QStringLiteral("devices/source_1/recordings/busy.sqlite"));
+    parameters.initialSession.fields.clear();
+    for (quint32 field = 1; field <= 32; ++field)
+        parameters.initialSession.fields.push_back({field, QStringLiteral("busy"), QStringLiteral("Value%1").arg(field), RecordedScalar::F64, false});
+    {
+        RecordingStore store;
+        CHECK(store.start(parameters, {4096, 64 * 1024 * 1024}));
+        CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+        for (int i = 1; i <= 4000; ++i) {
+            auto f = frame(i, std::sin(i / 30.0));
+            f.count = 32;
+            for (int row = 1; row < 32; ++row) { f.rows[row] = f.rows[0]; f.rows[row].field = quint32(row + 1); }
+            CHECK(waitFor([&]{return store.hasCapacity();}) && store.submit(f) == RecordingStore::Submission::Queued);
+        }
+        CHECK(store.stop() && waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    }
+    HistoryReader reader;
+    QObject first, second, third;
+    struct Delivered { const QObject* consumer; quint32 lane; HistoryResult result; };
+    std::vector<Delivered> delivered;
+    const auto to = [&](const QObject* consumer, quint32 lane) {
+        return [&delivered, consumer, lane](HistoryResult result) { delivered.push_back({consumer, lane, std::move(result)}); };
+    };
+    auto whole = request(parameters);
+    whole.buckets = 1; whole.fromNs = 0; whole.throughNs = 50000;
+    // Each of these decodes 4,000 rows: the worker is busy with them while
+    // the newer requests arrive.
+    for (quint32 lane = 0; lane < 4; ++lane) { whole.field = lane + 1; CHECK(reader.submit(&first, whole, to(&first, lane), lane)); }
+    auto mine = request(parameters);
+    mine.mode = HistoryRequest::Mode::RawRange; mine.maximumPoints = 4; mine.field = 9;
+    const auto older = reader.submit(&second, mine, to(&second, 0));
+    for (quint32 lane = 4; lane < 8; ++lane) { whole.field = lane + 1; CHECK(reader.submit(&first, whole, to(&first, lane), lane)); }
+    mine.field = 10;
+    const auto middle = reader.submit(&second, mine, to(&second, 0));
+    mine.field = 11;
+    const auto newest = reader.submit(&second, mine, to(&second, 0));
+    // Another lane of the same consumer is not superseded by them.
+    mine.field = 12;
+    const auto otherLane = reader.submit(&second, mine, to(&second, 1), 1);
+    const auto cancelledLane = reader.submit(&third, mine, to(&third, 1), 1);
+    const auto keptLane = reader.submit(&third, mine, to(&third, 2), 2);
+    reader.cancel(&third, 1);
+    bool goneCalled = false;
+    {
+        QObject gone;
+        CHECK(reader.submit(&gone, mine, [&](HistoryResult) { goneCalled = true; }));
+    }
+    CHECK(older && middle && newest && otherLane && cancelledLane && keptLane);
+    CHECK(waitFor([&] { return delivered.size() == 14; }));
+    QCoreApplication::processEvents();
+    CHECK(delivered.size() == 14 && !goneCalled);
+    const auto find = [&](quint64 token) {
+        for (qsizetype i = 0; i < qsizetype(delivered.size()); ++i) if (delivered[size_t(i)].result.token == token) return i;
+        return qsizetype(-1);
+    };
+    for (const auto token : {older, middle}) {
+        const auto at = find(token);
+        CHECK(at >= 0 && delivered[size_t(at)].result.superseded && delivered[size_t(at)].result.cancelled &&
+              delivered[size_t(at)].result.points.isEmpty());
+    }
+    const auto at = find(newest);
+    CHECK(at >= 0 && !delivered[size_t(at)].result.cancelled && !delivered[size_t(at)].result.superseded &&
+          delivered[size_t(at)].result.error.isEmpty() && delivered[size_t(at)].result.series.field == 11 &&
+          delivered[size_t(at)].result.points.size() == 4);
+    // In the place of the oldest: read before the four reads queued after it.
+    qsizetype laterReads = 0;
+    for (qsizetype i = 0; i < at; ++i)
+        laterReads += delivered[size_t(i)].consumer == &first && delivered[size_t(i)].lane >= 4;
+    CHECK(laterReads == 0);
+    const auto lane1 = find(otherLane), cancelled = find(cancelledLane), kept = find(keptLane);
+    CHECK(lane1 >= 0 && !delivered[size_t(lane1)].result.cancelled && delivered[size_t(lane1)].result.lane == 1);
+    CHECK(cancelled >= 0 && delivered[size_t(cancelled)].result.cancelled && !delivered[size_t(cancelled)].result.superseded);
+    CHECK(kept >= 0 && !delivered[size_t(kept)].result.cancelled && delivered[size_t(kept)].result.error.isEmpty());
+    for (const auto& item : delivered)
+        if (item.consumer == &first) CHECK(item.result.error.isEmpty() && !item.result.cancelled && item.result.scannedRows == 4000);
+    const auto statistics = reader.statistics();
+    CHECK(statistics.superseded == 2 && statistics.connections == 1 && statistics.threads == 1);
+}
+
+// Columns hold the same rows as points, in the same order: time, plotted
+// value (NaN for a gap or a value that cannot be plotted), break, boundary
+// and gap; and the same continuation, bounds and counts.
+void columns(const RecordingContext& numeric, const QString& root)
+{
+    RecordingHistory history;
+    int compared = 0;
+    const auto same = [&](HistoryRequest query) {
+        query.shape = HistoryRequest::Shape::Points;
+        const auto points = read(history, query);
+        query.shape = HistoryRequest::Shape::Columns;
+        const auto columns = read(history, query);
+        bool equal = points.error.isEmpty() && columns.error.isEmpty() && columns.points.isEmpty() &&
+            points.points.size() == columns.columns.size() && columns.columns.values.size() == columns.columns.size() &&
+            columns.columns.flags.size() == columns.columns.size() &&
+            points.truncated == columns.truncated && points.scannedRows == columns.scannedRows &&
+            points.fromNs == columns.fromNs && points.throughNs == columns.throughNs &&
+            points.next.valid == columns.next.valid && points.next.monotonicNs == columns.next.monotonicNs &&
+            points.next.sequence == columns.next.sequence && points.next.ordinal == columns.next.ordinal;
+        for (qsizetype i = 0; equal && i < points.points.size(); ++i) {
+            const auto& point = points.points[i];
+            const auto value = columns.columns.values[i];
+            const auto flags = columns.columns.flags[i];
+            equal = columns.columns.monotonicNs[i] == point.key.monotonicNs &&
+                (point.plot ? std::memcmp(&value, &*point.plot, sizeof(double)) == 0 : std::isnan(value)) &&
+                bool(flags & HistoryColumns::BreakBefore) == point.breakBefore &&
+                bool(flags & HistoryColumns::Boundary) == point.boundary && HistoryColumns::gap(flags) == point.gap;
+        }
+        ++compared;
+        return equal;
+    };
+    auto query = request(numeric);
+    for (const int buckets : {1, 2, 7, 64, 512, 1024})
+        for (const auto& [from, through] : {std::pair{qint64(0), qint64(3000)}, std::pair{qint64(495), qint64(1505)}, std::pair{qint64(745), qint64(1210)}}) {
+            query.buckets = buckets; query.fromNs = from; query.throughNs = through;
+            CHECK(same(query));
+        }
+    query = request(numeric); query.buckets = 3; query.maximumPoints = 4;
+    for (int page = 0; page < 30; ++page) {
+        CHECK(same(query));
+        query.shape = HistoryRequest::Shape::Points;
+        const auto next = read(history, query);
+        if (!next.truncated) break;
+        query.after = next.next;
+    }
+    query = request(numeric); query.mode = HistoryRequest::Mode::LatestPlot; query.latestWindowNs = 400;
+    CHECK(same(query));
+    query = request(numeric); query.mode = HistoryRequest::Mode::RawRange; query.maximumPoints = 16;
+    CHECK(same(query));
+    // Boolean and enum curves: ordered observations with their boundaries.
+    auto categorical = context(root, QStringLiteral("devices/source_1/recordings/boundaries.sqlite"));
+    {
+        RecordingHistory catalogue;
+        HistoryRequest list;
+        list.mode = HistoryRequest::Mode::Catalog;
+        list.projectRoot = categorical.projectRoot; list.relativeDatabase = categorical.relativeDatabase;
+        const auto runs = read(catalogue, list);
+        CHECK(runs.error.isEmpty() && !runs.seriesList.isEmpty());
+        if (!runs.seriesList.isEmpty()) categorical.runId = runs.seriesList.back().runId;
+    }
+    for (const qint64 field : {1, 2}) {
+        auto q = request(categorical); q.field = field;
+        for (const auto& [from, through] : {std::pair{qint64(15), qint64(25)}, std::pair{qint64(35), qint64(45)},
+                                            std::pair{qint64(55), qint64(85)}, std::pair{qint64(0), qint64(9)}, std::pair{qint64(0), qint64(200)}}) {
+            q.fromNs = from; q.throughNs = through; CHECK(same(q));
+        }
+        q.mode = HistoryRequest::Mode::LatestPlot; q.latestWindowNs = 5; CHECK(same(q));
+    }
+    // A cursor answers with its one exact point, whatever the shape.
+    query = request(numeric); query.mode = HistoryRequest::Mode::Nearest; query.cursorNs = 1505;
+    query.shape = HistoryRequest::Shape::Columns;
+    const auto cursor = read(history, query);
+    CHECK(cursor.error.isEmpty() && cursor.points.size() == 1 && cursor.columns.isEmpty() && cursor.points[0].plot == -30);
+    CHECK(compared >= 30);
+}
+
+// release(): every connection under a root closed before done runs; while it
+// runs, nothing under that root is read; queued and running queries there
+// finish cancelled; afterwards reading resumes.
+void releasing(const RecordingContext& parameters)
+{
+    RecordingHistory history;
+    auto& reader = history.reader();
+    bool done = false;
+    reader.release(parameters.projectRoot, [&] { done = true; });
+    CHECK(!done); // never inside the call, even with nothing open
+    CHECK(waitFor([&] { return done; }));
+    const auto query = request(parameters);
+    CHECK(read(history, query).error.isEmpty() && reader.statistics().open == 1);
+    // A query asked just before the release finishes cancelled.
+    std::optional<HistoryResult> pending;
+    QObject context;
+    QObject::connect(&history, &RecordingHistory::finished, &context, [&](HistoryResult value) { pending = std::move(value); });
+    CHECK(history.query(query) != 0);
+    const auto path = QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);
+    bool renamed = false, refused = false;
+    done = false;
+    reader.release(parameters.projectRoot, [&] {
+        CHECK(reader.statistics().open == 0);
+        renamed = QFile::rename(path, path + QStringLiteral(".aside")) && QFile::rename(path + QStringLiteral(".aside"), path);
+        // Asked while released: refused, with the reason.
+        RecordingHistory during(&reader);
+        std::optional<HistoryResult> result;
+        QObject receiver;
+        QObject::connect(&during, &RecordingHistory::finished, &receiver, [&](HistoryResult value) { result = std::move(value); });
+        CHECK(during.query(query) != 0);
+        CHECK(waitFor([&] { return result.has_value(); }));
+        refused = result && result->error == QStringLiteral("The project's recordings are being cleared.");
+        done = true;
+    });
+    CHECK(waitFor([&] { return done && pending.has_value(); }));
+    CHECK(renamed && refused && pending && pending->cancelled && pending->points.isEmpty());
+    CHECK(read(history, query).error.isEmpty() && reader.statistics().open == 1);
 }
 
 int main(int argc,char** argv)
@@ -613,6 +864,7 @@ int main(int argc,char** argv)
     const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
     ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());categorical(root.path());categoricalBoundaries(root.path());
     memberCatalogue(root.path());legacyFile(root.path());deepProject(root.path());
+    reuse(parameters);superseding(root.path());columns(parameters,root.path());releasing(parameters);CHECK(digest(databasePath)==before);
     QCoreApplication::processEvents();CHECK(warnings==0);
     std::printf("history-reader: %d checks, %d failures, %d Qt warnings\n",checks,failures,warnings);return failures?1:0;
 }

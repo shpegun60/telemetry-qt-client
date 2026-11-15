@@ -3,8 +3,8 @@
 #include <cstdint>
 
 namespace emulator::load {
-// Installs the profile in place of the demo's (setProfileOverride): 1024 f32
-// values in 16 groups of 64 (load00.V00 to load15.V63), 16 structs of 64
+// Installs the profile in place of the demo's (setProfileOverride): 8192 f32
+// values in 128 groups of 64 (load00.V00 to load127.V63), 16 structs of 64
 // bytes (structs.S00 to S15), 8 arrays of 256 bytes (arrays.A0 to A7) and one
 // array of 6 KiB (arrays.Big), which a 4096-byte Batch reply cannot carry.
 // Call before the device opens its listener.

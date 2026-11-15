@@ -93,9 +93,10 @@ int main(int argc, char** argv)
           "Composite renders real bounded graph points");
     check(history->property("selectionCalls").toInt() == 0 && history->property("viewportCalls").toInt() == 0,
           "Opening composite does not select or request a range automatically");
+    // The counts moved into the recording tag's detail (its tooltip and its
+    // accessible description): grouped in thousands, every digit kept.
     auto* counters = window->findChild<QObject*>(QStringLiteral("historyRecordingProgress"));
-    // Grouped in thousands for reading, every digit kept.
-    const auto digits = counters->property("text").toString().remove(QLocale().groupSeparator());
+    const auto digits = counters->property("detail").toString().remove(QLocale().groupSeparator());
     check(digits.contains(QStringLiteral("18446744073709551615")) &&
               digits.contains(QStringLiteral("18446744073709551614")),
           "Accepted and committed counts retain exact20digit strings");
@@ -124,8 +125,10 @@ int main(int argc, char** argv)
                      history->property("follow").toBool();
           }),
           "Native Follow checkbox invokes adapter exactlyonce");
+    // Refresh lives in the series' ⋯ menu.
     const int beforeRefresh = history->property("refreshCalls").toInt();
-    check(click(window, window->findChild<QQuickItem*>(QStringLiteral("historyRefresh"))) &&
+    auto* refresh = window->findChild<QObject*>(QStringLiteral("historyRefresh"));
+    check(refresh && QMetaObject::invokeMethod(refresh, "triggered") &&
               await([&] { return history->property("refreshCalls").toInt() == beforeRefresh + 1; }),
           "Native Refresh invokes one existing adapter request");
     const int beforeViewport = history->property("viewportCalls").toInt();
