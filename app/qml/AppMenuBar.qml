@@ -14,10 +14,9 @@ MenuBar {
     required property QtObject provider
     required property QtObject commands
     required property Action paletteAction
-    // The window's history (UR-1): Edit's Undo and Redo name and take its
-    // steps - the Watchlist's, the Plot's and the Batch's. A file's bytes
-    // keep their own, on the toolbar and Ctrl+Z in the bytes.
-    required property UndoHistory history
+    // The window's UndoRouter (UR-1): Undo and Redo name the step they take,
+    // of the history the keys were last in - the workspace's or a file's.
+    required property UndoRouter router
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -159,17 +158,17 @@ MenuBar {
         MenuItem {
             objectName: "menuUndo"
             // A step that waits keeps its name, greyed.
-            text: bar.history.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.history.undoText)
-                                                  : qsTr("&Undo\tCtrl+Z")
-            enabled: bar.history.canUndo
-            onTriggered: bar.history.undo()
+            text: bar.router.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.router.undoText)
+                                                 : qsTr("&Undo\tCtrl+Z")
+            enabled: bar.router.canUndo
+            onTriggered: bar.router.undo()
         }
         MenuItem {
             objectName: "menuRedo"
-            text: bar.history.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.history.redoText)
-                                                  : qsTr("&Redo\tCtrl+Y")
-            enabled: bar.history.canRedo
-            onTriggered: bar.history.redo()
+            text: bar.router.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.router.redoText)
+                                                 : qsTr("&Redo\tCtrl+Y")
+            enabled: bar.router.canRedo
+            onTriggered: bar.router.redo()
         }
         MenuSeparator {}
         MenuItem {

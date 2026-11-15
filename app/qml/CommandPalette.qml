@@ -233,7 +233,9 @@ Popup {
                     Shortcut {
                         id: shortcutText
                         enabled: false
-                        sequences: row.modelData.action ? [row.modelData.action.shortcut] : []
+                        // An entry's own keys when its Action has none (Undo: the router's).
+                        sequences: row.modelData.shortcut ? [row.modelData.shortcut]
+                                 : row.modelData.action ? [row.modelData.action.shortcut] : []
                     }
                     background: Rectangle {
                         color: row.selected ? row.enabled ? Theme.stateSelected : Theme.stateSelectedInactive

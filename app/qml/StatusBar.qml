@@ -21,8 +21,8 @@ Rectangle {
     property QtObject zoom: null
     signal problemsRequested()
     signal transfersRequested()
-    // Words that pass by in the status line for a while: a project switch
-    // that dropped the steps Undo had.
+    // Words that pass by in the status line for a while: what an Undo or a
+    // Redo did when no panel's notice says it, or a project switch.
     property string said: ""
     function say(text) {
         said = text
