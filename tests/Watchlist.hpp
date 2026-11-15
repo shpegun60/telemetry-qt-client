@@ -12,12 +12,18 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
 // The Watchlist measured against the device's --watch-load profile (WL-6):
 // rows values (scalars, or mixed: whole structs and arrays first), polled at
 // intervalMs for seconds after warmupMs; one JSON line, {"measure": {...}}.
+// With scroll, the list also moves through its rows and back for the whole
+// measured run, scrollStepPx every 16 ms, so the lag includes making rows.
+// cacheBufferPx, when not negative, replaces the list's cacheBuffer.
 struct WatchMeasure {
     int rows = 32;
     bool mixed = false;
     int intervalMs = 1000;
     int seconds = 20;
     int warmupMs = 3000;
+    bool scroll = false;
+    int scrollStepPx = 40;
+    int cacheBufferPx = -1;
 };
 bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection,
     telemetry::ux::DynamicConfiguratorProvider& provider, QQuickWindow& window, const QString& host,
