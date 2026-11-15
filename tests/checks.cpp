@@ -287,6 +287,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
     const QMap<QString, QString> names{
         {QStringLiteral("tree"), QStringLiteral("telemetry.tree")},
         {QStringLiteral("watch"), QStringLiteral("telemetry.watch")},
+        {QStringLiteral("plot"), QStringLiteral("telemetry.plot")},
         {QStringLiteral("trend"), QStringLiteral("telemetry.trend")},
         {QStringLiteral("details"), QStringLiteral("telemetry.endpoint")},
         {QStringLiteral("files"), QStringLiteral("telemetry.files")},
@@ -299,7 +300,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("log"), QStringLiteral("telemetry.log")}};
     QVariant keys = call(views, "keys");
     if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
-    expect(keys.toList().size() == names.size(), "the registry exposes the twelve existing stable panel keys");
+    expect(keys.toList().size() == names.size(), "the registry exposes the thirteen existing stable panel keys");
     for (auto i = names.cbegin(); i != names.cend(); ++i) {
         auto* panel = dock(root, i.value());
         auto* item = panelMenuItem(root, i.key());
@@ -2519,7 +2520,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Paste over the bytes\tCtrl+V"), QStringLiteral("Repl&ace…\tCtrl+H"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
-                QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Trend"),
+                QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Plot"), QStringLiteral("&Trend"),
                 QStringLiteral("D&etails"), QStringLiteral("F&iles"), QStringLiteral("Pro&blems\tCtrl+Shift+M"),
                 QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
                 QStringLiteral("&Advanced"),

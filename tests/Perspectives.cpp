@@ -73,7 +73,7 @@ bool visible(QObject* item) { auto* view = dockView(item); return view && view->
 const QStringList& dockNames()
 {
     static const QStringList names{QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"),
-        QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
+        QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
         QStringLiteral("telemetry.viewer"), QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"),
         QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch"), QStringLiteral("telemetry.compare"),
         QStringLiteral("example.own")};
@@ -170,6 +170,7 @@ bool measureTabs(QObject* root)
     settle();
     const bool matches = sameGroup(tree, dock(root, QStringLiteral("telemetry.files"))) &&
         sameGroup(trend, dock(root, QStringLiteral("telemetry.viewer"))) &&
+        sameGroup(trend, dock(root, QStringLiteral("telemetry.plot"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.problems"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.transfers"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.log"))) && group(tree) != group(trend) &&
@@ -268,8 +269,11 @@ bool oldStylePlacement(QObject* root)
     auto* details = core("telemetry.endpoint");
     auto* files = core("telemetry.files");
     auto* viewer = core("telemetry.viewer");
+    // Layouts saved before LP-1 had no Plot: it stays closed in this one.
+    auto* plot = core("telemetry.plot");
     auto* main = tree ? tree->mainWindow() : nullptr;
-    if (!main || !watch || !trend || !details || !files || !viewer) return false;
+    if (!main || !watch || !trend || !details || !files || !viewer || !plot) return false;
+    plot->close();
     main->addDockWidget(watch, KDDockWidgets::Location_OnRight, tree, KDDockWidgets::InitialOption(QSize(600, 600)));
     watch->addDockWidgetAsTab(viewer);
     main->addDockWidget(trend, KDDockWidgets::Location_OnRight, watch, KDDockWidgets::InitialOption(QSize(320, 400)));
@@ -361,14 +365,14 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
     QHash<QString, QObject*> identities;
     for (const auto& name : dockNames()) identities.insert(name, dock(root, name));
     const auto sameObjects = [&] {
-        if (identities.size() != 12) return false;
+        if (identities.size() != 13) return false;
         for (auto i = identities.cbegin(); i != identities.cend(); ++i)
             if (!i.value() || dock(root, i.key()) != i.value()) return false;
         return true;
     };
-    check(current(tree) && current(trend) && current(dock(root, QStringLiteral("telemetry.watch"))) &&
-          opened(files) && !opened(viewer) && advancedClosed(root),
-          "fresh Measure selects Device tree, Trend and Watchlist without opening advanced panels");
+    check(current(tree) && current(dock(root, QStringLiteral("telemetry.plot"))) && opened(trend) &&
+          current(dock(root, QStringLiteral("telemetry.watch"))) && opened(files) && !opened(viewer) && advancedClosed(root),
+          "fresh Measure selects Device tree, Plot and Watchlist without opening advanced panels");
     check(measureTabs(root) && measureGeometry(root) && sameObjects(),
           "Measure has Tree/Files and Trend/Viewer stacks plus exactly one Watchlist/diagnostics bottom group");
     for (const QSize requested : {QSize(1360, 860), QSize(1000, 640), QSize(1280, 720), QSize(1024, 640)}) {
@@ -414,7 +418,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
           "closing Details relaxes the required minimum without shrinking the user's current window");
     QMetaObject::invokeMethod(details, "show");
     check(state.resetCurrent() && measureTabs(root) && measureGeometry(root) && sameObjects(),
-          "Reset Measure restores the new topology using all twelve existing dock objects");
+          "Reset Measure restores the new topology using all thirteen existing dock objects");
     const auto filesFit = [&](const QSize& requested) {
         window.resize(requested);
         return await([&] { return filesGeometry(root) && insideViewport(root, window); });
@@ -658,7 +662,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
             window.resize(1024, 640);
             settle();
             bool inside = window.width() >= window.minimumWidth();
-            for (const auto& name : {QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"), QStringLiteral("telemetry.trend"),
+            for (const auto& name : {QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"), QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.trend"),
                                     QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"), QStringLiteral("telemetry.viewer"),
                                     QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"), QStringLiteral("telemetry.log")}) {
                 auto* view = dockView(dock(root, name));
