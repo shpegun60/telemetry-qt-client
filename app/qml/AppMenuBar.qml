@@ -14,6 +14,10 @@ MenuBar {
     required property QtObject provider
     required property QtObject commands
     required property Action paletteAction
+    // The window's history (UR-1): Edit's Undo and Redo name and take its
+    // steps - the Watchlist's, the Plot's and the Batch's. A file's bytes
+    // keep their own, on the toolbar and Ctrl+Z in the bytes.
+    required property UndoHistory history
     // The FileViewer in front, or null: File's file actions and the Edit menu act on it.
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
@@ -159,14 +163,19 @@ MenuBar {
     Menu {
         title: qsTr("&Edit")
         MenuItem {
-            text: qsTr("&Undo\tCtrl+Z")
-            enabled: !!bar.viewerContent && bar.viewerContent.canUndo && !bar.writing
-            onTriggered: bar.viewerContent.undo()
+            objectName: "menuUndo"
+            // A step that waits keeps its name, greyed.
+            text: bar.history.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.history.undoText)
+                                                  : qsTr("&Undo\tCtrl+Z")
+            enabled: bar.history.canUndo
+            onTriggered: bar.history.undo()
         }
         MenuItem {
-            text: qsTr("&Redo\tCtrl+Y")
-            enabled: !!bar.viewerContent && bar.viewerContent.canRedo && !bar.writing
-            onTriggered: bar.viewerContent.redo()
+            objectName: "menuRedo"
+            text: bar.history.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.history.redoText)
+                                                  : qsTr("&Redo\tCtrl+Y")
+            enabled: bar.history.canRedo
+            onTriggered: bar.history.redo()
         }
         MenuSeparator {}
         MenuItem {

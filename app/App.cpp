@@ -425,6 +425,9 @@ App::App(const Options& options)
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
     compare_ = binding_.createProvider();
+    // Both providers' changes are steps of the window's history (UR-1).
+    device_->setHistory(&workspaceHistory_);
+    compare_->setHistory(&workspaceHistory_);
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
@@ -471,6 +474,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("compareDevice"), compare_);
+    context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());

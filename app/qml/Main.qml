@@ -220,6 +220,7 @@ ApplicationWindow {
 
     menuBar: AppMenuBar {
         controller: connectionController
+        history: workspaceHistory
         session: connection
         provider: device
         commands: workspaceActions
@@ -243,6 +244,7 @@ ApplicationWindow {
     }
 
     footer: StatusBar {
+        id: statusBar
         controller: connectionController
         session: connection
         provider: device
@@ -1127,6 +1129,12 @@ ApplicationWindow {
             // Transfers were drained and edits resolved before publishing the
             // new storage root. A project change never reconnects or polls.
             while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            // The steps were the other project's: they go, said only when
+            // there were any (UR-1).
+            const lost = workspaceHistory.count > 0
+            workspaceHistory.clear()
+            if (lost)
+                statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
             window.deviceVersions = ({})
             window.externalPending = ({})
             window.chosenDownloadFolder = ""

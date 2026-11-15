@@ -2,6 +2,7 @@
 #include "Watchlist.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -157,10 +158,15 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     provider.setWatchIndividual(true); provider.setWatchIntervalMs(12);
     REQUIRE(provider.watchCount() == 65 && !provider.watchIndividual() && provider.watchIntervalMs() == 1,
             "Mode and interval remain frozen during drain");
-    REQUIRE(provider.removeWatchRows({0}).value(QStringLiteral("status")) == QStringLiteral("ok") &&
-            provider.watchCount() == 64 && provider.undoWatch().value(QStringLiteral("status")) == QStringLiteral("ok") &&
-            provider.watchCount() == 65 && provider.watchPending(),
-            "The list takes a removal and its Undo while the read drains");
+    // The removal is a step of the window's history (UR-1): undone and done
+    // again while the read drains.
+    auto* history = provider.history();
+    REQUIRE(history && provider.removeWatchRows({0}).value(QStringLiteral("status")) == QStringLiteral("ok") &&
+            provider.watchCount() == 64 && history->undoText().startsWith(QStringLiteral("Remove ")) &&
+            history->undoText().endsWith(QStringLiteral(" from the Watchlist")) && history->undo() &&
+            provider.watchCount() == 65 && provider.watchPending() &&
+            history->redo() && provider.watchCount() == 64 && history->undo() && provider.watchCount() == 65,
+            "The list takes a removal, its Undo and its Redo while the read drains");
     REQUIRE(await([&] { return !provider.watchActive(); }) && !provider.watchPending(), "Stop drains one read");
     REQUIRE(selectedGain.isValid(), "Stop preserves selected snapshot handle");
 
