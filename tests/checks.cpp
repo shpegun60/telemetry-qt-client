@@ -2256,6 +2256,12 @@ int main(int argc, char** argv)
             // Last, as it ends the connection: Live loses the device and says so,
             // the values it read staying on screen.
             bool liveWaits = false;
+            // The reconnect re-lists the device's files; a file opened from the
+            // old listing, or while the new one is still being read, is lost.
+            timer.restart();
+            while (!(connection.ready() && !files.loading() && files.indexOfPath(QStringLiteral("/telemetry/values.bin")).isValid()) &&
+                   timer.elapsed() < 15000)
+                wait(50);
             open("/telemetry/values.bin");
             if (awaitItem("valuesTree", [](QQuickItem* item) { return item->property("rows").toInt() >= 1; })) {
                 auto* view = findVisibleItem(QStringLiteral("valuesView"));

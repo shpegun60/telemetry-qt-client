@@ -69,9 +69,20 @@ QVariant expression(QObject* object, const QString& source)
     QQmlExpression code(qmlContext(object), object, source);
     return code.evaluate();
 }
+// A key reaches shortcuts, and a popup's focus survives, only while the window
+// is the active one. The desktop now and then takes the activation away from
+// the test window for a while (measured: isActive() false, no active focus
+// item, then back); activating it again restores the focus item it had.
+void keepActive(QQuickWindow& window)
+{
+    if (QGuiApplication::focusWindow() == &window) return;
+    window.requestActivate();
+    await([&] { return QGuiApplication::focusWindow() == &window; });
+}
 void key(QQuickWindow& window, int code, Qt::KeyboardModifiers modifiers = Qt::NoModifier,
          const QString& text = {})
 {
+    keepActive(window);
     QKeyEvent press(QEvent::KeyPress, code, modifiers, text);
     QKeyEvent release(QEvent::KeyRelease, code, modifiers, text);
     QGuiApplication::sendEvent(&window, &press);
@@ -158,7 +169,15 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
         key(*host, Qt::Key_A, Qt::ControlModifier);
         key(*host, Qt::Key_Backspace);
         for (const auto character : value) key(*host, 0, Qt::NoModifier, QString(character));
-        return await([&] { return palette->property("query").toString() == value; });
+        // The selection follows the filter a turn later (Qt.callLater): an Enter
+        // or arrow sent before that acts on the previous filter's selection.
+        return await([&] { return palette->property("query").toString() == value; }) &&
+               await([&] {
+                   return expression(palette, QStringLiteral(
+                       "currentIndex === (currentKey === '' ? -1 : filteredEntries.findIndex(e => e.key === currentKey))"
+                       " && (currentKey !== '' || !filteredEntries.some(e => e.action ? e.action.enabled : true))"))
+                       .toBool();
+               });
     };
     const auto dismiss = [&] { return send(Qt::Key_Escape) && await([&] { return !opened(); }); };
     const auto row = [&](const QString& name) { return item(QStringLiteral("commandPaletteRow_") + name); };
@@ -194,6 +213,8 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
         check(found, "Clear recordings is a Project command of the open project");
     }
     query(QStringLiteral("open file"));
+    // The row's delegate is made a turn after the filter; wait for it.
+    await([&] { return item(QStringLiteral("commandPaletteShortcut_openFile")) != nullptr; });
     auto* shortcutLabel = item(QStringLiteral("commandPaletteShortcut_openFile"));
     const auto openShortcut = shortcutLabel ? shortcutLabel->property("text").toString() : QString();
     bool numericShortcut = false;
@@ -203,7 +224,9 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
           "the StandardKey.Open shortcut is shown as a native key sequence rather than its integer value");
     query(QStringLiteral("perspective"));
     send(Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
-    check(opened() && root->findChildren<QObject*>(QStringLiteral("commandPalette")).size() == 1 && search() && search()->hasActiveFocus() &&
+    // The refocus is the opener's own key, handled on a later turn than the key call returns.
+    check(await([&] { return opened() && search() && search()->hasActiveFocus(); }) &&
+          root->findChildren<QObject*>(QStringLiteral("commandPalette")).size() == 1 &&
           palette->property("query").toString() == QStringLiteral("perspective"),
           "repeating the opener reuses one palette, retains the query and refocuses search");
     check(query(QStringLiteral("no-such-telemetry-command")) && resultCount() == 0 &&
@@ -213,10 +236,16 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
           "Enter with no result performs no connection or command");
     check(shot(QStringLiteral("-palette-empty")), "capture the actual empty result when requested");
     query(QStringLiteral("perspective"));
-    const auto beforeArrow = palette->property("currentIndex").toInt();
+    // The selection follows the filter a turn after the query (Qt.callLater):
+    // wait for it before reading where it is, and for each arrow's effect.
+    await([&] { return resultCount() == 4 && palette->property("currentIndex").toInt() >= 0; });
+    const auto currentIndex = [&] { return palette->property("currentIndex").toInt(); };
+    const auto beforeArrow = currentIndex();
     send(Qt::Key_Down);
-    const auto afterArrow = palette->property("currentIndex").toInt();
+    await([&] { return currentIndex() != beforeArrow; });
+    const auto afterArrow = currentIndex();
     send(Qt::Key_Up);
+    await([&] { return currentIndex() == beforeArrow; });
     check(resultCount() == 4 && beforeArrow != afterArrow && palette->property("currentIndex").toInt() == beforeArrow &&
           app.workspaceState().currentKey() == QStringLiteral("measure") && !app.connection().connecting(),
           "arrows move the filtered selection without invoking a perspective or connection");
@@ -224,7 +253,8 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     focus(window);
     QPointer<QQuickItem> previousFocus = window.activeFocusItem();
     key(window, Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
-    check(await(opened) && dismiss() && previousFocus && window.activeFocusItem() == previousFocus,
+    check(await(opened) && dismiss() && previousFocus &&
+          await([&] { return window.activeFocusItem() == previousFocus; }),
           "Escape returns focus to the item that opened the palette");
 
     app.zoom().reset();
