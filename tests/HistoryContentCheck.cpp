@@ -261,6 +261,20 @@ int main(int argc, char** argv)
           "The value it recorded stays plotted; the one it did not leaves");
     check(await([&] { return picker->property("text").toString() == history.run().value("label").toString(); }),
           "The picker says the new run");
+    // The label, the highlighted index and the drawn run are one run, also across a re-read.
+    {
+        int runsSignals = 0;
+        const auto link = QObject::connect(&history, &RecordedTraces::runsChanged, [&] { ++runsSignals; });
+        check(history.selectRun(first) && runsSignals > 0 && history.runIndex() == first, "Choosing a run announces the run and its index");
+        const auto drawn = history.runs()[first].toMap().value("runId").toString();
+        history.refresh();
+        await([&] { return !history.busy() && !history.loading(); });
+        check(history.runIndex() == first && history.run().value("runId").toString() == drawn &&
+                  history.runs()[history.runIndex()].toMap().value("runId").toString() == drawn &&
+                  picker->property("text").toString() == history.runs()[first].toMap().value("label").toString(),
+              "After the catalogue is read again the picker, its highlighted row and the drawn run name the chosen run");
+        QObject::disconnect(link);
+    }
     history.selectRun(first);
     history.add(QStringLiteral("measure.Ready"));
     await([&] { return !history.loading(); });

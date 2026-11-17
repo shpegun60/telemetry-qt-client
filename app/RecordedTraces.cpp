@@ -494,8 +494,10 @@ void RecordedTraces::refreshLists()
 {
     auto runs = listRuns();
     auto values = listValues();
-    if (runs == runsCache_ && values == valuesCache_)
+    // run and runIndex hang on runsChanged too: the chosen index is part of what it says.
+    if (runs == runsCache_ && values == valuesCache_ && runIndex_ == shownRunIndex_)
         return;
+    shownRunIndex_ = runIndex_;
     runsCache_ = std::move(runs);
     valuesCache_ = std::move(values);
     Q_EMIT runsChanged();

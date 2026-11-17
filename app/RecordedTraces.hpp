@@ -255,6 +255,7 @@ private:
     std::vector<RunRow> runs_;
     QVariantList runsCache_, valuesCache_;
     int runIndex_ = -1;
+    int shownRunIndex_ = -1; // the runIndex_ runsChanged last announced
     bool catalogLimited_ = false, emptyView_ = false, fromStart_ = true;
     quint64 generation_ = 0, curveGeneration_ = 0, catalogTicket_ = 0;
     int inFlight_ = 0, tailsOut_ = 0;
