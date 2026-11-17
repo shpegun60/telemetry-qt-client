@@ -279,7 +279,16 @@ Graphs dependency are gone.
   and last; 16 curves of 6,000 readings took 2.2 s a paint, which held the GUI thread whole while All followed a run.
   It is now a filled bar per column, the same pixels, 5 ms. A level Ctrl-drag did nothing (`QRectF::intersected`
   made a box with no height empty); it zooms the time again.
-- **Not built.** "From another run…" in + Value (earlier runs overlaid from run start or side by side on time of
-  day, with a " · 18:02" chip suffix) needs a time base per curve in TraceView. Measure past 16,384 readings a curve
-  in view measures the buckets; the audit's raw statistics in a worker ("Measuring…") are still to do. Pins are not
-  saved with the run.
+- **From another run.** + Value ends with "From another run…": a list of the file's other runs that have readings
+  (straight to the values when there is one), then that run's values, ticked as the run's own are. A tick plots the
+  value beside the shown run's curves under the key "measure.Voltage · 18:02" - the run's start, with the second when
+  another run starts in the same minute and " · session N" for a run of several sessions - which the chip shows as
+  it shows any path; the colour is the next free one of the palette. `RecordedTraces::valuesOf(run)` lists the values
+  with their keys, `addFromRun(run, path)` plots one, `remove(key)` takes it off. The read of the curve is the
+  ordinary one on its own run's series; `WatchTraces::setRecordedAnchor` gives the curve its run's origin and start,
+  and the traces hold its readings where the axis puts them (UX `MIGRATION.md`): from its own start on "From run
+  start (s)", so the runs overlay for comparison, at its own clock time on "Time of day". The range reads convert the
+  view back to the curve's own time (`shiftNs`). An overlaid value stays when another run is chosen, follows only
+  when its run is the one being written, and is not saved with the project (`capture` leaves it out).
+- **Not built.** Measure past 16,384 readings a curve in view measures the buckets; the audit's raw statistics in a
+  worker ("Measuring…") are still to do. Pins are not saved with the run, nor overlaid values.

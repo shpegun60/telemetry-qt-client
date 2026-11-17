@@ -125,6 +125,18 @@ public:
     // + Value: plots a value of the chosen run; empty, or why not in words.
     Q_INVOKABLE QString add(const QString& path);
     Q_INVOKABLE void remove(const QString& path);
+    // + Value > From another run...: the values recorded in run runIndex (an
+    // index of runs), {path, states, hasSamples, key, plotted}; key is the
+    // name the value has on the Trend when it is plotted from there -
+    // "measure.Voltage · 18:02", the run's start as the chip's suffix - and
+    // what remove() takes it off by. It is drawn beside the chosen run's
+    // curves: from its own run's start on "From run start", at its own time of
+    // day on "Time of day" (the traces keep an anchor per curve). Empty, or
+    // why not in words. A run's value overlaid stays when another run is
+    // chosen; it is not kept with the project.
+    Q_INVOKABLE QVariantList valuesOf(int runIndex) const;
+    Q_INVOKABLE QString addFromRun(int runIndex, const QString& path);
+    Q_INVOKABLE bool isOverlay(const QString& key) const { return overlays_.count(key) > 0; }
     Q_INVOKABLE QVariantMap capture() const;
     Q_INVOKABLE bool restore(const QVariantMap& state);
     // "measure.Signal 04", "device.Config.Gain", "data.Samples[3]".
@@ -188,6 +200,20 @@ private:
     };
     using Finish = std::function<void(Curve*, Read&)>;  // null: the read was dropped
 
+    // A value of another run on the Trend, by its key.
+    struct Overlay {
+        QString runId, path;
+        qint64 session = 0;
+    };
+    const RunRow* runOf(const QString& runId, qint64 session) const;
+    // "18:02", with the second when another run starts in the same minute and
+    // " · session N" for a run of several.
+    QString suffixOf(const RunRow& row) const;
+    QString overlayKey(const RunRow& row, const QString& path) const;
+    // A curve's shift from the time its own run recorded to the shared time
+    // of the traces (the view's).
+    qint64 shiftOf(const QString& path) const { return traces_.shiftNs(path); }
+
     void clear();
     HistoryRequest base() const;
     void readCatalog();
@@ -233,6 +259,7 @@ private:
     quint64 generation_ = 0, curveGeneration_ = 0, catalogTicket_ = 0;
     int inFlight_ = 0, tailsOut_ = 0;
     std::map<QString, Curve> curves_;
+    std::map<QString, Overlay> overlays_;
     QTimer followTimer_, rangeTimer_, catalogTimer_;
     QPointer<QObject> view_;
     QStringList preferred_;
