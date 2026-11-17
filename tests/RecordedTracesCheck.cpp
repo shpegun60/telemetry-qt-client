@@ -10,6 +10,7 @@
 #include "RecordingStore.hpp"
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QThread>
@@ -167,6 +168,62 @@ struct Long {
     }
     qint64 ns(qint64 frame) const { return context.monotonicOriginNs + frame * periodNs; }
     double utcMs(qint64 frame) const { return double(context.startedUtcMs) + double(frame * periodNs) / 1e6; }
+};
+
+// A short run of one value, a frame a second, written into a file that may
+// hold another run: the runs of a recording that start at different times with
+// different steady-clock origins, as two sessions of the program do.
+struct Mini {
+    static bool write(ProjectState& project, const QString& relative, qint64 originNs, qint64 startedUtcMs, double base, QString& runId,
+                      QString& database)
+    {
+        RecordingContext context;
+        context.projectRoot = project.rootPath();
+        context.relativeDatabase = relative;
+        context.runId = runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        context.sourceId = QStringLiteral("pair");
+        context.sourceConfidence = QStringLiteral("connection-local");
+        context.startedUtcMs = startedUtcMs;
+        context.monotonicOriginNs = originNs;
+        auto& session = context.initialSession;
+        session.key = 1;
+        session.nativeSession = QStringLiteral("native");
+        session.admission = QStringLiteral("admission");
+        session.fingerprint = QByteArray(8, 'p');
+        session.utcMs = startedUtcMs;
+        session.monotonicNs = originNs;
+        session.fields = {RecordedField{1, QStringLiteral("pair"), QStringLiteral("Wave"), RecordedScalar::F64, false}};
+        RecordingStore store;
+        if (!store.start(context, {4096, 64 * 1024 * 1024}) ||
+            !waitFor([&] { return store.progress().state != RecordingStore::State::Starting; }) ||
+            store.progress().state != RecordingStore::State::Recording)
+            return false;
+        database = store.progress().databasePath;
+        for (qint64 i = 1; i <= 10; ++i) {
+            RecordedFrame frame;
+            frame.sequence = frame.cycle = i;
+            frame.session = 1;
+            frame.completedNs = originNs + i * 1'000'000'000;
+            frame.startedNs = frame.completedNs - 1000;
+            frame.utcMs = startedUtcMs + i * 1000;
+            frame.count = 1;
+            const double value = base + double(i);
+            quint64 bits;
+            std::memcpy(&bits, &value, sizeof(bits));
+            frame.rows[0].field = 1;
+            frame.rows[0].width = 8;
+            for (int b = 0; b < 8; ++b)
+                frame.rows[0].raw[std::size_t(b)] = quint8(bits >> (8 * b));
+            if (store.submit(frame) != RecordingStore::Submission::Queued)
+                return false;
+        }
+        return waitFor([&] { return store.progress().committed == store.progress().accepted; }) && store.stop() &&
+               waitFor([&] {
+                   const auto state = store.progress().state;
+                   return state == RecordingStore::State::Finished || state == RecordingStore::State::Failed;
+               }) &&
+               store.progress().state == RecordingStore::State::Finished;
+    }
 };
 } // namespace
 
@@ -406,6 +463,71 @@ int main(int argc, char** argv)
         CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
         // The live Plot's values, those recorded, when a run opens with none.
         CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")});
+    }
+
+    // From another run: a value of an earlier run drawn beside the run shown,
+    // its chip suffixed with the run's start, lined up on the start and at its
+    // own time of day.
+    {
+        constexpr qint64 olderUtc = 1'763'200'000'000, newerUtc = olderUtc + 3'600'000;
+        constexpr qint64 olderOrigin = 7'000'000'000, newerOrigin = 2'000'000'000;
+        const auto relative = QStringLiteral("devices/pair/recordings/pair.sqlite");
+        QString olderRun, newerRun, database;
+        CHECK(Mini::write(project, relative, olderOrigin, olderUtc, 100, olderRun, database));
+        CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
+        RecordedTraces traces(&project, &reader);
+        CHECK(traces.open(database, newerRun) && settled(traces));
+        const int newer = indexOf(traces, newerRun, 1), older = indexOf(traces, olderRun, 1);
+        CHECK(newer == 0 && older == 1 && traces.runIndex() == newer);
+        CHECK(traces.runs()[older].toMap().value(QStringLiteral("any")).toBool());
+        CHECK(traces.add(QStringLiteral("pair.Wave")).isEmpty() && settled(traces));
+        const auto suffix = QDateTime::fromMSecsSinceEpoch(olderUtc).toString(QStringLiteral("HH:mm"));
+        const auto key = QStringLiteral("pair.Wave \u00b7 ") + suffix;
+        // Its run's values, the name each has on the Trend; the shown run's are plain.
+        const auto others = traces.valuesOf(older);
+        CHECK(others.size() == 1 && others.first().toMap().value(QStringLiteral("path")).toString() == QStringLiteral("pair.Wave") &&
+              others.first().toMap().value(QStringLiteral("key")).toString() == key &&
+              !others.first().toMap().value(QStringLiteral("plotted")).toBool());
+        CHECK(traces.valuesOf(newer).first().toMap().value(QStringLiteral("key")).toString() == QStringLiteral("pair.Wave") &&
+              traces.valuesOf(newer).first().toMap().value(QStringLiteral("plotted")).toBool());
+        CHECK(!traces.addFromRun(99, QStringLiteral("pair.Wave")).isEmpty() && !traces.addFromRun(older, QStringLiteral("pair.Missing")).isEmpty());
+        CHECK(traces.addFromRun(older, QStringLiteral("pair.Wave")).isEmpty() && settled(traces));
+        CHECK(traces.isOverlay(key) && traces.watchTraces().isPlotted(key) && traces.valuesOf(older).first().toMap().value(QStringLiteral("plotted")).toBool());
+        // Added again: nothing more. A colour of its own, from the palette.
+        CHECK(traces.addFromRun(older, QStringLiteral("pair.Wave")).isEmpty() && traces.watchTraces().plotted().size() == 2);
+        CHECK(traces.watchTraces().colorIndex(key) >= 0 && traces.watchTraces().colorIndex(key) != traces.watchTraces().colorIndex(QStringLiteral("pair.Wave")));
+        auto& kept = traces.watchTraces();
+        const auto* here = ring(traces, QStringLiteral("pair.Wave"));
+        const auto* there = ring(traces, key);
+        CHECK(here && there && here->size() == 10 && there->size() == 10 && here->front().value == 1 && there->front().value == 101 &&
+              there->back().value == 110);
+        // From the start: the same seconds, the run's origins taken off.
+        CHECK(!kept.axisFromStart());
+        kept.setAxisFromStart(true);
+        CHECK(kept.shiftNs(key) == newerOrigin - olderOrigin && kept.shiftNs(QStringLiteral("pair.Wave")) == 0);
+        bool lined = here->size() == there->size();
+        for (std::size_t i = 0; lined && i < here->size(); ++i)
+            lined = (*here)[i].ns == (*there)[i].ns && (*here)[i].ns == newerOrigin + qint64(i + 1) * 1'000'000'000;
+        CHECK(lined);
+        // At its time of day: an hour before, by the two runs' clocks.
+        kept.setAxisFromStart(false);
+        const qint64 hour = (newerUtc - olderUtc) * 1'000'000;
+        CHECK(kept.shiftNs(key) == newerOrigin - olderOrigin - hour && there->front().ns == newerOrigin + 1'000'000'000 - hour &&
+              here->front().ns == newerOrigin + 1'000'000'000);
+        CHECK(kept.lastReadUtcMs(key) == double(olderUtc) + 10'000.0 && kept.lastReadUtcMs(QStringLiteral("pair.Wave")) == double(newerUtc) + 10'000.0);
+        // Not kept with the project: the saved Trend holds the shown run's values only.
+        CHECK(traces.capture().value(QStringLiteral("plotted")).toStringList() == QStringList{QStringLiteral("pair.Wave")} &&
+              !traces.capture().value(QStringLiteral("curves")).toMap().contains(key));
+        // Another run shown: the overlaid value stays, lined up on the new one.
+        CHECK(traces.selectRun(older) && settled(traces));
+        CHECK(kept.isPlotted(key) && traces.isOverlay(key) && ring(traces, key)->size() == 10);
+        kept.setAxisFromStart(true);
+        CHECK(kept.shiftNs(key) == 0 && ring(traces, key)->front().ns == olderOrigin + 1'000'000'000);
+        // Off the Trend: its readings and its anchor go.
+        traces.remove(key);
+        CHECK(waitFor([&] { return !traces.isOverlay(key); }) && !kept.isPlotted(key) && kept.shiftNs(key) == 0 &&
+              ring(traces, key)->empty());
+        CHECK(traces.valuesOf(newer).first().toMap().value(QStringLiteral("plotted")).toBool() == false);
     }
 
     CHECK(waitFor([&] { return reader.statistics().queries > 0; }));

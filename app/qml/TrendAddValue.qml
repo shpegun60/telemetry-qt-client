@@ -1,6 +1,8 @@
 // The Trend's + Value (TR-2): the values recorded in the run shown, a filter
 // over them, a tick on each one plotted; ticking one plots it, unticking
-// takes it off. At most 16. MIT.
+// takes it off. At most 16. "From another run..." goes on from there: a run
+// of the recording, then its values, drawn beside this run's curves with the
+// run's start as the chip's suffix. MIT.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -15,6 +17,17 @@ Button {
     readonly property int limit: 16
     // What the last tick could not do, until the popup closes.
     property string refusal: ""
+    // 0: this run's values; 1: the other runs; 2: the values of run `source`.
+    property int stage: 0
+    property int source: -1
+    // The runs that can be overlaid: another one, with readings.
+    readonly property var otherRuns: {
+        const out = []
+        for (let i = 0; i < history.runs.length; ++i)
+            if (i !== history.runIndex && history.runs[i].any)
+                out.push({index: i, run: history.runs[i]})
+        return out
+    }
     flat: true
     focusPolicy: Qt.TabFocus
     text: qsTr("+ Value")
@@ -42,15 +55,93 @@ Button {
         }
         onOpened: {
             add.refusal = ""
+            add.stage = 0
             filter.text = ""
             filter.forceActiveFocus(Qt.PopupFocusReason)
         }
         contentItem: ColumnLayout {
             spacing: Type.tight
+            // Back from the other runs, and which run's values these are.
+            RowLayout {
+                objectName: "trendOtherHeader"
+                visible: add.stage > 0
+                Layout.fillWidth: true
+                spacing: Type.tight
+                Button {
+                    objectName: "trendOtherBack"
+                    flat: true
+                    text: qsTr("‹ Back")
+                    Accessible.name: qsTr("Back to the values of this run")
+                    onClicked: {
+                        add.refusal = ""
+                        filter.text = ""
+                        add.stage = add.stage === 2 && add.otherRuns.length > 1 ? 1 : 0
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: add.stage === 1 ? qsTr("Values from another run")
+                        : add.source >= 0 && add.source < add.history.runs.length ? add.history.runs[add.source].title : ""
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    font.bold: true
+                    color: Theme.textPrimary
+                }
+            }
+            ListView {
+                id: otherList
+                objectName: "trendOtherRuns"
+                visible: add.stage === 1
+                Layout.fillWidth: true
+                Layout.preferredHeight: add.stage === 1 ? Math.min(contentHeight, Type.rowHeight * 2 * 8) : 0
+                clip: true
+                model: add.otherRuns
+                keyNavigationEnabled: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: otherList.contentHeight > otherList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Other runs of this recording")
+                delegate: ItemDelegate {
+                    id: other
+                    required property var modelData
+                    required property int index
+                    objectName: "trendOtherRun_" + index
+                    width: ListView.view.width
+                    padding: Type.tight
+                    leftPadding: Type.padding
+                    contentItem: ColumnLayout {
+                        spacing: 0
+                        Text {
+                            Layout.fillWidth: true
+                            text: other.modelData.run.title
+                            elide: Text.ElideRight
+                            color: Theme.textPrimary
+                            Accessible.ignored: true
+                        }
+                        Text {
+                            Layout.fillWidth: true
+                            text: other.modelData.run.detail
+                            elide: Text.ElideRight
+                            font.pointSize: Type.caption
+                            color: Theme.textMuted
+                            Accessible.ignored: true
+                        }
+                    }
+                    Accessible.name: other.modelData.run.title + ", " + other.modelData.run.detail
+                    Accessible.description: other.modelData.run.tooltip
+                    onClicked: {
+                        add.source = other.modelData.index
+                        add.stage = 2
+                        add.refusal = ""
+                        filter.forceActiveFocus(Qt.PopupFocusReason)
+                    }
+                }
+            }
             TextField {
                 id: filter
                 objectName: "trendValueFilter"
                 Layout.fillWidth: true
+                visible: add.stage !== 1
                 placeholderText: qsTr("Filter values")
                 selectByMouse: true
                 Accessible.name: qsTr("Filter the recorded values")
@@ -59,18 +150,22 @@ Button {
             ListView {
                 id: list
                 objectName: "trendValues"
+                visible: add.stage !== 1
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.min(contentHeight, Type.rowHeight * 12)
+                Layout.preferredHeight: add.stage === 1 ? 0 : Math.min(contentHeight, Type.rowHeight * 12)
                 clip: true
                 keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                 Accessible.role: Accessible.List
-                Accessible.name: qsTr("Values recorded in this run")
+                Accessible.name: add.stage === 2 ? qsTr("Values recorded in the other run") : qsTr("Values recorded in this run")
                 model: {
                     const words = filter.text.trim().toLowerCase()
-                    return words.length === 0 ? add.history.values
-                                              : add.history.values.filter(value => value.path.toLowerCase().indexOf(words) >= 0)
+                    // The plotted ones are read here so the ticks follow them.
+                    const plotted = add.plotted
+                    const all = add.stage === 2 ? add.history.valuesOf(add.source) : add.history.values
+                    return words.length === 0 || plotted.length < 0 ? all
+                                              : all.filter(value => value.path.toLowerCase().indexOf(words) >= 0)
                 }
                 delegate: CheckBox {
                     id: value
@@ -78,27 +173,59 @@ Button {
                     required property int index
                     objectName: "trendValue_" + index
                     width: ListView.view.width
+                    // What the value is called on the Trend: another run's carries
+                    // the run's start ("measure.Voltage \u00b7 18:02").
+                    readonly property string key: modelData.key !== undefined ? modelData.key : modelData.path
                     text: modelData.path
-                    checked: add.plotted.indexOf(modelData.path) >= 0
+                    checked: add.plotted.indexOf(key) >= 0
                     enabled: checked || add.plotted.length < add.limit
-                    Accessible.name: modelData.path
+                    Accessible.name: key
                     Accessible.description: modelData.states ? qsTr("A state, drawn in a lane") : ""
                     onToggled: {
                         if (checked) {
-                            const why = add.history.add(modelData.path)
+                            const why = add.stage === 2 ? add.history.addFromRun(add.source, modelData.path)
+                                                        : add.history.add(modelData.path)
                             add.refusal = why
                         } else {
-                            add.history.remove(modelData.path)
+                            add.history.remove(value.key)
                             add.refusal = ""
                         }
                         // The traces say what is plotted, not the click.
-                        checked = Qt.binding(() => add.plotted.indexOf(value.modelData.path) >= 0)
+                        checked = Qt.binding(() => add.plotted.indexOf(value.key) >= 0)
+                    }
+                }
+            }
+            Rectangle {
+                visible: add.stage === 0
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+                color: Theme.outlineVariant
+            }
+            Button {
+                objectName: "trendFromAnotherRun"
+                visible: add.stage === 0
+                Layout.alignment: Qt.AlignLeft
+                flat: true
+                enabled: add.otherRuns.length > 0
+                text: qsTr("From another run\u2026")
+                Accessible.description: enabled ? qsTr("Plot a value recorded in an earlier run beside this run's")
+                                                : qsTr("This recording has no other run with readings")
+                onClicked: {
+                    add.refusal = ""
+                    // One other run: straight to its values.
+                    if (add.otherRuns.length === 1) {
+                        add.source = add.otherRuns[0].index
+                        add.stage = 2
+                        filter.text = ""
+                        filter.forceActiveFocus(Qt.PopupFocusReason)
+                    } else {
+                        add.stage = 1
                     }
                 }
             }
             Label {
                 objectName: "trendValuesNone"
-                visible: list.count === 0
+                visible: add.stage !== 1 && list.count === 0
                 Layout.fillWidth: true
                 leftPadding: Type.tight
                 text: qsTr("No recorded value matches.")
