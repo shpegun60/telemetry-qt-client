@@ -7,6 +7,7 @@
 #include "RecordedTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFont>
@@ -263,6 +264,53 @@ int main(int argc, char** argv)
     history.selectRun(first);
     history.add(QStringLiteral("measure.Ready"));
     await([&] { return !history.loading(); });
+
+    // + Value > From another run...: another run, then its values, plotted beside
+    // this run's with the run's start as the chip's suffix, and lined up by the
+    // axis the Trend is on.
+    {
+        const int other = 0; // the second run of the file, newest first
+        check(history.runIndex() == first && history.runs()[other].toMap().value("runId").toString() == fixture.otherRun,
+              "Session 1 is shown and the other run is the file's newest");
+        check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }),
+              "+ Value offers From another run");
+        check(click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
+                  await([&] { return item(window, QStringLiteral("trendOtherRuns")) != nullptr; }),
+              "From another run lists the other runs");
+        auto* others = item(window, QStringLiteral("trendOtherRuns"));
+        check(others && await([&] { return others->property("count").toInt() == 2; }),
+              "The runs but the one shown, both with readings");
+        check(window->grabWindow().save(prefix + QStringLiteral("-other-runs.png")), "Other runs screenshot saved");
+        check(click(window, item(window, QStringLiteral("trendOtherRun_0"))) &&
+                  await([&] { return item(window, QStringLiteral("trendValues")) != nullptr &&
+                                     item(window, QStringLiteral("trendValues"))->property("count").toInt() == 1; }),
+              "A run is chosen: its values");
+        const auto suffix = QDateTime::fromMSecsSinceEpoch(21000).toString(QStringLiteral("HH:mm:ss"));
+        const auto key = QStringLiteral("measure.Signal 01 \u00b7 ") + suffix;
+        check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
+                  await([&] { return history.watchTraces().isPlotted(key) && !history.loading(); }),
+              "A tick plots the other run's value");
+        QTest::keyClick(window, Qt::Key_Escape);
+        check(await([&] { return chipValue(window, key) == QStringLiteral("11"); }) &&
+                  history.watchTraces().colorIndex(key) != history.watchTraces().colorIndex(QStringLiteral("measure.Signal 01")),
+              "Its chip carries the run's start as a suffix, with a colour of its own, and reads its value");
+        check(await([&] { return view->property("drawnCurves").toInt() == 3; }), "All three are drawn");
+        // Lined up on the start: the same seconds. At its own time of day: 20 s on.
+        const auto* mine = history.watchTraces().readings(QStringLiteral("measure.Signal 01"));
+        const auto* theirs = history.watchTraces().readings(key);
+        check(mine && theirs && !theirs->empty() && history.fromStart() &&
+                  theirs->front().ns - history.watchTraces().anchor().monotonicNs == 1'000'000'000,
+              "From run start the value counts from its own run's start");
+        history.setFromStart(false);
+        check(await([&] { return !history.watchTraces().axisFromStart(); }) && theirs->front().ns - mine->front().ns == 20'000'000'000,
+              "On Time of day it sits at its own clock time");
+        check(window->grabWindow().save(prefix + QStringLiteral("-overlay.png")), "Overlay screenshot saved");
+        history.setFromStart(true);
+        await([&] { return history.watchTraces().axisFromStart(); });
+        history.remove(key);
+        check(await([&] { return !history.watchTraces().isPlotted(key) && !history.isOverlay(key); }),
+              "The overlaid value is taken off");
+    }
 
     // The graph's share of the dock, and the narrow rules.
     const auto share = [&] { return view->height() / content->height(); };

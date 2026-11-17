@@ -239,6 +239,9 @@ void RecordedTraces::clear()
     switching_ = true;
     for (const auto& path : traces_.plotted())
         traces_.unplot(path);
+    for (const auto& [key, overlay] : overlays_)
+        traces_.setRecordedAnchor(key, {});
+    overlays_.clear();
     traces_.clear();
     switching_ = false;
     curves_.clear();
@@ -421,6 +424,13 @@ const RecordedTraces::RunRow* RecordedTraces::chosen() const
 
 const HistorySeries* RecordedTraces::seriesOf(const QString& path) const
 {
+    if (const auto found = overlays_.find(path); found != overlays_.end()) {
+        for (const auto& series : catalog_)
+            if (series.runId == found->second.runId && series.session == found->second.session &&
+                pathOf(series) == found->second.path)
+                return &series;
+        return nullptr;
+    }
     const auto* row = chosen();
     if (!row)
         return nullptr;
@@ -467,6 +477,7 @@ QVariantList RecordedTraces::listRuns() const
                                   {QStringLiteral("detail"), tr("session %1 · %2").arg(row.session).arg(shortRun)},
                                   {QStringLiteral("tooltip"), tooltip},
                                   {QStringLiteral("recording"), recording},
+                                  {QStringLiteral("any"), row.any},
                                   {QStringLiteral("unclean"), unclean},
                                   {QStringLiteral("startUtcMs"), double(row.runUtcMs)},
                                   {QStringLiteral("endUtcMs"), double(endUtc)}});
@@ -698,6 +709,16 @@ void RecordedTraces::reconcile()
         traces_.setRecorded(it->first, {}, it->second.states);
         it = curves_.erase(it);
     }
+    // A value of another run taken off the Trend leaves no anchor behind.
+    for (auto it = overlays_.begin(); it != overlays_.end();) {
+        if (plotted.contains(it->first)) {
+            ++it;
+            continue;
+        }
+        const auto key = it->first;
+        it = overlays_.erase(it);
+        traces_.setRecordedAnchor(key, {});
+    }
     QStringList missing;
     for (const auto& path : plotted)
         if (!curves_.count(path) && !seriesOf(path))
@@ -730,6 +751,13 @@ void RecordedTraces::startCurve(const QString& path)
     while (used.contains(curve.slot))
         ++curve.slot;
     curves_[path] = std::move(curve);
+    // Another run's value: its own run's anchor, and its states' words.
+    if (const auto found = overlays_.find(path); found != overlays_.end()) {
+        if (const auto* row = runOf(found->second.runId, found->second.session))
+            traces_.setRecordedAnchor(path, {row->originNs, row->runUtcMs});
+        if (states(*series))
+            traces_.setStates(path, namesOf(*series));
+    }
     // Empty until read: a state is a lane from the start.
     traces_.setRecorded(path, {}, states(*series));
     loadWhole(path);
@@ -958,7 +986,8 @@ void RecordedTraces::follow(bool force)
         return;
     std::vector<QString> paths;
     for (const auto& [path, curve] : curves_)
-        if (curve.loaded)
+        // A value of another run follows only when that run is being written.
+        if (curve.loaded && (!overlays_.count(path) || curve.series.runId == liveRun_))
             paths.push_back(path);
     if (paths.empty()) {
         Q_EMIT refreshed();
@@ -1050,9 +1079,11 @@ void RecordedTraces::planRanges()
         curve.detailWanted = false;
         if (!curve.loaded || curve.exact || curve.wholePending)
             continue;
+        // The view is in the shared time; the curve's readings in its run's.
+        const qint64 shift = shiftOf(path);
         // Past the buckets the readings are Follow's, every one of them.
-        const qint64 from = std::max(left, curve.series.firstSampleNs);
-        const qint64 through = std::min(right, curve.overviewThroughNs);
+        const qint64 from = std::max(left - shift, curve.series.firstSampleNs);
+        const qint64 through = std::min(right - shift, curve.overviewThroughNs);
         const double span = double(std::max<qint64>(1, curve.overviewThroughNs - curve.series.firstSampleNs));
         const double estimate = through > from ? double(curve.rows) * double(through - from) / span : 0;
         if (through <= from || estimate > double(wholeReadings)) {
@@ -1083,8 +1114,9 @@ void RecordedTraces::requestRanges()
         if (!curve.detailWanted)
             continue;
         curve.detailWanted = false;
-        const qint64 from = std::max(curve.series.firstSampleNs, left - margin);
-        const qint64 through = std::min(curve.overviewThroughNs, right + margin);
+        const qint64 shift = shiftOf(path);
+        const qint64 from = std::max(curve.series.firstSampleNs, left - shift - margin);
+        const qint64 through = std::min(curve.overviewThroughNs, right - shift + margin);
         if (through <= from)
             continue;
         auto request = base();
@@ -1148,6 +1180,80 @@ void RecordedTraces::remove(const QString& path)
     traces_.unplot(path);
 }
 
+const RecordedTraces::RunRow* RecordedTraces::runOf(const QString& runId, qint64 session) const
+{
+    for (const auto& row : runs_)
+        if (row.runId == runId && row.session == session)
+            return &row;
+    return nullptr;
+}
+
+QString RecordedTraces::suffixOf(const RunRow& row) const
+{
+    const auto start = QDateTime::fromMSecsSinceEpoch(row.runUtcMs);
+    auto text = start.toString(QStringLiteral("HH:mm"));
+    // Two runs of the same minute are told apart by the second.
+    for (const auto& other : runs_)
+        if (other.runId != row.runId && QDateTime::fromMSecsSinceEpoch(other.runUtcMs).toString(QStringLiteral("HH:mm")) == text) {
+            text = start.toString(QStringLiteral("HH:mm:ss"));
+            break;
+        }
+    if (row.sessions > 1)
+        text += tr(" · session %1").arg(row.session);
+    return text;
+}
+
+QString RecordedTraces::overlayKey(const RunRow& row, const QString& path) const
+{
+    return path + QStringLiteral(" · ") + suffixOf(row);
+}
+
+QVariantList RecordedTraces::valuesOf(int runIndex) const
+{
+    QVariantList out;
+    if (runIndex < 0 || runIndex >= int(runs_.size()))
+        return out;
+    const auto& row = runs_[std::size_t(runIndex)];
+    const bool shown = runIndex == runIndex_;
+    for (const auto& series : catalog_)
+        if (series.runId == row.runId && series.session == row.session) {
+            const auto path = pathOf(series);
+            const auto key = shown ? path : overlayKey(row, path);
+            out.push_back(QVariantMap{{QStringLiteral("path"), path},
+                                      {QStringLiteral("states"), states(series)},
+                                      {QStringLiteral("hasSamples"), series.hasSamples},
+                                      {QStringLiteral("key"), key},
+                                      {QStringLiteral("plotted"), traces_.isPlotted(key)}});
+        }
+    return out;
+}
+
+QString RecordedTraces::addFromRun(int runIndex, const QString& path)
+{
+    if (runIndex < 0 || runIndex >= int(runs_.size()))
+        return tr("That run is not in this recording.");
+    if (runIndex == runIndex_)
+        return add(path);
+    const auto& row = runs_[std::size_t(runIndex)];
+    bool recorded = false;
+    for (const auto& series : catalog_)
+        recorded = recorded || (series.runId == row.runId && series.session == row.session && pathOf(series) == path);
+    if (!recorded)
+        return tr("%1 was not recorded in that run.").arg(path);
+    const auto key = overlayKey(row, path);
+    if (traces_.isPlotted(key))
+        return {};
+    if (traces_.plotted().size() >= limit)
+        return tr("The Trend holds %1 curves. Remove one to add %2.").arg(limit).arg(key);
+    overlays_[key] = Overlay{row.runId, path, row.session};
+    const auto why = traces_.plot(key);
+    if (!why.isEmpty()) {
+        overlays_.erase(key);
+        traces_.setRecordedAnchor(key, {});
+    }
+    return why;
+}
+
 QVariantMap RecordedTraces::capture() const
 {
     if (!hasDatabase() || !project_ || !project_->active() || project_->rootPath() != root_)
@@ -1169,9 +1275,17 @@ QVariantMap RecordedTraces::capture() const
         value.insert(QStringLiteral("runId"), row->runId);
         value.insert(QStringLiteral("session"), QString::number(row->session));
     }
+    // Values of other runs are not kept with the project.
     const auto looks = traces_.capture();
-    value.insert(QStringLiteral("plotted"), looks.value(QStringLiteral("plotted")));
-    value.insert(QStringLiteral("curves"), looks.value(QStringLiteral("curves")));
+    QStringList kept;
+    for (const auto& path : looks.value(QStringLiteral("plotted")).toStringList())
+        if (!overlays_.count(path))
+            kept << path;
+    auto curves = looks.value(QStringLiteral("curves")).toMap();
+    for (const auto& [key, overlay] : overlays_)
+        curves.remove(key);
+    value.insert(QStringLiteral("plotted"), kept);
+    value.insert(QStringLiteral("curves"), curves);
     value.insert(QStringLiteral("showPoints"), looks.value(QStringLiteral("showPoints")));
     return value;
 }
