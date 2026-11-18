@@ -320,31 +320,75 @@ int main(int argc, char** argv)
         check(await([&] { return !history.watchTraces().axisFromStart(); }) && theirs->front().ns - mine->front().ns == 20'000'000'000,
               "On Time of day it sits at its own clock time");
         check(window->grabWindow().save(prefix + QStringLiteral("-overlay.png")), "Overlay screenshot saved");
-        // A data update never undoes the user's time zoom: wheel in on X, then let
-        // the 500 ms follow, the 3 s catalogue refresh and the range read pass.
+        // The gestures on an overlaid Trend, by real mouse and wheel events
+        // through the window. All is a starting view, never a lock: the first
+        // drag moves the time at once, by the time dragged (the owner's case),
+        // and leaves All; the wheel then narrows the span about the pointer;
+        // a drag on the time labels moves the time too. A data update never
+        // undoes any of it: the 500 ms follow, the 3 s catalogue refresh and
+        // the range read pass. A double-click shows everything again.
         {
             // Another run is being written, so the follow and catalogue timers run.
             history.setLiveRunId(fixture.context.runId);
             const auto xState = [&] {
                 return QList<double>{view->property("spanSeconds").toDouble(), view->property("rightUtcMs").toDouble()};
             };
+            const auto right = [&] { return view->property("rightUtcMs").toDouble(); };
+            const auto inView = [&] {
+                QVariantMap range;
+                QMetaObject::invokeMethod(view, "measureRange", Q_RETURN_ARG(QVariantMap, range));
+                return range.value(QStringLiteral("seconds")).toDouble() * 1000;
+            };
+            // At All, from its segment.
+            if (!click(window, item(window, QStringLiteral("plotPreset_0"))))
+                QMetaObject::invokeMethod(view, "choosePreset", Q_ARG(int, 0));
+            check(await([&] { return view->property("showAll").toBool(); }), "The overlaid Trend is at All");
+            QTest::qWait(100);
             const auto area = view->property("plotArea").toRectF();
-            const QPointF at(area.left() + area.width() * 0.5, area.center().y());
-            for (int i = 0; i < 3; ++i) {
-                QWheelEvent wheel(at, view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
-                                  Qt::NoScrollPhase, false);
-                QCoreApplication::sendEvent(view, &wheel);
-            }
+            const auto at = [&](double across) {
+                return view->mapToScene(QPointF(area.left() + area.width() * across, view->property("valuesArea").toRectF().center().y()))
+                    .toPoint();
+            };
+            const double allMs = inView(), before = right();
+            const auto from = at(0.5);
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+            QTest::mouseMove(window, from + QPoint(100, 0));
+            QTest::mouseMove(window, from + QPoint(200, 0));
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + QPoint(200, 0));
             QTest::qWait(100);
-            const auto zoomed = xState();
-            check(!view->property("showAll").toBool() && view->property("preset").toInt() != 0,
-                  "The wheel leaves All on an overlaid Trend");
+            const double expected = 200 / area.width() * allMs;
+            check(std::abs(before - right() - expected) <= expected * 0.02 && !view->property("showAll").toBool() &&
+                      view->property("preset").toInt() != 0,
+                  "At All a drag moves the time at once, by the time dragged, and leaves All");
+            // The wheel at a quarter of the width: the span narrows, the time there stays.
+            const auto quarter = at(0.25);
+            const double part = (view->mapFromScene(QPointF(quarter)).x() - area.left()) / area.width();
+            const double spanMs = inView(), timeAt = right() - spanMs + spanMs * part;
+            QWheelEvent wheel(QPointF(quarter), window->mapToGlobal(QPointF(quarter)), QPoint(), QPoint(0, 120), Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &wheel);
+            QTest::qWait(100);
+            const double narrowed = inView();
+            check(std::abs(narrowed - spanMs * 0.8) < spanMs * 0.001 && std::abs(right() - narrowed + narrowed * part - timeAt) <= spanMs / area.width(),
+                  "The wheel narrows the span about the pointer");
+            // Along the time labels: the time moves.
+            const auto labels = view->mapToScene(QPointF(area.left() + area.width() * 0.3, area.bottom() + 6)).toPoint();
+            const double beforeLabels = right();
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, labels);
+            QTest::mouseMove(window, labels + QPoint(50, 0));
+            QTest::mouseMove(window, labels + QPoint(100, 0));
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, labels + QPoint(100, 0));
+            QTest::qWait(100);
+            check(right() < beforeLabels && std::abs(inView() - narrowed) < 1, "A drag on the time labels moves the time");
+            const auto moved = xState();
             QTest::qWait(3600);
-            check(xState() == zoomed, "The X zoom stands through the follow, catalogue and range reads");
+            check(xState() == moved, "The X move and zoom stand through the follow, catalogue and range reads");
             history.setLiveRunId(QString());
-            QTest::keyClick(window, Qt::Key_Home);
-            QTest::qWait(100);
-            QTest::keyClick(window, Qt::Key_4);
+            QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at(0.4));
+            check(await([&] { return view->property("showAll").toBool() && view->property("valueAuto").toBool(); }) &&
+                      !view->property("referenceShown").toBool(),
+                  "A double-click shows everything again and pins nothing");
+            QTest::mouseMove(window, QPoint(2, 2));
             QTest::qWait(100);
         }
         history.setFromStart(true);
