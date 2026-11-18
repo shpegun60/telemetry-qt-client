@@ -25,6 +25,7 @@
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QtTest/QTest>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -165,6 +166,23 @@ void type(QQuickWindow& window, QQuickItem* row, const char* text)
         item(row, QStringLiteral("valueCell"))->property("invalid").toBool(),
         window.activeFocusItem() ? qPrintable(window.activeFocusItem()->objectName()) : "(none)");
 }
+// The visible rows of one table of Details, top down, by name.
+QStringList rowNames(QQuickItem* scope, const QString& delegateName)
+{
+    QList<QQuickItem*> rows;
+    std::function<void(QQuickItem*)> collect = [&](QQuickItem* at) {
+        if (!at || !at->isVisible()) return;
+        if (at->objectName() == delegateName && at->width() > 0) rows.append(at);
+        for (auto* child : at->childItems()) collect(child);
+    };
+    collect(scope);
+    std::sort(rows.begin(), rows.end(), [](QQuickItem* a, QQuickItem* b) {
+        return a->mapToScene(QPointF{}).y() < b->mapToScene(QPointF{}).y();
+    });
+    QStringList names;
+    for (auto* row : rows) names << row->property("cellName").toString();
+    return names;
+}
 // The top rows are the members: Details shows no root row (BA-4·0b).
 void keyboardRows(QQuickWindow& window, QQuickItem* tree, QAbstractItemModel* model,
                   const QString& firstName, const QString& delegateName)
@@ -227,14 +245,14 @@ int main(int argc, char** argv)
                 window->resize(width, 380);
                 CHECK(await([&] {
                     const auto empty = item(panel, QStringLiteral("emptyEndpointLabel"));
-                    return empty && empty->height() >= panel->height() / 2 &&
-                        empty->height() + .75 >= empty->implicitHeight();
-                }), "Unselected Details gives its wrapped message a full-height viewport");
+                    return empty && empty->height() + .75 >= empty->implicitHeight();
+                }), "Unselected Details says so in one wrapped sentence");
                 const auto empty = item(panel, QStringLiteral("emptyEndpointLabel"));
                 const auto emptyRect = empty->mapRectToItem(panel, QRectF(QPointF{}, empty->size()));
+                // Where the title would be, on the panel's left line (Details layout §6).
                 CHECK(QRectF(QPointF{}, panel->size()).adjusted(-.75, -.75, .75, .75).contains(emptyRect) &&
-                      std::abs(emptyRect.center().y() - panel->height() / 2) <= 1.5,
-                      "The initial selection message is centered and fully inside Details");
+                      emptyRect.top() <= 20 && emptyRect.left() <= 12,
+                      "The initial selection message stands at the top left and fully inside Details");
                 CHECK(!item(panel, QStringLiteral("valueTableHeader")) &&
                       !item(panel, QStringLiteral("emptyValueLabel")),
                       "Unselected Details shows neither empty table headings nor a collapsed table message");
@@ -335,6 +353,70 @@ int main(int argc, char** argv)
                       "Metadata selection/expansion/resizing sends no device operation");
                 save(*window, output, QStringLiteral("details-unread-%1.png").arg(width));
             }
+            {
+                // The owner saw device.Config's members twice around the first
+                // press of Read (the switch from its definition to its values)
+                // and once after the second: each press shows the root and its
+                // three members, once each.
+                window->resize(600, 380); QTest::qWait(70);
+                const QStringList once{QStringLiteral("Config"), QStringLiteral("Gain"), QStringLiteral("Enabled"),
+                                       QStringLiteral("SamplePeriodMs")};
+                CHECK(await([&] { return rowNames(panel, QStringLiteral("endpointRow")) == once; }),
+                      "Before a read the Field's definition shows its root and three members once each");
+                QSignalSpy reads(provider, &ux::DynamicConfiguratorProvider::readFinished);
+                const auto flashes = panel->property("statusFlashes").toInt();
+                for (int press = 1; press <= 2; ++press) {
+                    auto* readButton = item(panel, QStringLiteral("refreshButton"));
+                    CHECK(readButton && readButton->isEnabled(), "Read is offered for the unread struct Field");
+                    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                        readButton->mapToScene(QPointF(readButton->width()/2, readButton->height()/2)).toPoint());
+                    if (provider->busy())
+                        CHECK(readButton->property("text").toString() == QStringLiteral("Reading\u2026") && !readButton->isEnabled(),
+                              "While the read is in flight its button says so and takes no second press");
+                    // Every frame drawn from the press until 300 ms after the
+                    // read (read after polish, before the scene is synced):
+                    // the definition or the values, the root and its three
+                    // members each time - never the root alone (it showed
+                    // closed for 87 ms until the fold restore laid the table
+                    // out at once) and never a member twice.
+                    QElapsedTimer pressed; pressed.start();
+                    qint64 finishedAt = -1;
+                    int frames = 0, wrongFrames = 0;
+                    QString last;
+                    const auto frame = QObject::connect(window, &QQuickWindow::afterAnimating, window, [&] {
+                        ++frames;
+                        const auto values = rowNames(panel, QStringLiteral("valueRow"));
+                        const auto definition = rowNames(panel, QStringLiteral("endpointRow"));
+                        if (!(values == once && definition.isEmpty()) && !(definition == once && values.isEmpty()))
+                            ++wrongFrames;
+                        const auto seen = values.join(QStringLiteral(", ")) + QStringLiteral(" | definition: ") + definition.join(QStringLiteral(", "));
+                        if (seen != last)
+                            std::printf("Details read %d frame %d at %lld ms: %s\n", press, frames, pressed.elapsed(), qPrintable(seen));
+                        last = seen;
+                    });
+                    while (pressed.elapsed() < 5000 && (finishedAt < 0 || pressed.elapsed() < finishedAt + 300)) {
+                        if (finishedAt < 0 && reads.size() == press && !provider->busy()) finishedAt = pressed.elapsed();
+                        QTest::qWait(5);
+                    }
+                    QObject::disconnect(frame);
+                    CHECK(finishedAt >= 0, "The read completes");
+                    CHECK(frames > 0 && wrongFrames == 0,
+                          "Every frame from the press to the values shows the root and its three members, once each");
+                    for (int look = 0; look < 6; ++look) {
+                        QTest::qWait(40);
+                        const auto shown = rowNames(panel, QStringLiteral("valueRow"));
+                        std::printf("Details read %d look %d: %s\n", press, look, qPrintable(shown.join(QStringLiteral(", "))));
+                        CHECK(shown == once, "Each Read shows the root and its three members once each");
+                    }
+                    CHECK(rowNames(panel, QStringLiteral("endpointRow")).isEmpty(), "The values replace the definition");
+                    CHECK(item(panel, QStringLiteral("endpointStatusLine"))->property("text").toString()
+                              .startsWith(QStringLiteral("Read ")), "The status line says when it was read");
+                }
+                CHECK(panel->property("statusFlashes").toInt() == flashes + 2,
+                      "Each finished Read flashes the status line's time once");
+                save(*window, output, QStringLiteral("details-read-600.png"));
+                requests = peer.requests();
+            }
             const auto current = endpoint(provider->endpoints(), QStringLiteral("Current"));
             CHECK(current.isValid() && provider->selectEndpoint(current),
                   "A read-only scalar Field opens without a request");
@@ -403,9 +485,14 @@ int main(int argc, char** argv)
                       "Three request rows have a positive full-height viewport at 380 px");
                 CHECK(!item(panel, QStringLiteral("applyButton")) && !item(panel, QStringLiteral("cancelEditButton")),
                       "Field Apply/Cancel actions are absent for Service input");
-                CHECK(item(panel, QStringLiteral("emptyResponseLabel")) &&
-                      !item(panel, QStringLiteral("responseTree")),
-                      "An uncalled Service uses a compact empty response rather than an empty table");
+                // Before a call the Response shows its whole structure, "–"
+                // for its value (Details layout §6).
+                auto* uncalled = item(panel, QStringLiteral("responseTree"));
+                const auto result = item(uncalled, QStringLiteral("responseRow"), QStringLiteral("result"));
+                CHECK(!item(panel, QStringLiteral("emptyResponseLabel"), {}, false) && uncalled &&
+                      uncalled->property("rows").toInt() == 1 && result &&
+                      result->property("cellValue").toString() == QString(QChar(0x2013)),
+                      "An uncalled Service shows its response's structure with a dash for the value");
                 CHECK(peer.requests() == requests && peer.services() == 0,
                       "Opening/resizing request controls does not execute Service");
                 observations.append(QJsonObject{{"width", width}, {"request", metrics(tree)},

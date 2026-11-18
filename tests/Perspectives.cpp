@@ -391,14 +391,16 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
             auto* detailsView = actualDock(details);
             auto* detailsGuest = detailsView ? detailsView->guestItem() : nullptr;
             if (detailsGuest) {
+                // Details (EndpointPanel) is the guest's item with its progress
+                // switch; its tables stack, so its own width is what counts.
                 for (auto* item : detailsGuest->childItems())
-                    if (item->isVisible() && item->property("minimumTableWidth").isValid()) detailsBody = item;
+                    if (item->isVisible() && item->property("progressShown").isValid()) detailsBody = item;
             }
             std::printf("default table widths Device=%g TreeViewport=%g TreeContent=%g Details=%g Available=%g Minimum=%g Trend=%g\n",
                 sceneRect(group(tree)).width(), treeView ? treeView->width() : 0,
                 treeView ? treeView->property("contentWidth").toDouble() : 0,
                 sceneRect(group(details)).width(), detailsBody ? detailsBody->property("availableWidth").toDouble() : 0,
-                detailsBody ? detailsBody->property("minimumTableWidth").toDouble() : 0,
+                360.0,
                 sceneRect(group(trend)).width());
             // The tree shows its column headers only with rows (UX d7aba18);
             // before a device connects its width alone is checked.
@@ -406,7 +408,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
             check(treeView && (lastHeader || noRows) && detailsBody &&
                   treeView->property("contentWidth").toDouble() <= treeView->width() + 1 &&
                   (!lastHeader || sceneRect(lastHeader).right() <= sceneRect(treeView).right() + 1) &&
-                  detailsBody->property("availableWidth").toDouble() >= detailsBody->property("minimumTableWidth").toDouble(),
+                  detailsBody->property("availableWidth").toDouble() >= 360,
                   "fresh normal-width Measure shows all Device and Details columns without horizontal scrolling");
         }
     }
