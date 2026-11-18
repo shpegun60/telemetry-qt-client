@@ -24,6 +24,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QWheelEvent>
 #include <QtTest/QTest>
 #include <cmath>
 #include <cstdio>
@@ -319,6 +320,33 @@ int main(int argc, char** argv)
         check(await([&] { return !history.watchTraces().axisFromStart(); }) && theirs->front().ns - mine->front().ns == 20'000'000'000,
               "On Time of day it sits at its own clock time");
         check(window->grabWindow().save(prefix + QStringLiteral("-overlay.png")), "Overlay screenshot saved");
+        // A data update never undoes the user's time zoom: wheel in on X, then let
+        // the 500 ms follow, the 3 s catalogue refresh and the range read pass.
+        {
+            // Another run is being written, so the follow and catalogue timers run.
+            history.setLiveRunId(fixture.context.runId);
+            const auto xState = [&] {
+                return QList<double>{view->property("spanSeconds").toDouble(), view->property("rightUtcMs").toDouble()};
+            };
+            const auto area = view->property("plotArea").toRectF();
+            const QPointF at(area.left() + area.width() * 0.5, area.center().y());
+            for (int i = 0; i < 3; ++i) {
+                QWheelEvent wheel(at, view->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                                  Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(view, &wheel);
+            }
+            QTest::qWait(100);
+            const auto zoomed = xState();
+            check(!view->property("showAll").toBool() && view->property("preset").toInt() != 0,
+                  "The wheel leaves All on an overlaid Trend");
+            QTest::qWait(3600);
+            check(xState() == zoomed, "The X zoom stands through the follow, catalogue and range reads");
+            history.setLiveRunId(QString());
+            QTest::keyClick(window, Qt::Key_Home);
+            QTest::qWait(100);
+            QTest::keyClick(window, Qt::Key_4);
+            QTest::qWait(100);
+        }
         history.setFromStart(true);
         await([&] { return history.watchTraces().axisFromStart(); });
         history.remove(key);
