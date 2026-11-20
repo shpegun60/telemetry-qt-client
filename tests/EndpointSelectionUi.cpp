@@ -109,7 +109,19 @@ bool cursor(QQuickItem* tree, const QModelIndex& index)
     expression(tree, QStringLiteral("expandRecursively(); forceLayout()"));
     auto* selection = qvariant_cast<QItemSelectionModel*>(tree->property("selectionModel"));
     if (!selection) return false;
-    selection->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect);
+    // The Device tree shows the provider's model through its find filter:
+    // the tree's own index of the endpoint (UX tree/kinds, shownOf).
+    QModelIndex shown = index;
+    for (auto* at = tree->parentItem(); at; at = at->parentItem()) {
+        if (at->objectName() != QStringLiteral("endpointTreePane")) continue;
+        QVariant mapped;
+        if (!QMetaObject::invokeMethod(at, "shownOf", Q_RETURN_ARG(QVariant, mapped), Q_ARG(QVariant, QVariant::fromValue(index))))
+            return false;
+        shown = mapped.value<QModelIndex>();
+        break;
+    }
+    if (!shown.isValid()) return false;
+    selection->setCurrentIndex(shown, QItemSelectionModel::ClearAndSelect);
     tree->window()->requestActivate();
     tree->forceActiveFocus(Qt::OtherFocusReason);
     return await([&] { return QGuiApplication::focusWindow() == tree->window() && tree->hasActiveFocus(); });
