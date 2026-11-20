@@ -146,11 +146,11 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(admissionReads == 1 && state.unresolved().size() == 1 && provider->watchIntervalMs() == 17 &&
             provider->watchIndividual() && !provider->watchActive(), "settings restored; the missing local file stays explicit");
     // A saved path this device lacks is a row of the Watchlist, in its place (WL-4c).
-    REQUIRE(provider->watchlist()->data(provider->watchlist()->index(3, 0), ux::WatchlistModel::NameRole) == QStringLiteral("missing.Field") &&
+    REQUIRE(provider->watchlist()->data(provider->watchlist()->index(3, 0), ux::WatchlistModel::NameRole) == QStringLiteral("missing/Field") &&
             provider->watchlist()->data(provider->watchlist()->index(3, 0), ux::WatchlistModel::StatusRole) == QStringLiteral("Missing"),
             "the missing field is a row that says so");
-    REQUIRE(provider->watchlist()->data(provider->watchlist()->index(0, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure.Voltage") &&
-            provider->watchlist()->data(provider->watchlist()->index(1, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure.Current"),
+    REQUIRE(provider->watchlist()->data(provider->watchlist()->index(0, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure/Voltage") &&
+            provider->watchlist()->data(provider->watchlist()->index(1, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure/Current"),
             "saved order preserved across metadata resolution");
     settle();
     const auto requests = device.requests();
@@ -174,7 +174,7 @@ bool runProjectPresentationCheck(const QString& folder)
         members[QStringLiteral("watchlist")] = watch;
         REQUIRE(state.restore(members) && provider->watchCount() == 5 &&
                 provider->watchlist()->data(provider->watchlist()->index(3, 0), ux::WatchlistModel::NameRole) ==
-                    QStringLiteral("device.Config.Gain"), "a struct's member restores from its saved path");
+                    QStringLiteral("device/Config.Gain"), "a struct's member restores from its saved path");
         const auto again = state.capture();
         REQUIRE(again.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("version")).toInt() == 2 &&
                 held(again) == fields, "a project with a member saves version 2, rows in order");
@@ -189,7 +189,7 @@ bool runProjectPresentationCheck(const QString& folder)
     // with it and comes back; an invalid one refuses before changing anything.
     {
         auto* rows = provider->watchRows();
-        const QStringList folds{QStringLiteral("device.Config")};
+        const QStringList folds{QStringLiteral("device/Config")};
         REQUIRE(rows && rows->setProperty("tree", true) && rows->setProperty("folded", folds),
                 "the Watchlist's rows take a view");
         const auto viewed = state.capture();
@@ -306,12 +306,16 @@ bool runProjectPresentationCheck(const QString& folder)
     invalid[QStringLiteral("openFiles")] = QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral(".telemetry/project.json")}}};
     REQUIRE(!state.restore(invalid) && state.capture() == beforeInvalid, "internal metadata cannot become a document");
     const auto dots = withFields(first, QVariantList{binding("a.b", "c"), binding("a", "b.c")});
-    // Both name the path a.b.c: the project keeps the two bindings, the
-    // Watchlist one row for the path the device lacks (telemetry-ux WL-4c
-    // keeps a missing path as a row once).
+    // The project keeps the two bindings, and the one path grammar (UX
+    // tree/one-tree) tells them apart: a.b's c is "a\.b/c", a's b.c is
+    // "a/b\.c", each a row for a path the device lacks (WL-4c).
+    const auto rowName = [&](int row) {
+        return provider->watchlist()->data(provider->watchlist()->index(row, 0), ux::WatchlistModel::NameRole).toString();
+    };
     REQUIRE(state.restore(dots) && held(state.capture()) == held(dots) && state.unresolved().size() == 1 &&
-            provider->watchCount() == 1,
-            "dot-containing group and endpoint names remain distinct bindings, kept as one row for the path the device lacks");
+                provider->watchCount() == 2 && rowName(0) == QStringLiteral("a\\.b/c") &&
+                rowName(1) == QStringLiteral("a/b\\.c"),
+            "dot-containing group and endpoint names remain distinct bindings, one row for each path the device lacks");
     REQUIRE(state.restore(first), "original metadata restored");
     bool reentered = true;
     const auto reentry = QObject::connect(&state, &ProjectPresentation::changed, &callbacks,
