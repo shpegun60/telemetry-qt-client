@@ -144,6 +144,23 @@ with mouse and key events.
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
   retained when a new event arrives. It uses isolated settings and localhost.
+- `--log-lines-check` checks that each Log line names what it acted on (LG-1).
+  It needs a project, which the check makes, and connects the emulated device.
+  - Saved watched values restored with no device connected are one warning
+    line, "8 watched values wait for a device", with the paths in its list,
+    and no line per path.
+  - When the device connects, a line says what changed: "7 of 8 found on
+    Emulated device · 1 is not on it", a warning. Problems keeps that one value
+    in place until it leaves the Watchlist.
+  - A Command run is one line, "control/Reset  executed", with no pending line.
+  - A refused write is one error line with the path, the value, the reason
+    and what the device holds.
+  - A Service shows its request and its answer.
+  - Outcomes whose words read "failed refused…" keep the severity of their kind.
+  - Main.qml reads no outcome words and runs no regular expression.
+  - After a reconnect with every value present, the line reads "All 7 watched
+    values found on Emulated device".
+  - `--screenshot` captures the Log at each step.
 - `--workspace-check` exercises the shared Actions through real menu and key
   events, checks that disabled polling sends no requests, and opens each named
   dock through the same registry used by View. Checkmarks must follow Reset.
