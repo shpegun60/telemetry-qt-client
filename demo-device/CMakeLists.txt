@@ -2,7 +2,7 @@
 # list), and a windowless executable only for checks that need the device in a
 # separate process. The user never starts either directly.
 set(demo_device_sources
-    Device.cpp Device.hpp
+    Device.cpp Device.hpp TreeValuesFile.hpp
     ConfigStore.cpp ConfigStore.hpp
     DeviceServer.cpp DeviceServer.hpp
     DemoDevice.cpp DemoDevice.hpp)

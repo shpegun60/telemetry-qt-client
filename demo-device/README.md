@@ -27,15 +27,40 @@ thread.
 
 | Endpoint | Kind | ID | Value/request |
 | --- | --- | --- | --- |
-| measure.Voltage | Read-only Field | 0 | F32 |
-| measure.Current | Read-only Field | 1 | F32 |
-| measure.Power | Read-only Field | 2 | F32 |
-| measure.Counter | Read-only Field | 3 | U64 |
-| signals.Signal01–Signal65 | Read-only Fields | 131072–131136 | F64, Voltage + 0…64 |
-| device.Config | Read/write Field | 65536 | Gain F32, Enabled Bool, SamplePeriodMs U32 |
-| control.Reset | Command | 0 | Void |
-| control.SetEnabled | Command | 1 | enabled Bool |
-| control.Scale | Service | 0 | value F32, factor F32 -> result F32 |
+| measure/Voltage | Read-only Field | 0 | F32 |
+| measure/Current | Read-only Field | 1 | F32 |
+| measure/Power | Read-only Field | 2 | F32 |
+| measure/Counter | Read-only Field | 3 | U64 |
+| signals/Signal01–Signal65 | Read-only Fields | 131072–131136 | F64, Voltage + 0…64 |
+| device/Config | Read/write Field | 65536 | `emulator::Config`: Gain F32, Enabled Bool, SamplePeriodMs U32 |
+| control/Reset | Command | 196608 (legacy 0) | Void |
+| control/SetEnabled | Command | 196609 (legacy 1) | `emulator::EnableRequest`: enabled Bool |
+| control/Scale | Service | 196608 (legacy 0) | `emulator::ScaleRequest`: value F32, factor F32 -> `emulator::ScaleReply`: result F32 |
+| demo/adc/channel1/Gain | Read/write Field | 393216 | F32, finite, 0..10 |
+| demo/adc/Config | Read/write Field | 327680 | `adc::Config`: RateHz U16 (1..50000), mode `adc::Mode` (Idle, Sampling, Hold), Averaging Bool |
+| demo/adc/Reset | Command | 327680 | Void: Gain back to 1, Config to its defaults |
+
+**The two descriptors:**
+- **The default profile** is one tree of groups (descriptor v3.1) with type
+  names: `measure`, `device`, `signals`, `control`, and `demo` with `adc` and
+  `adc/channel1` nested in it. Every path the flat descriptor had stays as it
+  was, so saved projects keep working, and the Fields keep their IDs, since
+  `measure`, `device` and `signals` are still the first three groups.
+  Commands and Services take their group's index too, so `control`'s moved
+  from group 0 to group 3. An older project's dotted Watchlist key
+  (`device.Config.Gain`) still reads as the same path.
+- **The `demo/adc` branch** shows what the group tree adds: subgroups at more
+  than one level, Fields and a Command side by side in one group, scoped type
+  names (`adc::Config` and `adc::Mode` beside `emulator::Config`), and named
+  handles: `Device.cpp` reads, writes and calls it through
+  `telemetry::endpoint<model, "demo/adc/channel1/Gain">`, a path the build
+  checks once.
+- **The legacy profile** (`--legacy-profile`, the original fixture) keeps the
+  flat descriptor with no type names, so its bytes stay those of v3.0.
+- **`/telemetry/values.bin`** is built with `TreeValuesFile.hpp`, a copy of the
+  SDK's `ValuesFile` that takes the number of Fields as a parameter. The
+  SDK's own one does not compile for a group-tree model yet; remove the copy
+  when it does.
 
 **Config writes:**
 - All members are validated before any value changes.
@@ -105,8 +130,9 @@ executable takes `--config-file <path>`:
 - **Version 2** (what commits write) stores the exact F32 bits of Gain, negative
   zero included.
 - **The extra Command:** with a file, the Descriptor advertises an additional
-  `control.CommitConfiguration` Void Command.
-  1. Write `device.Config`.
+  `control/CommitConfiguration` Void Command (ID 196610; 2 in the legacy
+  profile).
+  1. Write `device/Config`.
   2. Then invoke the Command explicitly.
 
 **What each result means:**

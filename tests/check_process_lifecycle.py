@@ -314,8 +314,10 @@ class Proxy:
                 self.retained_read = frame
         if number == 1 and header['operation'] == (6 if self.mixed_batch else 2):
             if self.mixed_batch:
-                expected_request = struct.pack('<H', 1) + struct.pack('<IBBH', 1, 2, 0, 1) + b'\0'
-                expected_reply = struct.pack('<H', 1) + struct.pack('<IBBBBHH', 1, 2, 0, 0, 0, 0, 0)
+                # The default profile's control group is the tree's fourth:
+                # control/SetEnabled is 0x30001 there (1 in the legacy one).
+                expected_request = struct.pack('<H', 1) + struct.pack('<IBBH', 0x30001, 2, 0, 1) + b'\0'
+                expected_reply = struct.pack('<H', 1) + struct.pack('<IBBBBHH', 0x30001, 2, 0, 0, 0, 0, 0)
                 demand(header['endpoint'] == 0 and request_frame[32:] == expected_request and
                        frame[32:] == expected_reply,
                        'Expected one checked SetEnabled(false) Executed result in the real Batch reply')

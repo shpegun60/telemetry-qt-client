@@ -115,7 +115,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
         return chosen->setScalarText(member(*chosen->values(), QString::fromLatin1(name)), QString::fromLatin1(value));
     };
     REQUIRE(readConfig() && provider.beginEdit() && set("Gain", "3.5"), "Config read, and a draft left open in Details");
-    REQUIRE(add("Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "2.5") && put("Enabled", "true") &&
+    REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "2.5") && put("Enabled", "true") &&
             put("SamplePeriodMs", "100") && provider.editing(), "A Config write set on its item, Details' draft left alone");
     provider.cancelEdit(); // The draft in Details is never the item's.
     REQUIRE(add("SetEnabled") && put("enabled", "false"), "Command added, its argument set on the item");
@@ -161,11 +161,11 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             "The Service ran with the item's new factor");
     REQUIRE(provider.clearBatch() && readConfig(), "Next list starts from an explicit actual read");
     REQUIRE(member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "The item's Gain2.5 reached the device, not Details' draft3.5");
-    REQUIRE(add("Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
+    REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
             put("SamplePeriodMs", "100"), "Endpoint-refused Write set on its item");
     REQUIRE(add("SetEnabled") && put("enabled", "true"), "Following Command added");
     REQUIRE(add("Scale") && put("value", "3.4028234663852886e38") && put("factor", "2"), "Endpoint-refused Service set on its item");
-    REQUIRE(add("Power") && add("Config"), "Following scalar and Struct reads added");
+    REQUIRE(add("Power") && add("device/Config"), "Following scalar and Struct reads added");
     REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }), "Second Batch completes once");
     REQUIRE(!facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
             !facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool() &&
@@ -188,9 +188,11 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     // paste or none.
     REQUIRE(provider.clearBatch() && provider.batchCount() == 0, "Batch emptied before adding by path");
     const auto power = provider.checkBatchPath(QStringLiteral("Power"));
-    const auto config = provider.checkBatchPath(QStringLiteral("Config"));
+    // Config is named twice on the emulator (device/Config, demo/adc/Config),
+    // so it is given by its path; Power, named once, by its name.
+    const auto config = provider.checkBatchPath(QStringLiteral("device/Config"));
     REQUIRE(power.value(QStringLiteral("status")) == QStringLiteral("adds") &&
-            config.value(QStringLiteral("status")) == QStringLiteral("adds"), "A Field's name resolves to its read");
+            config.value(QStringLiteral("status")) == QStringLiteral("adds"), "A Field's name or path resolves to its read");
     const auto off = provider.checkBatchPath(QStringLiteral("SetEnabled"));
     REQUIRE(off.value(QStringLiteral("status")) == QStringLiteral("permission") &&
                 off.value(QStringLiteral("message")) == QStringLiteral("Changes are off. Allow changes to add a Command or a Service."),
@@ -220,7 +222,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 QStringLiteral("error"),
             "A value typed after the path is refused: it is set on the item");
     REQUIRE(provider.clearBatch() && add("SetEnabled") && add("Power") && add("Scale") && put("value", "2.5") &&
-                put("factor", "3") && add("Config") && provider.batchCount() == 4 && completions == 4,
+                put("factor", "3") && add("device/Config") && provider.batchCount() == 4 && completions == 4,
             "A Command and a Service added, their values set on the items, nothing sent");
     REQUIRE(provider.selectBatch(0) && chosen->line().contains(QStringLiteral("false")) && provider.selectBatch(2) &&
                 chosen->line() == QStringLiteral("value=2.5 factor=3"),

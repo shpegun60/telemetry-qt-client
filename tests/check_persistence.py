@@ -188,7 +188,9 @@ try:
         check(struct.unpack('<BQIB', exact(peer, 14)) == (0, 4, 4, 1),
               'Extended profile bound the requested session')
         check(read(peer, 1)[0] == 2.5, 'Extended profile reads the committed value')
-        status, body = call(peer, 2, 2, 2)
+        # The extended profile is a group tree: control is its fourth group,
+        # so control/CommitConfiguration is 0x30002; device/Config stays 0x10000.
+        status, body = call(peer, 2, 2, 0x30002)
         check(status == 0 and not body, 'Extended profile supports explicit commit')
     done(p, 'extended-profile', 0, 1)
     p, port = start('lost-reply', lifetime_ms=6000)

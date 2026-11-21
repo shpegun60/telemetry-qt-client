@@ -22,6 +22,17 @@ struct Config {
 struct ScaleRequest { float value, factor; };
 struct ScaleReply { float result; };
 struct EnableRequest { bool enabled; };
+// The nested demo branch, demo/adc (descriptor v3.1's group tree): an ADC
+// with one channel, its own Config and a Reset. Its type names come from
+// their scope: adc::Config, adc::Mode.
+namespace adc {
+enum class Mode : std::uint8_t { Idle, Sampling, Hold };
+struct Config {
+    std::uint16_t RateHz = 1000;
+    Mode mode = Mode::Idle;
+    bool Averaging = false;
+};
+} // namespace adc
 struct Device {
     Config config;
     ConfigStore* configStore = nullptr; // Borrowed; application owns it for the server lifetime.
@@ -38,6 +49,14 @@ struct Device {
     std::uint64_t readCounter() const noexcept { return counter; }
     template<std::size_t Index>
     double readSignal() const noexcept { ++signalReads; return static_cast<double>(voltage) + Index; }
+    // demo/adc: channel1/Gain, Config, Reset.
+    float demoGain = 1.0f;
+    adc::Config demoConfig;
+    float readDemoGain() const noexcept { return demoGain; }
+    telemetry::WriteResult writeDemoGain(const float& value) noexcept;
+    adc::Config readDemoConfig() const noexcept { return demoConfig; }
+    telemetry::WriteResult writeDemoConfig(const adc::Config& value) noexcept;
+    telemetry::CommandResult resetDemo() noexcept;
     Config readConfig() const noexcept { return config; }
     telemetry::WriteResult writeConfig(const Config& value) noexcept;
     telemetry::CommandResult reset() noexcept;
