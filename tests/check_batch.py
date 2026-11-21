@@ -89,12 +89,16 @@ def journey(emulator, client, output, mode):
             batches = [record for record in trace if record['operation'] == 6]
             demand(len(batches) == 5, 'Only the five explicit Batch requests may execute')
             first, edited, second, by_path, typed = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
+            # The default profile is a group tree (descriptor v3.1): control
+            # is its fourth group, so control/SetEnabled is 0x30001 (196609)
+            # and control/Scale 0x30000 (196608); measure/Power stays 2 and
+            # device/Config 0x10000 (65536).
             demand(struct.unpack('<f', edited[3]['payload'])[0] == 8,
                    'The item edited after the first run did not reach the device as edited')
             # The fourth was added by name with its values set on the items
             # (BA-4b): SetEnabled false, so Power reads 0 after it and Config's
             # Enabled is off, and Scale 2.5 by 3 is 7.5.
-            demand([(row['operation'], row['endpoint']) for row in typed] == [(2, 1), (4, 2), (3, 0), (4, 65536)] and
+            demand([(row['operation'], row['endpoint']) for row in typed] == [(2, 196609), (4, 2), (3, 196608), (4, 65536)] and
                    all(row['dispatch'] == row['endpointStatus'] == 0 for row in typed) and
                    typed[0]['payload'] == b'' and
                    struct.unpack('<f', typed[1]['payload'])[0] == 0 and
@@ -108,7 +112,7 @@ def journey(emulator, client, output, mode):
                    struct.unpack('<f', by_path[0]['payload'])[0] == 1150 and
                    struct.unpack('<f?I', by_path[1]['payload']) == (2.5, True, 100),
                    'The Batch added by path read something else')
-            demand([(row['operation'], row['endpoint']) for row in first] == [(1, 65536), (2, 1), (4, 2), (3, 0)],
+            demand([(row['operation'], row['endpoint']) for row in first] == [(1, 65536), (2, 196609), (4, 2), (3, 196608)],
                    'First Batch order or endpoint changed')
             demand(all(row['dispatch'] == row['endpointStatus'] == 0 for row in first),
                    'First Batch contains an endpoint error')
@@ -116,7 +120,7 @@ def journey(emulator, client, output, mode):
                    struct.unpack('<f', first[2]['payload'])[0] == 0 and
                    struct.unpack('<f', first[3]['payload'])[0] == 6, 'Read/Service result bytes differ from actual ordered execution')
             demand([(row['operation'], row['endpoint']) for row in second] ==
-                   [(1, 65536), (2, 1), (3, 0), (4, 2), (4, 65536)], 'Second Batch order changed')
+                   [(1, 65536), (2, 196609), (3, 196608), (4, 2), (4, 65536)], 'Second Batch order changed')
             demand(all(row['dispatch'] == 0 for row in second) and
                    [bool(row['endpointStatus']) for row in second] == [True, False, True, False, False],
                    'Endpoint refusals must be independent from following successful steps')

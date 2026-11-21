@@ -284,7 +284,9 @@ int main(int argc, char** argv)
                       "Scalar Field uses a single aligned table row rather than stacked metadata");
                 const auto typeCell = item(voltage, QStringLiteral("endpointRowType"));
                 const auto valueCell = item(voltage, QStringLiteral("endpointRowValue"), {}, false);
-                CHECK(typeCell && typeCell->property("text").toString() == QStringLiteral("f32"),
+                // The Type cell is a TypeLabel (UX part B): its text is styled
+                // (a type name's scope muted), typeText the type as written.
+                CHECK(typeCell && typeCell->property("typeText").toString() == QStringLiteral("f32"),
                       "Client-style Device table retains the exact Field type before reading");
                 CHECK(valueCell && !valueCell->isVisible() && valueCell->property("text").toString().isEmpty(),
                       "Metadata-only Device table does not fabricate a current value");

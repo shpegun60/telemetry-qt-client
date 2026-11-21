@@ -2353,13 +2353,15 @@ int main(int argc, char** argv)
                 auto* view = findVisibleItem(QStringLiteral("endpointTree"));
                 auto* status = findVisibleItem(QStringLiteral("endpointWatchSelectionStatus"));
                 auto* undo = tree ? tree->findChild<QQuickItem*>(QStringLiteral("undoNoticeLink")) : nullptr;
-                // One tree of groups (UX tree/one-tree): the four groups, no
-                // Fields, Commands and Services level.
-                treeClosed = view && view->property("rows").toInt() == 4;
+                // One tree of groups (UX tree/one-tree): the five top-level
+                // groups (demo holds the nested demo/adc branch), no Fields,
+                // Commands and Services level.
+                treeClosed = view && view->property("rows").toInt() == 5;
                 const auto signalGroup = named({}, QStringLiteral("signals"));
                 const auto measure = named({}, QStringLiteral("measure"));
                 const auto deviceGroup = named({}, QStringLiteral("device"));
                 const auto control = named({}, QStringLiteral("control"));
+                const auto demo = named({}, QStringLiteral("demo"));
                 const auto config = named({}, QStringLiteral("Config"));
                 const auto toggle = [&](const QModelIndex& index) {
                     const bool changed = call(tree, "toggleWatch", QVariant::fromValue(index)).toBool();
@@ -2371,7 +2373,8 @@ int main(int argc, char** argv)
                 const auto everything = [&](bool watched) {
                     QVariant changed;
                     const QVariantList groups{QVariant::fromValue(measure), QVariant::fromValue(deviceGroup),
-                                              QVariant::fromValue(signalGroup), QVariant::fromValue(control)};
+                                              QVariant::fromValue(signalGroup), QVariant::fromValue(control),
+                                              QVariant::fromValue(demo)};
                     if (watched)
                         changed = call(tree, "watchAll");
                     else
@@ -2395,11 +2398,12 @@ int main(int argc, char** argv)
                              undo->isVisible() && undo->property("text").toString() == QStringLiteral("Redo") &&
                              statusText().startsWith(QStringLiteral("Undone: Add "));
                     // Everything the Watchlist can hold: 69 Fields and Config's
-                    // 3 values (S3-A), then none.
-                    const bool all = everything(true) && device.watchCount() == 72 &&
+                    // 3 values (S3-A), and demo/adc's Gain and its Config's 3
+                    // values two and three groups down, then none.
+                    const bool all = everything(true) && device.watchCount() == 76 &&
                                      device.watchState(measure) == Qt::Checked && device.watchState(deviceGroup) == Qt::Checked &&
-                                     device.watchState(signalGroup) == Qt::Checked;
-                    // With 72 values watched and the whole tree open, every
+                                     device.watchState(signalGroup) == Qt::Checked && device.watchState(demo) == Qt::Checked;
+                    // With 76 values watched and the whole tree open, every
                     // view that has more than it shows scrolls under the wheel;
                     // then the tree as it was, its open rows open again
                     // (top-down, so each parent opens before its children).
@@ -2430,7 +2434,7 @@ int main(int argc, char** argv)
                     }
                     wait(100);
                     allAndNone = all && everything(false) && device.watchCount() == 0 &&
-                                 statusText() == QStringLiteral("Removed 72");
+                                 statusText() == QStringLiteral("Removed 76");
                     // For the designer: measure ticked and opened by hand.
                     toggle(measure);
                     if (view)
@@ -2478,7 +2482,8 @@ int main(int argc, char** argv)
                                         device.watchState(index));
                         }
                     }
-                    rowsAgree = rowsAgree && shown.size() == 8 && device.watchState(measure) == Qt::Checked;
+                    // The five groups and measure's four Fields.
+                    rowsAgree = rowsAgree && shown.size() == 9 && device.watchState(measure) == Qt::Checked;
                     // A zoom reaches rows the tree has already laid out: each is
                     // Type's row high after a step in and after the reset.
                     {
