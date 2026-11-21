@@ -957,25 +957,16 @@ ApplicationWindow {
     // is Problems', which the status bar counts.
     readonly property var problemsModel: sessionProblems
     readonly property int errorCount: window.problemsModel.errorCount
-    property var lastOutcomes: ({})
     function logEvent(text, problem, source) {
         eventLog.append(problem ? 2 : 0, source || "", text)
     }
+    // Every write, Command and Service as one line naming what it acted on
+    // (LG-1): the provider tells its target and its outcome's kind, which
+    // alone makes the line an error, a warning or neither; the Log shows a
+    // pending one only past its threshold and puts the outcome in its place.
     Connections {
         target: device
-        function onStateChanged() {
-            const outcomes = { Write: device.writeOutcome, Command: device.commandOutcome,
-                               Service: device.serviceOutcome }
-            const kinds = { Write: qsTr("Write"), Command: qsTr("Command"), Service: qsTr("Service") }
-            for (const kind in outcomes) {
-                const text = outcomes[kind]
-                if (text && text.length > 0 && text !== window.lastOutcomes[kind]) {
-                    const problem = /fail|refus|unknown|error|reject|invalid|timeout/i.test(text)
-                    window.logEvent(text, problem, kinds[kind])
-                }
-            }
-            window.lastOutcomes = outcomes
-        }
+        function onOperationOutcome(outcome) { eventLog.record(outcome) }
     }
 
     function switchPerspective(key) {
@@ -1004,15 +995,14 @@ ApplicationWindow {
                 window.problemsModel.resolve("workspace.layout")
         }
     }
-    Connections {
-        target: projectPresentation
-        function onChanged() {
-            const detail = projectPresentation.error.length > 0 ? projectPresentation.error
-                         : projectPresentation.unresolved.join("\n")
-            if (detail.length > 0)
-                window.problemsModel.raise("project.restore", 1, qsTr("Project"), detail)
-            else window.problemsModel.resolve("project.restore")
-        }
+    // The project's watched values waiting for a device and its unavailable
+    // documents: each one grouped warning, and what changed when it ends.
+    ProjectProblems {
+        id: projectProblems
+        problems: window.problemsModel
+        log: eventLog
+        presentation: projectPresentation
+        deviceTitle: window.deviceTitle
     }
     function showDock(dock) {
         return workspaceViews.showDock(dock)

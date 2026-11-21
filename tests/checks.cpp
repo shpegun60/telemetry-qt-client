@@ -8,6 +8,7 @@
 #include "WideValues.hpp"
 #include "FileLifecycle.hpp"
 #include "FilesOnly.hpp"
+#include "LogLines.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
 #include "EndpointSelectionUi.hpp"
@@ -894,6 +895,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy, the state line and the trees' marks, a changed firmware")});
+    arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -926,6 +928,7 @@ int main(int argc, char** argv)
     const bool filesCheck = arguments.isSet(QStringLiteral("files-check"));
     const bool bottomCheck = arguments.isSet(QStringLiteral("bottom-panel-check"));
     const bool filesOnlyCheck = arguments.isSet(QStringLiteral("files-only-check"));
+    const bool logLinesCheck = arguments.isSet(QStringLiteral("log-lines-check"));
     const bool workspaceCheck = arguments.isSet(QStringLiteral("workspace-check"));
     const bool commandPaletteCheck = arguments.isSet(QStringLiteral("command-palette-check"));
     const bool perspectivesCheck = arguments.isSet(QStringLiteral("perspectives-check"));
@@ -933,7 +936,7 @@ int main(int argc, char** argv)
     const auto fallbackPerspective = arguments.value(QStringLiteral("expect-perspective-fallback"));
     const int modes = int(smoke) + int(lifecycle) + int(watch) + int(batch) + int(prepare) +
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
-                      int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(workspaceCheck) +
+                      int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(logLinesCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
@@ -976,7 +979,7 @@ int main(int argc, char** argv)
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
     // Never the user's own list of recent projects.
     options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
-    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck) {
+    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || logLinesCheck) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
         // A check's project file is made the first time it is named; the
@@ -1052,6 +1055,8 @@ int main(int argc, char** argv)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
             return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (logLinesCheck)
+            return runLogLinesCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (filesOnlyCheck)
             return runFilesOnlyCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (workspaceCheck)

@@ -113,6 +113,8 @@ def main() -> int:
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
         run('Bottom panel: Problems, Log filtering and captured export, one connection-failure report',
             [checks, '--bottom-panel-check']),
+        run('Log lines: the start-up warning and its resolution, a Command, a refused write, a Service; severity never from words',
+            [checks, '--log-lines-check', '--screenshot', output / 'log-lines.png']),
         run('Files-only: missing/malformed Descriptor keeps List and Read connected',
             [checks, '--files-only-check']),
         run('Workspace: shared Actions and all named Views', [checks, '--workspace-check']),

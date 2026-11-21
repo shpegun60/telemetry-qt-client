@@ -79,6 +79,10 @@ ProjectPresentation::ProjectPresentation(ProjectState* project, ux::DynamicConfi
         auto* watch = provider->watchlist();
         connect(watch, &QAbstractItemModel::rowsInserted, this, &ProjectPresentation::rememberWatch);
         connect(watch, &QAbstractItemModel::rowsRemoved, this, &ProjectPresentation::rememberWatch);
+        // A value the device lacked leaves notFound when its row is found
+        // on a device or removed.
+        connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, [this] { checkNotFound(); });
+        connect(watch, &QAbstractItemModel::rowsRemoved, this, [this] { checkNotFound(true); });
     }
     if (session) {
         connect(session, &telemetry::integration::qt::ConnectionSession::aboutToRetire, this, [this] {
@@ -110,11 +114,16 @@ void ProjectPresentation::projectChanged()
     documents_.clear();
     missingDocuments_.clear();
     unresolved_.clear();
+    waiting_.clear();
     error_.clear();
     interval_ = -1;
     membership_ = 0;
     applyPending_ = true;
-    Q_EMIT changed();
+    const bool wasNotFound = !notFound_.isEmpty();
+    notFound_.clear();
+    const QPointer<ProjectPresentation> alive(this);
+    if (wasNotFound) Q_EMIT notFoundChanged(0, 0);
+    if (alive) Q_EMIT changed();
 }
 
 void ProjectPresentation::rememberWatch()
@@ -160,6 +169,7 @@ bool ProjectPresentation::adoptCurrentWatch()
     ++generation_;
     waitingAdmission_ = restoreQueued_ = applyPending_ = false;
     unresolved_.clear();
+    waiting_.clear();
     interval_ = -1;
     membership_ = 0;
     rememberWatch();
@@ -305,8 +315,16 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     documents_ = documents;
     missingDocuments_.clear();
     unresolved_.clear();
+    waiting_.clear();
     error_.clear();
     applyPending_ = true;
+    // A Watchlist restored anew: the values an earlier one lacked are not
+    // looked for any more.
+    if (!notFound_.isEmpty()) {
+        notFound_.clear();
+        Q_EMIT notFoundChanged(0, 0);
+        if (!alive) return false;
+    }
     const auto generation = generation_;
     if (!restoreFiles() || !alive || generation_ != generation) return false;
     if (session_->ready() && provider_->connected()) {
@@ -314,8 +332,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         waitingAdmission_ = false;
     } else {
         waitingAdmission_ = true;
-        for (const auto& entry : watch_.value(fieldsKey).toList())
-            unresolved_.push_back(tr("%1: waiting for a device").arg(label(entry.toMap())));
+        setWaiting(true);
     }
     if (!alive) return false;
     Q_EMIT changed();
@@ -358,9 +375,9 @@ bool ProjectPresentation::forgetUnresolved()
     for (const auto& missing : missingDocuments_) documents_.removeAll(missing);
     missingDocuments_.clear();
     unresolved_.clear();
+    waiting_.clear();
     if (waitingAdmission_)
-        for (const auto& entry : held)
-            unresolved_.push_back(tr("%1: waiting for a device").arg(label(entry.toMap())));
+        setWaiting(true);
     error_.clear();
     Q_EMIT changed();
     return true;
@@ -385,6 +402,21 @@ bool ProjectPresentation::applyWatch()
     provider_->setWatchIndividual(watch_.value(modeKey) == QStringLiteral("individual"));
     if (!alive || !usable() || generation_ != generation) return false;
     applyPending_ = false;
+    // The values that waited for a device are on this one now: how many it
+    // has, and the paths it lacks, which the Watchlist keeps as rows (WL-4c).
+    if (!waiting_.isEmpty()) {
+        QStringList missing;
+        for (const auto& at : restored.value(QStringLiteral("missing")).toList())
+            if (const auto index = at.toInt(); index >= 0 && index < saved.size())
+                missing.push_back(label(saved.at(index).toMap()));
+        const auto total = int(saved.size());
+        waiting_.clear();
+        notFound_ = missing;
+        auto* placed = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+        notFoundMembership_ = placed ? placed->membership() : 0;
+        Q_EMIT watchPlaced(total - int(missing.size()), total, missing);
+        if (!alive || !usable() || generation_ != generation) return false;
+    }
     unresolved_.clear();
     for (const auto& entry : missingDocuments_)
         unresolved_.push_back(tr("%1: local document is unavailable").arg(entry.toMap().value(QStringLiteral("path")).toString()));
@@ -409,6 +441,51 @@ void ProjectPresentation::admitted()
     }
     waitingAdmission_ = true;
     scheduleAdmission();
+}
+
+QStringList ProjectPresentation::unavailableDocuments() const
+{
+    QStringList paths;
+    for (const auto& entry : missingDocuments_)
+        paths.push_back(entry.toMap().value(QStringLiteral("path")).toString());
+    return paths;
+}
+
+void ProjectPresentation::setWaiting(bool waiting)
+{
+    waiting_.clear();
+    if (!waiting) return;
+    for (const auto& entry : watch_.value(fieldsKey).toList()) {
+        waiting_.push_back(label(entry.toMap()));
+        unresolved_.push_back(tr("%1: waiting for a device").arg(waiting_.back()));
+    }
+}
+
+void ProjectPresentation::checkNotFound(bool force)
+{
+    if (notFound_.isEmpty() || !provider_) return;
+    auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    if (!watched) return;
+    // Only when the Fields it holds changed (a row found on a device) or a
+    // row left: readings alone never move it.
+    const auto membership = watched->membership();
+    if (!force && membership == notFoundMembership_) return;
+    notFoundMembership_ = membership;
+    QHash<QString, bool> unbound;
+    for (int row = 0; row < watched->count(); ++row)
+        unbound.insert(watched->data(watched->index(row, 0), ux::WatchlistModel::NameRole).toString(),
+                       watched->isUnbound(row));
+    QStringList still;
+    int found = 0, removed = 0;
+    for (const auto& path : std::as_const(notFound_)) {
+        const auto row = unbound.constFind(path);
+        if (row == unbound.cend()) ++removed;
+        else if (!*row) ++found;
+        else still.push_back(path);
+    }
+    if (still.size() == notFound_.size()) return;
+    notFound_ = still;
+    Q_EMIT notFoundChanged(found, removed);
 }
 
 void ProjectPresentation::scheduleAdmission()
