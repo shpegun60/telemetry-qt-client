@@ -87,6 +87,7 @@ Rectangle {
             readonly property string problemText: model.text
             // A grouped problem's list, shown under its line on the current row.
             readonly property string detail: model.detail
+            readonly property string shownText: isCurrent && detail.length > 0 ? problemText + "\n" + detail : problemText
             readonly property string sinceText: model.sinceText
 
             readonly property bool isCurrent: ListView.isCurrentItem
@@ -129,7 +130,7 @@ Rectangle {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignBaseline
                     textFormat: Text.PlainText
-                    text: row.isCurrent && row.detail.length > 0 ? row.problemText + "\n" + row.detail : row.problemText
+                    text: row.shownText
                     color: row.highlighted && list.activeFocus ? Theme.selectedForeground : Theme.textPrimary
                     elide: row.isCurrent ? Text.ElideNone : Text.ElideRight
                     wrapMode: row.isCurrent ? Text.Wrap : Text.NoWrap
