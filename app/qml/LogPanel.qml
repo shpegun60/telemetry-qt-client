@@ -1,9 +1,11 @@
 // The Log: every event, newest first - history, where Problems is what to act
 // on (the designer's spec, 13 November 2026). One header line: how many
 // events are shown, a filter, how bad at least, and Copy, Save as… and Clear
-// as pictograms. A row: its time, its glyph, where it came from, its words;
-// the current row shows them whole. New events never move what is being
-// read further down. MIT.
+// as pictograms. A row is the library's LogLine (LG-1): its time, a glyph
+// for a warning or an error, where it came from, then what it acted on - the
+// kind glyph and the path - and what happened; the current row shows it
+// whole and opens a grouped event's list. New events never move what is
+// being read further down. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -172,10 +174,6 @@ Rectangle {
                 required property int index
                 // The roles through the model: an ItemDelegate has a text of its own.
                 required property var model
-                readonly property int severity: model.severity
-                readonly property string source: model.source
-                readonly property string words: model.text
-                readonly property string timeText: model.timeText
                 readonly property bool isCurrent: ListView.isCurrentItem
 
                 width: ListView.view.width
@@ -187,55 +185,28 @@ Rectangle {
                 rightPadding: Type.padding
                 topPadding: 2
                 bottomPadding: 2
-                // Secondary words take the primary colour on the selection fill.
-                readonly property color secondaryColor: highlighted ? Theme.textPrimary : Theme.textMuted
                 background: Rectangle {
                     color: entry.highlighted ? (list.activeFocus ? Theme.stateSelected : Theme.stateSelectedInactive)
                          : entry.hovered ? Theme.stateHover : "transparent"
                 }
-                Accessible.name: qsTr("%1, %2, %3, %4").arg(timeText)
-                    .arg(severity >= 2 ? qsTr("Error") : severity === 1 ? qsTr("Warning") : qsTr("Info"))
-                    .arg(source).arg(words)
+                Accessible.name: line.spoken
 
-                contentItem: RowLayout {
+                contentItem: LogLine {
                     id: line
-                    spacing: Type.padding
-                    Label {
-                        Layout.preferredWidth: panel.timeWidth
-                        Layout.alignment: Qt.AlignBaseline
-                        font.family: Type.fixedFamily
-                        font.pointSize: Type.caption
-                        color: entry.secondaryColor
-                        text: entry.timeText
-                    }
-                    // Info is muted: the info blue already means a changed value.
-                    ToolIcon {
-                        Layout.preferredWidth: Type.iconSize
-                        Layout.preferredHeight: Type.iconSize
-                        Layout.alignment: entry.isCurrent ? Qt.AlignTop : Qt.AlignVCenter
-                        name: entry.severity >= 2 ? "error" : entry.severity === 1 ? "warning" : "info"
-                        color: entry.severity >= 2 ? Theme.error : entry.severity === 1 ? Theme.warning : Theme.textMuted
-                        Accessible.ignored: true
-                    }
-                    Label {
-                        visible: !panel.narrow
-                        Layout.preferredWidth: panel.sourceWidth
-                        Layout.alignment: Qt.AlignBaseline
-                        font.pointSize: Type.caption
-                        color: entry.highlighted ? Theme.textPrimary : Theme.textSecondary
-                        elide: Text.ElideRight
-                        text: entry.source
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignBaseline
-                        textFormat: Text.PlainText
-                        text: entry.words
-                        color: entry.highlighted && list.activeFocus ? Theme.selectedForeground : Theme.textPrimary
-                        elide: entry.isCurrent ? Text.ElideNone : Text.ElideRight
-                        wrapMode: entry.isCurrent ? Text.Wrap : Text.NoWrap
-                        maximumLineCount: entry.isCurrent ? 8 : 1
-                    }
+                    timeText: entry.model.timeText
+                    severity: entry.model.severity
+                    source: entry.model.source
+                    kind: entry.model.kind
+                    path: entry.model.path
+                    values: entry.model.values
+                    words: entry.model.text
+                    detail: entry.model.detail
+                    expanded: entry.isCurrent
+                    narrow: panel.narrow
+                    highlighted: entry.highlighted
+                    focused: list.activeFocus
+                    timeWidth: panel.timeWidth
+                    sourceWidth: panel.sourceWidth
                 }
                 onClicked: { list.currentIndex = index; list.forceActiveFocus() }
                 TapHandler {

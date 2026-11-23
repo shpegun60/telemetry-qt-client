@@ -1,7 +1,8 @@
 // Problems: what is wrong now, errors first, each until its cause ends (the
 // designer's spec, 13 November 2026). A row's glyph says how bad, in its
 // colour only; the text stays the body's. A click selects a row and shows it
-// whole; double-click or Enter goes to the thing; a fix, when there is one,
+// whole - a grouped problem's list too, 20 paths then "and 12 more" (LG-1);
+// double-click or Enter goes to the thing; a fix, when there is one,
 // is a link on the current or hovered row. No toolbar, no Dismiss: a problem
 // leaves when its cause does. MIT.
 import QtQuick
@@ -84,6 +85,9 @@ Rectangle {
             readonly property int severity: model.severity
             readonly property string source: model.source
             readonly property string problemText: model.text
+            // A grouped problem's list, shown under its line on the current row.
+            readonly property string detail: model.detail
+            readonly property string shownText: isCurrent && detail.length > 0 ? problemText + "\n" + detail : problemText
             readonly property string sinceText: model.sinceText
 
             readonly property bool isCurrent: ListView.isCurrentItem
@@ -106,7 +110,9 @@ Rectangle {
                      : row.hovered ? Theme.stateHover : "transparent"
             }
 
-            Accessible.name: qsTr("%1, %2, %3, since %4").arg(panel.severityWord(severity)).arg(source).arg(problemText).arg(sinceText)
+            Accessible.name: qsTr("%1, %2, %3, since %4").arg(panel.severityWord(severity)).arg(source)
+                .arg(isCurrent && detail.length > 0 ? problemText + ", " + detail.split("\n").join(", ") : problemText)
+                .arg(sinceText)
 
             contentItem: RowLayout {
                 id: content
@@ -120,14 +126,16 @@ Rectangle {
                     Accessible.ignored: true
                 }
                 Label {
+                    objectName: "problemText"
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignBaseline
                     textFormat: Text.PlainText
-                    text: row.problemText
+                    text: row.shownText
                     color: row.highlighted && list.activeFocus ? Theme.selectedForeground : Theme.textPrimary
                     elide: row.isCurrent ? Text.ElideNone : Text.ElideRight
                     wrapMode: row.isCurrent ? Text.Wrap : Text.NoWrap
-                    maximumLineCount: row.isCurrent ? 8 : 1
+                    // The words and a list of 20 paths and "and 12 more".
+                    maximumLineCount: row.isCurrent ? 30 : 1
                 }
                 Label {
                     visible: panel.sourceShown

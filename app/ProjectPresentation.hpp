@@ -20,6 +20,15 @@ class ProjectState;
 class ProjectPresentation final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QStringList unresolved READ unresolved NOTIFY changed)
+    // The saved watched values waiting for a device to be put on, by path
+    // ("measure/Voltage"), and the project's local documents not there: each
+    // one grouped warning in Problems, the list in its detail (LG-1).
+    Q_PROPERTY(QStringList waiting READ waiting NOTIFY changed)
+    Q_PROPERTY(QStringList unavailableDocuments READ unavailableDocuments NOTIFY changed)
+    // The waiting values the device they were put on lacked, while the
+    // Watchlist still holds them unbound: what Problems keeps after a partial
+    // placement, until they are found on a device or leave the Watchlist.
+    Q_PROPERTY(QStringList notFound READ notFound NOTIFY notFoundChanged)
     Q_PROPERTY(int unavailableCount READ unavailableCount NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
 public:
@@ -28,6 +37,9 @@ public:
                         telemetry::integration::qt::ConnectionSession* session,
                         QObject* parent = nullptr);
     QStringList unresolved() const { return unresolved_; }
+    QStringList waiting() const { return waiting_; }
+    QStringList unavailableDocuments() const;
+    QStringList notFound() const { return notFound_; }
     QString error() const { return error_; }
     // A saved Watchlist path this device lacks is a row of the Watchlist
     // itself (WL-4c), so only documents are counted here.
@@ -46,6 +58,12 @@ public:
     Q_INVOKABLE bool forgetUnresolved();
 Q_SIGNALS:
     void changed();
+    // The waiting values were put on the device just admitted: how many it
+    // has of how many, and the paths it lacks. Before changed().
+    void watchPlaced(int found, int total, const QStringList& missing);
+    // notFound changed: of those that left it, found on a device and gone
+    // from the Watchlist; both 0 when the project changed under them.
+    void notFoundChanged(int found, int removed);
 private:
     void projectChanged();
     void rememberWatch();
@@ -54,6 +72,8 @@ private:
     bool applyWatch();
     bool restoreFiles();
     bool fail(const QString& error);
+    void checkNotFound(bool force = false);
+    void setWaiting(bool waiting);
     bool usable() const;
 
     QPointer<ProjectState> project_;
@@ -63,7 +83,8 @@ private:
     QString root_, error_;
     QVariantMap watch_;
     QVariantList documents_, missingDocuments_;
-    QStringList unresolved_;
+    QStringList unresolved_, waiting_, notFound_;
+    quint64 notFoundMembership_ = 0;
     quint64 generation_ = 0, membership_ = 0;
     int interval_ = -1;
     bool individual_ = false, waitingAdmission_ = true, changing_ = false, restoreQueued_ = false;

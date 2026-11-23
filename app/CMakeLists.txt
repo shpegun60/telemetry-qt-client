@@ -55,6 +55,7 @@ set(client_ui_qml
     qml/StatusBar.qml
     qml/StatusProblems.qml
     qml/LogPanel.qml
+    qml/ProjectProblems.qml
     qml/ProblemsPanel.qml
     qml/PollingChip.qml
     qml/WriteToDevice.qml
@@ -148,6 +149,7 @@ source_group("QML\\Device" FILES
 source_group("QML\\Diagnostics" FILES
     qml/StatusProblems.qml
     qml/LogPanel.qml
+    qml/ProjectProblems.qml
     qml/ProblemsPanel.qml)
 source_group("QML\\Connection" FILES
     qml/connection/ConnectionController.qml
