@@ -58,8 +58,11 @@ this is:
    their terminal Watch results there; Cancel sends no read. Pick a recorded
    Field in **Trend** to inspect its history.
    Double-click a writable value in the Watchlist to change it.
-6. **Device → Emulated device settings…** changes the emulated device's inputs
-   (Voltage, Current) while connected to it — watch the values follow.
+6. **Device → Emulated device settings…** chooses the emulated device's model
+   (Rich, the default, with power, types, actions, edge and waves; Basic; or
+   Large, about 1,000 Fields) and changes its inputs (Voltage, Current) while
+   connected to it — watch the values follow. The `waves` group is made for the
+   Plot and the Trend.
 
 **Disconnect** closes the connection; for the emulated device it also closes the
 device.
@@ -338,7 +341,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
 | Dependency initialization, version pins and preservation of staged/unstaged library edits | `python tests/check_dependencies.py --output-dir <new dir outside the source checkout>` |
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
-| First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
+| First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, a model chosen there (Rich, Large, then Basic again) reconnecting with the window open, the Rich model's slow and failing Services, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | The project file in its folder, New's refusals, rename, one writer; conversion of earlier projects; Save as (exclusions, Cancel, a failed read, a deep target); asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-migration-checks`, `telemetry-project-copy-checks`, `telemetry-project-import-checks` |

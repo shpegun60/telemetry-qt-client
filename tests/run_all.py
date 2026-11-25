@@ -66,7 +66,7 @@ def run(title: str, command: list, timeout: int = 600) -> bool:
 
 def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
     """For checks that need a device already listening: one on a free port."""
-    peer = subprocess.Popen([str(device), '--port', '0'], stdout=subprocess.PIPE, text=True)
+    peer = subprocess.Popen([str(device), '--profile', 'basic', '--port', '0'], stdout=subprocess.PIPE, text=True)
     try:
         line = peer.stdout.readline()
         port = json.loads(line)['port'] if line.startswith('{') else None

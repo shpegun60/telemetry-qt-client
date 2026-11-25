@@ -124,8 +124,13 @@ alignas(std::max_align_t) std::array<std::byte, model.maxScratch()> scratch{};
 telemetry::Workspace workspace{scratch};
 const resource::telemetry::v3::ValuesFile values{descriptor, workspace};
 const telemetry::ModelView view = model.view();
-const ProfileOverride profile{&view, &workspace, descriptorBytes, descriptor.fingerprint(),
-                              resource::file("/telemetry/values.bin", values)};
+const ProfileOverride profile{&view,
+                              &workspace,
+                              descriptorBytes,
+                              descriptor.fingerprint(),
+                              resource::file("/telemetry/values.bin", values),
+                              values.fieldCount(),
+                              std::nullopt};
 } // namespace
 
 void install() noexcept

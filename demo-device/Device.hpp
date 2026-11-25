@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 namespace resource { class FileSystemView; }
@@ -71,10 +72,25 @@ Device& device() noexcept;
 // Descriptor for compatibility checks; ordinary startup enables ReadMany.
 void setLegacyProfile(bool legacy) noexcept;
 bool legacyProfile() noexcept;
+// The model the device serves when it is not legacy, chosen before opening a
+// listener. Basic is the tree above (measure, device, signals, control,
+// demo), the one the checks count; Rich mounts power, types, actions, edge
+// and waves after it (RichProfile.cpp); Large adds scale to Rich
+// (LargeProfile.cpp). Every model starts with Basic's groups, so a path and
+// an ID that Basic serves are the same in all three. A configuration file
+// is served only with Basic or legacy.
+enum class Profile : std::uint8_t { Basic, Rich, Large };
+void setProfile(Profile profile) noexcept;
+Profile profile() noexcept;
+// The Fields a model serves.
+std::size_t fieldCount(Profile profile) noexcept;
+// The Service whose reply the device server holds back before sending it
+// (Rich and Large: actions/Sweep), in the model in use.
+std::optional<std::uint32_t> slowServiceId() noexcept;
 telemetry::ModelView model() noexcept;
 telemetry::Workspace& workspace() noexcept;
 resource::FileSystemView files() noexcept;
-// The application's own files, which the default profile serves after its
+// The application's own files, which every model serves after its
 // system files: a log, a settings table, a 1 MiB capture and a note.
 std::array<resource::FileEntry, 4> demoFiles();
 // /telemetry/values.bin for the model in use: every Field's value at each read.
@@ -82,17 +98,26 @@ resource::FileEntry valuesFile();
 std::span<const std::byte> descriptor() noexcept;
 std::uint64_t fingerprint() noexcept;
 bool modelSelfTest();
-// A profile that stands in for the demo's: its model, workspace, Descriptor,
-// fingerprint and values file. Only the standalone device installs one, for a
-// check (LoadProfile.cpp, --watch-load), before opening a listener; the
-// client's own emulated device never has one.
+// A model served in place of the Basic tree: its model, workspace,
+// Descriptor, fingerprint and values file, the number of its Fields and the
+// Service the server answers slowly. The Rich and Large models are two; a
+// check's is the third (LoadProfile.cpp, --watch-load), which only the
+// standalone device installs, before opening a listener, and which wins over
+// the chosen model.
 struct ProfileOverride {
     const telemetry::ModelView* model = nullptr;
     telemetry::Workspace* workspace = nullptr;
     std::span<const std::byte> descriptor;
     std::uint64_t fingerprint = 0;
     resource::FileEntry values;
+    std::size_t fields = 0;
+    std::optional<std::uint32_t> slowService;
 };
 void setProfileOverride(const ProfileOverride* profile) noexcept;
+const ProfileOverride& richProfile() noexcept;
+const ProfileOverride& largeProfile() noexcept;
+// Each model's paths, handles and values agree with its Descriptor.
+bool richSelfTest();
+bool largeSelfTest();
 }
 #endif

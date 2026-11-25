@@ -379,7 +379,7 @@ def run(args):
     passed_at = None
     result = dict(passed=False)
     try:
-        profile_options = [] if args.batch else ['--legacy-profile']
+        profile_options = ['--profile', 'basic'] if args.batch else ['--legacy-profile']
         old = Capture('emulator-before', [str(emulator), *profile_options, '--port', '0', '--quit-after', '60000'],
                       output, environment)
         captures.append(old)

@@ -11,6 +11,8 @@
 #include <QtCore/QTextStream>
 #include <QtCore/QTimer>
 
+#include <utility>
+
 int main(int argc, char** argv)
 {
     QCoreApplication app(argc, argv);
@@ -22,6 +24,9 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("quit-after"), QStringLiteral("Exit after this many milliseconds (0: disabled)"), QStringLiteral("milliseconds"), QStringLiteral("0")});
     options.addOption({QStringLiteral("self-test"), QStringLiteral("Check device validation without opening a network listener")});
     options.addOption({QStringLiteral("legacy-profile"), QStringLiteral("Use the original Descriptor-only device without ReadMany or synthetic signals")});
+    options.addOption({QStringLiteral("profile"), QStringLiteral(
+        "The model it serves: rich (the default), basic (the one the checks count) or large (about 1,000 Fields)"),
+        QStringLiteral("model"), QStringLiteral("rich")});
     options.addOption({QStringLiteral("read-many-only"), QStringLiteral("Advertise ReadMany without Mixed Batch")});
     options.addOption({QStringLiteral("watch-load"), QStringLiteral(
         "Serve the Watchlist load profile instead of the demo's: 1024 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
@@ -34,12 +39,35 @@ int main(int argc, char** argv)
     if (options.isSet(QStringLiteral("self-test"))) {
         const bool passed = options.isSet(QStringLiteral("watch-load")) ? emulator::load::selfTest()
                                                                           : emulator::modelSelfTest();
+        // Each model's size, as a client receives it.
+        if (!options.isSet(QStringLiteral("watch-load")))
+            for (const auto& [model, name] : {std::pair{emulator::Profile::Basic, "basic"},
+                                              std::pair{emulator::Profile::Rich, "rich"},
+                                              std::pair{emulator::Profile::Large, "large"}}) {
+                emulator::setProfile(model);
+                QTextStream(stdout) << name << ": " << emulator::fieldCount(model) << " Fields, descriptor "
+                                    << emulator::descriptor().size() << " bytes" << Qt::endl;
+            }
         QTextStream(stdout) << "emulator-model " << (passed ? "PASS" : "FAIL") << Qt::endl;
         return passed ? 0 : 1;
     }
     bool portOk = false, timeoutOk = false;
     const auto port = options.value(QStringLiteral("port")).toUInt(&portOk);
     const auto quitAfter = options.value(QStringLiteral("quit-after")).toInt(&timeoutOk);
+    // A model is a profile of its own: legacy, the load profile and a
+    // configuration file each take Basic's place or need it.
+    const auto model = options.value(QStringLiteral("profile"));
+    const bool modelChosen = options.isSet(QStringLiteral("profile"));
+    const bool modelKnown = model == QStringLiteral("rich") || model == QStringLiteral("basic") ||
+                            model == QStringLiteral("large");
+    if (!modelKnown || (modelChosen && options.isSet(QStringLiteral("legacy-profile"))) ||
+        (modelChosen && options.isSet(QStringLiteral("watch-load"))) ||
+        (options.isSet(QStringLiteral("config-file")) && !options.isSet(QStringLiteral("legacy-profile")) &&
+         model != QStringLiteral("basic"))) {
+        QTextStream(stderr) << "--profile takes rich, basic or large; it does not combine with --legacy-profile or "
+                               "--watch-load; --config-file needs --profile basic or --legacy-profile" << Qt::endl;
+        return 2;
+    }
     if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
         (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("read-many-only"))) ||
         (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("watch-load"))) ||
@@ -54,6 +82,9 @@ int main(int argc, char** argv)
     demo::DemoDevice::Options settings;
     settings.port = static_cast<quint16>(port);
     settings.legacyProfile = options.isSet(QStringLiteral("legacy-profile"));
+    settings.profile = model == QStringLiteral("basic")   ? emulator::Profile::Basic
+                       : model == QStringLiteral("large") ? emulator::Profile::Large
+                                                          : emulator::Profile::Rich;
     settings.batch = !options.isSet(QStringLiteral("read-many-only"));
     settings.trace = options.isSet(QStringLiteral("trace-encoded"));
     settings.paused = options.isSet(QStringLiteral("pause"));

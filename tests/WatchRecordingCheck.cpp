@@ -5,6 +5,7 @@
 #include "ProjectState.hpp"
 #include "RecordingHistory.hpp"
 #include "DemoDevice.hpp"
+#include "Device.hpp"
 #include "DeviceServer.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -526,6 +527,9 @@ void clearDeep(const QString& root)
 
 int main(int argc, char** argv)
 {
+    // The emulated device serves Rich unless told otherwise; these checks
+    // count Basic's tree, so every device this process makes serves Basic.
+    demo::setDefaultProfile(emulator::Profile::Basic);
     QCoreApplication application(argc, argv);
     qInstallMessageHandler([](QtMsgType type, const QMessageLogContext&, const QString& text) {
         if (type == QtWarningMsg || type == QtCriticalMsg || type == QtFatalMsg) ++warnings;

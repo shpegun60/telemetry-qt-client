@@ -63,7 +63,8 @@ ApplicationWindow {
         initialSelection: startSelection
         connectInitially: connectAtStart
         onLogged: function(text, problem) { window.logEvent(text, problem, qsTr("Connection")) }
-        onReleased: if (methodWindow.status === Loader.Ready) methodWindow.item.close()
+        // A method connecting again keeps its window open.
+        onReleased: if (!connectionController.reopening && methodWindow.status === Loader.Ready) methodWindow.item.close()
     }
 
     WorkspaceViews {

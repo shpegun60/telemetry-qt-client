@@ -5,16 +5,19 @@ writing your own client, without a board. In the program it is the
 **Emulated device** entry of the device list:
 - Connect starts it on a free localhost port and connects.
 - Disconnect closes it.
-- While connected, **Device → Emulated device settings…** changes its simulated
-  Voltage and Current, pauses its Counter, and shows its state and the requests it
-  served.
+- While connected, **Device → Emulated device settings…** chooses the model it
+  serves (Rich, Basic or Large, below), changes its simulated Voltage and
+  Current, pauses its Counter, and shows its state and the requests it served.
+  A new model restarts the device; the program connects again at once and reads
+  the new descriptor, the window staying open.
 
 The values are simulated, not readings from an instrument.
 
 The same code builds twice:
 
 - `telemetry_demo_device`, a library the program links (`DemoDevice` is its Qt
-  front; `Device`, `ConfigStore` and `DeviceServer` are the device).
+  front; `Device`, `ConfigStore` and `DeviceServer` are the device; the Rich and
+  Large models are under `rich/`).
 - `telemetry-demo-device`, a windowless executable, built only with the checks
   (`TELEMETRY_CLIENT_BUILD_CHECKS`), for the checks that need the device in another
   process.
@@ -23,7 +26,82 @@ It listens on localhost only and accepts one client. It keeps its configuration
 across reconnects. Socket dispatch, device callbacks and the window run on one Qt
 thread.
 
-## What it serves
+## The models
+
+| Model | What it serves | Fields | Descriptor |
+| --- | --- | ---: | ---: |
+| **Rich**, the default | the Basic tree, then `power`, `types`, `actions`, `edge` and `waves` | 295 | 12,640 bytes |
+| **Basic** | the original tree: `measure`, `device`, `signals`, `control`, `demo` | 72 | 3,437 bytes |
+| **Large** | Rich, then `scale`: eleven banks of 64 values and one 6 KiB array | 1,000 | 32,110 bytes |
+
+- **Every model starts with the Basic tree**, and the others mount their groups
+  after it, so a path and an ID the Basic tree has are the same in all three:
+  a saved project works with any of them.
+- **The checks choose Basic**, the tree they count: the windowless executable
+  with `--profile basic`, a check's own process with
+  `demo::setDefaultProfile(emulator::Profile::Basic)` before it makes a device.
+  People get Rich.
+- **The legacy profile** (`--legacy-profile`) is not a model: it is the original
+  flat fixture, below.
+- **A configuration file** (`--config-file`) is served with Basic or legacy only.
+
+### The Rich model
+
+It is written the way the SDK's [group_tree](../third-party/telemetry-sdk/examples/group_tree/README.md)
+example is: classes that know nothing of telemetry, one telemetry file per
+branch, and one file that composes the model ([RichProfile.cpp](RichProfile.cpp),
+and [LargeProfile.cpp](LargeProfile.cpp) for Large). The Basic tree's groups are
+in [BasicTree.hpp](BasicTree.hpp), so all three models mount the same ones.
+
+| Branch | Class | Telemetry file | What it is for |
+| --- | --- | --- | --- |
+| `power/metrology` | [Metrology.hpp](rich/power/Metrology.hpp) | [PowerTelemetry.hpp](rich/power/PowerTelemetry.hpp) | `phaseA..C/{Voltage, Current, Power, THD}`, `harmonics/phaseA..C/H1..H50` (% of H1) and `Spectrum {Bins f32[64], Window, Limits {Min, Max}}` |
+| `types` | [Samples.hpp](rich/types/Samples.hpp) | [TypesTelemetry.hpp](rich/types/TypesTelemetry.hpp) | `scalars`: u8..u64, i8..i64, f32, f64 and bool, each writable beside a read-only twin at the type's extreme (`U8Max`, `I64Min`, `F32Max`, `F64Min`, `BoolTrue`); `enums`: `Mode`, `Level` (codes -2 and -1 among them), `Unnamed` (a code `Mode` does not name); `structs`: `Nested` (three levels: Outer, Middle, Inner), `Points` (an array of structs), `Calibration` (a struct holding an array); `arrays`: `Bytes` u8[16], `Wave` i16[32], `Flags` bool[8]; `Limited`, which refuses a write outside 0..100 |
+| `actions` | [Actions.hpp](rich/actions/Actions.hpp) | [ActionsTelemetry.hpp](rich/actions/ActionsTelemetry.hpp) | Fields, Commands and Services in one group: `Speed`, `Runs`; `Reset` (no argument), `SetSpeed` (an argument; a ramp over 10 s is refused); `Measure` (returns a struct), `Sweep` (answers after 2.5 s), `Calibrate` (always fails) |
+| `edge` | [Edge.hpp](rich/edge/Edge.hpp) | [EdgeTelemetry.hpp](rich/edge/EdgeTelemetry.hpp) | `level1/.../level7/Depth`, eight levels with `edge`, the deepest a descriptor allows; a Field whose name is 63 bytes, one short of the ceiling; `chain/only/child/Value`, groups of one child each; `mixed` with a subgroup, a Field, a Command and a Service; `empty`, a group with nothing in it |
+| `waves` | [Waves.hpp](rich/waves/Waves.hpp) | [WavesTelemetry.hpp](rich/waves/WavesTelemetry.hpp) | the signals for the Plot and the Trend, below |
+| `scale` (Large only) | [Bank.hpp](rich/scale/Bank.hpp) | [ScaleTelemetry.hpp](rich/scale/ScaleTelemetry.hpp) | `bank00..bank10/V00..V63`, and `Big`, f32[1536] (6 KiB), more than a Batch reply carries |
+
+**The signals** are computed from this computer's monotonic time at each read,
+so what a graph shows is what a device would have answered at that moment.
+`waves/Config {Amplitude = 1, Offset = 0, FrequencyHz = 1}` scales the analogue
+waves and sets the fundamental f0; a frequency outside 0.01..20 Hz, or an
+amplitude or offset past ±1e6, is refused. The names say the role, not the
+hertz, so a written frequency never makes a name wrong; a change of frequency
+keeps every wave's phase, so nothing jumps.
+
+| Field | Type | Signal | The case it shows |
+| --- | --- | --- | --- |
+| `Sine`, `SineSlow`, `SineFast` | f32 | sine at f0, f0/5 and 5·f0 | the reference; slow and fast beside it |
+| `SineAliased` | f32 | sine at 50·f0 | faster than any poll: the graph shows its alias |
+| `Harmonic` | f32 | f0 with 0.3 of its 3rd, 0.15 of its 5th, 0.08 of its 7th | a flat top |
+| `Square`, `Saw` | f32 | f0/2 square, f0/4 rising saw | steps drawn as steps |
+| `Step`, `Ramp` | f32, f64 | an edge every 10 s; up by Amplitude every 10 s, back every 60 s | the next change; follow and fit |
+| `Noise`, `NoisySine` | f32 | sigma 0.1·A; a sine with sigma 0.2·A | autoscale and Measure's min, max and mean |
+| `Burst`, `Drift` | f32 | 1 s of 10·f0 every 5 s; a bounded random walk over about 100 s | sparse activity; long spans in the Trend |
+| `Hold100ms`, `Hold1s` | f32 | the sine sampled every 100 ms or 1 s, held between | a device slower than the poll: stairs |
+| `State`, `Pulse`, `Counter` | enum `waves::State` (Idle 0, Run 1, Fault -1), bool, u16 | Idle 3 s, Run 5 s, Fault 1 s; high 0.5 s in 2 s; +100 a second, wrapping | categorical lanes, a negative code, a wrap |
+| `Big`, `Tiny` | f64, f32 | 1e9 + sine; 1e-6 · sine | tick labels at both ends of the scale |
+
+`power/metrology` reads as a three-phase meter: 230.0, 229.4 and 230.8 V, each
+swinging 0.4 % over 37 s with 0.05 V of noise; 12 A, and 18 A for 15 s of every
+minute, phase B 20 s after A and C 40 s; Power at a power factor of 0.92; THD
+between 3 and 6 %, higher under load. A harmonic is 30/n % of H1 for odd
+orders to the 13th, 8/n % above, 0.3 % for even ones, each swinging 10 % at
+1/7 Hz: H1..H16 is more curves than a Plot has colours. The `Spectrum` is the
+DFT of a waveform with lines at bins 1, 3, 5 and 7, its fundamental 1-3 % off
+its bin, taken through `Window` (Rect, Hann or Flattop, a write that shows in
+the skirts) and held within `Limits` (Min must be below Max); a written `Bins`
+is not kept, since it is measured.
+
+**The slow Service:** the device answers `actions/Sweep` at once, and the device
+server holds a successful reply back for 2.5 s before sending it, as a device
+busy with a long operation would; a refused Sweep answers at once. Nothing else
+is served meanwhile.
+
+**Not here:** a write-only Field, which the SDK does not declare.
+
+## The Basic tree
 
 | Endpoint | Kind | ID | Value/request |
 | --- | --- | --- | --- |
@@ -41,7 +119,7 @@ thread.
 | demo/adc/Reset | Command | 327680 | Void: Gain back to 1, Config to its defaults |
 
 **The two descriptors:**
-- **The default profile** is one tree of groups (descriptor v3.1) with type
+- **The Basic tree** is one tree of groups (descriptor v3.1) with type
   names: `measure`, `device`, `signals`, `control`, and `demo` with `adc` and
   `adc/channel1` nested in it. Every path the flat descriptor had stays as it
   was, so saved projects keep working, and the Fields keep their IDs, since
@@ -54,13 +132,12 @@ thread.
   names (`adc::Config` and `adc::Mode` beside `emulator::Config`), and named
   handles: `Device.cpp` reads, writes and calls it through
   `telemetry::endpoint<model, "demo/adc/channel1/Gain">`, a path the build
-  checks once.
+  checks once. The Rich and Large models check that the Basic tree's IDs
+  above are theirs too.
 - **The legacy profile** (`--legacy-profile`, the original fixture) keeps the
   flat descriptor with no type names, so its bytes stay those of v3.0.
-- **`/telemetry/values.bin`** is built with `TreeValuesFile.hpp`, a copy of the
-  SDK's `ValuesFile` that takes the number of Fields as a parameter. The
-  SDK's own one does not compile for a group-tree model yet; remove the copy
-  when it does.
+- **`/telemetry/values.bin`** is the SDK's `ValuesFile` over each model's
+  descriptor.
 
 **Config writes:**
 - All members are validated before any value changes.
@@ -91,7 +168,7 @@ Ordinary start advertises the combined ReadMany/Batch TCP profile:
 **Wire format and bootstrap:** this changes no Encoded or Resource wire format, and
 bootstrap calls no device getter and no mutation.
 
-**Demo files:** in the default profile the device also lists files for the Device
+**Demo files:** every model (not the legacy profile) also lists files for the Device
 files dock, after the Descriptor, which stays file 0: `/logs/events.csv` (240 made-up
 rows), `/config/settings.csv` (the configuration's defaults as a table),
 `/data/capture.bin` (1 MiB: `TLMCAP01`, a 64-bit sample count, then little-endian
@@ -158,13 +235,15 @@ clients rediscover it. Keep the file outside source and build trees.
 
 ```text
 telemetry-demo-device --port 5577
+telemetry-demo-device --port 0 --profile basic
+telemetry-demo-device --port 0 --profile large
 telemetry-demo-device --port 0 --quit-after 10000
 telemetry-demo-device --self-test
 telemetry-demo-device --pause
 telemetry-demo-device --legacy-profile
 telemetry-demo-device --read-many-only
 telemetry-demo-device --watch-load --port 0
-telemetry-demo-device --config-file C:/example/device-config.json
+telemetry-demo-device --profile basic --config-file C:/example/device-config.json
 ```
 
 - `--port 0` chooses a free port and prints one JSON ready line to stdout
@@ -172,6 +251,9 @@ telemetry-demo-device --config-file C:/example/device-config.json
 - `--quit-after` is in milliseconds.
 - A graceful exit prints a JSON summary with the write, Command and Service counts
   and the requests served, so checks can see an unexpected replay.
+- `--profile` chooses the model: `rich` (the default), `basic` (the one the
+  checks count) or `large`. It does not combine with `--legacy-profile` or
+  `--watch-load`, and `--config-file` needs `basic` (or `--legacy-profile`).
 - `--pause` starts with the Counter paused.
 - `--legacy-profile` keeps the original Descriptor and operations 1–4, for
   compatibility checks.
@@ -186,8 +268,10 @@ telemetry-demo-device --config-file C:/example/device-config.json
   carry. Every value moves a little at each read. The summary adds `loadReads`.
   Only this executable has it; the client's own emulated device does not. It
   cannot be combined with `--legacy-profile` or `--config-file`.
-- `--self-test` runs the native model check; it is registered with CTest, and
-  with `--watch-load` checks the load profile instead.
+- `--self-test` runs the native model check of every model, reads, writes,
+  refusals and Services through their handles, and prints each model's Fields
+  and descriptor size; it is registered with CTest, and with `--watch-load`
+  checks the load profile instead.
 
 No option touches hardware. Its checks are described in
 [tests/README.md](../tests/README.md).

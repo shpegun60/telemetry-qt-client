@@ -45,6 +45,10 @@ def start(name, path=config, legacy=True, executable=exe, lifetime_ms=1800):
     command = [str(executable), '--pause', '--port', '0', '--quit-after', str(lifetime_ms)]
     if legacy:
         command.append('--legacy-profile')
+    elif executable == exe:
+        # The Basic model, which a configuration file needs; a baseline
+        # build from before the models serves it without being told.
+        command.extend(['--profile', 'basic'])
     if path is not None:
         command.extend(['--config-file', str(path)])
     process = subprocess.Popen(command,
@@ -259,7 +263,7 @@ try:
         config.write_bytes(data)
         out = (output/f'{name}.out').open('w', encoding='utf-8')
         err = (output/f'{name}.err').open('w', encoding='utf-8')
-        p = subprocess.Popen([str(exe), '--port', '0', '--config-file', str(config)],
+        p = subprocess.Popen([str(exe), '--profile', 'basic', '--port', '0', '--config-file', str(config)],
                              stdout=out, stderr=err, env=env,
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         processes.append((p, out, err))
@@ -269,7 +273,7 @@ try:
     missing = output / 'no-such-directory' / 'config.json'
     out = (output/'missing-directory.out').open('w', encoding='utf-8')
     err = (output/'missing-directory.err').open('w', encoding='utf-8')
-    p = subprocess.Popen([str(exe), '--port', '0', '--config-file', str(missing)],
+    p = subprocess.Popen([str(exe), '--profile', 'basic', '--port', '0', '--config-file', str(missing)],
                          stdout=out, stderr=err, env=env,
                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     processes.append((p, out, err))

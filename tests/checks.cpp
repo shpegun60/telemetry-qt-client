@@ -18,6 +18,8 @@
 #include "ProjectCloseCheck.hpp"
 #include "NativeWarnings.hpp"
 #include "RecordingWindowCheck.hpp"
+#include <DemoDevice.hpp>
+#include <Device.hpp>
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -860,6 +862,9 @@ int main(int argc, char** argv)
 {
     // Keep the last completed phase even if a native crash interrupts a check.
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    // The emulated device serves Rich unless told otherwise; these checks
+    // count Basic's tree, so every device this process makes serves Basic.
+    demo::setDefaultProfile(emulator::Profile::Basic);
     telemetry_client::checks::NativeWarnings nativeWarnings;
     QGuiApplication application(argc, argv);
     application.setQuitOnLastWindowClosed(false);
@@ -2638,6 +2643,159 @@ int main(int argc, char** argv)
             while (device.watchActive() && timer.elapsed() < 5000)
                 wait(50);
             device.clearWatch();
+            // A model chosen in the emulator's window (EM-1): the device starts
+            // again serving it and the client connects again to its tree, the
+            // window still open. Rich mounts five groups after Basic's five;
+            // Basic again brings the check's tree back.
+            const auto chooseModel = [&](const QString& profile, int groups) {
+                const bool shown = call(root, "showMethodWindow").toBool();
+                auto* quick = qobject_cast<QQuickWindow*>(settingsWindow());
+                auto* radio = quick ? quick->findChild<QQuickItem*>(QStringLiteral("emulatedModel_") + profile)
+                                    : nullptr;
+                auto* model = device.endpoints();
+                const auto topLevel = [&] { return model ? model->rowCount({}) : -1; };
+                // From the click to the moment the tree has the new model's
+                // groups and the session is ready: the reconnect, the
+                // descriptor and the tree together.
+                QElapsedTimer loading;
+                qint64 loadedMs = -1;
+                QTimer watcher;
+                watcher.setTimerType(Qt::PreciseTimer);
+                watcher.setInterval(1);
+                QObject::connect(&watcher, &QTimer::timeout, &watcher, [&] {
+                    if (loadedMs < 0 && connection.ready() && topLevel() == groups &&
+                        emulated && emulated->property("profile").toString() == profile)
+                        loadedMs = loading.elapsed();
+                });
+                loading.start();
+                watcher.start();
+                const bool clicked = shown && click(radio);
+                timer.restart();
+                while ((!connection.ready() || topLevel() != groups) && timer.elapsed() < 15000)
+                    wait(10);
+                watcher.stop();
+                const bool served = clicked && connection.ready() && topLevel() == groups && emulated &&
+                                    emulated->property("profile").toString() == profile &&
+                                    settingsWindow() && settingsWindow()->isVisible() &&
+                                    root->property("methodWindowOffered").toBool();
+                std::printf("model %s: clicked=%d connected again=%d top-level groups=%d window open=%d, "
+                            "tree in %lld ms\n",
+                            qPrintable(profile), clicked, connection.ready(), topLevel(),
+                            settingsWindow() && settingsWindow()->isVisible(), static_cast<long long>(loadedMs));
+                // For the designer: the window, the tree with power, types
+                // and waves open, and four waves on the Plot.
+                const auto path = arguments.value(QStringLiteral("screenshot"));
+                if (served && profile == QStringLiteral("rich") && !path.isEmpty()) {
+                    const QFileInfo file(path);
+                    const auto save = [&](QQuickWindow* target, const char* suffix) {
+                        target->grabWindow().save(
+                            file.dir().filePath(file.completeBaseName() + QString::fromLatin1(suffix)));
+                    };
+                    save(quick, "-emulator.png");
+                    auto* view = findVisibleItem(QStringLiteral("endpointTree"));
+                    const auto open = [&](const QStringList& names) {
+                        QModelIndex at;
+                        for (const auto& name : names) {
+                            for (int row = 0; row < model->rowCount(at); ++row)
+                                if (const auto child = model->index(row, 0, at);
+                                    model->data(child, telemetry::ux::EndpointModel::NameRole).toString() == name) {
+                                    at = child;
+                                    break;
+                                }
+                            int shown = -1;
+                            QMetaObject::invokeMethod(view, "rowAtIndex", Q_RETURN_ARG(int, shown), Q_ARG(QModelIndex, at));
+                            if (shown >= 0)
+                                QMetaObject::invokeMethod(view, "expand", Q_ARG(int, shown));
+                            wait(300);
+                        }
+                    };
+                    if (view) {
+                        open({QStringLiteral("power"), QStringLiteral("metrology"), QStringLiteral("phaseA")});
+                        open({QStringLiteral("types")});
+                        open({QStringLiteral("actions")});
+                        open({QStringLiteral("waves")});
+                    }
+                    window.resize(1600, 900);
+                    wait(300);
+                    save(&window, "-rich-tree.png");
+                    QVariantList items;
+                    for (const auto* wave : {"SineSlow", "Harmonic", "Square", "Saw"})
+                        items.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("field")},
+                                                 {QStringLiteral("path"), QStringLiteral("waves/") + QLatin1String(wave)}});
+                    const auto dropped = device.dropOn(items, QStringLiteral("plot"));
+                    device.setWatchIntervalMs(20);
+                    device.startWatch();
+                    call(root, "showPanelByName", QStringLiteral("plot"));
+                    wait(300);
+                    click(findVisibleItem(QStringLiteral("plotPreset_10")));
+                    wait(10000);
+                    save(&window, "-plot.png");
+                    std::printf("screenshots: plotted %d (%s)\n", dropped.value(QStringLiteral("added")).toInt(),
+                                qPrintable(dropped.value(QStringLiteral("message")).toString()));
+                    device.stopWatch();
+                    timer.restart();
+                    while (device.watchActive() && timer.elapsed() < 5000)
+                        wait(50);
+                    device.clearWatch();
+                }
+                return served;
+            };
+            const bool richServed = chooseModel(QStringLiteral("rich"), 10);
+            // The Rich model's Services through the client: Sweep answers
+            // after 2.5 s, Calibrate always fails.
+            const auto callService = [&](const QString& name, const QList<std::pair<QString, QString>>& request,
+                                         qint64& elapsed) {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> find = [&](const QModelIndex& parent) {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::IsEndpointRole).toBool() &&
+                            model->data(index, telemetry::ux::EndpointModel::NameRole).toString() == name)
+                            return index;
+                        if (const auto child = find(index); child.isValid())
+                            return child;
+                    }
+                    return QModelIndex{};
+                };
+                if (!device.selectEndpoint(find({})))
+                    return -1;
+                auto* values = device.values();
+                const auto top = values->index(0, 0);
+                if (values->canFetchMore(top))
+                    values->fetchMore(top);
+                for (const auto& [member, value] : request)
+                    for (int row = 0; row < values->rowCount(top); ++row)
+                        if (const auto index = values->index(row, 0, top);
+                            values->data(index, telemetry::ux::ValueModel::NameRole).toString() == member)
+                            device.setScalarText(index, value);
+                int finished = -1;
+                const auto connection = QObject::connect(&device, &telemetry::ux::DynamicConfiguratorProvider::serviceFinished,
+                                                         &device, [&](bool succeeded, bool) { finished = succeeded ? 1 : 0; });
+                QElapsedTimer took;
+                took.start();
+                if (device.callService())
+                    while (finished < 0 && took.elapsed() < 15000)
+                        wait(20);
+                elapsed = took.elapsed();
+                QObject::disconnect(connection);
+                return finished;
+            };
+            qint64 sweepMs = 0, calibrateMs = 0;
+            device.setProperty("allowMutations", true);
+            const int swept = richServed ? callService(QStringLiteral("Sweep"),
+                                                       {{QStringLiteral("FromHz"), QStringLiteral("10")},
+                                                        {QStringLiteral("ToHz"), QStringLiteral("1000")},
+                                                        {QStringLiteral("Steps"), QStringLiteral("100")}},
+                                                       sweepMs)
+                                         : -1;
+            const int calibrated = richServed ? callService(QStringLiteral("Calibrate"), {}, calibrateMs) : -1;
+            device.setProperty("allowMutations", false);
+            const bool richServices = swept == 1 && sweepMs >= 2400 && calibrated == 0;
+            std::printf("rich model Services: Sweep succeeded=%d after %lld ms, Calibrate succeeded=%d\n", swept,
+                        static_cast<long long>(sweepMs), calibrated);
+            // Large: Rich and scale, about 1,000 Fields.
+            const bool largeServed = chooseModel(QStringLiteral("large"), 11);
+            const bool basicAgain = chooseModel(QStringLiteral("basic"), 5);
             const bool disconnectClicked = click(findItem(QStringLiteral("connectButton")));
             timer.restart();
             while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
@@ -2655,7 +2813,7 @@ int main(int argc, char** argv)
             probe("at the check's end");
             return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
                    undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
-                   remembered;
+                   remembered && richServed && richServices && largeServed && basicAgain;
         }
         if (connectionCheck) {
             unsigned passed = 0, failed = 0;

@@ -7,6 +7,12 @@ namespace telemetry_client {
 EmulatedDeviceMethod::EmulatedDeviceMethod(Session& session, QObject* parent)
     : ConnectionMethod(session, parent)
 {
+    // A model chosen in its window while connected: the device starts again
+    // serving it, and the client connects again and reads its descriptor.
+    connect(&device_, &demo::DemoDevice::profileChanged, this, [this] {
+        if (device_.running())
+            Q_EMIT reopenRequested();
+    });
 }
 
 EmulatedDeviceMethod::~EmulatedDeviceMethod() = default;
@@ -19,6 +25,7 @@ QString EmulatedDeviceMethod::open(const QVariantMap&)
     demo::DemoDevice::Options options;
     options.port = port_;
     options.paused = port_ != 0 && !device_.advancing();
+    options.profile = device_.profile();
     // A name given in its window outlives the device's restart on each connect.
     if (!device_.deviceId().isEmpty())
         options.deviceName = device_.deviceName();

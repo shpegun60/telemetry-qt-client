@@ -25,6 +25,10 @@ namespace telemetry_client {
 //
 // The method window (`deviceWindow`) is a QML Window created with `method` set
 // to this object, offered in the Device menu while connected with this method.
+//
+// reopenRequested(): what the method serves changed while connected (the
+// emulated device's model): the window disconnects, the method closes, and
+// it opens again with the same settings, its window kept open.
 class ConnectionMethod : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString id READ id CONSTANT)
@@ -81,6 +85,9 @@ public:
     // The connection open() started has ended (Disconnect, Cancel or a
     // failure): release whatever open() took. Nothing to do by default.
     Q_INVOKABLE virtual void close() {}
+
+Q_SIGNALS:
+    void reopenRequested();
 
 protected:
     Session& session() const { return session_; }

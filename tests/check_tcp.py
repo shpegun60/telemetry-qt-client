@@ -144,7 +144,7 @@ peer = None
 result = None
 try:
     with stdout_path.open('x', encoding='utf-8') as out, stderr_path.open('x', encoding='utf-8') as err:
-        profile = ['--legacy-profile'] if args.profile == 'legacy' else []
+        profile = ['--legacy-profile'] if args.profile == 'legacy' else ['--profile', 'basic']
         process = subprocess.Popen([str(EXE), *profile, '--port', '0', '--quit-after', '30000'],
                                    stdout=out, stderr=err, env=env,
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
