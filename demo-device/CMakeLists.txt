@@ -2,7 +2,15 @@
 # list), and a windowless executable only for checks that need the device in a
 # separate process. The user never starts either directly.
 set(demo_device_sources
-    Device.cpp Device.hpp TreeValuesFile.hpp
+    Device.cpp Device.hpp BasicTree.hpp
+    RichProfile.cpp LargeProfile.cpp
+    rich/Branches.hpp rich/Clock.hpp
+    rich/actions/Actions.hpp rich/actions/ActionsTelemetry.hpp
+    rich/edge/Edge.hpp rich/edge/EdgeTelemetry.hpp
+    rich/power/Metrology.hpp rich/power/PowerTelemetry.hpp
+    rich/scale/Bank.hpp rich/scale/ScaleTelemetry.hpp
+    rich/types/Samples.hpp rich/types/TypesTelemetry.hpp
+    rich/waves/Waves.hpp rich/waves/WavesTelemetry.hpp
     ConfigStore.cpp ConfigStore.hpp
     DeviceServer.cpp DeviceServer.hpp
     DemoDevice.cpp DemoDevice.hpp)

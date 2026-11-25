@@ -41,7 +41,9 @@ def journey(emulator, client, output, mode):
     captures, started = [], time.monotonic()
     result = dict(mode=mode, passed=False)
     try:
-        options = [] if mode == 'mixed' else ['--read-many-only' if mode == 'read-many-only' else '--legacy-profile']
+        # The Basic model unless legacy: the tree this check counts.
+        options = (['--profile', 'basic'] if mode == 'mixed' else
+                   ['--profile', 'basic', '--read-many-only'] if mode == 'read-many-only' else ['--legacy-profile'])
         peer = Capture('emulator', [str(emulator), *options, '--pause', '--trace-encoded',
                        '--port', '0', '--quit-after', '25000' if mode == 'mixed' else '15000'], output, env)
         captures.append(peer)

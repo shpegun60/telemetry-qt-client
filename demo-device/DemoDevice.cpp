@@ -11,8 +11,38 @@
 #include <QtCore/QSysInfo>
 #include <wire/IdentityWire.hpp>
 
+#include <array>
+#include <utility>
+
 namespace demo {
-DemoDevice::DemoDevice(QObject* parent) : QObject(parent)
+namespace {
+emulator::Profile startingProfile = emulator::Profile::Rich;
+
+constexpr std::array<std::pair<emulator::Profile, const char*>, 3> profileNames{
+    {{emulator::Profile::Rich, "rich"}, {emulator::Profile::Basic, "basic"}, {emulator::Profile::Large, "large"}}};
+
+bool profileNamed(const QString& name, emulator::Profile& profile)
+{
+    for (const auto& [value, text] : profileNames)
+        if (name == QLatin1String(text)) {
+            profile = value;
+            return true;
+        }
+    return false;
+}
+} // namespace
+
+emulator::Profile defaultProfile() noexcept
+{
+    return startingProfile;
+}
+
+void setDefaultProfile(emulator::Profile profile) noexcept
+{
+    startingProfile = profile;
+}
+
+DemoDevice::DemoDevice(QObject* parent) : QObject(parent), profile_(defaultProfile())
 {
     simulation_.setTimerType(Qt::PreciseTimer);
     connect(&simulation_, &QTimer::timeout, this, [this] {
@@ -35,7 +65,9 @@ DemoDevice::~DemoDevice()
 
 bool DemoDevice::start()
 {
-    return start(Options{});
+    Options options;
+    options.profile = profile_;
+    return start(options);
 }
 
 bool DemoDevice::start(const Options& options)
@@ -45,8 +77,15 @@ bool DemoDevice::start(const Options& options)
         return true;
     }
     error_.clear();
+    if (!options.configFile.isEmpty() && !options.legacyProfile && options.profile != emulator::Profile::Basic) {
+        error_ = QStringLiteral("A configuration file is served only with the Basic model or the legacy profile");
+        Q_EMIT stateChanged();
+        return false;
+    }
+    setProfile(options.profile);
     // The device model is process-lived; the profile is chosen before listening.
     emulator::setLegacyProfile(options.legacyProfile);
+    emulator::setProfile(options.profile);
     auto& device = emulator::device();
     if (!options.configFile.isEmpty()) {
         store_ = std::make_unique<emulator::ConfigStore>(options.configFile);
@@ -242,6 +281,35 @@ bool DemoDevice::clientConnected() const
 QStringList DemoDevice::activity() const
 {
     return activity_;
+}
+
+void DemoDevice::setProfile(emulator::Profile profile)
+{
+    if (profile == profile_)
+        return;
+    profile_ = profile;
+    Q_EMIT profileChanged();
+}
+
+QString DemoDevice::profileName() const
+{
+    for (const auto& [value, text] : profileNames)
+        if (value == profile_)
+            return QLatin1String(text);
+    return {};
+}
+
+void DemoDevice::setProfileName(const QString& name)
+{
+    emulator::Profile profile;
+    if (profileNamed(name, profile))
+        setProfile(profile);
+}
+
+int DemoDevice::fieldCount(const QString& name) const
+{
+    emulator::Profile profile;
+    return profileNamed(name, profile) ? static_cast<int>(emulator::fieldCount(profile)) : 0;
 }
 
 void DemoDevice::setDeviceName(const QString& name)

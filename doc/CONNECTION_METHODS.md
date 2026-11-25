@@ -31,6 +31,7 @@ through properties:
 | `open(settings)` | Starts connecting; empty when accepted, else the reason in words. Called only while the session is idle and not waiting to recover a request with another device |
 | `close()` | The connection open() started has ended: release what it took. Called once, on Disconnect, Cancel, a failure, or when the program closes |
 | `deviceWindow`, `deviceWindowTitle` | Optional: a window of the method's own, offered in the Device menu while connected with it |
+| `reopenRequested()` | Optional signal: what the method serves changed while connected. The window disconnects, the method closes, and the window opens it again with the same settings, keeping the method's window open |
 
 The list is `app/methods/Methods.cpp`: a plain function that builds the methods in
 order at start. A method that needs an extra Qt module (Serial Port, Serial Bus)
@@ -46,7 +47,10 @@ The emulated device is one of these methods. Its `open()` starts the device insi
 the program and connects to it; when the connection ends it closes the device. It
 comes back on the port of its first start: a request interrupted by Disconnect can
 only be recovered with the same device, and the session recognises the device by
-its address. Its `deviceWindow` is the settings window that changes its inputs.
+its address. Its `deviceWindow` is the settings window that chooses its model
+(Rich, Basic or Large) and changes its inputs; a model chosen while connected
+asks for `reopenRequested()`, so the device starts again serving it and the
+program reads the new descriptor.
 
 **An interrupted request.** When a connection ends with a request in flight, the
 session may connect again only to the same device, to settle that request's

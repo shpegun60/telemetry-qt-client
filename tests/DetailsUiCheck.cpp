@@ -1,6 +1,7 @@
 // Real TCP + client TelemetryDark Details geometry and explicit Service input. MIT.
 #include "NativeWarnings.hpp"
 #include "DemoDevice.hpp"
+#include "Device.hpp"
 #include "DeviceServer.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -210,6 +211,9 @@ void keyboardRows(QQuickWindow& window, QQuickItem* tree, QAbstractItemModel* mo
 
 int main(int argc, char** argv)
 {
+    // The emulated device serves Rich unless told otherwise; these checks
+    // count Basic's tree, so every device this process makes serves Basic.
+    demo::setDefaultProfile(emulator::Profile::Basic);
     QGuiApplication application(argc, argv);
     auto font = application.font(); font.setPointSizeF(10); application.setFont(font);
     telemetry_client::checks::NativeWarnings warnings;

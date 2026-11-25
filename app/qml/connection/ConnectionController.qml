@@ -64,6 +64,9 @@ QtObject {
     })
     // The last attempt {method, settings}: what Retry repeats.
     property var lastAttempt: ({})
+    // The active method asked to be connected again (reopenRequested): from
+    // the disconnect until it opens again. Its window stays open meanwhile.
+    property bool reopening: false
     // The start-card row that started the attempt, to mark it.
     property string startingKey: ""
 
@@ -154,6 +157,16 @@ QtObject {
     function retry() {
         return lastAttempt.method !== undefined && select(lastAttempt.method, lastAttempt.settings) && connectSelected()
     }
+    // What the active method serves changed: disconnect, then connect again
+    // with the same method and settings once it has closed.
+    function reopen(method) {
+        if (method !== activeMethod || !linkEstablished || reopening)
+            return false
+        reopening = true
+        logged(qsTr("Reconnecting to %1: it serves a new model").arg(activeText), false)
+        session.disconnect()
+        return true
+    }
     function connectOrDisconnect() {
         if (linkBusy)
             session.disconnect()
@@ -190,8 +203,13 @@ QtObject {
             const wasBusy = controller.lastLinkState === "ready" || controller.lastLinkState === "files-only"
                          || controller.lastLinkState === "connecting"
             controller.lastLinkState = state
-            if (wasBusy && (state === "idle" || state === "failed"))
+            if (wasBusy && (state === "idle" || state === "failed")) {
                 controller.release()
+                if (controller.reopening) {
+                    controller.reopening = false
+                    Qt.callLater(controller.retry)
+                }
+            }
             const target = controller.activeText.length > 0 ? controller.activeText : qsTr("the device")
             if (state === "ready" || state === "files-only") {
                 controller.openFailure = ""
@@ -211,6 +229,8 @@ QtObject {
     // At start: a connection given on the command line, else the last
     // successful one, else the first method. Selecting never connects.
     Component.onCompleted: {
+        for (const method of methods)
+            method.reopenRequested.connect(() => controller.reopen(method))
         const start = initialSelection.method ? initialSelection : history.last
         if (!(start && start.method && select(start.method, start.settings)) && methods.length > 0)
             select(methods[0].id, null)

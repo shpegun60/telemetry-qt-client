@@ -48,7 +48,7 @@ def run(args):
     captures, started = [], time.monotonic()
     summary = dict(schema='telemetry-watchlist-pair-v1', passed=False, hardware=False)
     try:
-        peer = Capture('emulator', [str(emulator), '--port', '0', '--pause',
+        peer = Capture('emulator', [str(emulator), '--profile', 'basic', '--port', '0', '--pause',
                        '--trace-encoded', '--quit-after', '30000'], output, environment)
         captures.append(peer)
         port = None

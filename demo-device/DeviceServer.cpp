@@ -14,6 +14,7 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QTextStream>
+#include <QtCore/QTimer>
 #include <array>
 #include <limits>
 
@@ -71,6 +72,12 @@ struct DeviceServer::Impl {
 	qsizetype replyAt = 0;
 	quint64 count = 0;
 	bool pumping = false;
+	// The slow Service's reply waits this long before it is sent, as a device
+	// busy with a long operation would answer; nothing else is served
+	// meanwhile. A generation tells a timer that outlived its reply.
+	static constexpr int slowReplyMs = 2500;
+	bool holding = false;
+	quint64 holdGeneration = 0;
 	bool traceEnabled = false;
 	bool batchEnabled = true;
 
@@ -175,6 +182,8 @@ struct DeviceServer::Impl {
 		pending.clear();
 		reply.clear();
 		replyAt = 0;
+		holding = false;
+		++holdGeneration;
 		Q_EMIT owner.activity(QStringLiteral("Client disconnected; device state retained"));
 		Q_EMIT owner.stateChanged();
 		if (wasWeb)
@@ -201,6 +210,8 @@ struct DeviceServer::Impl {
 		pumping = true;
 		while (socket && server) {
 			if (!reply.isEmpty()) {
+				if (holding)
+					break;
 				if (replyAt < reply.size()) {
 					const auto accepted =
 					    socket->write(reply.constData() + replyAt, reply.size() - replyAt);
@@ -236,6 +247,7 @@ struct DeviceServer::Impl {
 				// QByteArray owns a copy before the SDK buffer is released.
 				server->releaseReply();
 				++count;
+				holdIfSlow();
 				Q_EMIT owner.stateChanged();
 			} else if (result.status != telemetry::integration::tcp::Status::NeedMore ||
 			           result.consumed == 0) {
@@ -246,6 +258,30 @@ struct DeviceServer::Impl {
 			}
 		}
 		pumping = false;
+	}
+
+	// A successful reply of the model's slow Service is held back; a refusal
+	// answers at once, as a device that checks its arguments first would.
+	void holdIfSlow()
+	{
+		const auto slow = emulator::slowServiceId();
+		if (!slow || reply.isEmpty())
+			return;
+		namespace encoded = telemetry::protocol::encoded;
+		const auto parsed = encoded::parse(std::span<const std::byte>(
+		    reinterpret_cast<const std::byte*>(reply.constData()), static_cast<std::size_t>(reply.size())));
+		if (!parsed || parsed.header.operation != encoded::Operation::Service || parsed.header.endpoint != *slow ||
+		    parsed.header.dispatch != 0 || parsed.header.endpointStatus != 0)
+			return;
+		holding = true;
+		const auto generation = ++holdGeneration;
+		Q_EMIT owner.activity(QStringLiteral("Slow Service: answering in %1 s").arg(slowReplyMs / 1000.0));
+		QTimer::singleShot(slowReplyMs, &owner, [this, generation] {
+			if (generation != holdGeneration || !holding)
+				return;
+			holding = false;
+			pump();
+		});
 	}
 };
 

@@ -10,7 +10,10 @@ configuration for an already configured command-line toolchain.
   (the parent of this repository), as required by the process runners. For
   example, use a new directory under the user's artifacts directory.
 - **Devices:** each check starts its own disposable emulated device, and nothing
-  contacts real hardware.
+  contacts real hardware. The checks count the Basic model's tree, so each
+  chooses it: `--profile basic` for the windowless device, and
+  `demo::setDefaultProfile(emulator::Profile::Basic)` in the main of a check
+  that makes one in its own process. The program itself serves Rich.
 - **Display:** the full suite checks floating-window activation, focus and
   rendered frames. Use the native Windows platform without forcing
   `QT_QPA_PLATFORM` or `QT_QUICK_BACKEND`. On headless Linux, use an Xvfb

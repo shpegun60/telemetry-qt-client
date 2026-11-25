@@ -10,12 +10,22 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
+#include <cstdint>
 #include <memory>
 
 class DeviceServer;
-namespace emulator { class ConfigStore; }
+namespace emulator {
+class ConfigStore;
+enum class Profile : std::uint8_t; // Device.hpp: Basic, Rich, Large
+}
 
 namespace demo {
+// The model a device starts with unless it is told otherwise: Rich, for
+// people trying the program. A process of checks chooses Basic, the model
+// they count, before it makes its first device.
+emulator::Profile defaultProfile() noexcept;
+void setDefaultProfile(emulator::Profile profile) noexcept;
+
 class DemoDevice final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
@@ -41,10 +51,15 @@ class DemoDevice final : public QObject {
     Q_PROPERTY(QString deviceName READ deviceName WRITE setDeviceName NOTIFY identityChanged)
     // Newest first, bounded: requests the device served and what it did.
     Q_PROPERTY(QStringList activity READ activity NOTIFY activityChanged)
+    // The model it serves: "rich", "basic" or "large". A new one takes effect
+    // when the device starts again; the emulated-device connection restarts
+    // it and connects again at once.
+    Q_PROPERTY(QString profile READ profileName WRITE setProfileName NOTIFY profileChanged)
 public:
     struct Options {
         quint16 port = 0;           // 0: a free port
         bool legacyProfile = false; // the original Descriptor, no ReadMany or signals
+        emulator::Profile profile = defaultProfile(); // the model, unless legacy
         bool batch = true;          // advertise Mixed Batch beside ReadMany
         bool trace = false;         // print Encoded reply summaries to stdout
         bool paused = false;        // the simulated Counter does not advance
@@ -86,6 +101,12 @@ public:
     quint64 requests() const;
     bool clientConnected() const;
     QStringList activity() const;
+    emulator::Profile profile() const { return profile_; }
+    void setProfile(emulator::Profile profile);
+    QString profileName() const;
+    void setProfileName(const QString& name);
+    // The Fields a model serves ("rich", "basic" or "large"); 0 for another name.
+    Q_INVOKABLE int fieldCount(const QString& profile) const;
     QString deviceId() const { return deviceId_; }
     QString deviceName() const { return deviceName_; }
     // A name the identity file can carry (UTF-8, at most 64 bytes, no control
@@ -103,6 +124,7 @@ Q_SIGNALS:
     void activityChanged();
     void ready(QString address);
     void identityChanged();
+    void profileChanged();
 
 private:
     std::unique_ptr<emulator::ConfigStore> store_;
@@ -112,6 +134,7 @@ private:
     QString error_;
     QStringList activity_;
     QString deviceId_, deviceName_;
+    emulator::Profile profile_;
     bool advancing_ = true;
 };
 } // namespace demo
