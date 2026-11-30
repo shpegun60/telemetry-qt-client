@@ -67,6 +67,11 @@ struct DeviceServer::Impl {
 	Identity identity;
 	std::unique_ptr<resource::FileSystem<9>> profileFiles;
 	std::unique_ptr<resource::FileSystem<10>> encodedFiles;
+	// Without ReadMany (setReadManyEnabled(false)): no profile, the device's
+	// own files with the Descriptor first. A connection's TEQ1 session is
+	// the one its first request names; there is no session file to write.
+	std::unique_ptr<resource::BytesFile> plainDescriptor;
+	std::unique_ptr<resource::FileSystem<7>> plainFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
 	QByteArray pending, reply;
 	qsizetype replyAt = 0;
@@ -80,6 +85,7 @@ struct DeviceServer::Impl {
 	quint64 holdGeneration = 0;
 	bool traceEnabled = false;
 	bool batchEnabled = true;
+	bool readManyEnabled = true;
 
 	void traceReply(std::span<const std::byte> bytes)
 	{
@@ -106,7 +112,16 @@ struct DeviceServer::Impl {
 
 	void createNative()
 	{
-		if (batchEnabled) {
+		if (!readManyEnabled) {
+			plainDescriptor = std::make_unique<resource::BytesFile>(emulator::descriptor());
+			const auto demo = emulator::demoFiles();
+			plainFiles = std::make_unique<resource::FileSystem<7>>(resource::filesystem(
+			    resource::file("/telemetry/descriptor.bin", *plainDescriptor),
+			    resource::file(telemetry::protocol::identity::path, identity), emulator::valuesFile(), demo[0],
+			    demo[1], demo[2], demo[3]));
+			server = std::make_unique<telemetry::integration::tcp::Server>(
+			    emulator::model(), emulator::workspace(), plainFiles->view(), rx, tx);
+		} else if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
 			encodedFiles = std::make_unique<resource::FileSystem<10>>(
@@ -174,6 +189,8 @@ struct DeviceServer::Impl {
 		server.reset();
 		encodedFiles.reset();
 		profileFiles.reset();
+		plainFiles.reset();
+		plainDescriptor.reset();
 		encodedProfile.reset();
 		profile.reset();
 		pending.clear();
@@ -311,6 +328,12 @@ void DeviceServer::setBatchEnabled(bool enabled)
 		d->batchEnabled = enabled;
 }
 
+void DeviceServer::setReadManyEnabled(bool enabled)
+{
+	if (!d->listener.isListening() && !d->socket && !d->server)
+		d->readManyEnabled = enabled;
+}
+
 bool DeviceServer::setIdentity(const QString& id, const QString& name, const QString& model,
                                const QString& firmware)
 {
@@ -370,7 +393,9 @@ quint64 DeviceServer::requests() const
 
 quint32 DeviceServer::claimWebLease()
 {
-	if (d->socket || d->webSession || d->server || d->pumping ||
+	// The Web lease binds its session through the profile's session file,
+	// which a device without ReadMany does not serve.
+	if (!d->readManyEnabled || d->socket || d->webSession || d->server || d->pumping ||
 	    d->lastWebSession == std::numeric_limits<quint32>::max())
 		return 0;
 	const auto session = ++d->lastWebSession;

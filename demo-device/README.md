@@ -153,7 +153,7 @@ system can delay or coalesce timer events.
 ## Protocol profile
 
 The device advertises the combined ReadMany/Batch TCP profile (ReadMany alone
-with `--read-many-only`):
+with `--read-many-only`, neither with `--no-read-many`):
 1. The client first chooses its session through the connection-owned
    `/telemetry/session.bin` Resource.
 2. It then validates `/telemetry/read-many.bin` (`TRM1`) against that session and the
@@ -162,6 +162,14 @@ with `--read-many-only`):
 
 **Wire format and bootstrap:** this changes no Encoded or Resource wire format, and
 bootstrap calls no device getter and no mutation.
+
+**Without ReadMany** (`--no-read-many`, the Basic model only) the device serves
+no profile: its file list is the Descriptor and its own files, with no
+`session.bin`, `read-many.bin` or `batch.bin`. A connection's session is the one
+its first TEQ1 request names, and a client reads one Field per FieldRead. It is
+the device a client meets when the firmware leaves the profile out, and
+`check_tcp.py --no-read-many` holds its boundaries. The Web lease, which binds
+through `session.bin`, is not offered.
 
 **Demo files:** every model also lists files for the Device
 files dock, after the Descriptor, which stays file 0: `/logs/events.csv` (240 made-up
@@ -235,6 +243,7 @@ telemetry-demo-device --port 0 --quit-after 10000
 telemetry-demo-device --self-test
 telemetry-demo-device --pause
 telemetry-demo-device --read-many-only
+telemetry-demo-device --port 0 --profile basic --no-read-many
 telemetry-demo-device --watch-load --port 0
 telemetry-demo-device --profile basic --config-file C:/example/device-config.json
 ```
@@ -249,6 +258,9 @@ telemetry-demo-device --profile basic --config-file C:/example/device-config.jso
   `--config-file` needs `basic`.
 - `--pause` starts with the Counter paused.
 - `--read-many-only` advertises ReadMany without Batch.
+- `--no-read-many` advertises neither ReadMany nor Batch (see *Without
+  ReadMany* above). It needs `--profile basic` and does not combine with
+  `--read-many-only`.
 - `--trace-encoded` prints Encoded reply bytes, for bounded local tests.
 - `--watch-load` serves the Watchlist load profile (WL-6, WL-7) instead of the
   demo's: 8192 f32 values in 128 groups of 64 (`load00/V00` to `load127/V63`;

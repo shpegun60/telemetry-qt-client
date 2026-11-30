@@ -27,6 +27,9 @@ int main(int argc, char** argv)
         "The model it serves: rich (the default), basic (the one the checks count) or large (about 1,000 Fields)"),
         QStringLiteral("model"), QStringLiteral("rich")});
     options.addOption({QStringLiteral("read-many-only"), QStringLiteral("Advertise ReadMany without Mixed Batch")});
+    options.addOption({QStringLiteral("no-read-many"), QStringLiteral(
+        "Advertise neither ReadMany nor Mixed Batch: one Field per read, the session bound by the first request "
+        "(--profile basic only)")});
     options.addOption({QStringLiteral("watch-load"), QStringLiteral(
         "Serve the Watchlist load profile instead of the demo's: 1024 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
     options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
@@ -59,10 +62,13 @@ int main(int argc, char** argv)
     const bool modelChosen = options.isSet(QStringLiteral("profile"));
     const bool modelKnown = model == QStringLiteral("rich") || model == QStringLiteral("basic") ||
                             model == QStringLiteral("large");
+    const bool noReadMany = options.isSet(QStringLiteral("no-read-many"));
     if (!modelKnown || (modelChosen && options.isSet(QStringLiteral("watch-load"))) ||
-        (options.isSet(QStringLiteral("config-file")) && model != QStringLiteral("basic"))) {
+        (options.isSet(QStringLiteral("config-file")) && model != QStringLiteral("basic")) ||
+        (noReadMany && (model != QStringLiteral("basic") || options.isSet(QStringLiteral("read-many-only"))))) {
         QTextStream(stderr) << "--profile takes rich, basic or large; it does not combine with --watch-load; "
-                               "--config-file needs --profile basic" << Qt::endl;
+                               "--config-file and --no-read-many need --profile basic; --no-read-many does not "
+                               "combine with --read-many-only" << Qt::endl;
         return 2;
     }
     if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
@@ -80,6 +86,7 @@ int main(int argc, char** argv)
                        : model == QStringLiteral("large") ? emulator::Profile::Large
                                                           : emulator::Profile::Rich;
     settings.batch = !options.isSet(QStringLiteral("read-many-only"));
+    settings.readMany = !noReadMany;
     settings.trace = options.isSet(QStringLiteral("trace-encoded"));
     settings.paused = options.isSet(QStringLiteral("pause"));
     settings.configFile = options.value(QStringLiteral("config-file"));

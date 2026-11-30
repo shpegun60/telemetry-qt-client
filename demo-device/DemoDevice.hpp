@@ -60,6 +60,7 @@ public:
         quint16 port = 0;           // 0: a free port
         emulator::Profile profile = defaultProfile(); // the model it serves
         bool batch = true;          // advertise Mixed Batch beside ReadMany
+        bool readMany = true;       // off: neither ReadMany nor Batch (Basic model only)
         bool trace = false;         // print Encoded reply summaries to stdout
         bool paused = false;        // the simulated Counter does not advance
         QString configFile;         // opt-in persistence of device.Config

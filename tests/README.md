@@ -230,7 +230,15 @@ no packages, generator or SDK imports.
 
 ```powershell
 python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-01
+python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-02 --no-read-many
 ```
+
+It starts the Basic model. By default the device has ReadMany and Batch: the
+file list must name `session.bin`, `read-many.bin` and `batch.bin`, and every
+connection selects its session through `session.bin` first. With
+`--no-read-many` the device has neither: the list must name none of the three,
+and each connection's first TEQ1 request binds its session. The boundaries
+below are the same for both; `run_all.py` runs both.
 
 **Running it:**
 - The output directory must be new and outside the enclosing source workspace. An existing path is

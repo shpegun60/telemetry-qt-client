@@ -15,6 +15,12 @@ class QSqlDatabase;
 class QThread;
 
 namespace telemetry_client {
+// The recording format this client writes and reads: version 6, whose
+// series are named by their full path (RecordedField::path). Versions 1 to 5
+// named them "group.name" with the leaf group only; such a file is neither
+// read nor converted, and recordingOldPathsWords() says so.
+inline constexpr int recordingVersion = 6;
+QString recordingOldPathsWords();
 // A recording may lie deeper than Windows' MAX_PATH (260): SQLite opens it by
 // its extended-length name (LocalPath.hpp), through the long-path VFS.
 void nameRecordingDatabase(QSqlDatabase& db, const QString& path, const QString& options);
@@ -23,7 +29,7 @@ void nameRecordingDatabase(QSqlDatabase& db, const QString& path, const QString&
 enum class RecordedScalar : quint8 { Boolean = 1, U8, S8, U16, S16, U32, S32, U64, S64, F32, F64 };
 enum class FrameDisposition : quint8 { Applied = 1, Failed, Drained };
 // Batch: one Field of a Batch of FieldReads (WL-6), its frame holding that
-// Field's values only, as a FieldRead's does; recorded from version 5.
+// Field's values only, as a FieldRead's does.
 enum class RecordedOperation : quint8 { FieldRead = 1, ReadMany, Batch };
 struct RecordedEnumLabel {
     QByteArray raw; // exact declared-width little-endian code; no signed/JS conversion
@@ -31,16 +37,18 @@ struct RecordedEnumLabel {
 };
 // One recorded series: a whole Field (id is its endpoint id) or one value
 // inside a struct or array Field (id is the Watchlist's key, endpoint |
-// (1 + leaf ordinal) << 32, and member names the value: "Gain", "[3]").
+// (1 + leaf ordinal) << 32). path names it in the one path grammar, as the
+// Watchlist and the live Plot do: "device/Config", "device/Config.Gain",
+// "demo/adc/channel1/Samples[3]" - every group, the endpoint, then the
+// member, a name's own "/ . [ ] \" escaped.
 struct RecordedField {
     quint64 id = 0;
-    QString group, name;
+    QString path;
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
     QVector<RecordedEnumLabel> labels{}; // frozen at admission, at most 256
-    bool labelsComplete = false; // false for legacy recordings or a bounded dictionary
+    bool labelsComplete = false; // false for a bounded dictionary
     quint32 endpoint = 0; // a whole Field's may stay 0: it is its id
-    QString member;
 };
 struct RecordedSession {
     qint64 key = 0;

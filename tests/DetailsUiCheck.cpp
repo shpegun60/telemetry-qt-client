@@ -35,6 +35,26 @@
 
 namespace ux = telemetry::ux;
 namespace host = telemetry::integration::qt;
+
+// Calls a function at each emission of a signal named at run time: the
+// TableView's layoutChanged(), whose class is private to Qt Quick.
+class SignalHook final : public QObject {
+    Q_OBJECT
+public:
+    SignalHook(QObject* sender, const char* signature, std::function<void()> call) : call_(std::move(call))
+    {
+        const auto at = sender ? sender->metaObject()->indexOfSignal(QMetaObject::normalizedSignature(signature)) : -1;
+        connected_ = at >= 0 && QObject::connect(sender, sender->metaObject()->method(at), this,
+                                                 metaObject()->method(metaObject()->indexOfSlot("fire()")));
+    }
+    bool connected() const { return connected_; }
+public Q_SLOTS:
+    void fire() { call_(); }
+private:
+    std::function<void()> call_;
+    bool connected_ = false;
+};
+
 namespace {
 unsigned checkCount = 0;
 QJsonArray observations;
@@ -371,7 +391,21 @@ int main(int argc, char** argv)
                       "Before a read the Field's definition shows its root and three members once each");
                 QSignalSpy reads(provider, &ux::DynamicConfiguratorProvider::readFinished);
                 const auto flashes = panel->property("statusFlashes").toInt();
-                for (int press = 1; press <= 2; ++press) {
+                // DT-2: one frame of the second read drew the root twice
+                // ("Config, Config, Gain, Enabled, SamplePeriodMs"), in about
+                // one run of three: a reset of the values makes the table
+                // delete its old rows a turn later, and a frame drawn before
+                // then showed them beside the new root. Every read after the
+                // first is such a second read. Whether a frame falls in that
+                // turn is chance (one read in 40, or none), so the table's
+                // own layouts are watched as well: right after a reset's
+                // layout the old rows are always still there, and every
+                // second read showed its rows twice at its layout.
+                constexpr int presses = 40;
+                int wrongReads = 0, doubledReads = 0;
+                auto* valueTable = item(panel, QStringLiteral("valueTree"), {}, false);
+                CHECK(valueTable, "The table of values exists");
+                for (int press = 1; press <= presses; ++press) {
                     auto* readButton = item(panel, QStringLiteral("refreshButton"));
                     CHECK(readButton && readButton->isEnabled(), "Read is offered for the unread struct Field");
                     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
@@ -380,11 +414,11 @@ int main(int argc, char** argv)
                         CHECK(readButton->property("text").toString() == QStringLiteral("Reading\u2026") && !readButton->isEnabled(),
                               "While the read is in flight its button says so and takes no second press");
                     // Every frame drawn from the press until 300 ms after the
-                    // read (read after polish, before the scene is synced):
-                    // the definition or the values, the root and its three
-                    // members each time - never the root alone (it showed
-                    // closed for 87 ms until the fold restore laid the table
-                    // out at once) and never a member twice.
+                    // read (120 ms from the third; read after polish, before
+                    // the scene is synced): the definition or the values, the
+                    // root and its three members each time - never the root
+                    // alone (it showed closed for 87 ms until the fold restore
+                    // laid the table out at once) and never a row twice.
                     QElapsedTimer pressed; pressed.start();
                     qint64 finishedAt = -1;
                     int frames = 0, wrongFrames = 0;
@@ -400,25 +434,49 @@ int main(int argc, char** argv)
                             std::printf("Details read %d frame %d at %lld ms: %s\n", press, frames, pressed.elapsed(), qPrintable(seen));
                         last = seen;
                     });
-                    while (pressed.elapsed() < 5000 && (finishedAt < 0 || pressed.elapsed() < finishedAt + 300)) {
+                    // Every layout of the table: no row drawn twice.
+                    int layouts = 0, doubledLayouts = 0;
+                    SignalHook layout(valueTable, "layoutChanged()", [&] {
+                        ++layouts;
+                        auto values = rowNames(panel, QStringLiteral("valueRow"));
+                        const auto count = values.size();
+                        values.removeDuplicates();
+                        if (values.size() != count && ++doubledLayouts == 1)
+                            std::printf("Details read %d layout %d: %s\n", press, layouts,
+                                        qPrintable(rowNames(panel, QStringLiteral("valueRow")).join(QStringLiteral(", "))));
+                    });
+                    CHECK(layout.connected(), "The table's layouts are watched");
+                    const int settle = press <= 2 ? 300 : 120;
+                    while (pressed.elapsed() < 5000 && (finishedAt < 0 || pressed.elapsed() < finishedAt + settle)) {
                         if (finishedAt < 0 && reads.size() == press && !provider->busy()) finishedAt = pressed.elapsed();
                         QTest::qWait(5);
                     }
                     QObject::disconnect(frame);
                     CHECK(finishedAt >= 0, "The read completes");
-                    CHECK(frames > 0 && wrongFrames == 0,
-                          "Every frame from the press to the values shows the root and its three members, once each");
-                    for (int look = 0; look < 6; ++look) {
+                    CHECK(frames > 0, "Frames are drawn while the read runs");
+                    if (wrongFrames > 0) {
+                        ++wrongReads;
+                        std::printf("Details read %d: %d of %d frames wrong\n", press, wrongFrames, frames);
+                    }
+                    if (doubledLayouts > 0)
+                        ++doubledReads;
+                    for (int look = 0; look < (press <= 2 ? 6 : 1); ++look) {
                         QTest::qWait(40);
                         const auto shown = rowNames(panel, QStringLiteral("valueRow"));
-                        std::printf("Details read %d look %d: %s\n", press, look, qPrintable(shown.join(QStringLiteral(", "))));
+                        if (press <= 2)
+                            std::printf("Details read %d look %d: %s\n", press, look, qPrintable(shown.join(QStringLiteral(", "))));
                         CHECK(shown == once, "Each Read shows the root and its three members once each");
                     }
                     CHECK(rowNames(panel, QStringLiteral("endpointRow")).isEmpty(), "The values replace the definition");
                     CHECK(item(panel, QStringLiteral("endpointStatusLine"))->property("text").toString()
                               .startsWith(QStringLiteral("Read ")), "The status line says when it was read");
                 }
-                CHECK(panel->property("statusFlashes").toInt() == flashes + 2,
+                std::printf("Details reads with a wrong frame: %d, with a row twice in a layout: %d, of %d\n",
+                            wrongReads, doubledReads, presses);
+                CHECK(doubledReads == 0, "No layout of the table in 40 reads draws a row twice");
+                CHECK(wrongReads == 0,
+                      "Every frame of 40 reads, from each press to its values, shows the root and its three members once each");
+                CHECK(panel->property("statusFlashes").toInt() == flashes + presses,
                       "Each finished Read flashes the status line's time once");
                 save(*window, output, QStringLiteral("details-read-600.png"));
                 requests = peer.requests();
@@ -595,3 +653,5 @@ int main(int argc, char** argv)
     std::printf("Client Details UI checks=%u warnings=%u passed=%d\n", checkCount, warnings.count(), passed);
     return passed ? 0 : 1;
 }
+
+#include "DetailsUiCheck.moc"

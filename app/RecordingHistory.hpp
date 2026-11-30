@@ -49,7 +49,9 @@ struct HistoryRequest {
     qint64 maximumScannedRows = 1000000;
 };
 struct HistorySeries {
-    QString runId, sourceId, sourceConfidence, nativeSession, admission, group, name;
+    // path names the series as the Watchlist and the live Plot do:
+    // "device/Config.Gain" (RecordedField::path).
+    QString runId, sourceId, sourceConfidence, nativeSession, admission, path;
     QByteArray fingerprint;
     qint64 session = 0, runMonotonicOriginNs = 0, firstSampleNs = 0, lastSampleNs = 0;
     // The run's start on this PC's clock (UTC ms at runMonotonicOriginNs: the
@@ -60,7 +62,6 @@ struct HistorySeries {
     bool hasSamples = false;
     qint64 field = 0;
     quint32 endpoint = 0;
-    QString member; // empty for a whole Field
     RecordedScalar scalar = RecordedScalar::U8;
     bool enumeration = false;
     QVector<RecordedEnumLabel> labels{};
@@ -109,6 +110,10 @@ struct HistoryResult {
     // superseded: a newer request on the same consumer and lane replaced this
     // one before it started; it is also cancelled.
     bool truncated = false, cancelled = false, superseded = false;
+    // The file is a recording of the older form, whose series were named
+    // "group.name" (recordingOldPathsWords()): error says so, and nothing
+    // in it is read.
+    bool oldPaths = false;
     QString error, sqlErrorCode;
 };
 

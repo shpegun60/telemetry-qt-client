@@ -73,12 +73,12 @@ RecordedSession session(qint64 key = 1)
     value.utcMs = 1000 + key;
     value.monotonicNs = 100 + key;
     value.fields = {
-        {1, {}, QStringLiteral("Count"), RecordedScalar::U64, false},
-        {2, QStringLiteral("measurements"), QStringLiteral("Nan32"), RecordedScalar::F32, false},
-        {3, QStringLiteral("measurements"), QStringLiteral("NegativeZero32"), RecordedScalar::F32, false},
-        {4, QStringLiteral("measurements"), QStringLiteral("NegativeZero64"), RecordedScalar::F64, false},
-        {5, QStringLiteral("config"), QStringLiteral("Mode"), RecordedScalar::U16, true},
-        {6, QStringLiteral("measurements"), QStringLiteral("Minimum64"), RecordedScalar::S64, false}};
+        {1, QStringLiteral("Count"), RecordedScalar::U64, false},
+        {2, QStringLiteral("measurements/Nan32"), RecordedScalar::F32, false},
+        {3, QStringLiteral("measurements/NegativeZero32"), RecordedScalar::F32, false},
+        {4, QStringLiteral("measurements/NegativeZero64"), RecordedScalar::F64, false},
+        {5, QStringLiteral("config/Mode"), RecordedScalar::U16, true},
+        {6, QStringLiteral("measurements/Minimum64"), RecordedScalar::S64, false}};
     return value;
 }
 RecordingContext context(const QString& root, QString relative = QStringLiteral("devices/local_1/recordings/history.sqlite"))
@@ -200,7 +200,7 @@ void exactAndSessions(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches")).toInt() == 4);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sessions")).toInt() == 2);
     CHECK(db.scalar(QStringLiteral("SELECT native FROM sessions LIMIT 1")).toString() == QStringLiteral("18446744073709551615"));
-    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE grp='' AND id=1")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE path='Count' AND id=1")).toInt() == 2);
     auto raw = db.query(QStringLiteral("SELECT raw FROM samples WHERE sequence=1 ORDER BY ordinal"));
     const auto wanted = frame(1);
     for (int i = 0; i != wanted.count; ++i) {
@@ -220,8 +220,8 @@ void exactAndSessions(const QString& root)
         db.scalar(QStringLiteral("SELECT reason FROM events WHERE kind='session' AND session=2")).toString() == QStringLiteral("watchlist"));
     // The gap marks and a session's batch ends are indexed, with no new
     // version an older Client would refuse; the gap lookup uses its index.
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 5);
-    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE endpoint=id AND member=''")).toInt() == 12);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 6);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE endpoint=id")).toInt() == 12);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='index' AND name IN('events_gap','batch_end')")).toInt() == 2);
     {
         auto plan = db.query(QStringLiteral(
@@ -305,19 +305,18 @@ void rawDataOwnership(const QString& root)
     QString confidence = QStringLiteral("connection-local");
     QString native = QStringLiteral("18446744073709551615");
     QString admission = QStringLiteral("borrowed-admission");
-    QString group = QStringLiteral("borrowed.group"), name = QStringLiteral("BorrowedName");
+    QString seriesPath = QStringLiteral("borrowed\\.group/BorrowedName");
     QByteArray fingerprint = QByteArray::fromHex("feed0123456789ab");
     QByteArray enumRaw = QByteArray::fromHex("ffff");
     QString enumName = QStringLiteral("FrozenFault");
     enumRaw.detach(); enumName.detach();
-    for (auto* buffer : {&source, &confidence, &native, &admission, &group, &name}) buffer->detach();
+    for (auto* buffer : {&source, &confidence, &native, &admission, &seriesPath}) buffer->detach();
     parameters.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     parameters.sourceId = QString::fromRawData(source.constData(), source.size());
     parameters.sourceConfidence = QString::fromRawData(confidence.constData(), confidence.size());
     parameters.initialSession.nativeSession = QString::fromRawData(native.constData(), native.size());
     parameters.initialSession.admission = QString::fromRawData(admission.constData(), admission.size());
-    parameters.initialSession.fields[0].group = QString::fromRawData(group.constData(), group.size());
-    parameters.initialSession.fields[0].name = QString::fromRawData(name.constData(), name.size());
+    parameters.initialSession.fields[0].path = QString::fromRawData(seriesPath.constData(), seriesPath.size());
     parameters.initialSession.fingerprint = QByteArray::fromRawData(fingerprint.constData(), fingerprint.size());
     parameters.initialSession.fields[4].labels = {{QByteArray::fromRawData(enumRaw.constData(), enumRaw.size()),
         QString::fromRawData(enumName.constData(), enumName.size())}};
@@ -327,7 +326,7 @@ void rawDataOwnership(const QString& root)
     // The pre-existing writer prevents the worker from reaching run/session
     // inserts until all caller-owned raw buffers have been overwritten.
     source.fill(u'X'); confidence.fill(u'X'); native.fill(u'X'); admission.fill(u'X');
-    group.fill(u'X'); name.fill(u'X'); fingerprint.fill(char(0x55));
+    seriesPath.fill(u'X'); fingerprint.fill(char(0x55));
     enumRaw.fill(char(0)); enumName.fill(u'X');
     blocker.query(QStringLiteral("COMMIT"));
     CHECK(waitFor([&] { return store.progress().state != RecordingStore::State::Starting; }) &&
@@ -336,8 +335,7 @@ void rawDataOwnership(const QString& root)
     CHECK(blocker.scalar(QStringLiteral("SELECT confidence FROM runs WHERE id=?"), {parameters.runId}).toString() == QStringLiteral("connection-local"));
     CHECK(blocker.scalar(QStringLiteral("SELECT native FROM sessions WHERE run=? AND key=1"), {parameters.runId}).toString() == QStringLiteral("18446744073709551615"));
     CHECK(blocker.scalar(QStringLiteral("SELECT fingerprint FROM sessions WHERE run=? AND key=1"), {parameters.runId}).toByteArray() == QByteArray::fromHex("feed0123456789ab"));
-    CHECK(blocker.scalar(QStringLiteral("SELECT grp FROM fields WHERE run=? AND session=1 AND id=1"), {parameters.runId}).toString() == QStringLiteral("borrowed.group"));
-    CHECK(blocker.scalar(QStringLiteral("SELECT name FROM fields WHERE run=? AND session=1 AND id=1"), {parameters.runId}).toString() == QStringLiteral("BorrowedName"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT path FROM fields WHERE run=? AND session=1 AND id=1"), {parameters.runId}).toString() == QStringLiteral("borrowed\\.group/BorrowedName"));
     CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toString() == QStringLiteral("FrozenFault"));
     CHECK(blocker.scalar(QStringLiteral("SELECT raw FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toByteArray() == QByteArray::fromHex("ffff"));
     CHECK(blocker.scalar(QStringLiteral("SELECT complete FROM enum_metadata WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toInt() == 1);
@@ -345,13 +343,12 @@ void rawDataOwnership(const QString& root)
     CHECK(store.submit(frame(1)) == RecordingStore::Submission::Queued);
     auto next = session(2);
     native = QStringLiteral("next-native"); admission = QStringLiteral("next-admission");
-    group = QStringLiteral("next.group"); name = QStringLiteral("NextName");
+    seriesPath = QStringLiteral("next\\.group/NextName");
     fingerprint = QByteArray::fromHex("aabbccddeeff0011");
-    for (auto* buffer : {&native, &admission, &group, &name}) buffer->detach();
+    for (auto* buffer : {&native, &admission, &seriesPath}) buffer->detach();
     next.nativeSession = QString::fromRawData(native.constData(), native.size());
     next.admission = QString::fromRawData(admission.constData(), admission.size());
-    next.fields[0].group = QString::fromRawData(group.constData(), group.size());
-    next.fields[0].name = QString::fromRawData(name.constData(), name.size());
+    next.fields[0].path = QString::fromRawData(seriesPath.constData(), seriesPath.size());
     next.fingerprint = QByteArray::fromRawData(fingerprint.constData(), fingerprint.size());
     enumRaw = QByteArray::fromHex("ffff"); enumName = QStringLiteral("NewMeaning");
     enumRaw.detach(); enumName.detach();
@@ -359,15 +356,14 @@ void rawDataOwnership(const QString& root)
         QString::fromRawData(enumName.constData(), enumName.size())}};
     CHECK(store.beginSession(next));
     CHECK(store.submit(frame(2, 2)) == RecordingStore::Submission::Queued);
-    native.fill(u'Y'); admission.fill(u'Y'); group.fill(u'Y'); name.fill(u'Y'); fingerprint.fill(char(0x66));
+    native.fill(u'Y'); admission.fill(u'Y'); seriesPath.fill(u'Y'); fingerprint.fill(char(0x66));
     enumRaw.fill(char(0)); enumName.fill(u'Y');
     blocker.query(QStringLiteral("COMMIT"));
     CHECK(store.stop() && terminal(store) && store.progress().committed == 2);
     CHECK(blocker.scalar(QStringLiteral("SELECT native FROM sessions WHERE run=? AND key=2"), {parameters.runId}).toString() == QStringLiteral("next-native"));
     CHECK(blocker.scalar(QStringLiteral("SELECT admission FROM sessions WHERE run=? AND key=2"), {parameters.runId}).toString() == QStringLiteral("next-admission"));
     CHECK(blocker.scalar(QStringLiteral("SELECT fingerprint FROM sessions WHERE run=? AND key=2"), {parameters.runId}).toByteArray() == QByteArray::fromHex("aabbccddeeff0011"));
-    CHECK(blocker.scalar(QStringLiteral("SELECT grp FROM fields WHERE run=? AND session=2 AND id=1"), {parameters.runId}).toString() == QStringLiteral("next.group"));
-    CHECK(blocker.scalar(QStringLiteral("SELECT name FROM fields WHERE run=? AND session=2 AND id=1"), {parameters.runId}).toString() == QStringLiteral("NextName"));
+    CHECK(blocker.scalar(QStringLiteral("SELECT path FROM fields WHERE run=? AND session=2 AND id=1"), {parameters.runId}).toString() == QStringLiteral("next\\.group/NextName"));
     CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=2 AND field=5"), {parameters.runId}).toString() == QStringLiteral("NewMeaning"));
     CHECK(blocker.scalar(QStringLiteral("SELECT name FROM enum_labels WHERE run=? AND session=1 AND field=5"), {parameters.runId}).toString() == QStringLiteral("FrozenFault"));
     auto invalidLabels = context(root);
@@ -377,12 +373,11 @@ void rawDataOwnership(const QString& root)
         {QByteArray::fromHex("ffff"), QStringLiteral("first")}, {QByteArray::fromHex("ffff"), QStringLiteral("duplicate")}};
     RecordingStore duplicateLabel; CHECK(!duplicateLabel.start(invalidLabels));
     auto excessive = context(root);
-    QString rawGroup(256, u'G'), rawName(256, u'N');
+    QString rawPath(512, u'P');
     excessive.initialSession.fields.clear();
     for (quint32 id = 1; id <= 4096; ++id)
-        excessive.initialSession.fields.push_back({id,
-            QString::fromRawData(rawGroup.constData(), rawGroup.size()),
-            QString::fromRawData(rawName.constData(), rawName.size()), RecordedScalar::U64, false});
+        excessive.initialSession.fields.push_back({id, QString::fromRawData(rawPath.constData(), rawPath.size()),
+                                                   RecordedScalar::U64, false});
     RecordingStore hugeRaw;
     CHECK(!hugeRaw.start(excessive) && hugeRaw.progress().state == RecordingStore::State::Failed);
 }
@@ -526,7 +521,7 @@ void refusals(const QString& root)
     }
     // Declared names can be small while retaining an excessive backing buffer.
     auto excessive = context(root);
-    excessive.initialSession.fields[0].group.reserve(1024 * 1024);
+    excessive.initialSession.fields[0].path.reserve(1024 * 1024);
     RecordingStore huge;
     CHECK(!huge.start(excessive) && huge.progress().state == RecordingStore::State::Failed);
 #ifndef Q_OS_WIN
@@ -542,29 +537,29 @@ void refusals(const QString& root)
 } // namespace
 
 // A value inside a struct or array Field is a series of its own: its key is
-// the endpoint | (1 + leaf ordinal) << 32, its member names it, and one
-// FieldRead may carry up to 32 of one Field's values.
+// the endpoint | (1 + leaf ordinal) << 32, its path names it to the member
+// ("device/Config.Gain"), and one FieldRead may carry up to 32 of one Field's
+// values.
 constexpr quint64 memberKey(quint32 endpoint, quint32 ordinal) { return endpoint | (quint64{ordinal} + 1) << 32; }
 void memberSeries(const QString& root)
 {
     auto parameters = context(root, QStringLiteral("devices/local_1/recordings/members.sqlite"));
     auto& fields = parameters.initialSession.fields;
-    fields = {{7, QStringLiteral("device"), QStringLiteral("Counter"), RecordedScalar::U32, false}};
-    RecordedField gain{memberKey(9, 0), QStringLiteral("device"), QStringLiteral("Config"), RecordedScalar::F32, false};
+    fields = {{7, QStringLiteral("device/Counter"), RecordedScalar::U32, false}};
+    RecordedField gain{memberKey(9, 0), QStringLiteral("device/Config.Gain"), RecordedScalar::F32, false};
     gain.endpoint = 9;
-    gain.member = QStringLiteral("Gain");
     RecordedField sample = gain;
     sample.id = memberKey(9, 5);
     sample.scalar = RecordedScalar::U16;
-    sample.member = QStringLiteral("Samples[3]");
+    sample.path = QStringLiteral("device/Config.Samples[3]");
     fields.push_back(gain);
     fields.push_back(sample);
-    // Refused: a value's key in the low range, a key naming another endpoint,
-    // a whole Field naming another endpoint.
+    // Refused: a series without a path, a key naming another endpoint, a
+    // whole Field naming another endpoint.
     for (int n = 0; n != 3; ++n) {
         auto wrong = session(5);
         wrong.fields = fields;
-        if (n == 0) wrong.fields[1].id = 9;
+        if (n == 0) wrong.fields[1].path.clear();
         if (n == 1) wrong.fields[1].endpoint = 8;
         if (n == 2) wrong.fields[0].endpoint = 8;
         auto refused = parameters;
@@ -610,8 +605,8 @@ void memberSeries(const QString& root)
     CHECK(store.stop());
     CHECK(terminal(store) && store.progress().state == RecordingStore::State::Finished);
     Database db(store.progress().databasePath);
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 5);
-    CHECK(db.scalar(QStringLiteral("SELECT member FROM fields WHERE id=?"), {qint64(gain.id)}).toString() == "Gain");
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 6);
+    CHECK(db.scalar(QStringLiteral("SELECT path FROM fields WHERE id=?"), {qint64(gain.id)}).toString() == "device/Config.Gain");
     // The Batch frame: one Field's values, operation 3.
     CHECK(db.scalar(QStringLiteral("SELECT operation FROM batches WHERE sequence=3")).toInt() == 3);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE sequence=3")).toInt() == 2);
@@ -622,13 +617,12 @@ void memberSeries(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT raw FROM samples WHERE field=?"), {qint64(gain.id)}).toByteArray() == oneAndHalf);
 }
 
-// Files written as version 1, 2 or 3 take the version 4 columns when next
-// recorded into: every old series is a whole Field, its endpoint its id. A
-// version 4 file keeps its tables and is marked version 5, which may hold a
-// Field of a Batch.
-void migrations(const QString& root)
+// A file of the older form (versions 1 to 5, whose series were named
+// "group.name") is not converted: recording into it is refused in words, and
+// the file stays as it was.
+void oldFiles(const QString& root)
 {
-    for (const int version : {1, 2, 3, 4}) {
+    for (const int version : {1, 2, 3, 4, 5}) {
         const auto relative = QStringLiteral("devices/local_1/recordings/v%1.sqlite").arg(version);
         RecordingStore first;
         CHECK(start(first, context(root, relative)));
@@ -637,29 +631,20 @@ void migrations(const QString& root)
         CHECK(terminal(first));
         const auto path = first.progress().databasePath;
         {
-            // Back to the older layout, as an older Client wrote it.
+            // Marked as an older Client marked it.
             Database db(path);
-            if (version < 4) {
-                db.query(QStringLiteral("ALTER TABLE fields DROP COLUMN member"));
-                db.query(QStringLiteral("ALTER TABLE fields DROP COLUMN endpoint"));
-            }
-            if (version == 1) {
-                db.query(QStringLiteral("DROP TABLE enum_labels"));
-                db.query(QStringLiteral("DROP TABLE enum_metadata"));
-            }
             db.query(QStringLiteral("PRAGMA user_version=%1").arg(version));
         }
+        const auto before = digest(path);
         RecordingStore second;
-        CHECK(start(second, context(root, relative)));
-        CHECK(second.submit(frame(1)) == RecordingStore::Submission::Queued);
-        CHECK(second.stop());
-        CHECK(terminal(second) && second.progress().state == RecordingStore::State::Finished);
+        CHECK(second.start(context(root, relative)));
+        CHECK(terminal(second) && second.progress().state == RecordingStore::State::Failed);
+        CHECK(second.progress().error.contains(QStringLiteral("old way")) &&
+              second.progress().error.contains(QStringLiteral("v%1.sqlite").arg(version)));
+        CHECK(!before.isEmpty() && digest(path) == before);
         Database db(path);
-        CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 5);
-        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields")).toInt() == 12);
-        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE endpoint=id AND member=''")).toInt() == 12);
-        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples")).toInt() == 12);
-        CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
+        CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == version);
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM runs")).toInt() == 1);
     }
 }
 
@@ -680,7 +665,7 @@ int main(int argc, char** argv)
     lifetime(project.path());
     refusals(project.path());
     memberSeries(project.path());
-    migrations(project.path());
+    oldFiles(project.path());
     QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
     CHECK(warnings == 0);
     QTextStream(stdout) << "recording-store: " << checks << " checks, " << failures << " failures, "

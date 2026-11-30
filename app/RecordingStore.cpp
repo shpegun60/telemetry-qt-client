@@ -24,9 +24,17 @@
 #include <variant>
 
 namespace telemetry_client {
+QString recordingOldPathsWords()
+{
+    return RecordingStore::tr("This recording names its values the old way (group.name) instead of by their full "
+                              "path, and is not read or converted. Record again to see these values here.");
+}
+
 namespace {
 constexpr qint64 maxMetadata = 1024 * 1024;
 constexpr int applicationId = 0x544c5231; // TLR1
+// A series' path: every group, the endpoint and the member, escaped.
+constexpr qsizetype maxPath = 2048;
 using Item = std::variant<RecordedSession, RecordedFrame>;
 
 int width(RecordedScalar scalar)
@@ -55,9 +63,7 @@ qint64 cost(const RecordedSession& session)
         !add(std::max(session.reason.size(), session.reason.capacity()), 2) ||
         !add(std::max(session.fields.size(), session.fields.capacity()), sizeof(RecordedField))) return maxMetadata + 1;
     for (const auto& field : session.fields) {
-        if (!add(std::max(field.group.size(), field.group.capacity()), 2) ||
-            !add(std::max(field.name.size(), field.name.capacity()), 2) ||
-            !add(std::max(field.member.size(), field.member.capacity()), 2) ||
+        if (!add(std::max(field.path.size(), field.path.capacity()), 2) ||
             !add(std::max(field.labels.size(), field.labels.capacity()), sizeof(RecordedEnumLabel))) return maxMetadata + 1;
         for (const auto& label : field.labels)
             if (!add(std::max(label.name.size(), label.name.capacity()), 2) ||
@@ -82,14 +88,12 @@ bool valid(const RecordedSession& session)
     QSet<quint64> ids;
     for (const auto& field : session.fields) {
         // A whole Field is its endpoint; a value inside one is keyed above
-        // 2^32, its low word the endpoint, and names its member.
-        const bool member = !field.member.isEmpty();
-        if (member ? field.id <= 0xffffffffu || quint32(field.id) != field.endpoint || field.member.size() > 1024 ||
-                         field.id >= (quint64{1} << 51)
-                   : field.id > 0xffffffffu || (field.endpoint != 0 && field.endpoint != field.id))
+        // 2^32, its low word the endpoint. Either is named by its path.
+        const bool member = field.id > 0xffffffffu;
+        if (member ? quint32(field.id) != field.endpoint || field.id >= (quint64{1} << 51)
+                   : field.endpoint != 0 && field.endpoint != field.id)
             return false;
-        if (field.group.size() > 256 || field.name.isEmpty() || field.name.size() > 256 ||
-            !width(field.scalar) || ids.contains(field.id) ||
+        if (field.path.isEmpty() || field.path.size() > maxPath || !width(field.scalar) || ids.contains(field.id) ||
             (field.enumeration && (field.scalar == RecordedScalar::Boolean ||
                 field.scalar == RecordedScalar::F32 || field.scalar == RecordedScalar::F64)))
             return false;
@@ -147,10 +151,9 @@ void freeze(RecordedSession& session)
     QVector<RecordedField> fields;
     fields.reserve(session.fields.size());
     for (const auto& field : session.fields) {
-        RecordedField copy{field.id, owned(field.group), owned(field.name), field.scalar, field.enumeration};
+        RecordedField copy{field.id, owned(field.path), field.scalar, field.enumeration};
         copy.labelsComplete = field.labelsComplete;
-        copy.member = owned(field.member);
-        copy.endpoint = copy.member.isEmpty() ? quint32(field.id) : field.endpoint;
+        copy.endpoint = field.id > 0xffffffffu ? field.endpoint : quint32(field.id);
         for (const auto& label : field.labels)
             copy.labels.push_back({QByteArray(label.raw.constData(), label.raw.size()), owned(label.name)});
         fields.push_back(std::move(copy));
@@ -241,10 +244,10 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session,
             session.utcMs, session.monotonicNs});
     for (const auto& field : session.fields) {
         const auto id = qint64(field.id);
-        sql.query(QStringLiteral("INSERT INTO fields(run,session,id,grp,name,enumeration,scalar,width,endpoint,member) "
-                                 "VALUES(?,?,?,?,?,?,?,?,?,?)"),
-            {run, session.key, id, field.group.isNull() ? QStringLiteral("") : field.group, field.name, int(field.enumeration),
-                int(field.scalar), width(field.scalar), qint64(field.endpoint), field.member.isNull() ? QStringLiteral("") : field.member});
+        sql.query(QStringLiteral("INSERT INTO fields(run,session,id,path,enumeration,scalar,width,endpoint) "
+                                 "VALUES(?,?,?,?,?,?,?,?)"),
+            {run, session.key, id, field.path, int(field.enumeration), int(field.scalar), width(field.scalar),
+                qint64(field.endpoint)});
         widths.insert({qint64(session.key), id}, width(field.scalar));
         if (field.enumeration) {
             sql.query(QStringLiteral("INSERT INTO enum_metadata VALUES(?,?,?,?)"),
@@ -497,10 +500,17 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
             if (!db.open()) Sql::fail(db.lastError());
             Sql sql(db);
             const auto version = sql.scalar(QStringLiteral("PRAGMA user_version")).toInt();
-            if (version == 0 && sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() == 0) {
+            const auto application = sql.scalar(QStringLiteral("PRAGMA application_id")).toInt();
+            if (version == 0 && application == 0) {
                 if (sql.scalar(QStringLiteral("SELECT count(*) FROM sqlite_master WHERE name NOT GLOB 'sqlite_*'")).toInt())
                     Sql::fail(QStringLiteral("Refusing an unrelated database without a recording version."));
-            } else if (version < 1 || version > 5 || sql.scalar(QStringLiteral("PRAGMA application_id")).toInt() != applicationId) {
+            } else if (application == applicationId && version >= 1 && version < recordingVersion) {
+                // Nothing old is converted: a recording of the older form stays
+                // as it is, and a new one needs a file of its own.
+                Sql::fail(RecordingStore::tr("%1 names its values the old way (group.name) instead of by their "
+                                             "full path and is not converted. Move it out of the project to record.")
+                              .arg(QFileInfo(path).fileName()));
+            } else if (version != recordingVersion || application != applicationId) {
                 Sql::fail(QStringLiteral("Unsupported recording database format."));
             }
             // Validate ownership before this persistent pragma can modify an
@@ -509,54 +519,23 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 Sql::fail(QStringLiteral("SQLite did not enable WAL recording."));
             sql.query(QStringLiteral("PRAGMA synchronous=FULL"));
             sql.query(QStringLiteral("PRAGMA foreign_keys=ON"));
+            // Version 6: each series is named by its full path. Operation 3
+            // in batches is a Field of a Batch (WL-6).
             if (version == 0) {
                 sql.begin();
                 for (const auto* statement : {
                     "CREATE TABLE runs(id TEXT PRIMARY KEY,source TEXT NOT NULL,confidence TEXT NOT NULL,utc INTEGER NOT NULL,origin_ns INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT)",
                     "CREATE TABLE sessions(run TEXT NOT NULL,key INTEGER NOT NULL,native TEXT NOT NULL,admission TEXT NOT NULL,fingerprint BLOB NOT NULL,utc INTEGER NOT NULL,mono_ns INTEGER NOT NULL,PRIMARY KEY(run,key),FOREIGN KEY(run) REFERENCES runs(id))",
-                    "CREATE TABLE fields(run TEXT NOT NULL,session INTEGER NOT NULL,id INTEGER NOT NULL,grp TEXT NOT NULL,name TEXT NOT NULL,enumeration INTEGER NOT NULL,scalar INTEGER NOT NULL,width INTEGER NOT NULL CHECK(width IN(1,2,4,8)),PRIMARY KEY(run,session,id),FOREIGN KEY(run,session) REFERENCES sessions(run,key))",
+                    "CREATE TABLE fields(run TEXT NOT NULL,session INTEGER NOT NULL,id INTEGER NOT NULL,path TEXT NOT NULL,enumeration INTEGER NOT NULL,scalar INTEGER NOT NULL,width INTEGER NOT NULL CHECK(width IN(1,2,4,8)),endpoint INTEGER NOT NULL,PRIMARY KEY(run,session,id),FOREIGN KEY(run,session) REFERENCES sessions(run,key))",
                     "CREATE TABLE batches(run TEXT NOT NULL,sequence INTEGER NOT NULL,session INTEGER NOT NULL,cycle INTEGER NOT NULL,portion INTEGER NOT NULL,start_ns INTEGER NOT NULL,end_ns INTEGER NOT NULL,utc INTEGER NOT NULL,status INTEGER NOT NULL,dispatch INTEGER NOT NULL,endpoint_status INTEGER NOT NULL,codec INTEGER NOT NULL,value_status INTEGER NOT NULL,operation INTEGER NOT NULL,disposition INTEGER NOT NULL,PRIMARY KEY(run,sequence),FOREIGN KEY(run,session) REFERENCES sessions(run,key))",
                     "CREATE TABLE samples(run TEXT NOT NULL,sequence INTEGER NOT NULL,ordinal INTEGER NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,mono_ns INTEGER NOT NULL,status INTEGER NOT NULL,value_status INTEGER NOT NULL,raw BLOB CHECK(raw IS NULL OR length(raw) IN(1,2,4,8)),PRIMARY KEY(run,sequence,ordinal),FOREIGN KEY(run,sequence) REFERENCES batches(run,sequence),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))",
                     "CREATE INDEX sample_time ON samples(run,session,field,mono_ns,sequence)",
-                    "CREATE TABLE events(id INTEGER PRIMARY KEY,run TEXT NOT NULL,session INTEGER,sequence INTEGER,kind TEXT NOT NULL,reason TEXT NOT NULL,FOREIGN KEY(run) REFERENCES runs(id))"})
+                    "CREATE TABLE events(id INTEGER PRIMARY KEY,run TEXT NOT NULL,session INTEGER,sequence INTEGER,kind TEXT NOT NULL,reason TEXT NOT NULL,FOREIGN KEY(run) REFERENCES runs(id))",
+                    "CREATE TABLE enum_metadata(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,complete INTEGER NOT NULL CHECK(complete IN(0,1)),PRIMARY KEY(run,session,field),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))",
+                    "CREATE TABLE enum_labels(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal>=0 AND ordinal<256),raw BLOB NOT NULL CHECK(length(raw) IN(1,2,4,8)),name TEXT NOT NULL,PRIMARY KEY(run,session,field,ordinal),UNIQUE(run,session,field,raw),FOREIGN KEY(run,session,field) REFERENCES enum_metadata(run,session,field))"})
                     sql.query(QLatin1String(statement));
                 sql.query(QStringLiteral("PRAGMA application_id=%1").arg(applicationId));
-                sql.query(QStringLiteral("PRAGMA user_version=1"));
-                sql.commit();
-            }
-            if (version < 2) {
-                // Add immutable presentation facts, leaving all recorded raw
-                // samples untouched. Old v1 sessions have no dictionary.
-                sql.begin();
-                sql.query(QStringLiteral("CREATE TABLE enum_metadata(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,complete INTEGER NOT NULL CHECK(complete IN(0,1)),PRIMARY KEY(run,session,field),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))"));
-                sql.query(QStringLiteral("CREATE TABLE enum_labels(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,ordinal INTEGER NOT NULL CHECK(ordinal>=0 AND ordinal<256),raw BLOB NOT NULL CHECK(length(raw) IN(1,2,4,8)),name TEXT NOT NULL,PRIMARY KEY(run,session,field,ordinal),UNIQUE(run,session,field,raw),FOREIGN KEY(run,session,field) REFERENCES enum_metadata(run,session,field))"));
-                sql.query(QStringLiteral("PRAGMA user_version=2"));
-                sql.commit();
-            }
-            // Version 3 only added the indexes below (some development builds
-            // wrote it); version 4 names each series' endpoint and member, so a
-            // value inside a struct or array Field is a series of its own. Old
-            // rows are whole Fields: their endpoint is their id.
-            if (version < 4) {
-                sql.begin();
-                QStringList columns;
-                auto info = sql.query(QStringLiteral("PRAGMA table_info(fields)"));
-                while (info.next()) columns.push_back(info.value(1).toString());
-                if (columns.join(u',') != u"run,session,id,grp,name,enumeration,scalar,width")
-                    Sql::fail(QStringLiteral("The recording's fields table is not version 1's."));
-                sql.query(QStringLiteral("ALTER TABLE fields ADD COLUMN endpoint INTEGER NOT NULL DEFAULT 0"));
-                sql.query(QStringLiteral("ALTER TABLE fields ADD COLUMN member TEXT NOT NULL DEFAULT ''"));
-                sql.query(QStringLiteral("UPDATE fields SET endpoint=id"));
-                sql.query(QStringLiteral("PRAGMA user_version=4"));
-                sql.commit();
-            }
-            // Version 5 may hold operation 3, a Field of a Batch (WL-6). The
-            // tables are version 4's; a Client that knows only FieldRead and
-            // ReadMany refuses the file by its version instead of failing on
-            // a row.
-            if (version < 5) {
-                sql.begin();
-                sql.query(QStringLiteral("PRAGMA user_version=5"));
+                sql.query(QStringLiteral("PRAGMA user_version=%1").arg(recordingVersion));
                 sql.commit();
             }
             // Indexes, made on every open and never a new version: a Client

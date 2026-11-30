@@ -133,8 +133,8 @@ int main(int argc, char** argv)
     check(checks::waitHistory([&] { return QGuiApplication::focusWindow() == window; }), "Native window has keyboard focus");
 
     // + Value, four times: two numbers and two states.
-    const QStringList chosen{QStringLiteral("measure.Signal 01"), QStringLiteral("measure.Signal 02"), QStringLiteral("measure.Ready"),
-                             QStringLiteral("measure.Mode")};
+    const QStringList chosen{QStringLiteral("measure/Signal 01"), QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Ready"),
+                             QStringLiteral("measure/Mode")};
     for (const auto& path : chosen) {
         check(click(window, item(window, QStringLiteral("trendAddValue"))) &&
                   checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) != nullptr; }),
@@ -174,7 +174,7 @@ int main(int argc, char** argv)
     QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, at(5));
     check(checks::waitHistory([&] { return view->property("endShown").toBool(); }), "Shift and a click pin the end");
     check(checks::waitHistory([&] {
-              auto* delta = chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipDelta"));
+              auto* delta = chipPart(window, QStringLiteral("measure/Signal 01"), QStringLiteral("plotChipDelta"));
               return delta && delta->property("text").toString() == QStringLiteral("Δ +3");
           }),
           "The chip gives the difference from the reference");
@@ -185,11 +185,11 @@ int main(int argc, char** argv)
     check(range && checks::waitHistory([&] { return range->property("text").toString().startsWith(QStringLiteral("Reference to end")); }),
           "Measure measures from the reference to the end");
     QVariantMap stats;
-    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure.Signal 01")));
+    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure/Signal 01")));
     check(stats.value("count").toInt() == 4 && stats.value("min").toDouble() == 12 && stats.value("max").toDouble() == 15 &&
               stats.value("mean").toDouble() == 13.5,
           "Its statistics come from the readings as recorded");
-    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure.Signal 02")));
+    QMetaObject::invokeMethod(view, "statistics", Q_RETURN_ARG(QVariantMap, stats), Q_ARG(QString, QStringLiteral("measure/Signal 02")));
     check(stats.value("count").toInt() == 2 && stats.value("failed").toInt() == 1, "A failed read counts as failed, not as a number");
     check(window->grabWindow().save(prefix + QStringLiteral("-measure.png")), "Measure screenshot saved");
 
@@ -197,8 +197,8 @@ int main(int argc, char** argv)
     view->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
     const auto copied = QGuiApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    check(copied.size() == 5 && copied.first() == QStringLiteral("Time of day\tSeconds from start\tmeasure.Signal 01\tmeasure.Signal 02\t"
-                                                                 "measure.Ready\tmeasure.Mode"),
+    check(copied.size() == 5 && copied.first() == QStringLiteral("Time of day\tSeconds from start\tmeasure/Signal 01\tmeasure/Signal 02\t"
+                                                                 "measure/Ready\tmeasure/Mode"),
           "Copy values: the range's readings, a row per time, with tabs");
     check(copied.size() == 5 && copied[1].endsWith(QStringLiteral("\tfalse\tFault")) && copied[2].contains(QStringLiteral("\t23\t")),
           "States in words, numbers as read");
@@ -207,7 +207,7 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(plot, "saveValuesTo", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, QUrl::fromLocalFile(csv)));
     QFile written(csv);
     check(saved.toBool() && written.open(QIODevice::ReadOnly) &&
-              written.readAll().startsWith("Time of day,Seconds from start,measure.Signal 01,measure.Signal 02"),
+              written.readAll().startsWith("Time of day,Seconds from start,measure/Signal 01,measure/Signal 02"),
           "Save values as CSV writes the range");
     QTest::keyClick(window, Qt::Key_M);
     QTest::keyClick(window, Qt::Key_Escape);
@@ -244,7 +244,7 @@ int main(int argc, char** argv)
     QTest::mouseMove(window, QPoint(2, 2));
 
     // The curve dialog: colour, k and b, for display only.
-    check(click(window, chipPart(window, QStringLiteral("measure.Signal 01"), QStringLiteral("plotChipSettings"))) &&
+    check(click(window, chipPart(window, QStringLiteral("measure/Signal 01"), QStringLiteral("plotChipSettings"))) &&
               checks::waitHistory([&] { return item(window, QStringLiteral("plotCurveMultiplier")) != nullptr; }),
           "The chip's colour mark opens the curve dialog");
     auto* multiplier = item(window, QStringLiteral("plotCurveMultiplier"));
@@ -254,10 +254,10 @@ int main(int argc, char** argv)
         offset->setProperty("text", QStringLiteral("-5"));
     }
     check(click(window, item(window, QStringLiteral("plotCurveApply"))) &&
-              checks::waitHistory([&] { return history.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 2; }),
+              checks::waitHistory([&] { return history.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2; }),
           "Apply draws the curve as 2 x reading - 5");
-    check(history.watchTraces().offset(QStringLiteral("measure.Signal 01")) == -5 &&
-              history.watchTraces().readings(QStringLiteral("measure.Signal 01"))->front().value == 11,
+    check(history.watchTraces().offset(QStringLiteral("measure/Signal 01")) == -5 &&
+              history.watchTraces().readings(QStringLiteral("measure/Signal 01"))->front().value == 11,
           "The readings stay as recorded");
     // Points.
     history.watchTraces().setShowPoints(true);
@@ -271,7 +271,7 @@ int main(int argc, char** argv)
           "The axis switches to the time of day, and the Trend keeps it");
     check(window->grabWindow().save(prefix + QStringLiteral("-analysis.png")), "Analysis screenshot saved");
     // ×: off the Trend, the recording unchanged.
-    check(click(window, chipPart(window, QStringLiteral("measure.Signal 02"), QStringLiteral("plotChipRemove"))) &&
+    check(click(window, chipPart(window, QStringLiteral("measure/Signal 02"), QStringLiteral("plotChipRemove"))) &&
               checks::waitHistory([&] { return history.watchTraces().plotted().size() == 3; }),
           "× takes a curve off the Trend");
 
@@ -283,7 +283,7 @@ int main(int argc, char** argv)
     RecordedTraces reopened(&project);
     check(reopened.restore(savedState) &&
               checks::waitHistory([&] { return !reopened.busy() && !reopened.loading() && reopened.watchTraces().plotted().size() == 3; }) &&
-              reopened.capture() == savedState && reopened.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 2 &&
+              reopened.capture() == savedState && reopened.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 &&
               !reopened.fromStart(),
           "The saved Trend restores from the recording after the window closes");
     check(warnings.count() == 0, "No Qt, QML or SQL warning");

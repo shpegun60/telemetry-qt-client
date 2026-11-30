@@ -15,21 +15,33 @@ the worker boundary. Metadata made with `fromRawData` is copied explicitly.
 The database, its WAL/SHM and ownership lock live together under
 `devices/<source-token>/recordings/<name>.sqlite` in the project. Linked path
 components and linked sidecars are refused. Existing unrelated databases are
-refused. The application id is `TLR1`, schema version 4. The readonly reader
-also accepts versions 1 to 3. Starting an explicit new recording in an existing
-v1 database transactionally adds enum metadata tables; previous raw samples and
-admissions remain unchanged and their missing dictionaries stay unavailable.
+refused. The application id is `TLR1`, schema version 6, the only version the
+writer and the reader take.
 
-Version 4 (S3-A, November 2026) records a value inside a struct or array Field
-as a series of its own. `fields` gains `endpoint` (the Field's id) and `member`
-(`Gain`, `Samples[3]`, `Phase[2].Offset`); `fields.id`, `samples.field` and the
-enum tables hold the series key: a whole Field's id, or the Watchlist's key for
-a value, `endpoint | (1 + leaf ordinal) << 32`. A new run in a version 1, 2 or
-3 file adds the two columns in one transaction and sets `endpoint` to `id`,
-`member` to empty: every old series is a whole Field, and no sample is
-rewritten. Version 3 only ever added the indexes below (some development builds
-wrote it). One FieldRead batch may hold up to 32 values of one Field. A Client
-older than this refuses a version 4 file. A session's event names why it began: `admission` when
+**Version 6 (DT-2, 30 November 2026): a series is named by its full path.**
+`fields` holds `run, session, id, path, enumeration, scalar, width, endpoint`.
+`path` is the series' path in the one path grammar, the text the Watchlist
+names the row by and the live Plot keys its curve by: every group, the
+endpoint, then the member, a name's own `/ . [ ] \` escaped -
+`measure/Voltage`, `device/Config.Gain`, `demo/adc/channel1/Samples[3]`.
+Trend keys a recorded curve by it (`RecordedTraces::pathOf`), so a curve of
+the live Plot and its history are the same name. `fields.id`, `samples.field`
+and the enum tables hold the series key: a whole Field's id, or the
+Watchlist's key for a value inside a struct or array Field,
+`endpoint | (1 + leaf ordinal) << 32` (its low word is `endpoint`). One
+FieldRead may hold up to 32 values of one Field; operation 3 in `batches` is
+one Field of a Batch (WL-6).
+
+**Versions 1 to 5 are not read and not converted.** They named a series
+`group.name` with the leaf group only (and a `member` column from version 4),
+which cannot say where a Field of a nested group lies. No project uses the
+recording yet, so nothing old is carried over (the owner, 30 November 2026):
+the reader answers such a file with `HistoryResult::oldPaths` and the words
+"This recording names its values the old way (group.name) instead of by their
+full path, and is not read or converted. Record again to see these values
+here.", which Trend shows as they are; the writer refuses to add a run to it,
+naming the file, and leaves it as it was. A Client of this version refuses any
+other version as unsupported. A session's event names why it began: `admission` when
 a device was admitted, `watchlist` when the Watchlist changed while recording
 (each read is filed under the session of the list it was planned from, so no
 sample names a field its session lacks; a change undone before the next read

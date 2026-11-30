@@ -204,21 +204,21 @@ int main(int argc, char** argv)
     auto* list = item(window, QStringLiteral("trendValues"));
     check(filter && list && await([&] { return list->property("count").toInt() == 1; }), "The filter narrows the values");
     check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
-              await([&] { return history.watchTraces().isPlotted(QStringLiteral("measure.Signal 01")); }),
+              await([&] { return history.watchTraces().isPlotted(QStringLiteral("measure/Signal 01")); }),
           "A tick plots the value");
     QTest::keyClick(window, Qt::Key_Escape);
-    check(history.add(QStringLiteral("measure.Ready")).isEmpty() &&
+    check(history.add(QStringLiteral("measure/Ready")).isEmpty() &&
               await([&] { return !history.loading() && view->property("laneLabels").toStringList() == QStringList{QStringLiteral("Ready")}; }),
           "A bool is drawn in a lane of its own");
     check(await([&] { return view->isVisible() && view->property("drawnCurves").toInt() == 2; }), "Both are drawn from the recording");
-    check(await([&] { return chipValue(window, QStringLiteral("measure.Ready")) == QStringLiteral("false"); }),
+    check(await([&] { return chipValue(window, QStringLiteral("measure/Ready")) == QStringLiteral("false"); }),
           "A bool's chip says its state in words, never \"not read\"");
-    std::printf("ready chip: %s, watched %d\n", qPrintable(chipValue(window, QStringLiteral("measure.Ready"))),
-                int(history.watchTraces().watched(QStringLiteral("measure.Ready"))));
+    std::printf("ready chip: %s, watched %d\n", qPrintable(chipValue(window, QStringLiteral("measure/Ready"))),
+                int(history.watchTraces().watched(QStringLiteral("measure/Ready"))));
     auto* axis = item(window, QStringLiteral("plotTimeTitle"));
     check(axis && axis->property("text").toString().startsWith(QStringLiteral("From run start (s)")),
           "The axis counts from the run's start");
-    check(await([&] { return chipValue(window, QStringLiteral("measure.Signal 01")) == QStringLiteral("16"); }),
+    check(await([&] { return chipValue(window, QStringLiteral("measure/Signal 01")) == QStringLiteral("16"); }),
           "The chip gives the reading at the right edge");
     // The cursor: from the run's start, then the time of day.
     const auto area = view->property("plotArea").toRectF();
@@ -257,8 +257,8 @@ int main(int argc, char** argv)
               click(window, item(window, QStringLiteral("trendRun_0"))) &&
               await([&] { return history.runIndex() == 0 && !history.loading(); }),
           "Another run is chosen from its row");
-    check(history.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")} &&
-              await([&] { return history.watchTraces().count(QStringLiteral("measure.Signal 01")) == 1; }),
+    check(history.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
+              await([&] { return history.watchTraces().count(QStringLiteral("measure/Signal 01")) == 1; }),
           "The value it recorded stays plotted; the one it did not leaves");
     check(await([&] { return picker->property("text").toString() == history.run().value("label").toString(); }),
           "The picker says the new run");
@@ -277,7 +277,7 @@ int main(int argc, char** argv)
         QObject::disconnect(link);
     }
     history.selectRun(first);
-    history.add(QStringLiteral("measure.Ready"));
+    history.add(QStringLiteral("measure/Ready"));
     await([&] { return !history.loading(); });
 
     // + Value > From another run...: another run, then its values, plotted beside
@@ -301,17 +301,17 @@ int main(int argc, char** argv)
                                      item(window, QStringLiteral("trendValues"))->property("count").toInt() == 1; }),
               "A run is chosen: its values");
         const auto suffix = QDateTime::fromMSecsSinceEpoch(21000).toString(QStringLiteral("HH:mm:ss"));
-        const auto key = QStringLiteral("measure.Signal 01 \u00b7 ") + suffix;
+        const auto key = QStringLiteral("measure/Signal 01 \u00b7 ") + suffix;
         check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
                   await([&] { return history.watchTraces().isPlotted(key) && !history.loading(); }),
               "A tick plots the other run's value");
         QTest::keyClick(window, Qt::Key_Escape);
         check(await([&] { return chipValue(window, key) == QStringLiteral("11"); }) &&
-                  history.watchTraces().colorIndex(key) != history.watchTraces().colorIndex(QStringLiteral("measure.Signal 01")),
+                  history.watchTraces().colorIndex(key) != history.watchTraces().colorIndex(QStringLiteral("measure/Signal 01")),
               "Its chip carries the run's start as a suffix, with a colour of its own, and reads its value");
         check(await([&] { return view->property("drawnCurves").toInt() == 3; }), "All three are drawn");
         // Lined up on the start: the same seconds. At its own time of day: 20 s on.
-        const auto* mine = history.watchTraces().readings(QStringLiteral("measure.Signal 01"));
+        const auto* mine = history.watchTraces().readings(QStringLiteral("measure/Signal 01"));
         const auto* theirs = history.watchTraces().readings(key);
         check(mine && theirs && !theirs->empty() && history.fromStart() &&
                   theirs->front().ns - history.watchTraces().anchor().monotonicNs == 1'000'000'000,
