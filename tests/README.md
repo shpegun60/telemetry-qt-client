@@ -115,7 +115,10 @@ with mouse and key events.
   needs Qt's private QML header, for the checks only.
 - The Python drivers `check_watchlist.py`, `check_watchlist_batch.py`,
   `check_batch.py` and `check_process_lifecycle.py` start the windowless device,
-  then this executable against it.
+  then this executable against it. `check_process_lifecycle.py` without
+  `--batch` starts it with `--no-read-many`: the Command's lifecycle runs on a
+  device that reads one Field per request and binds its session with its first
+  TEQ1 request, the Batch's on one with ReadMany and Batch.
 - `measure_watchlist.py` (WL-6) measures the Watchlist at 32, 256 and 1024
   values, scalars or mixed, at 1 s, 250 ms and continuously, through
   `--watch-measure` against the device's `--watch-load` profile, and writes
