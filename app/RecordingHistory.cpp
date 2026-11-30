@@ -94,17 +94,21 @@ QString checkedPath(const HistoryRequest& request)
         if (linkedComponent(path + QLatin1String(suffix))) fail(QStringLiteral("A SQLite history sidecar is linked."));
     return path;
 }
+// The code a recording of the older form fails with (HistoryResult::oldPaths).
+const auto oldPathsCode = QStringLiteral("old-paths");
 int schema(QSqlDatabase& db)
 {
     const int version = scalar(db, QStringLiteral("PRAGMA user_version")).toInt();
-    if (scalar(db, QStringLiteral("PRAGMA application_id")).toInt() != applicationId ||
-        version < 1 || version > 5)
+    const bool ours = scalar(db, QStringLiteral("PRAGMA application_id")).toInt() == applicationId;
+    // Versions 1 to 5 named a series "group.name": not read, not converted.
+    if (ours && version >= 1 && version < recordingVersion)
+        throw ReadFailure(recordingOldPathsWords(), oldPathsCode);
+    if (!ours || version != recordingVersion)
         fail(QStringLiteral("Unsupported history database application/version."));
     const std::pair<const char*, const char*> tables[] = {
         {"runs", "id,source,confidence,utc,origin_ns,state,reason"},
         {"sessions", "run,key,native,admission,fingerprint,utc,mono_ns"},
-        {"fields", version >= 4 ? "run,session,id,grp,name,enumeration,scalar,width,endpoint,member"
-                                : "run,session,id,grp,name,enumeration,scalar,width"},
+        {"fields", "run,session,id,path,enumeration,scalar,width,endpoint"},
         {"batches", "run,sequence,session,cycle,portion,start_ns,end_ns,utc,status,dispatch,endpoint_status,codec,value_status,operation,disposition"},
         {"samples", "run,sequence,ordinal,session,field,mono_ns,status,value_status,raw"},
         {"events", "id,run,session,sequence,kind,reason"}};
@@ -114,23 +118,20 @@ int schema(QSqlDatabase& db)
         QStringList columns;
         auto info = sql(db, QStringLiteral("PRAGMA table_info(%1)").arg(QLatin1String(table)));
         while (info.next()) columns.push_back(info.value(1).toString());
-        if (columns.join(u',') != QLatin1String(expected)) fail(QStringLiteral("The recording schema columns do not match version 1."));
+        if (columns.join(u',') != QLatin1String(expected)) fail(QStringLiteral("The recording schema columns do not match version 6."));
     }
-    if (version >= 2) {
-        for (const auto& [table, expected] : std::array{
-                 std::pair{"enum_metadata", "run,session,field,complete"},
-                 std::pair{"enum_labels", "run,session,field,ordinal,raw,name"}}) {
-            if (scalar(db, QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?"), {QLatin1String(table)}).toInt() != 1)
-                fail(QStringLiteral("The recording enum metadata schema is incomplete."));
-            QStringList columns;
-            auto info = sql(db, QStringLiteral("PRAGMA table_info(%1)").arg(QLatin1String(table)));
-            while (info.next()) columns.push_back(info.value(1).toString());
-            if (columns.join(u',') != QLatin1String(expected))
-                fail(QStringLiteral("The recording enum metadata columns do not match version 2."));
-        }
+    for (const auto& [table, expected] : std::array{
+             std::pair{"enum_metadata", "run,session,field,complete"},
+             std::pair{"enum_labels", "run,session,field,ordinal,raw,name"}}) {
+        if (scalar(db, QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?"), {QLatin1String(table)}).toInt() != 1)
+            fail(QStringLiteral("The recording enum metadata schema is incomplete."));
+        QStringList columns;
+        auto info = sql(db, QStringLiteral("PRAGMA table_info(%1)").arg(QLatin1String(table)));
+        while (info.next()) columns.push_back(info.value(1).toString());
+        if (columns.join(u',') != QLatin1String(expected))
+            fail(QStringLiteral("The recording enum metadata columns do not match version 6."));
     }
-    // The samples' primary key, which a page's gap lookup names: every
-    // version's samples table declares it.
+    // The samples' primary key, which a page's gap lookup names.
     QStringList key;
     auto keyInfo = sql(db, QStringLiteral("PRAGMA index_info(sqlite_autoindex_samples_1)"));
     while (keyInfo.next()) key.push_back(keyInfo.value(2).toString());
@@ -147,55 +148,50 @@ int width(RecordedScalar value)
     }
     return 0;
 }
-// Before version 4 every series is a whole Field: its endpoint is its id.
-QString seriesSql(int version)
+QString seriesSql()
 {
     return QStringLiteral(
-        "SELECT f.run,f.session,f.id,r.source,r.confidence,s.native,s.admission,s.fingerprint,f.grp,f.name,f.enumeration,f.scalar,f.width,r.origin_ns,"
+        "SELECT f.run,f.session,f.id,r.source,r.confidence,s.native,s.admission,s.fingerprint,f.path,f.enumeration,f.scalar,f.width,r.origin_ns,"
         "(SELECT min(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),"
-        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),%1,"
+        "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),f.endpoint,"
         "r.utc,r.state,s.utc,s.mono_ns "
-        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ")
-        .arg(version >= 4 ? QStringLiteral("f.endpoint,f.member AS mbr") : QStringLiteral("f.id,'' AS mbr"));
+        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ");
 }
-HistorySeries series(QSqlQuery& query, int version)
+HistorySeries series(QSqlQuery& query)
 {
     HistorySeries result;
     result.runId = query.value(0).toString(); result.session = query.value(1).toLongLong();
     bool validField = false, validEndpoint = false;
     const auto field = query.value(2).toLongLong(&validField);
-    const auto endpoint = query.value(16).toLongLong(&validEndpoint);
-    result.member = query.value(17).toString();
-    // A whole Field is its endpoint; a value inside one (version 4) is keyed
-    // above 2^32 with its endpoint in the low word, and names its member.
+    const auto endpoint = query.value(15).toLongLong(&validEndpoint);
+    // A whole Field is its endpoint; a value inside one is keyed above 2^32
+    // with its endpoint in the low word.
     const bool identity = validField && validEndpoint && field >= 0 && field < (qint64{1} << 51) &&
         endpoint >= 0 && endpoint <= qint64(std::numeric_limits<quint32>::max()) &&
-        (result.member.isEmpty() ? field == endpoint && field <= qint64(std::numeric_limits<quint32>::max())
-                                 : version >= 4 && field > qint64(std::numeric_limits<quint32>::max()) &&
-                                       quint32(field) == quint32(endpoint) && result.member.size() <= 1024);
+        (field <= qint64(std::numeric_limits<quint32>::max()) ? field == endpoint : quint32(field) == quint32(endpoint));
     if (!identity || result.session <= 0 || QUuid::fromString(result.runId).isNull())
         fail(QStringLiteral("Invalid recording series identity."));
     result.field = field;
     result.endpoint = quint32(endpoint);
     result.sourceId = query.value(3).toString(); result.sourceConfidence = query.value(4).toString();
     result.nativeSession = query.value(5).toString(); result.admission = query.value(6).toString();
-    result.fingerprint = query.value(7).toByteArray(); result.group = query.value(8).toString(); result.name = query.value(9).toString();
-    const int enumeration = query.value(10).toInt(), scalarCode = query.value(11).toInt();
+    result.fingerprint = query.value(7).toByteArray(); result.path = query.value(8).toString();
+    const int enumeration = query.value(9).toInt(), scalarCode = query.value(10).toInt();
     if (scalarCode < int(RecordedScalar::Boolean) || scalarCode > int(RecordedScalar::F64))
         fail(QStringLiteral("Unknown recording scalar code."));
-    result.enumeration = enumeration == 1; result.scalar = RecordedScalar(scalarCode); result.width = query.value(12).toInt();
-    result.runMonotonicOriginNs = query.value(13).toLongLong();
-    result.runUtcMs = query.value(18).toLongLong();
-    result.runState = query.value(19).toString().left(32);
-    result.sessionUtcMs = query.value(20).toLongLong();
-    result.sessionMonotonicNs = query.value(21).toLongLong();
-    result.hasSamples = !query.value(14).isNull();
-    if (result.hasSamples) { result.firstSampleNs = query.value(14).toLongLong(); result.lastSampleNs = query.value(15).toLongLong(); }
+    result.enumeration = enumeration == 1; result.scalar = RecordedScalar(scalarCode); result.width = query.value(11).toInt();
+    result.runMonotonicOriginNs = query.value(12).toLongLong();
+    result.runUtcMs = query.value(16).toLongLong();
+    result.runState = query.value(17).toString().left(32);
+    result.sessionUtcMs = query.value(18).toLongLong();
+    result.sessionMonotonicNs = query.value(19).toLongLong();
+    result.hasSamples = !query.value(13).isNull();
+    if (result.hasSamples) { result.firstSampleNs = query.value(13).toLongLong(); result.lastSampleNs = query.value(14).toLongLong(); }
     if (result.sourceId.isEmpty() || result.sourceId.size() > 256 ||
         (result.sourceConfidence != u"device" && result.sourceConfidence != u"connection-local") ||
         result.nativeSession.isEmpty() || result.nativeSession.size() > 128 || result.admission.isEmpty() || result.admission.size() > 128 ||
-        result.fingerprint.isEmpty() || result.fingerprint.size() > 64 || result.group.size() > 256 ||
-        result.name.isEmpty() || result.name.size() > 256 || (enumeration != 0 && enumeration != 1) ||
+        result.fingerprint.isEmpty() || result.fingerprint.size() > 64 ||
+        result.path.isEmpty() || result.path.size() > 2048 || (enumeration != 0 && enumeration != 1) ||
         result.runMonotonicOriginNs < 0 || result.runUtcMs < 0 || result.sessionUtcMs < 0 || result.sessionMonotonicNs < 0 ||
         result.runState.isEmpty() ||
         (result.hasSamples && (result.firstSampleNs < 0 || result.lastSampleNs < result.firstSampleNs)) ||
@@ -204,22 +200,20 @@ HistorySeries series(QSqlQuery& query, int version)
         fail(QStringLiteral("Invalid recording field metadata."));
     return result;
 }
-HistorySeries series(QSqlDatabase& db, const HistoryRequest& request, int version)
+HistorySeries series(QSqlDatabase& db, const HistoryRequest& request)
 {
-    auto query = sql(db, seriesSql(version) + QStringLiteral("WHERE f.run=? AND f.session=? AND f.id=?"),
+    auto query = sql(db, seriesSql() + QStringLiteral("WHERE f.run=? AND f.session=? AND f.id=?"),
         {request.runId, request.session, request.field});
     if (!query.next()) fail(QStringLiteral("The requested run/session/field does not exist."));
-    auto result = series(query, version);
+    auto result = series(query);
     if (query.next()) fail(QStringLiteral("The recording field identity is ambiguous."));
     return result;
 }
-void enumLabels(QSqlDatabase& db, HistorySeries& definition, int version)
+void enumLabels(QSqlDatabase& db, HistorySeries& definition)
 {
-    if (version < 2 || !definition.enumeration) return;
+    if (!definition.enumeration) return;
     const QVariantList identity{definition.runId, definition.session, definition.field};
     auto metadata = sql(db, QStringLiteral("SELECT complete,typeof(complete) FROM enum_metadata WHERE run=? AND session=? AND field=?"), identity);
-    // A v1 database may have been upgraded for a later recording; its old
-    // sessions deliberately remain numeric-only.
     if (!metadata.next()) return;
     const auto complete = metadata.value(0).toLongLong();
     if (metadata.value(1).toString() != u"integer" || (complete != 0 && complete != 1) || metadata.next())
@@ -355,17 +349,17 @@ FileIdentity identify(const QString& path)
 }
 // One query on an open connection, inside its read transaction: the catalogue,
 // a cursor's one point, or a range of points.
-void readHistory(QSqlDatabase& db, HistoryRequest request, int version, const std::atomic_bool& cancelled, HistoryResult& result)
+void readHistory(QSqlDatabase& db, HistoryRequest request, const std::atomic_bool& cancelled, HistoryResult& result)
 {
     if (request.mode == HistoryRequest::Mode::Catalog) {
-        auto rows = sql(db, seriesSql(version) + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.grp,f.name,mbr,f.id LIMIT ?"), {request.maximumSeries + 1});
+        auto rows = sql(db, seriesSql() + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.path,f.id LIMIT ?"), {request.maximumSeries + 1});
         while (rows.next() && !cancelled.load(std::memory_order_relaxed)) {
             if (result.seriesList.size() == request.maximumSeries) { result.truncated = true; break; }
-            result.seriesList.push_back(series(rows, version));
+            result.seriesList.push_back(series(rows));
         }
     } else {
-    result.series = series(db, request, version);
-    enumLabels(db, result.series, version);
+    result.series = series(db, request);
+    enumLabels(db, result.series);
     if (request.mode == HistoryRequest::Mode::LatestPlot) {
         const auto latest = scalar(db, QStringLiteral("SELECT max(mono_ns) FROM samples WHERE run=? AND session=? AND field=?"),
             {request.runId, request.session, request.field});
@@ -854,11 +848,12 @@ void HistoryReader::run(const std::shared_ptr<Shared>& shared, HistoryReader* ow
                 open.cookie = cookie; open.userVersion = userVersion; open.applicationId = applicationId;
                 count([](Statistics& s) { ++s.schemaChecks; });
             }
-            readHistory(open.db, std::move(request), open.version, job->cancelled, result);
+            readHistory(open.db, std::move(request), job->cancelled, result);
             if (!open.db.rollback()) fail(open.db.lastError()); // end read snapshot, never commit writes
             open.used.start();
         } catch (const ReadFailure& error) {
             result.error = QString::fromUtf8(error.what()).left(8192); result.sqlErrorCode = error.code.left(128);
+            result.oldPaths = error.code == oldPathsCode;
             result.points.clear(); result.seriesList.clear();
         } catch (const std::exception& error) {
             result.error = QString::fromUtf8(error.what()).left(8192);

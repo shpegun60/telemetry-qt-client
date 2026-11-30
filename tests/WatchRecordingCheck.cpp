@@ -225,11 +225,13 @@ void members(const QString& root)
     CHECK(added.value(QStringLiteral("added")).toInt() == 2 && f.provider->watchCount() == 4);
     f.once();
     Database db(f.path);
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 5);
-    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE member<>'' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
-    CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE member<>''")).toInt() == 1);
-    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Gain'")).toString() == QStringLiteral("0000803F"));
-    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Enabled'")).toString() == QStringLiteral("01"));
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 6);
+    // Named by their full path, as the Watchlist and the live Plot name them.
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE path LIKE 'device/Config.%' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE id>4294967295")).toInt() == 1);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE id<=4294967295 AND path LIKE 'measure/%'")).toInt() == 2);
+    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='device/Config.Gain'")).toString() == QStringLiteral("0000803F"));
+    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='device/Config.Enabled'")).toString() == QStringLiteral("01"));
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE operation=1 AND (SELECT count(*) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)=2 AND (SELECT min(field) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)>4294967295")).toInt() == 1);
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
 }
@@ -268,7 +270,7 @@ void changeWhileRecording(const QString& root)
     checkSessions(f.path, 2);
     Database db(f.path);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE session=2")).toInt() == 3);
-    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.member='Gain'")).toInt() > 0);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='device/Config.Gain'")).toInt() > 0);
 }
 void clearWhileRecording(const QString& root)
 {
@@ -298,8 +300,8 @@ void readOnce(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE status=0 AND dispatch=0 AND endpoint_status=0 AND codec=0 AND value_status=0 AND disposition=1")).toInt() == 1);
     // The paused emulator's model values, compared as canonical bytes in SQL;
     // no formatter or double reconstructs the stored values.
-    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.name='Voltage'")).toString() == QStringLiteral("00006643"));
-    CHECK(db.scalar(QStringLiteral("SELECT length(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.name='Counter'")).toInt() == 8);
+    CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='measure/Voltage'")).toString() == QStringLiteral("00006643"));
+    CHECK(db.scalar(QStringLiteral("SELECT length(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='measure/Counter'")).toInt() == 8);
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
     const auto requests = f.device.requests();
     QCoreApplication::processEvents();
@@ -414,7 +416,7 @@ struct OtherWriter {
         auto& session = context.initialSession;
         session.key = 1; session.nativeSession = QStringLiteral("1"); session.admission = QStringLiteral("1");
         session.fingerprint = QByteArray(8, 'o'); session.utcMs = 1000;
-        session.fields = {{1, QStringLiteral("other"), QStringLiteral("Value"), RecordedScalar::U8, false}};
+        session.fields = {{1, QStringLiteral("other/Value"), RecordedScalar::U8, false}};
         CHECK(store.start(context));
         CHECK(await([&] { return store.progress().state == RecordingStore::State::Recording; }));
     }

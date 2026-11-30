@@ -378,8 +378,12 @@ def run(args):
     termination = None
     passed_at = None
     result = dict(passed=False)
+    # The Command's lifecycle runs on a device without ReadMany (one Field per
+    # read, the session bound by the first request), the Batch's on one with
+    # ReadMany and Batch: the client is checked against both kinds.
+    profile = ['--profile', 'basic'] + ([] if args.batch else ['--no-read-many'])
     try:
-        old = Capture('emulator-before', [str(emulator), '--profile', 'basic', '--port', '0', '--quit-after', '60000'],
+        old = Capture('emulator-before', [str(emulator), *profile, '--port', '0', '--quit-after', '60000'],
                       output, environment)
         captures.append(old)
         while True:
@@ -429,7 +433,7 @@ def run(args):
                         elif phase == 'outcome-unknown':
                             demand(termination is not None and fresh is None,
                                    'OutcomeUnknown must follow the supervised process termination')
-                            fresh = Capture('emulator-after', [str(emulator), '--profile', 'basic', '--port', '0',
+                            fresh = Capture('emulator-after', [str(emulator), *profile, '--port', '0',
                                             '--quit-after', '30000'], output, environment)
                             captures.append(fresh)
                         elif phase == 'readmitted':

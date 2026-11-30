@@ -129,8 +129,8 @@ struct Recording {
         session.utcMs = context.startedUtcMs;
         session.monotonicNs = context.monotonicOriginNs;
         for (int field = 1; field <= curves; ++field)
-            session.fields.append({quint64(field), QStringLiteral("measure"),
-                                   QStringLiteral("Signal %1").arg(field, 2, 10, QLatin1Char('0')), RecordedScalar::F64, false});
+            session.fields.append({quint64(field), QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0')),
+                                   RecordedScalar::F64, false});
         if (!store.start(context, {4096, 64 * 1024 * 1024}) ||
             !settle([&] { return store.progress().state != RecordingStore::State::Starting; }) ||
             store.progress().state != RecordingStore::State::Recording) {
@@ -194,7 +194,7 @@ void hashResult(QCryptographicHash& hash, const HistoryResult& result)
     hashNumber(hash, result.next.valid); hashNumber(hash, result.next.monotonicNs);
     hashNumber(hash, result.next.sequence); hashNumber(hash, result.next.ordinal);
     const auto series = [&](const HistorySeries& s) {
-        for (const auto& text : {s.runId, s.sourceId, s.sourceConfidence, s.nativeSession, s.admission, s.group, s.name, s.member})
+        for (const auto& text : {s.runId, s.sourceId, s.sourceConfidence, s.nativeSession, s.admission, s.path})
             hashText(hash, text);
         hash.addData(s.fingerprint);
         for (const auto value : {s.session, s.runMonotonicOriginNs, s.firstSampleNs, s.lastSampleNs, qint64(s.hasSamples),
@@ -366,7 +366,7 @@ int main(int argc, char** argv)
     QElapsedTimer whole;
     whole.start();
     for (int field = 1; field <= curves; ++field) {
-        const auto why = view.add(QStringLiteral("measure.Signal %1").arg(field, 2, 10, QLatin1Char('0')));
+        const auto why = view.add(QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0')));
         if (!why.isEmpty()) { std::fprintf(stderr, "series %d: %s\n", field, qPrintable(why)); return 4; }
     }
     if (!idle()) { std::fprintf(stderr, "whole: %s\n", qPrintable(view.error())); return 4; }
@@ -442,7 +442,7 @@ int main(int argc, char** argv)
     writer.stop();
     qsizetype points = 0;
     for (int field = 1; field <= curves; ++field)
-        points += view.watchTraces().count(QStringLiteral("measure.Signal %1").arg(field, 2, 10, QLatin1Char('0')));
+        points += view.watchTraces().count(QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0')));
 
     QJsonObject result{{QStringLiteral("curves"), curves}, {QStringLiteral("rateHz"), rate}, {QStringLiteral("wholeRangeMs"), wholeMs},
                        {QStringLiteral("backlogFrames"), live.sequence - written}, {QStringLiteral("liveFrames"), written},

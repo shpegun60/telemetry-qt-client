@@ -25,7 +25,7 @@ inline bool waitHistory(const std::function<bool()> &done, int timeout = 10000) 
   return done();
 }
 struct MultiHistoryFixture {
-  // Two states beside the eighteen numbers: measure.Ready, measure.Mode.
+  // Two states beside the eighteen numbers: measure/Ready, measure/Mode.
   static constexpr quint32 readyField = 19, modeField = 20;
   RecordingContext context;
   QString database, otherRun, error;
@@ -106,13 +106,12 @@ struct MultiHistoryFixture {
     session.utcMs = 1000;
     session.monotonicNs = context.monotonicOriginNs;
     for (quint32 field = 1; field <= 18; ++field)
-      session.fields.append({field, QStringLiteral("measure"),
-                             QStringLiteral("Signal %1").arg(field, 2, 10, QLatin1Char('0')),
+      session.fields.append({field, QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0')),
                              field == 3 ? RecordedScalar::U64 : field == 4 ? RecordedScalar::S64
                                                                          : RecordedScalar::F64,
                              false});
-    session.fields.append({readyField, QStringLiteral("measure"), QStringLiteral("Ready"), RecordedScalar::Boolean, false});
-    RecordedField states{modeField, QStringLiteral("measure"), QStringLiteral("Mode"), RecordedScalar::U8, true};
+    session.fields.append({readyField, QStringLiteral("measure/Ready"), RecordedScalar::Boolean, false});
+    RecordedField states{modeField, QStringLiteral("measure/Mode"), RecordedScalar::U8, true};
     states.labels = {{QByteArray(1, '\0'), QStringLiteral("Idle")}, {QByteArray(1, '\1'), QStringLiteral("Running")},
                      {QByteArray(1, '\2'), QStringLiteral("Fault")}};
     states.labelsComplete = true;

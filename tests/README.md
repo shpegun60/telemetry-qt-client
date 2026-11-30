@@ -115,7 +115,10 @@ with mouse and key events.
   needs Qt's private QML header, for the checks only.
 - The Python drivers `check_watchlist.py`, `check_watchlist_batch.py`,
   `check_batch.py` and `check_process_lifecycle.py` start the windowless device,
-  then this executable against it.
+  then this executable against it. `check_process_lifecycle.py` without
+  `--batch` starts it with `--no-read-many`: the Command's lifecycle runs on a
+  device that reads one Field per request and binds its session with its first
+  TEQ1 request, the Batch's on one with ReadMany and Batch.
 - `measure_watchlist.py` (WL-6) measures the Watchlist at 32, 256 and 1024
   values, scalars or mixed, at 1 s, 250 ms and continuously, through
   `--watch-measure` against the device's `--watch-load` profile, and writes
@@ -230,7 +233,15 @@ no packages, generator or SDK imports.
 
 ```powershell
 python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-01
+python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-02 --no-read-many
 ```
+
+It starts the Basic model. By default the device has ReadMany and Batch: the
+file list must name `session.bin`, `read-many.bin` and `batch.bin`, and every
+connection selects its session through `session.bin` first. With
+`--no-read-many` the device has neither: the list must name none of the three,
+and each connection's first TEQ1 request binds its session. The boundaries
+below are the same for both; `run_all.py` runs both.
 
 **Running it:**
 - The output directory must be new and outside the enclosing source workspace. An existing path is

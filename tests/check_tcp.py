@@ -22,6 +22,9 @@ parser.add_argument('--emulator', type=Path, required=True,
                     help='Built emulator executable; compatible Qt runtime must be available')
 parser.add_argument('--output-dir', type=Path, required=True,
                     help='Fresh external directory for logs and summary; existing paths refused')
+parser.add_argument('--no-read-many', action='store_true',
+                    help='Serve the Basic model without ReadMany (and so without Mixed Batch): no session file, '
+                         'the session bound by the first TEQ1 request')
 args = parser.parse_args()
 EXE = args.emulator.expanduser().resolve()
 HERE = args.output_dir.expanduser().resolve()
@@ -74,8 +77,12 @@ binds = 0
 def bind_session(peer):
     """The device selects the TEQ1 session for a new connection with one
     Resource WRITE to its session file (index 1) before any TEQ1 request.
+    Without ReadMany there is no session file: the first TEQ1 request binds
+    its session, and nothing is written here.
     Returns False only when the listener refused the connection outright."""
     global binds
+    if args.no_read_many:
+        return True
     peer.sendall(struct.pack('<BIQBH', 4, 1, 0, 1, 4) + struct.pack('<I', 71))
     first = peer.recv(1)
     if not first:
@@ -140,7 +147,8 @@ peer = None
 result = None
 try:
     with stdout_path.open('x', encoding='utf-8') as out, stderr_path.open('x', encoding='utf-8') as err:
-        process = subprocess.Popen([str(EXE), '--profile', 'basic', '--port', '0', '--quit-after', '30000'],
+        profile = ['--profile', 'basic'] + (['--no-read-many'] if args.no_read_many else [])
+        process = subprocess.Popen([str(EXE), *profile, '--port', '0', '--quit-after', '30000'],
                                    stdout=out, stderr=err, env=env,
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         port = None
@@ -167,6 +175,12 @@ try:
         resource_body = exact(peer, resource_size)
         check(resource_header[0] == 0 and b'/telemetry/descriptor.bin' in resource_body,
               'Resource LIST discovers the real Descriptor file')
+        profile_files = [name in resource_body for name in
+                         (b'/telemetry/session.bin', b'/telemetry/read-many.bin', b'/telemetry/batch.bin')]
+        if args.no_read_many:
+            check(not any(profile_files), 'Without ReadMany the list has no session, ReadMany or Batch file')
+        else:
+            check(all(profile_files), 'The list has the session, ReadMany and Batch files')
         peer.sendall(struct.pack('<BI', 2, 0))
         stat = exact(peer, 6)
         descriptor_size = struct.unpack_from('<I', stat, 1)[0]

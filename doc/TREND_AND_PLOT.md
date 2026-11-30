@@ -56,7 +56,7 @@ The facts: each read carries one PC receive time, monotonic for X and UTC for th
 - *Cursor.* The axis chip shows the time of day, "12:04:31.250". It is stable while the curve slides, and it is what a person writes down. The readout line shows "12.4 s ago". The crosshair stays on its sample and travels left with it.
 - *Stopped.* When polling stops, the axis freezes: "now" becomes "12:05:10", and a caption in `textSecondary` reads "Polling stopped at 12:05:10".
 - *Empty states.* Plot with nothing watched: "Tick Fields in the Device tree to plot them." Watched but not polling: "Start the Watchlist to plot what it reads." with a neutral Start button. Only non-numeric Fields watched: "Only numbers are plotted; the watched Fields are text or structs." Trend: "Nothing recorded yet. Polling the Watchlist records it." Files-only: "No telemetry on this device." only.
-- *From now to yesterday.* Press Hold and put the crosshair on the odd spot. Then press the Plot's "Open in Trend" pictogram (ToolIcon, tooltip "Open these curves in Trend"). Trend opens with the same Fields in the same colours, preset 24 h, the crosshair at 12:04:31.250 and a 1 px `info` marker line there. From there, 7 d is one press. That is 2 steps. If the Field has no history yet: "measure.Voltage is recorded only while polled; its history starts at 12:00:03."
+- *From now to yesterday.* Press Hold and put the crosshair on the odd spot. Then press the Plot's "Open in Trend" pictogram (ToolIcon, tooltip "Open these curves in Trend"). Trend opens with the same Fields in the same colours, preset 24 h, the crosshair at 12:04:31.250 and a 1 px `info` marker line there. From there, 7 d is one press. That is 2 steps. If the Field has no history yet: "measure/Voltage is recorded only while polled; its history starts at 12:00:03."
 - *320-480 px.* The Plot header is Hold plus two pictograms (about 100 px), and the legend wraps. The Trend header is the presets plus zoom (about 200 px).
 
 **Option B: one Trend with live following**, as section 4 designs it.
@@ -99,8 +99,9 @@ tabs, **Live | Recorded**, inside the existing Trend dock.
     designer's axis, labels and cursor (final_design.md §4), so the two never drift apart. UX then depends on QtGraphs.
   - In return, the Live/Follow state machine leaves HistoryView.
 - **No project:** Live works; Recorded says "Open a project to record".
-- **From live to history:** a Live curve's "Open in Trend" finds the series by **path** (group.name, plus the member
-  path after S3-A), type and session fingerprint in the run WatchRecording is writing. It opens at "Last 1 h" with
+- **From live to history:** a Live curve's "Open in Trend" finds the series by **path** - the full path the Watchlist
+  and the live Plot name it by (`group/…/endpoint.member[i]`, recording version 6, DT-2), type and session
+  fingerprint in the run WatchRecording is writing. It opens at "Last 1 h" with
   Follow on. When nothing is recording, it offers Record, which needs a project.
 - **Repositories:** LiveTraces, TracePlot and the value decoding go in UX. HistoryView, RecordingHistory,
   RecordingStore, WatchRecording and the docks stay in the client.
@@ -281,7 +282,7 @@ Graphs dependency are gone.
   made a box with no height empty); it zooms the time again.
 - **From another run.** + Value ends with "From another run…": a list of the file's other runs that have readings
   (straight to the values when there is one), then that run's values, ticked as the run's own are. A tick plots the
-  value beside the shown run's curves under the key "measure.Voltage · 18:02" - the run's start, with the second when
+  value beside the shown run's curves under the key "measure/Voltage · 18:02" - the run's start, with the second when
   another run starts in the same minute and " · session N" for a run of several sessions - which the chip shows as
   it shows any path; the colour is the next free one of the palette. `RecordedTraces::valuesOf(run)` lists the values
   with their keys, `addFromRun(run, path)` plots one, `remove(key)` takes it off. The read of the curve is the

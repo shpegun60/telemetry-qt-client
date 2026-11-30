@@ -79,12 +79,12 @@ RecordedSession session(qint64 key)
     RecordedSession result;
     result.key = key; result.nativeSession = QString::number(key); result.admission = QStringLiteral("admission-%1").arg(key);
     result.fingerprint = QByteArray(8,char(key)); result.utcMs = 1000; result.monotonicNs = 0;
-    result.fields = {{1,QStringLiteral("dotted.group"),QStringLiteral("Sensor.Value"),RecordedScalar::F64,false},
-        {2,QStringLiteral("dotted.group"),QStringLiteral("ExactU64"),RecordedScalar::U64,false},
-        {3,QStringLiteral("dotted.group"),QStringLiteral("ExactNaN"),RecordedScalar::F32,false},
-        {4,QStringLiteral("dotted.group"),QStringLiteral("ExactS64"),RecordedScalar::S64,false},
-        {5,QStringLiteral("dotted.group"),QStringLiteral("EnumU16"),RecordedScalar::U16,true},
-        {6,QStringLiteral("dotted.group"),QStringLiteral("SignedExact"),RecordedScalar::S64,false}};
+    result.fields = {{1,QStringLiteral("dotted\\.group/Sensor\\.Value"), RecordedScalar::F64,false},
+        {2,QStringLiteral("dotted\\.group/ExactU64"), RecordedScalar::U64,false},
+        {3,QStringLiteral("dotted\\.group/ExactNaN"), RecordedScalar::F32,false},
+        {4,QStringLiteral("dotted\\.group/ExactS64"), RecordedScalar::S64,false},
+        {5,QStringLiteral("dotted\\.group/EnumU16"), RecordedScalar::U16,true},
+        {6,QStringLiteral("dotted\\.group/SignedExact"), RecordedScalar::S64,false}};
     return result;
 }
 RecordingContext context(const QString& root, QString relative = QStringLiteral("devices/source_1/recordings/history.sqlite"))
@@ -151,7 +151,7 @@ void ranges(const RecordingContext& parameters)
     auto query=request(parameters);query.buckets=1;
     const auto result=read(reader,query);
     CHECK(result.error.isEmpty() && !result.truncated && !result.cancelled);
-    CHECK(result.series.group==QStringLiteral("dotted.group") && result.series.name==QStringLiteral("Sensor.Value"));
+    CHECK(result.series.path==QStringLiteral("dotted\\.group/Sensor\\.Value"));
     CHECK(result.series.fingerprint==QByteArray(8,char(1)) && result.series.sourceId==QStringLiteral("source_1"));
     CHECK(result.series.runMonotonicOriginNs==parameters.monotonicOriginNs && result.series.hasSamples &&
         result.series.firstSampleNs==10 && result.series.lastSampleNs==2000);
@@ -214,7 +214,7 @@ void catalogue(const RecordingContext& parameters)
         CHECK(identities.emplace(series.session,series.field).second);
         if(series.session==1 && series.field==1) {
             populated=true;CHECK(series.hasSamples && series.firstSampleNs==10 && series.lastSampleNs==2000);
-            CHECK(series.group==QStringLiteral("dotted.group") && series.name==QStringLiteral("Sensor.Value") && series.fingerprint==QByteArray(8,char(1)));
+            CHECK(series.path==QStringLiteral("dotted\\.group/Sensor\\.Value") && series.fingerprint==QByteArray(8,char(1)));
         }
         if(series.session==2 && series.field==2) {empty=true;CHECK(!series.hasSamples && series.firstSampleNs==0 && series.lastSampleNs==0);}
         if(series.session==2 && series.field==1) {second=true;CHECK(series.hasSamples && series.firstSampleNs==2010 && series.lastSampleNs==2010 && series.fingerprint==QByteArray(8,char(2)));}
@@ -305,7 +305,7 @@ void live(const QString& root)
 void categorical(const QString& root)
 {
     auto c=context(root,QStringLiteral("devices/source_1/recordings/categorical.sqlite"));
-    c.initialSession.fields={{1,"control","State",RecordedScalar::U16,true}};
+    c.initialSession.fields={{1,QStringLiteral("control/State"),RecordedScalar::U16,true}};
     auto& field=c.initialSession.fields.front();
     field.labels={{QByteArray::fromHex("0000"),"Idle"},{QByteArray::fromHex("0100"),"Run"},{QByteArray::fromHex("0200"),"Fault"}};
     field.labelsComplete=true;
@@ -332,21 +332,20 @@ void categorical(const QString& root)
     values=read(reader,q);CHECK(values.points.size()==1&&values.points[0].plot==0);
     q.cursorNs=20;values=read(reader,q);CHECK(values.points.size()==1&&values.points[0].plot==2&&values.points[0].key.sequence==3);
     q.cursorNs=0;values=read(reader,q);CHECK(values.points.isEmpty());
-    // Old recordings remain readonly-readable without consulting a live device.
+    // A recording of the older form, named "group.name" (version 1 to 5), is
+    // not read: it says so in words and stays as it was; nothing is converted,
+    // and a new run is not added to it.
     const auto path=QDir(root).filePath(c.relativeDatabase);
-    const auto legacy=QDir(root).filePath(QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite"));
+    const auto legacy=QDir(root).filePath(QStringLiteral("devices/source_1/recordings/categorical-v5.sqlite"));
     CHECK(QFile::copy(path,legacy));
-    {Db db(legacy);db.exec("DROP TABLE enum_labels");db.exec("DROP TABLE enum_metadata");
-     db.exec("ALTER TABLE fields DROP COLUMN member");db.exec("ALTER TABLE fields DROP COLUMN endpoint");db.exec("PRAGMA user_version=1");}
-    q.relativeDatabase=QStringLiteral("devices/source_1/recordings/categorical-v1.sqlite");q.cursorNs=25;
+    {Db db(legacy);db.exec("PRAGMA user_version=5");}
+    q.relativeDatabase=QStringLiteral("devices/source_1/recordings/categorical-v5.sqlite");q.cursorNs=25;
     const auto before=digest(legacy);values=read(reader,q);
-    CHECK(values.error.isEmpty()&&values.series.labels.isEmpty()&&!values.series.labelsComplete&&values.points[0].plot==2&&digest(legacy)==before);
-    // Appending a new run upgrades metadata only. Existing samples stay exact.
+    CHECK(values.oldPaths&&values.error==recordingOldPathsWords()&&values.points.isEmpty()&&digest(legacy)==before);
     auto next=c;next.runId=QUuid::createUuid().toString(QUuid::WithoutBraces);next.relativeDatabase=q.relativeDatabase;
-    RecordingStore append;CHECK(append.start(next));CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Recording;}));
-    CHECK(append.stop()&&waitFor([&]{return append.progress().state==RecordingStore::State::Finished;}));
-    values=read(reader,q);CHECK(values.error.isEmpty()&&values.series.labels.isEmpty()&&values.points[0].raw==QByteArray::fromHex("0200"));
-    q.runId=next.runId;values=read(reader,q);CHECK(values.error.isEmpty()&&values.series.labelsComplete&&values.series.labels.size()==3);
+    RecordingStore append;CHECK(append.start(next));
+    CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Failed;})&&
+          append.progress().error.contains(QStringLiteral("old way"))&&digest(legacy)==before);
 
     for (const bool badComplete : {true, false}) {
         const auto relative=badComplete ? QStringLiteral("devices/source_1/recordings/bad-complete.sqlite")
@@ -386,8 +385,8 @@ void categorical(const QString& root)
 void categoricalBoundaries(const QString& root)
 {
     auto c=context(root,QStringLiteral("devices/source_1/recordings/boundaries.sqlite"));
-    c.initialSession.fields={{1,"control","Enabled",RecordedScalar::Boolean,false},
-                             {2,"control","Mode",RecordedScalar::U16,true}};
+    c.initialSession.fields={{1,QStringLiteral("control/Enabled"),RecordedScalar::Boolean,false},
+                             {2,QStringLiteral("control/Mode"),RecordedScalar::U16,true}};
     RecordingStore store;CHECK(store.start(c));
     CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
     for (int i=1;i<=4;++i) {
@@ -448,16 +447,16 @@ void categoricalBoundaries(const QString& root)
     }
 }
 } // namespace
-// Values inside a struct Field are series of their own: listed after their
-// Field's name by member, read by their 64-bit key, named by path.
+// Values inside a struct Field are series of their own: listed by their
+// path after their Field's, read by their 64-bit key.
 void memberCatalogue(const QString& root)
 {
     auto parameters = context(root, QStringLiteral("devices/source_1/recordings/members.sqlite"));
     const quint64 gainKey = 9 | quint64{1} << 32, sampleKey = 9 | quint64{6} << 32;
-    RecordedField gain{gainKey, QStringLiteral("device"), QStringLiteral("Config"), RecordedScalar::F64, false};
-    gain.endpoint = 9; gain.member = QStringLiteral("Gain");
-    RecordedField sample = gain; sample.id = sampleKey; sample.member = QStringLiteral("Samples[3]");
-    parameters.initialSession.fields = {sample, gain, {7, QStringLiteral("device"), QStringLiteral("Config2"), RecordedScalar::F64, false}};
+    RecordedField gain{gainKey, QStringLiteral("device/Config.Gain"), RecordedScalar::F64, false};
+    gain.endpoint = 9;
+    RecordedField sample = gain; sample.id = sampleKey; sample.path = QStringLiteral("device/Config.Samples[3]");
+    parameters.initialSession.fields = {sample, gain, {7, QStringLiteral("device/Config2"), RecordedScalar::F64, false}};
     RecordingStore store;
     CHECK(store.start(parameters));
     CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
@@ -478,26 +477,27 @@ void memberCatalogue(const QString& root)
     query.projectRoot = parameters.projectRoot; query.relativeDatabase = parameters.relativeDatabase;
     auto result = read(reader, query);
     CHECK(result.error.isEmpty() && result.seriesList.size() == 3);
-    // By group, name, member: Config.Gain, Config.Samples[3], then Config2.
-    CHECK(result.seriesList[0].member == QStringLiteral("Gain") && result.seriesList[0].field == qint64(gainKey) &&
+    // By path: device/Config.Gain, device/Config.Samples[3], then device/Config2.
+    CHECK(result.seriesList[0].path == QStringLiteral("device/Config.Gain") && result.seriesList[0].field == qint64(gainKey) &&
           result.seriesList[0].endpoint == 9);
-    CHECK(result.seriesList[1].member == QStringLiteral("Samples[3]") && result.seriesList[2].member.isEmpty() &&
+    CHECK(result.seriesList[1].path == QStringLiteral("device/Config.Samples[3]") &&
+          result.seriesList[2].path == QStringLiteral("device/Config2") &&
           result.seriesList[2].field == 7 && result.seriesList[2].endpoint == 7);
     query = request(parameters);
     query.mode = HistoryRequest::Mode::RawRange;
     query.field = qint64(sampleKey);
     result = read(reader, query);
-    CHECK(result.error.isEmpty() && result.series.member == QStringLiteral("Samples[3]") && result.points.size() == 3);
+    CHECK(result.error.isEmpty() && result.series.path == QStringLiteral("device/Config.Samples[3]") && result.points.size() == 3);
     CHECK(result.points[2].plot && *result.points[2].plot == 4.5);
     CHECK(result.points[0].operation == RecordedOperation::FieldRead &&
           result.points[2].operation == RecordedOperation::Batch);
 }
 
-// A version 2 file reads the same before and after a new run moved it to
-// version 4; a value's key in a version 2 file is refused.
+// Every older version (1 to 5) is refused in words, its catalogue too; a
+// value's key that names another endpoint is refused in version 6.
 void legacyFile(const QString& root)
 {
-    const auto relative = QStringLiteral("devices/source_1/recordings/legacy-v2.sqlite");
+    const auto relative = QStringLiteral("devices/source_1/recordings/legacy.sqlite");
     auto parameters = context(root, relative);
     RecordingStore store;
     CHECK(store.start(parameters));
@@ -505,33 +505,44 @@ void legacyFile(const QString& root)
     for (int i = 1; i <= 4; ++i) CHECK(store.submit(frame(i, i)) == RecordingStore::Submission::Queued);
     CHECK(store.stop()); CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
     const auto path = QDir(parameters.projectRoot).filePath(relative);
-    {Db db(path);db.exec("ALTER TABLE fields DROP COLUMN member");db.exec("ALTER TABLE fields DROP COLUMN endpoint");
-     db.exec("PRAGMA user_version=2");}
     RecordingHistory reader;
-    auto query = request(parameters);
-    query.mode = HistoryRequest::Mode::RawRange;
-    const auto before = read(reader, query);
-    CHECK(before.error.isEmpty() && before.points.size() == 4 && before.series.member.isEmpty() && before.series.endpoint == 1);
+    for (const int version : {1, 2, 3, 4, 5}) {
+        const auto name = QStringLiteral("devices/source_1/recordings/legacy-v%1.sqlite").arg(version);
+        const auto copy = QDir(parameters.projectRoot).filePath(name);
+        CHECK(QFile::copy(path, copy));
+        {Db db(copy);db.exec(QStringLiteral("PRAGMA user_version=%1").arg(version));}
+        HistoryRequest old;
+        old.mode = HistoryRequest::Mode::Catalog;
+        old.projectRoot = parameters.projectRoot; old.relativeDatabase = name;
+        const auto refused = read(reader, old);
+        CHECK(refused.oldPaths && refused.error == recordingOldPathsWords() && refused.seriesList.isEmpty());
+    }
+    // A version this client does not know is refused too, and not as old.
     {
-        // A key above 2^32 has no meaning before version 4.
+        const auto name = QStringLiteral("devices/source_1/recordings/legacy-v7.sqlite");
+        CHECK(QFile::copy(path, QDir(parameters.projectRoot).filePath(name)));
+        {Db db(QDir(parameters.projectRoot).filePath(name));db.exec("PRAGMA user_version=7");}
+        HistoryRequest newer;
+        newer.mode = HistoryRequest::Mode::Catalog;
+        newer.projectRoot = parameters.projectRoot; newer.relativeDatabase = name;
+        const auto refused = read(reader, newer);
+        CHECK(!refused.oldPaths && !refused.error.isEmpty());
+    }
+    {
+        // A key above 2^32 must carry its endpoint in its low word.
         const auto copy = QDir(parameters.projectRoot).filePath(QStringLiteral("devices/source_1/recordings/legacy-bad.sqlite"));
         CHECK(QFile::copy(path, copy));
-        {Db db(copy);db.exec(QStringLiteral("UPDATE fields SET id=%1 WHERE id=2").arg(qint64(2 | quint64{1} << 32)));}
+        {Db db(copy);db.exec(QStringLiteral("UPDATE fields SET id=%1 WHERE id=2").arg(qint64(3 | quint64{1} << 32)));}
         HistoryRequest bad;
         bad.mode = HistoryRequest::Mode::Catalog;
         bad.projectRoot = parameters.projectRoot; bad.relativeDatabase = QStringLiteral("devices/source_1/recordings/legacy-bad.sqlite");
-        CHECK(!read(reader, bad).error.isEmpty());
+        const auto refused = read(reader, bad);
+        CHECK(!refused.error.isEmpty() && !refused.oldPaths);
     }
-    auto next = parameters;
-    next.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    RecordingStore append;
-    CHECK(append.start(next));
-    CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Recording;}));
-    CHECK(append.stop()); CHECK(waitFor([&]{return append.progress().state==RecordingStore::State::Finished;}));
-    const auto after = read(reader, query);
-    CHECK(after.error.isEmpty() && after.points.size() == before.points.size());
-    for (int i = 0; i < after.points.size(); ++i)
-        CHECK(after.points[i].raw == before.points[i].raw && after.points[i].key.sequence == before.points[i].key.sequence);
+    auto query = request(parameters);
+    query.mode = HistoryRequest::Mode::RawRange;
+    const auto result = read(reader, query);
+    CHECK(result.error.isEmpty() && result.points.size() == 4 && result.series.endpoint == 1);
 }
 
 // A project deep in the file system records and reads back like any other.
@@ -663,7 +674,7 @@ void superseding(const QString& root)
     auto parameters = context(root, QStringLiteral("devices/source_1/recordings/busy.sqlite"));
     parameters.initialSession.fields.clear();
     for (quint32 field = 1; field <= 32; ++field)
-        parameters.initialSession.fields.push_back({field, QStringLiteral("busy"), QStringLiteral("Value%1").arg(field), RecordedScalar::F64, false});
+        parameters.initialSession.fields.push_back({field, QStringLiteral("busy/Value%1").arg(field), RecordedScalar::F64, false});
     {
         RecordingStore store;
         CHECK(store.start(parameters, {4096, 64 * 1024 * 1024}));

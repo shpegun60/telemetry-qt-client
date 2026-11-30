@@ -15,6 +15,11 @@ public:
 	void setTraceEnabled(bool enabled);
 	// Mixed Batch beside ReadMany; select before listen().
 	void setBatchEnabled(bool enabled);
+	// ReadMany, and with it Mixed Batch: off serves the Descriptor and the
+	// device's own files with no profile, so a client reads one Field per
+	// request and binds its session with its first TEQ1 request; no Web
+	// lease. Select before listen().
+	void setReadManyEnabled(bool enabled);
 	// The unit's identity, served as /telemetry/identity.bin after the
 	// profile's files; false, with nothing changed, when a text is invalid.
 	bool setIdentity(const QString& id, const QString& name, const QString& model, const QString& firmware);

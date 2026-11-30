@@ -359,7 +359,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Ordered Mixed Batch, and refusal on devices without it | `python tests/check_batch.py …` (same arguments) |
 | The device process exits after a Command or Batch: OutcomeUnknown, recovery, no replay | `python tests/check_process_lifecycle.py …` (add `--batch`) |
-| The device's TCP boundaries, both profiles | `python tests/check_tcp.py --emulator <telemetry-demo-device> --output-dir <dir> [--profile legacy]` |
+| The device's TCP boundaries, with ReadMany and Batch and without ReadMany | `python tests/check_tcp.py --emulator <telemetry-demo-device> --output-dir <dir> [--no-read-many]` |
 | Configuration persistence of the device | `python tests/check_persistence.py --emulator <telemetry-demo-device> --output-dir <dir>` |
 | The layout comes back after a restart; damaged or missing files fall back to the default; the title-bar float button | `--prepare-layout`, `--expect-layout restored\|default`, `--title-bar-check` with `--layout-file` |
 

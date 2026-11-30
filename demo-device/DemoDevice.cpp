@@ -82,6 +82,11 @@ bool DemoDevice::start(const Options& options)
         Q_EMIT stateChanged();
         return false;
     }
+    if (!options.readMany && options.profile != emulator::Profile::Basic) {
+        error_ = QStringLiteral("A device without ReadMany is served only with the Basic model");
+        Q_EMIT stateChanged();
+        return false;
+    }
     setProfile(options.profile);
     // The device model is process-lived; the profile is chosen before listening.
     emulator::setProfile(options.profile);
@@ -101,6 +106,7 @@ bool DemoDevice::start(const Options& options)
     auto server = std::make_unique<DeviceServer>();
     server->setTraceEnabled(options.trace);
     server->setBatchEnabled(options.batch);
+    server->setReadManyEnabled(options.readMany);
     const auto id = options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
     const auto firmware = QCoreApplication::applicationVersion();
     if (!server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),

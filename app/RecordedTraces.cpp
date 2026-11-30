@@ -192,10 +192,9 @@ RecordedTraces::~RecordedTraces()
 
 QString RecordedTraces::pathOf(const HistorySeries& series)
 {
-    auto path = series.group.isEmpty() ? series.name : series.group + u'.' + series.name;
-    if (!series.member.isEmpty())
-        path += (series.member.startsWith(u'[') ? QString{} : QStringLiteral(".")) + series.member;
-    return path;
+    // As the recording names it, which is how the Watchlist and the live
+    // Plot name it: "device/Config.Gain".
+    return series.path;
 }
 
 void RecordedTraces::notify()
@@ -329,6 +328,11 @@ void RecordedTraces::readCatalog()
 
 void RecordedTraces::catalogArrived(HistoryResult result)
 {
+    // A recording of the older form is not read: its own words say why.
+    if (result.oldPaths) {
+        setError(result.error);
+        return;
+    }
     if (!result.error.isEmpty()) {
         setError(tr("The recording could not be read: %1. Open it again from Project files.").arg(result.error));
         return;

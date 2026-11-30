@@ -159,7 +159,6 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
     if (!storage || !storage->schema.valid() || !watched) return std::nullopt;
     Described out;
     qsizetype enumBudget = 512 * 1024; // bounded optional labels across the admission
-    const auto catalogs = storage->schema.catalogs(telemetry::descriptor::Category::Field);
     // A value inside a struct or array Field records its own type, found by
     // its leaf ordinal in the Field's type.
     ux::WatchLeaves leaves;
@@ -179,7 +178,6 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
         const auto endpoint = std::find_if(storage->schema.endpoints(telemetry::descriptor::Category::Field).begin(),
             storage->schema.endpoints(telemetry::descriptor::Category::Field).end(), [id](const auto& item) { return item.id == id; });
         if (!type || endpoint == storage->schema.endpoints(telemetry::descriptor::Category::Field).end() ||
-            endpoint->catalogIndex >= catalogs.size() ||
             (type->kind != telemetry::TypeKind::Scalar && type->kind != telemetry::TypeKind::Enum)) return std::nullopt;
         const bool enumeration = type->kind == telemetry::TypeKind::Enum;
         const auto* base = enumeration ? storage->schema.type(type->relatedTypeId) : type;
@@ -190,9 +188,12 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
         ux::WatchValueType value{type->id, ux::WatchScalar(quint8(*code)), quint8(type->wireBytes), enumeration};
         if (!value.valid()) return std::nullopt;
         out.types.insert(key, value);
-        out.fields.push_back({key, text(catalogs[endpoint->catalogIndex].name), text(endpoint->name), *code, enumeration});
+        // Named as the Watchlist names the row, which is the live Plot's
+        // key too: every group, the endpoint, the member ("device/Config.Gain").
+        const auto path = watched->index(row, 0).data(ux::WatchlistModel::NameRole).toString();
+        if (path.isEmpty()) return std::nullopt;
+        out.fields.push_back({key, path, *code, enumeration});
         out.fields.back().endpoint = id;
-        out.fields.back().member = watched->member(row);
         if (enumeration) {
             auto& recorded = out.fields.back();
             const auto entries = storage->schema.enumEntries(type->id);

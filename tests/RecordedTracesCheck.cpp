@@ -113,9 +113,9 @@ struct Long {
         session.fingerprint = QByteArray(8, 'l');
         session.utcMs = context.startedUtcMs;
         session.monotonicNs = context.monotonicOriginNs;
-        RecordedField wave{1, QStringLiteral("big"), QStringLiteral("Wave"), RecordedScalar::F64, false};
-        RecordedField running{2, QStringLiteral("big"), QStringLiteral("Running"), RecordedScalar::Boolean, false};
-        RecordedField mode{3, QStringLiteral("big"), QStringLiteral("Mode"), RecordedScalar::U8, true};
+        RecordedField wave{1, QStringLiteral("big/Wave"), RecordedScalar::F64, false};
+        RecordedField running{2, QStringLiteral("big/Running"), RecordedScalar::Boolean, false};
+        RecordedField mode{3, QStringLiteral("big/Mode"), RecordedScalar::U8, true};
         mode.labels = {{QByteArray(1, '\0'), QStringLiteral("Idle")}, {QByteArray(1, '\1'), QStringLiteral("Running")},
                        {QByteArray(1, '\2'), QStringLiteral("Fault")}};
         mode.labelsComplete = true;
@@ -192,7 +192,7 @@ struct Mini {
         session.fingerprint = QByteArray(8, 'p');
         session.utcMs = startedUtcMs;
         session.monotonicNs = originNs;
-        session.fields = {RecordedField{1, QStringLiteral("pair"), QStringLiteral("Wave"), RecordedScalar::F64, false}};
+        session.fields = {RecordedField{1, QStringLiteral("pair/Wave"), RecordedScalar::F64, false}};
         RecordingStore store;
         if (!store.start(context, {4096, 64 * 1024 * 1024}) ||
             !waitFor([&] { return store.progress().state != RecordingStore::State::Starting; }) ||
@@ -263,18 +263,18 @@ int main(int argc, char** argv)
 
         // Session 1: its eighteen values, by path.
         CHECK(traces.selectRun(first) && traces.runIndex() == first);
-        // In the catalogue's order: the group, then the name.
+        // In the catalogue's order: by path.
         CHECK(traces.values().size() == 20 && traces.values().first().toMap().value(QStringLiteral("path")).toString() ==
-                                                  QStringLiteral("measure.Mode"));
+                                                  QStringLiteral("measure/Mode"));
         CHECK(traces.values()[1].toMap().value(QStringLiteral("states")).toBool() &&
               !traces.values()[2].toMap().value(QStringLiteral("states")).toBool());
-        CHECK(!traces.add(QStringLiteral("measure.Missing")).isEmpty());
-        CHECK(traces.add(QStringLiteral("measure.Signal 01")).isEmpty() && traces.add(QStringLiteral("measure.Signal 02")).isEmpty() &&
-              traces.add(QStringLiteral("measure.Signal 03")).isEmpty());
+        CHECK(!traces.add(QStringLiteral("measure/Missing")).isEmpty());
+        CHECK(traces.add(QStringLiteral("measure/Signal 01")).isEmpty() && traces.add(QStringLiteral("measure/Signal 02")).isEmpty() &&
+              traces.add(QStringLiteral("measure/Signal 03")).isEmpty());
         CHECK(settled(traces));
-        const auto* one = ring(traces, QStringLiteral("measure.Signal 01"));
-        const auto* two = ring(traces, QStringLiteral("measure.Signal 02"));
-        const auto* three = ring(traces, QStringLiteral("measure.Signal 03"));
+        const auto* one = ring(traces, QStringLiteral("measure/Signal 01"));
+        const auto* two = ring(traces, QStringLiteral("measure/Signal 02"));
+        const auto* three = ring(traces, QStringLiteral("measure/Signal 03"));
         CHECK(one && one->size() == 6 && one->front().ns == multi.context.monotonicOriginNs + 1'000'000'000 &&
               one->front().value == 11 && one->back().value == 16);
         // A failed read is a NaN reading: the line breaks there.
@@ -283,17 +283,17 @@ int main(int argc, char** argv)
         CHECK(three && three->size() == 1 && std::isnan(three->front().value));
         // Sixteen at most, in the Trend's words.
         for (int field = 4; field <= 16; ++field)
-            CHECK(traces.add(QStringLiteral("measure.Signal %1").arg(field, 2, 10, QLatin1Char('0'))).isEmpty());
-        const auto refusal = traces.add(QStringLiteral("measure.Signal 17"));
+            CHECK(traces.add(QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0'))).isEmpty());
+        const auto refusal = traces.add(QStringLiteral("measure/Signal 17"));
         CHECK(refusal.startsWith(QStringLiteral("The Trend holds 16 curves.")) && traces.watchTraces().plotted().size() == 16);
         CHECK(settled(traces));
         // Off the Trend: its readings go; the recording is unchanged.
-        traces.remove(QStringLiteral("measure.Signal 16"));
-        CHECK(waitFor([&] { return ring(traces, QStringLiteral("measure.Signal 16"))->empty(); }));
+        traces.remove(QStringLiteral("measure/Signal 16"));
+        CHECK(waitFor([&] { return ring(traces, QStringLiteral("measure/Signal 16"))->empty(); }));
         // Another run keeps the values it has too; the rest leave.
         CHECK(traces.selectRun(indexOf(traces, multi.otherRun, 1)) && settled(traces));
-        CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")} &&
-              ring(traces, QStringLiteral("measure.Signal 01"))->size() == 1);
+        CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
+              ring(traces, QStringLiteral("measure/Signal 01"))->size() == 1);
         traces.closeDatabase();
         CHECK(!traces.hasDatabase() && traces.runs().isEmpty() && traces.watchTraces().plotted().isEmpty());
     }
@@ -303,20 +303,20 @@ int main(int argc, char** argv)
         RecordedTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.context.runId) && settled(traces));
         CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)));
-        CHECK(traces.add(QStringLiteral("measure.Signal 02")).isEmpty() && traces.add(QStringLiteral("measure.Signal 01")).isEmpty());
-        CHECK(traces.watchTraces().setAppearance(QStringLiteral("measure.Signal 01"), QStringLiteral("#123456"), 2, -5));
+        CHECK(traces.add(QStringLiteral("measure/Signal 02")).isEmpty() && traces.add(QStringLiteral("measure/Signal 01")).isEmpty());
+        CHECK(traces.watchTraces().setAppearance(QStringLiteral("measure/Signal 01"), QStringLiteral("#123456"), 2, -5));
         traces.setFromStart(false);
         CHECK(settled(traces));
         const auto saved = traces.capture();
         CHECK(saved.value(QStringLiteral("version")).toInt() == 4 && saved.value(QStringLiteral("session")).toString() == QStringLiteral("1") &&
               saved.value(QStringLiteral("plotted")).toStringList() ==
-                  (QStringList{QStringLiteral("measure.Signal 02"), QStringLiteral("measure.Signal 01")}) &&
+                  (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}) &&
               !saved.value(QStringLiteral("fromStart")).toBool());
         RecordedTraces again(&project, &reader);
         CHECK(again.restore(saved) && settled(again));
-        CHECK(again.capture() == saved && again.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 2 &&
-              again.watchTraces().color(QStringLiteral("measure.Signal 01")) == QStringLiteral("#123456") && !again.fromStart());
-        CHECK(ring(again, QStringLiteral("measure.Signal 01"))->size() == 6);
+        CHECK(again.capture() == saved && again.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 &&
+              again.watchTraces().color(QStringLiteral("measure/Signal 01")) == QStringLiteral("#123456") && !again.fromStart());
+        CHECK(ring(again, QStringLiteral("measure/Signal 01"))->size() == 6);
 
         // Version 3: series by Field id, a palette colour, a hidden one, k and b.
         const auto relative = project.relativePath(multi.database);
@@ -334,11 +334,11 @@ int main(int argc, char** argv)
         RecordedTraces migrated(&project, &reader);
         CHECK(migrated.restore(old) && settled(migrated));
         CHECK(migrated.runIndex() == indexOf(migrated, multi.context.runId, 1));
-        CHECK(migrated.watchTraces().plotted() == (QStringList{QStringLiteral("measure.Signal 02"), QStringLiteral("measure.Signal 01")}));
-        CHECK(migrated.watchTraces().color(QStringLiteral("measure.Signal 02")).isEmpty() &&
-              migrated.watchTraces().color(QStringLiteral("measure.Signal 01")) == QStringLiteral("#abcdef") &&
-              migrated.watchTraces().multiplier(QStringLiteral("measure.Signal 01")) == 0.5 &&
-              migrated.watchTraces().offset(QStringLiteral("measure.Signal 01")) == 3);
+        CHECK(migrated.watchTraces().plotted() == (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}));
+        CHECK(migrated.watchTraces().color(QStringLiteral("measure/Signal 02")).isEmpty() &&
+              migrated.watchTraces().color(QStringLiteral("measure/Signal 01")) == QStringLiteral("#abcdef") &&
+              migrated.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 0.5 &&
+              migrated.watchTraces().offset(QStringLiteral("measure/Signal 01")) == 3);
         CHECK(migrated.capture().value(QStringLiteral("version")).toInt() == 4);
         // Version 1: one series.
         RecordedTraces first(&project, &reader);
@@ -346,7 +346,7 @@ int main(int argc, char** argv)
                              {QStringLiteral("runId"), multi.otherRun}, {QStringLiteral("session"), QStringLiteral("1")},
                              {QStringLiteral("field"), QStringLiteral("1")}}) &&
               settled(first));
-        CHECK(first.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")} &&
+        CHECK(first.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
               first.run().value(QStringLiteral("runId")).toString() == multi.otherRun);
         // Refused: an unknown key, a version past this one, a file not there.
         RecordedTraces refused(&project, &reader);
@@ -368,20 +368,20 @@ int main(int argc, char** argv)
         View view;
         traces.setView(&view);
         CHECK(traces.open(run.database) && settled(traces));
-        CHECK(traces.add(QStringLiteral("big.Wave")).isEmpty() && traces.add(QStringLiteral("big.Running")).isEmpty() &&
-              traces.add(QStringLiteral("big.Mode")).isEmpty());
+        CHECK(traces.add(QStringLiteral("big/Wave")).isEmpty() && traces.add(QStringLiteral("big/Running")).isEmpty() &&
+              traces.add(QStringLiteral("big/Mode")).isEmpty());
         CHECK(settled(traces));
         auto& kept = traces.watchTraces();
-        const auto* wave = ring(traces, QStringLiteral("big.Wave"));
-        const auto* running = ring(traces, QStringLiteral("big.Running"));
-        const auto* mode = ring(traces, QStringLiteral("big.Mode"));
+        const auto* wave = ring(traces, QStringLiteral("big/Wave"));
+        const auto* running = ring(traces, QStringLiteral("big/Running"));
+        const auto* mode = ring(traces, QStringLiteral("big/Mode"));
         // 100,000 readings, past what is read whole: at most four a bucket of 2,048.
         CHECK(wave && wave->size() > 2048 && wave->size() <= 4 * 2048 && wave->front().ns == run.ns(1) &&
               wave->back().ns == run.ns(frames));
         // A state: its changes, each second, and its last reading.
         CHECK(running && running->size() >= 100 && running->size() <= 102 && running->back().ns == run.ns(frames) &&
-              kept.categorical(QStringLiteral("big.Running")) && kept.stateText(QStringLiteral("big.Running"), 1.0) == QStringLiteral("true"));
-        CHECK(mode && mode->size() >= 20 && mode->size() <= 22 && kept.stateText(QStringLiteral("big.Mode"), 2.0) == QStringLiteral("Fault"));
+              kept.categorical(QStringLiteral("big/Running")) && kept.stateText(QStringLiteral("big/Running"), 1.0) == QStringLiteral("true"));
+        CHECK(mode && mode->size() >= 20 && mode->size() <= 22 && kept.stateText(QStringLiteral("big/Mode"), 2.0) == QStringLiteral("Fault"));
         // The extremes are kept: the wave's highest reading is in the buckets.
         double high = -1e9;
         for (const auto& reading : *wave)
@@ -396,11 +396,11 @@ int main(int argc, char** argv)
         view.rightUtcMs = run.utcMs(52'000);
         Q_EMIT view.viewChanged();
         CHECK(waitFor([&] {
-            const auto* now = ring(traces, QStringLiteral("big.Wave"));
+            const auto* now = ring(traces, QStringLiteral("big/Wave"));
             return now && inRange(*now, run.ns(50'000), run.ns(52'000)) == 2001;
         }));
         CHECK(settled(traces));
-        wave = ring(traces, QStringLiteral("big.Wave"));
+        wave = ring(traces, QStringLiteral("big/Wave"));
         CHECK(wave->front().ns == run.ns(1) && wave->back().ns == run.ns(frames));
         for (auto it = wave->begin(); it != wave->end(); ++it)
             if (it->ns >= run.ns(50'000) && it->ns <= run.ns(52'000) && it->value != Long::wave((it->ns - run.context.monotonicOriginNs) / Long::periodNs))
@@ -413,7 +413,7 @@ int main(int argc, char** argv)
         view.showAll = true;
         view.rightUtcMs = run.utcMs(frames);
         Q_EMIT view.viewChanged();
-        CHECK(waitFor([&] { return ring(traces, QStringLiteral("big.Wave"))->size() <= 4 * 2048; }));
+        CHECK(waitFor([&] { return ring(traces, QStringLiteral("big/Wave"))->size() <= 4 * 2048; }));
         // A view with no reading in it.
         CHECK(!traces.emptyView());
 
@@ -425,15 +425,15 @@ int main(int argc, char** argv)
         QObject::connect(&traces, &RecordedTraces::refreshed, &traces, [&] { ++refreshes; });
         CHECK(run.append(3000));
         CHECK(waitFor([&] {
-            const auto* now = ring(traces, QStringLiteral("big.Wave"));
+            const auto* now = ring(traces, QStringLiteral("big/Wave"));
             return now && now->back().ns == run.ns(frames + 3000);
         }));
-        CHECK(refreshes > 0 && inRange(*ring(traces, QStringLiteral("big.Wave")), run.ns(frames + 1), run.ns(frames + 3000)) == 3000);
-        CHECK(waitFor([&] { return ring(traces, QStringLiteral("big.Running"))->back().ns == run.ns(frames + 3000); }));
+        CHECK(refreshes > 0 && inRange(*ring(traces, QStringLiteral("big/Wave")), run.ns(frames + 1), run.ns(frames + 3000)) == 3000);
+        CHECK(waitFor([&] { return ring(traces, QStringLiteral("big/Running"))->back().ns == run.ns(frames + 3000); }));
         // Ended: one last read, and the run is no longer written.
         CHECK(run.append(10) && run.finish());
         traces.setLiveRunId({});
-        CHECK(!traces.writing() && waitFor([&] { return ring(traces, QStringLiteral("big.Wave"))->back().ns == run.ns(frames + 3010); }));
+        CHECK(!traces.writing() && waitFor([&] { return ring(traces, QStringLiteral("big/Wave"))->back().ns == run.ns(frames + 3010); }));
         CHECK(settled(traces) && !traces.run().value(QStringLiteral("unclean")).toBool());
     }
 
@@ -443,12 +443,12 @@ int main(int argc, char** argv)
         constexpr qint64 count = 10'000;
         CHECK(mid.start(project, QStringLiteral("mid")) && mid.append(count) && mid.finish());
         RecordedTraces traces(&project, &reader);
-        CHECK(traces.open(mid.database) && settled(traces) && traces.add(QStringLiteral("big.Wave")).isEmpty());
+        CHECK(traces.open(mid.database) && settled(traces) && traces.add(QStringLiteral("big/Wave")).isEmpty());
         CHECK(waitFor([&] {
-            const auto* wave = ring(traces, QStringLiteral("big.Wave"));
+            const auto* wave = ring(traces, QStringLiteral("big/Wave"));
             return wave && qint64(wave->size()) == count && !traces.busy();
         }));
-        const auto* wave = ring(traces, QStringLiteral("big.Wave"));
+        const auto* wave = ring(traces, QStringLiteral("big/Wave"));
         bool exact = wave && qint64(wave->size()) == count;
         for (qint64 i = 0; exact && i < count; ++i)
             exact = (*wave)[std::size_t(i)].ns == mid.ns(i + 1) && (*wave)[std::size_t(i)].value == Long::wave(i + 1);
@@ -459,10 +459,10 @@ int main(int argc, char** argv)
     {
         RecordedTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.otherRun) && settled(traces));
-        traces.setPreferredPaths({QStringLiteral("measure.Signal 01"), QStringLiteral("measure.Missing")});
+        traces.setPreferredPaths({QStringLiteral("measure/Signal 01"), QStringLiteral("measure/Missing")});
         CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
         // The live Plot's values, those recorded, when a run opens with none.
-        CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure.Signal 01")});
+        CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")});
     }
 
     // From another run: a value of an earlier run drawn beside the run shown,
@@ -480,31 +480,31 @@ int main(int argc, char** argv)
         const int newer = indexOf(traces, newerRun, 1), older = indexOf(traces, olderRun, 1);
         CHECK(newer == 0 && older == 1 && traces.runIndex() == newer);
         CHECK(traces.runs()[older].toMap().value(QStringLiteral("any")).toBool());
-        CHECK(traces.add(QStringLiteral("pair.Wave")).isEmpty() && settled(traces));
+        CHECK(traces.add(QStringLiteral("pair/Wave")).isEmpty() && settled(traces));
         const auto suffix = QDateTime::fromMSecsSinceEpoch(olderUtc).toString(QStringLiteral("HH:mm"));
-        const auto key = QStringLiteral("pair.Wave \u00b7 ") + suffix;
+        const auto key = QStringLiteral("pair/Wave \u00b7 ") + suffix;
         // Its run's values, the name each has on the Trend; the shown run's are plain.
         const auto others = traces.valuesOf(older);
-        CHECK(others.size() == 1 && others.first().toMap().value(QStringLiteral("path")).toString() == QStringLiteral("pair.Wave") &&
+        CHECK(others.size() == 1 && others.first().toMap().value(QStringLiteral("path")).toString() == QStringLiteral("pair/Wave") &&
               others.first().toMap().value(QStringLiteral("key")).toString() == key &&
               !others.first().toMap().value(QStringLiteral("plotted")).toBool());
-        CHECK(traces.valuesOf(newer).first().toMap().value(QStringLiteral("key")).toString() == QStringLiteral("pair.Wave") &&
+        CHECK(traces.valuesOf(newer).first().toMap().value(QStringLiteral("key")).toString() == QStringLiteral("pair/Wave") &&
               traces.valuesOf(newer).first().toMap().value(QStringLiteral("plotted")).toBool());
-        CHECK(!traces.addFromRun(99, QStringLiteral("pair.Wave")).isEmpty() && !traces.addFromRun(older, QStringLiteral("pair.Missing")).isEmpty());
-        CHECK(traces.addFromRun(older, QStringLiteral("pair.Wave")).isEmpty() && settled(traces));
+        CHECK(!traces.addFromRun(99, QStringLiteral("pair/Wave")).isEmpty() && !traces.addFromRun(older, QStringLiteral("pair/Missing")).isEmpty());
+        CHECK(traces.addFromRun(older, QStringLiteral("pair/Wave")).isEmpty() && settled(traces));
         CHECK(traces.isOverlay(key) && traces.watchTraces().isPlotted(key) && traces.valuesOf(older).first().toMap().value(QStringLiteral("plotted")).toBool());
         // Added again: nothing more. A colour of its own, from the palette.
-        CHECK(traces.addFromRun(older, QStringLiteral("pair.Wave")).isEmpty() && traces.watchTraces().plotted().size() == 2);
-        CHECK(traces.watchTraces().colorIndex(key) >= 0 && traces.watchTraces().colorIndex(key) != traces.watchTraces().colorIndex(QStringLiteral("pair.Wave")));
+        CHECK(traces.addFromRun(older, QStringLiteral("pair/Wave")).isEmpty() && traces.watchTraces().plotted().size() == 2);
+        CHECK(traces.watchTraces().colorIndex(key) >= 0 && traces.watchTraces().colorIndex(key) != traces.watchTraces().colorIndex(QStringLiteral("pair/Wave")));
         auto& kept = traces.watchTraces();
-        const auto* here = ring(traces, QStringLiteral("pair.Wave"));
+        const auto* here = ring(traces, QStringLiteral("pair/Wave"));
         const auto* there = ring(traces, key);
         CHECK(here && there && here->size() == 10 && there->size() == 10 && here->front().value == 1 && there->front().value == 101 &&
               there->back().value == 110);
         // From the start: the same seconds, the run's origins taken off.
         CHECK(!kept.axisFromStart());
         kept.setAxisFromStart(true);
-        CHECK(kept.shiftNs(key) == newerOrigin - olderOrigin && kept.shiftNs(QStringLiteral("pair.Wave")) == 0);
+        CHECK(kept.shiftNs(key) == newerOrigin - olderOrigin && kept.shiftNs(QStringLiteral("pair/Wave")) == 0);
         bool lined = here->size() == there->size();
         for (std::size_t i = 0; lined && i < here->size(); ++i)
             lined = (*here)[i].ns == (*there)[i].ns && (*here)[i].ns == newerOrigin + qint64(i + 1) * 1'000'000'000;
@@ -514,9 +514,9 @@ int main(int argc, char** argv)
         const qint64 hour = (newerUtc - olderUtc) * 1'000'000;
         CHECK(kept.shiftNs(key) == newerOrigin - olderOrigin - hour && there->front().ns == newerOrigin + 1'000'000'000 - hour &&
               here->front().ns == newerOrigin + 1'000'000'000);
-        CHECK(kept.lastReadUtcMs(key) == double(olderUtc) + 10'000.0 && kept.lastReadUtcMs(QStringLiteral("pair.Wave")) == double(newerUtc) + 10'000.0);
+        CHECK(kept.lastReadUtcMs(key) == double(olderUtc) + 10'000.0 && kept.lastReadUtcMs(QStringLiteral("pair/Wave")) == double(newerUtc) + 10'000.0);
         // Not kept with the project: the saved Trend holds the shown run's values only.
-        CHECK(traces.capture().value(QStringLiteral("plotted")).toStringList() == QStringList{QStringLiteral("pair.Wave")} &&
+        CHECK(traces.capture().value(QStringLiteral("plotted")).toStringList() == QStringList{QStringLiteral("pair/Wave")} &&
               !traces.capture().value(QStringLiteral("curves")).toMap().contains(key));
         // Another run shown: the overlaid value stays, lined up on the new one.
         CHECK(traces.selectRun(older) && settled(traces));
