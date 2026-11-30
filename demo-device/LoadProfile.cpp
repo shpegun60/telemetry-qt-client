@@ -84,11 +84,14 @@ constexpr auto groupNames = [] {
     return names;
 }();
 
+// One group of the tree per 64 values, then structs and arrays: a group's
+// number is its place, so loadNN's values are (NN << 16) | index.
 template<std::size_t Group, std::size_t... Index>
 constexpr auto makeGroup(std::index_sequence<Index...>)
 {
-    return telemetry::FieldTable{
-        telemetry::field<&State::template value<Group, Index>>(valueNames[Index].data(), state)...};
+    return telemetry::group(
+        groupNames[Group].data(),
+        telemetry::field<&State::template value<Group, Index>>(valueNames[Index].data(), state)...);
 }
 template<std::size_t Group>
 constexpr auto group = makeGroup<Group>(std::make_index_sequence<64>{});
@@ -96,27 +99,27 @@ constexpr auto group = makeGroup<Group>(std::make_index_sequence<64>{});
 template<std::size_t... Index>
 constexpr auto makeBlocks(std::index_sequence<Index...>)
 {
-    return telemetry::FieldTable{
-        telemetry::field<&State::template block<Index>>(blockNames[Index].data(), state)...};
+    return telemetry::group("structs",
+                            telemetry::field<&State::template block<Index>>(blockNames[Index].data(), state)...);
 }
 constexpr auto blocks = makeBlocks(std::make_index_sequence<16>{});
 template<std::size_t... Index>
 constexpr auto makeRows(std::index_sequence<Index...>)
 {
-    return telemetry::FieldTable{telemetry::field<&State::template row<Index>>(rowNames[Index].data(), state)...,
-                                 telemetry::field<&State::large>("Big", state)};
+    return telemetry::group("arrays", telemetry::field<&State::template row<Index>>(rowNames[Index].data(), state)...,
+                            telemetry::field<&State::large>("Big", state));
 }
 constexpr auto rows = makeRows(std::make_index_sequence<8>{});
 
+// A Model points into itself, so it is made in place, never returned by
+// value: a class's static member gives the group pack a home.
+template<class Groups>
+struct Tree;
 template<std::size_t... Group>
-constexpr auto makeCatalogs(std::index_sequence<Group...>)
-{
-    return telemetry::FieldCatalogTable{telemetry::group(groupNames[Group].data(), group<Group>)...,
-                                        telemetry::group("structs", blocks), telemetry::group("arrays", rows)};
-}
-constexpr auto fields = makeCatalogs(std::make_index_sequence<groupCount>{});
-constexpr telemetry::ServiceCatalogTable<> services{};
-constexpr telemetry::Model model{fields, telemetry::emptyCommands, services};
+struct Tree<std::index_sequence<Group...>> {
+    static constexpr telemetry::Model model{group<Group>..., blocks, rows};
+};
+constexpr const auto& model = Tree<std::make_index_sequence<groupCount>>::model;
 constexpr telemetry::descriptor::Descriptor descriptor{model};
 constexpr auto descriptorBytes = telemetry::descriptor::packDescriptor<descriptor>();
 
@@ -145,7 +148,7 @@ std::uint64_t reads() noexcept
 
 bool selfTest()
 {
-    // Field ids are a group's position over an entry's: (group << 16) | entry.
+    // Field ids are a group's place in the tree over an entry's: (group << 16) | entry.
     std::size_t found = 0;
     for (std::uint32_t g = 0; g < groupCount + 4; ++g)
         for (std::uint32_t e = 0; e < 70; ++e)

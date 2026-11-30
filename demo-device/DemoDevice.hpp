@@ -58,8 +58,7 @@ class DemoDevice final : public QObject {
 public:
     struct Options {
         quint16 port = 0;           // 0: a free port
-        bool legacyProfile = false; // the original Descriptor, no ReadMany or signals
-        emulator::Profile profile = defaultProfile(); // the model, unless legacy
+        emulator::Profile profile = defaultProfile(); // the model it serves
         bool batch = true;          // advertise Mixed Batch beside ReadMany
         bool trace = false;         // print Encoded reply summaries to stdout
         bool paused = false;        // the simulated Counter does not advance

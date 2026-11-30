@@ -45,7 +45,7 @@ const QString foldedKey = QStringLiteral("folded");
 const QString sortedKey = QStringLiteral("sorted");
 constexpr int foldLimit = 4096;
 // How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
-// by path, {"device.Config.Gain": "hex"}.
+// by path, {"device/Config.Gain": "hex"}.
 const QString formatKey = QStringLiteral("format");
 const QString rowFormatsKey = QStringLiteral("rowFormats");
 bool validFormat(const QVariant& value)

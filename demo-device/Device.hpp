@@ -11,7 +11,6 @@
 #include <optional>
 #include <span>
 #include <string>
-namespace resource { class FileSystemView; }
 namespace telemetry { class Workspace; struct ModelView; }
 namespace emulator {
 class ConfigStore;
@@ -68,17 +67,12 @@ struct Device {
 bool validConfig(const Config& config) noexcept;
 // A single process-lived model/workspace is accessed only by the Qt owner thread.
 Device& device() noexcept;
-// Select only before opening a listener. Legacy keeps the original fixture
-// Descriptor for compatibility checks; ordinary startup enables ReadMany.
-void setLegacyProfile(bool legacy) noexcept;
-bool legacyProfile() noexcept;
-// The model the device serves when it is not legacy, chosen before opening a
-// listener. Basic is the tree above (measure, device, signals, control,
-// demo), the one the checks count; Rich mounts power, types, actions, edge
-// and waves after it (RichProfile.cpp); Large adds scale to Rich
-// (LargeProfile.cpp). Every model starts with Basic's groups, so a path and
-// an ID that Basic serves are the same in all three. A configuration file
-// is served only with Basic or legacy.
+// The model the device serves, chosen before opening a listener. Basic is
+// the tree above (measure, device, signals, control, demo), the one the
+// checks count; Rich mounts power, types, actions, edge and waves after it
+// (RichProfile.cpp); Large adds scale to Rich (LargeProfile.cpp). Every
+// model starts with Basic's groups, so a path and an ID that Basic serves
+// are the same in all three. A configuration file is served only with Basic.
 enum class Profile : std::uint8_t { Basic, Rich, Large };
 void setProfile(Profile profile) noexcept;
 Profile profile() noexcept;
@@ -89,7 +83,6 @@ std::size_t fieldCount(Profile profile) noexcept;
 std::optional<std::uint32_t> slowServiceId() noexcept;
 telemetry::ModelView model() noexcept;
 telemetry::Workspace& workspace() noexcept;
-resource::FileSystemView files() noexcept;
 // The application's own files, which every model serves after its
 // system files: a log, a settings table, a 1 MiB capture and a note.
 std::array<resource::FileEntry, 4> demoFiles();

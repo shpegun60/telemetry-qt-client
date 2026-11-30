@@ -23,7 +23,6 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("port"), QStringLiteral("Localhost TCP port; 0 chooses a free port"), QStringLiteral("number"), QStringLiteral("0")});
     options.addOption({QStringLiteral("quit-after"), QStringLiteral("Exit after this many milliseconds (0: disabled)"), QStringLiteral("milliseconds"), QStringLiteral("0")});
     options.addOption({QStringLiteral("self-test"), QStringLiteral("Check device validation without opening a network listener")});
-    options.addOption({QStringLiteral("legacy-profile"), QStringLiteral("Use the original Descriptor-only device without ReadMany or synthetic signals")});
     options.addOption({QStringLiteral("profile"), QStringLiteral(
         "The model it serves: rich (the default), basic (the one the checks count) or large (about 1,000 Fields)"),
         QStringLiteral("model"), QStringLiteral("rich")});
@@ -54,23 +53,19 @@ int main(int argc, char** argv)
     bool portOk = false, timeoutOk = false;
     const auto port = options.value(QStringLiteral("port")).toUInt(&portOk);
     const auto quitAfter = options.value(QStringLiteral("quit-after")).toInt(&timeoutOk);
-    // A model is a profile of its own: legacy, the load profile and a
-    // configuration file each take Basic's place or need it.
+    // A model is a profile of its own: the load profile takes Basic's place
+    // and a configuration file needs it.
     const auto model = options.value(QStringLiteral("profile"));
     const bool modelChosen = options.isSet(QStringLiteral("profile"));
     const bool modelKnown = model == QStringLiteral("rich") || model == QStringLiteral("basic") ||
                             model == QStringLiteral("large");
-    if (!modelKnown || (modelChosen && options.isSet(QStringLiteral("legacy-profile"))) ||
-        (modelChosen && options.isSet(QStringLiteral("watch-load"))) ||
-        (options.isSet(QStringLiteral("config-file")) && !options.isSet(QStringLiteral("legacy-profile")) &&
-         model != QStringLiteral("basic"))) {
-        QTextStream(stderr) << "--profile takes rich, basic or large; it does not combine with --legacy-profile or "
-                               "--watch-load; --config-file needs --profile basic or --legacy-profile" << Qt::endl;
+    if (!modelKnown || (modelChosen && options.isSet(QStringLiteral("watch-load"))) ||
+        (options.isSet(QStringLiteral("config-file")) && model != QStringLiteral("basic"))) {
+        QTextStream(stderr) << "--profile takes rich, basic or large; it does not combine with --watch-load; "
+                               "--config-file needs --profile basic" << Qt::endl;
         return 2;
     }
     if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
-        (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("read-many-only"))) ||
-        (options.isSet(QStringLiteral("legacy-profile")) && options.isSet(QStringLiteral("watch-load"))) ||
         (options.isSet(QStringLiteral("config-file")) && options.isSet(QStringLiteral("watch-load"))) ||
         (options.isSet(QStringLiteral("config-file")) && options.value(QStringLiteral("config-file")).isEmpty())) {
         QTextStream(stderr) << "Invalid port/timeout/configuration path or conflicting profiles" << Qt::endl;
@@ -81,7 +76,6 @@ int main(int argc, char** argv)
     demo::DemoDevice device;
     demo::DemoDevice::Options settings;
     settings.port = static_cast<quint16>(port);
-    settings.legacyProfile = options.isSet(QStringLiteral("legacy-profile"));
     settings.profile = model == QStringLiteral("basic")   ? emulator::Profile::Basic
                        : model == QStringLiteral("large") ? emulator::Profile::Large
                                                           : emulator::Profile::Rich;

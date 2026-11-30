@@ -19,6 +19,7 @@ qt_add_executable(telemetry-qt-client-checks
     ProjectFiles.cpp ProjectFiles.hpp
     ProjectWorkflow.cpp ProjectWorkflow.hpp
     ProjectPresentationCheck.cpp ProjectPresentationCheck.hpp
+    ChangedDescriptor.cpp ChangedDescriptor.hpp
     ProjectCloseCheck.cpp ProjectCloseCheck.hpp
     NativeWarnings.hpp)
 # WideValues writes a values file with the SDK's own writer. QmlPrivate is for

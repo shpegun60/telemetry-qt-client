@@ -90,47 +90,12 @@ telemetry::ServiceResult<ScaleReply> Device::scale(const ScaleRequest& value) no
 }
 namespace {
 using basic::state;
-bool legacy = false;
 Profile chosen = Profile::Basic;
 const ProfileOverride* standIn = nullptr;
-template<std::size_t... Index>
-constexpr auto makeSignals(std::index_sequence<Index...>)
-{
-    return telemetry::FieldTable{
-        telemetry::field<&Device::readSignal<Index>>(basic::signalNames[Index].data(), state)...};
-}
-constexpr auto signals = makeSignals(std::make_index_sequence<65>{});
-constexpr telemetry::FieldTable measurements{
-    telemetry::field<&Device::readVoltage>("Voltage", state),
-    telemetry::field<&Device::readCurrent>("Current", state),
-    telemetry::field<&Device::readPower>("Power", state),
-    telemetry::field<&Device::readCounter>("Counter", state)};
-constexpr telemetry::FieldTable configuration{
-    telemetry::field<&Device::readConfig, &Device::writeConfig>("Config", state)};
-constexpr telemetry::FieldCatalogTable fields{
-    telemetry::group("measure", measurements), telemetry::group("device", configuration)};
-constexpr telemetry::CommandTable actions{
-    telemetry::command<&Device::reset>("Reset", state),
-    telemetry::command<&Device::setEnabled>("SetEnabled", state)};
-constexpr telemetry::CommandCatalogTable commands{telemetry::group("control", actions)};
-// The original profiles and command IDs remain unchanged. Persistence is
-// advertised only when the application explicitly supplies a store path.
-constexpr telemetry::CommandTable persistentActions{
-    telemetry::command<&Device::reset>("Reset", state),
-    telemetry::command<&Device::setEnabled>("SetEnabled", state),
-    telemetry::command<&Device::commitConfiguration>("CommitConfiguration", state)};
-constexpr telemetry::CommandCatalogTable persistentCommands{
-    telemetry::group("control", persistentActions)};
-constexpr telemetry::ServiceTable functions{telemetry::service<&Device::scale>("Scale", state)};
-constexpr telemetry::ServiceCatalogTable services{telemetry::group("control", functions)};
-// The legacy profile is the original fixture: the flat model, built
-// without type names, so its bytes stay those of descriptor v3.0.
-constexpr telemetry::Model nativeModel{fields, commands, services};
-constexpr auto nativeDescriptor = telemetry::descriptor::withoutTypeNames(nativeModel);
-constexpr auto descriptorBytes = telemetry::descriptor::packDescriptor<nativeDescriptor>();
 // The Basic model is one tree of groups (descriptor v3.1) with the type
 // names on: BasicTree.hpp. With a configuration file control gains
-// CommitConfiguration.
+// CommitConfiguration; persistence is advertised only when the application
+// explicitly supplies a store path.
 using basic::controlGroup;
 using basic::demoGroup;
 using basic::deviceGroup;
@@ -140,9 +105,6 @@ using basic::signalsGroup;
 constexpr telemetry::Model extendedModel{measureGroup, deviceGroup, signalsGroup, controlGroup, demoGroup};
 constexpr telemetry::descriptor::Descriptor extendedDescriptor{extendedModel};
 constexpr auto extendedBytes = telemetry::descriptor::packDescriptor<extendedDescriptor>();
-constexpr telemetry::Model persistentNativeModel{fields, persistentCommands, services};
-constexpr auto persistentNativeDescriptor = telemetry::descriptor::withoutTypeNames(persistentNativeModel);
-constexpr auto persistentNativeBytes = telemetry::descriptor::packDescriptor<persistentNativeDescriptor>();
 constexpr telemetry::Model persistentExtendedModel{measureGroup, deviceGroup, signalsGroup, persistentControlGroup,
                                                    demoGroup};
 constexpr telemetry::descriptor::Descriptor persistentExtendedDescriptor{persistentExtendedModel};
@@ -153,39 +115,21 @@ constexpr auto demoGain = telemetry::endpoint<extendedModel, "demo/adc/channel1/
 constexpr auto demoRate = telemetry::endpoint<extendedModel, "demo/adc/Config.RateHz">;
 constexpr auto demoReset = telemetry::endpoint<extendedModel, "demo/adc/Reset">;
 constexpr auto configGain = telemetry::endpoint<extendedModel, "device/Config.Gain">;
-constexpr auto scratchBytes = [] {
-    auto size = nativeModel.maxScratch();
-    for (const auto other : {extendedModel.maxScratch(), persistentNativeModel.maxScratch(),
-                             persistentExtendedModel.maxScratch()})
-        if (other > size) size = other;
-    return size;
-}();
+constexpr auto scratchBytes = extendedModel.maxScratch() > persistentExtendedModel.maxScratch()
+                                  ? extendedModel.maxScratch()
+                                  : persistentExtendedModel.maxScratch();
 alignas(std::max_align_t) std::array<std::byte, scratchBytes> scratch{};
 telemetry::Workspace nativeWorkspace{scratch};
 // Every Field's value as /telemetry/values.bin, sampled at each read: what the
-// Viewer's Live reads. One per descriptor of the Basic tree; the legacy
-// profile keeps the Descriptor alone.
+// Viewer's Live reads. One per descriptor of the Basic tree.
 // The tree's Fields: measure 4, device 1, signals 65, demo/adc 2.
 constexpr std::size_t treeFields = 4 + 1 + 65 + 2;
 const resource::telemetry::v3::ValuesFile extendedValues{extendedDescriptor, nativeWorkspace};
 const resource::telemetry::v3::ValuesFile persistentExtendedValues{persistentExtendedDescriptor, nativeWorkspace};
-constexpr resource::BytesFile descriptorFile{descriptorBytes};
-constexpr auto nativeFiles = resource::filesystem(
-    resource::file("/telemetry/descriptor.bin", descriptorFile));
-constexpr resource::BytesFile extendedFile{extendedBytes};
-constexpr auto extendedFiles = resource::filesystem(
-    resource::file("/telemetry/descriptor.bin", extendedFile));
-constexpr resource::BytesFile persistentNativeFile{persistentNativeBytes};
-constexpr auto persistentNativeFiles = resource::filesystem(
-    resource::file("/telemetry/descriptor.bin", persistentNativeFile));
-constexpr resource::BytesFile persistentExtendedFile{persistentExtendedBytes};
-constexpr auto persistentExtendedFiles = resource::filesystem(
-    resource::file("/telemetry/descriptor.bin", persistentExtendedFile));
 
 // Demo files every model serves after its own, so the Device files
 // dock has something to show: a log, a settings table, a capture large enough
-// for a progress bar, and a note saying what they are. Made once, on first use;
-// the legacy profile keeps the Descriptor alone.
+// for a progress bar, and a note saying what they are. Made once, on first use.
 std::span<const std::byte> bytesOf(const std::string& text) noexcept
 {
     return std::as_bytes(std::span<const char>(text.data(), text.size()));
@@ -320,14 +264,14 @@ std::array<resource::FileEntry, 4> demoFiles()
             resource::file("/readme.txt", demo.readmeFile)};
 }
 namespace {
-// The Rich or Large model, or a check's stand-in; null for the Basic tree and
-// the legacy profile, which this file serves itself. A configuration file
-// is served only with the Basic tree or the legacy profile.
+// The Rich or Large model, or a check's stand-in; null for the Basic tree,
+// which this file serves itself. A configuration file is served only with
+// the Basic tree.
 const ProfileOverride* served() noexcept
 {
     if (standIn)
         return standIn;
-    if (legacy || state.configStore)
+    if (state.configStore)
         return nullptr;
     switch (chosen) {
     case Profile::Rich:
@@ -348,9 +292,7 @@ resource::FileEntry valuesFile()
                              : resource::file("/telemetry/values.bin", extendedValues);
 }
 Device& device() noexcept { return state; }
-void setLegacyProfile(bool value) noexcept { legacy = value; }
 void setProfileOverride(const ProfileOverride* profile) noexcept { standIn = profile; }
-bool legacyProfile() noexcept { return legacy; }
 void setProfile(Profile profile) noexcept { chosen = profile; }
 Profile profile() noexcept { return chosen; }
 std::size_t fieldCount(Profile profile) noexcept
@@ -373,30 +315,23 @@ std::optional<std::uint32_t> slowServiceId() noexcept
 telemetry::ModelView model() noexcept {
     if (const auto* profile = served())
         return *profile->model;
-    return state.configStore ? (legacy ? persistentNativeModel.view() : persistentExtendedModel.view())
-                             : (legacy ? nativeModel.view() : extendedModel.view());
+    return state.configStore ? persistentExtendedModel.view() : extendedModel.view();
 }
 telemetry::Workspace& workspace() noexcept
 {
     const auto* profile = served();
     return profile ? *profile->workspace : nativeWorkspace;
 }
-resource::FileSystemView files() noexcept {
-    return state.configStore ? (legacy ? persistentNativeFiles.view() : persistentExtendedFiles.view())
-                             : (legacy ? nativeFiles.view() : extendedFiles.view());
-}
 std::span<const std::byte> descriptor() noexcept {
     if (const auto* profile = served())
         return profile->descriptor;
-    if (state.configStore)
-        return legacy ? std::span<const std::byte>{persistentNativeBytes} : std::span<const std::byte>{persistentExtendedBytes};
-    return legacy ? std::span<const std::byte>{descriptorBytes} : std::span<const std::byte>{extendedBytes};
+    return state.configStore ? std::span<const std::byte>{persistentExtendedBytes}
+                             : std::span<const std::byte>{extendedBytes};
 }
 std::uint64_t fingerprint() noexcept {
     if (const auto* profile = served())
         return profile->fingerprint;
-    return state.configStore ? (legacy ? persistentNativeDescriptor.fingerprint() : persistentExtendedDescriptor.fingerprint())
-                             : (legacy ? nativeDescriptor.fingerprint() : extendedDescriptor.fingerprint());
+    return state.configStore ? persistentExtendedDescriptor.fingerprint() : extendedDescriptor.fingerprint();
 }
 bool modelSelfTest()
 {
@@ -427,7 +362,7 @@ bool modelSelfTest()
                               persistentExtendedValues.fingerprint() == persistentExtendedDescriptor.fingerprint() &&
                               extendedValues.fieldCount() == treeFields;
     return handles && valuesPaired && result.status() == telemetry::ServiceStatus::Ok && result.value().result == 10.0f &&
-           descriptorBytes.size() >= 64 && extendedBytes.size() > descriptorBytes.size() &&
+           extendedBytes.size() >= 64 && persistentExtendedBytes.size() > extendedBytes.size() &&
            local.readSignal<0>() == 230.0 && local.readSignal<64>() == 294.0 && richSelfTest() && largeSelfTest();
 }
 }

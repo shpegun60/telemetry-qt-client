@@ -61,7 +61,7 @@ double percentile(std::vector<double> values, double p)
     const auto at = std::min(values.size() - 1, std::size_t(p * double(values.size() - 1) + 0.5));
     return values[at];
 }
-// The paths of n values: scalars only (load00.V00 on), or mixed - whole
+// The paths of n values: scalars only (load00/V00 on), or mixed - whole
 // structs and arrays first, then scalars to make up n.
 QStringList pathsOf(int n, bool mixed)
 {
@@ -69,12 +69,12 @@ QStringList pathsOf(int n, bool mixed)
     int left = n;
     if (mixed) {
         for (int s = 0; s < 16 && left >= 16; ++s, left -= 16)
-            paths << QStringLiteral("structs.S%1").arg(s, 2, 10, QLatin1Char('0'));
+            paths << QStringLiteral("structs/S%1").arg(s, 2, 10, QLatin1Char('0'));
         for (int a = 0; a < 8 && left >= 64 + 256; ++a, left -= 64)
-            paths << QStringLiteral("arrays.A%1").arg(a);
+            paths << QStringLiteral("arrays/A%1").arg(a);
     }
     for (int i = 0; i < left; ++i)
-        paths << QStringLiteral("load%1.V%2").arg(i / 64, 2, 10, QLatin1Char('0')).arg(i % 64, 2, 10, QLatin1Char('0'));
+        paths << QStringLiteral("load%1/V%2").arg(i / 64, 2, 10, QLatin1Char('0')).arg(i % 64, 2, 10, QLatin1Char('0'));
     return paths;
 }
 QQuickItem* itemNamed(QQuickItem* item, const QString& name)

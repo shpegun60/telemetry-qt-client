@@ -39,13 +39,11 @@ def check(value, message):
         raise AssertionError(message)
     checks.append(message)
 
-def start(name, path=config, legacy=True, executable=exe, lifetime_ms=1800):
+def start(name, path=config, executable=exe, lifetime_ms=1800):
     out = (output / f'{name}.out').open('w', encoding='utf-8')
     err = (output / f'{name}.err').open('w', encoding='utf-8')
     command = [str(executable), '--pause', '--port', '0', '--quit-after', str(lifetime_ms)]
-    if legacy:
-        command.append('--legacy-profile')
-    elif executable == exe:
+    if executable == exe:
         # The Basic model, which a configuration file needs; a baseline
         # build from before the models serves it without being told.
         command.extend(['--profile', 'basic'])
@@ -97,9 +95,19 @@ def call(peer, operation, rid, endpoint, payload=b'', expected=0):
     return header[10], body
 
 def connection(port):
+    """A connection bound to TEQ1 session 71: the device selects a
+    connection's session with one Resource WRITE to its session file (index 1)
+    before any TEQ1 request."""
     peer = socket.create_connection(('127.0.0.1', port), timeout=3)
     peer.settimeout(3)
+    peer.sendall(struct.pack('<BIQBH', 4, 1, 0, 1, 4) + struct.pack('<I', 71))
+    check(struct.unpack('<BQIB', exact(peer, 14)) == (0, 4, 4, 1), 'Session 71 selected for this connection')
     return peer
+
+# The Basic tree: control is its fourth group, so control/Reset is 0x30000 and
+# control/CommitConfiguration 0x30002; device/Config is 0x10000.
+RESET = 0x30000
+COMMIT = 0x30002
 
 def descriptor(peer):
     peer.sendall(struct.pack('<BIQ', 3, 0, 0))
@@ -120,22 +128,14 @@ def write(peer, rid, gain):
 try:
     p, port = start('default-profile', path=None)
     with connection(port) as peer:
-        default_legacy = descriptor(peer)
-        check(b'CommitConfiguration' not in default_legacy, 'No persistent endpoint without opt-in')
+        default_descriptor = descriptor(peer)
+        check(b'CommitConfiguration' not in default_descriptor, 'No persistent endpoint without opt-in')
     done(p, 'default-profile', 0, 0)
     if args.baseline:
-        p, port = start('baseline-legacy', path=None, executable=args.baseline.resolve())
+        p, port = start('baseline', path=None, executable=args.baseline.resolve())
         with connection(port) as peer:
-            check(descriptor(peer) == default_legacy, 'Opt-out legacy Descriptor exactly matches baseline')
-        done(p, 'baseline-legacy', 0, 0)
-        p, port = start('baseline-extended', path=None, legacy=False, executable=args.baseline.resolve())
-        with connection(port) as peer:
-            baseline_extended = descriptor(peer)
-        done(p, 'baseline-extended', 0, 0)
-        p, port = start('default-extended', path=None, legacy=False)
-        with connection(port) as peer:
-            check(descriptor(peer) == baseline_extended, 'Opt-out extended Descriptor exactly matches baseline')
-        done(p, 'default-extended', 0, 0)
+            check(descriptor(peer) == default_descriptor, 'Opt-out Descriptor exactly matches baseline')
+        done(p, 'baseline', 0, 0)
     p, port = start('unsaved')
     with connection(port) as peer:
         check(b'CommitConfiguration' in descriptor(peer), 'Opt-in Descriptor advertises CommitConfiguration')
@@ -147,7 +147,7 @@ try:
     with connection(port) as peer:
         check(read(peer, 1)[0] == 1.0, 'Unsaved value does not survive process restart')
         write(peer, 2, 2.5)
-        status, body = call(peer, 2, 3, 2)
+        status, body = call(peer, 2, 3, COMMIT)
         check(status == 0 and not body, 'Explicit CommitConfiguration executed')
         check(config.is_file(), 'Commit created the configured file')
     done(p, 'committed', 1, 1)
@@ -160,7 +160,7 @@ try:
         parked = output / 'store-parked'
         store_dir.rename(parked)
         store_dir.write_text('not a directory', encoding='utf-8')
-        status, body = call(peer, 2, 3, 2)
+        status, body = call(peer, 2, 3, COMMIT)
         check(status == 7 and not body, 'Failed commit returns CommandResult::Failed')
         store_dir.unlink()
         parked.rename(store_dir)
@@ -176,33 +176,20 @@ try:
     p, port = start('reset-stored')
     with connection(port) as peer:
         write(peer, 1, 7.5)
-        status, body = call(peer, 2, 2, 0)
+        status, body = call(peer, 2, 2, RESET)
         check(status == 0 and not body, 'Reset executed')
         check(read(peer, 3)[0] == 2.5, 'Reset restores the stored configuration')
-        status, body = call(peer, 2, 4, 2)
+        status, body = call(peer, 2, 4, COMMIT)
         check(status == 0 and not body, 'Commit after Reset executed')
     done(p, 'reset-stored', 1, 2)
     check(json.loads(config.read_text(encoding='utf-8'))['gainBits'] ==
           struct.unpack('<I', struct.pack('<f', 2.5))[0], 'Reset then Commit keeps the stored value')
-    p, port = start('extended-profile', legacy=False)
-    with connection(port) as peer:
-        check(b'CommitConfiguration' in descriptor(peer), 'Extended profile advertises CommitConfiguration')
-        # The current TRM1/TBM1 profile requires its Resource session handshake.
-        peer.sendall(struct.pack('<BIQBH', 4, 1, 0, 1, 4) + struct.pack('<I', 71))
-        check(struct.unpack('<BQIB', exact(peer, 14)) == (0, 4, 4, 1),
-              'Extended profile bound the requested session')
-        check(read(peer, 1)[0] == 2.5, 'Extended profile reads the committed value')
-        # The extended profile is a group tree: control is its fourth group,
-        # so control/CommitConfiguration is 0x30002; device/Config stays 0x10000.
-        status, body = call(peer, 2, 2, 0x30002)
-        check(status == 0 and not body, 'Extended profile supports explicit commit')
-    done(p, 'extended-profile', 0, 1)
     p, port = start('lost-reply', lifetime_ms=6000)
     with connection(port) as peer:
         write(peer, 1, 6.25)
         # Send exactly one Command but intentionally do not consume its reply.
         peer.sendall(struct.pack('<4sBBBBIIIIIB3x', b'TEQ1', 1, 0, 2, 0,
-                                 71, 2, 2, 0, 0, 0))
+                                 71, 2, COMMIT, 0, 0, 0))
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline and config.read_bytes() == committed:
             time.sleep(.01)
@@ -230,7 +217,7 @@ try:
             write(peer, 1, gain)
             check(struct.pack('<f', read(peer, 2)[0]) == struct.pack('<I', bits),
                   f'{name}: live F32 bits preserved')
-            status, body = call(peer, 2, 3, 2)
+            status, body = call(peer, 2, 3, COMMIT)
             check(status == 0 and not body, f'{name}: explicit commit succeeded')
         done(p, name + '-commit', 1, 1)
         saved = json.loads(config.read_text(encoding='utf-8'))
@@ -245,7 +232,7 @@ try:
     config.write_bytes(b'{broken')
     out = (output / 'corrupt.out').open('w', encoding='utf-8')
     err = (output / 'corrupt.err').open('w', encoding='utf-8')
-    p = subprocess.Popen([str(exe), '--legacy-profile', '--port', '0', '--config-file', str(config)],
+    p = subprocess.Popen([str(exe), '--profile', 'basic', '--port', '0', '--config-file', str(config)],
                          stdout=out, stderr=err, env=env,
                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     processes.append((p, out, err))
