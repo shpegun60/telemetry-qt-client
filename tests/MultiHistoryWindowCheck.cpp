@@ -141,7 +141,7 @@ int main(int argc, char** argv)
               "+ Value opens the run's values");
         auto* filter = item(window, QStringLiteral("trendValueFilter"));
         if (filter)
-            filter->setProperty("text", path.section(QLatin1Char('.'), 1));
+            filter->setProperty("text", path.section(QLatin1Char('/'), 1));
         auto* list = item(window, QStringLiteral("trendValues"));
         check(list && checks::waitHistory([&] { return list->property("count").toInt() == 1; }) &&
                   click(window, item(window, QStringLiteral("trendValue_0"))) &&
