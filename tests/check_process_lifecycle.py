@@ -313,16 +313,16 @@ class Proxy:
             if struct.unpack('<f?I', frame[32:]) == (4.25, True, 100):
                 self.retained_read = frame
         if number == 1 and header['operation'] == (6 if self.mixed_batch else 2):
+            # The Basic tree's control group is its fourth: control/SetEnabled
+            # is 0x30001.
             if self.mixed_batch:
-                # The default profile's control group is the tree's fourth:
-                # control/SetEnabled is 0x30001 there (1 in the legacy one).
                 expected_request = struct.pack('<H', 1) + struct.pack('<IBBH', 0x30001, 2, 0, 1) + b'\0'
                 expected_reply = struct.pack('<H', 1) + struct.pack('<IBBBBHH', 0x30001, 2, 0, 0, 0, 0, 0)
                 demand(header['endpoint'] == 0 and request_frame[32:] == expected_request and
                        frame[32:] == expected_reply,
                        'Expected one checked SetEnabled(false) Executed result in the real Batch reply')
             else:
-                demand(header['endpoint'] == 1 and header['payloadBytes'] == 0 and
+                demand(header['endpoint'] == 0x30001 and header['payloadBytes'] == 0 and
                        request_frame[32:] == b'\0', 'Expected SetEnabled(false) Executed reply')
             demand(self.retained_read is not None and self.held_command is None,
                    'Confirmed old Gain readback must precede the Command')
@@ -379,8 +379,7 @@ def run(args):
     passed_at = None
     result = dict(passed=False)
     try:
-        profile_options = ['--profile', 'basic'] if args.batch else ['--legacy-profile']
-        old = Capture('emulator-before', [str(emulator), *profile_options, '--port', '0', '--quit-after', '60000'],
+        old = Capture('emulator-before', [str(emulator), '--profile', 'basic', '--port', '0', '--quit-after', '60000'],
                       output, environment)
         captures.append(old)
         while True:
@@ -430,7 +429,7 @@ def run(args):
                         elif phase == 'outcome-unknown':
                             demand(termination is not None and fresh is None,
                                    'OutcomeUnknown must follow the supervised process termination')
-                            fresh = Capture('emulator-after', [str(emulator), *profile_options, '--port', '0',
+                            fresh = Capture('emulator-after', [str(emulator), '--profile', 'basic', '--port', '0',
                                             '--quit-after', '30000'], output, environment)
                             captures.append(fresh)
                         elif phase == 'readmitted':

@@ -41,9 +41,8 @@ def journey(emulator, client, output, mode):
     captures, started = [], time.monotonic()
     result = dict(mode=mode, passed=False)
     try:
-        # The Basic model unless legacy: the tree this check counts.
-        options = (['--profile', 'basic'] if mode == 'mixed' else
-                   ['--profile', 'basic', '--read-many-only'] if mode == 'read-many-only' else ['--legacy-profile'])
+        # The Basic model: the tree this check counts.
+        options = ['--profile', 'basic'] + ([] if mode == 'mixed' else ['--read-many-only'])
         peer = Capture('emulator', [str(emulator), *options, '--pause', '--trace-encoded',
                        '--port', '0', '--quit-after', '25000' if mode == 'mixed' else '15000'], output, env)
         captures.append(peer)
@@ -176,11 +175,11 @@ def main():
     demand(all(path.is_file() for path in binaries), 'Both built programs are required')
     output.mkdir(parents=True)
     results = []
-    for mode in ('mixed', 'read-many-only', 'legacy'):
+    for mode in ('mixed', 'read-many-only'):
         results.append(journey(*binaries, output/mode, mode))
         if not results[-1]['passed']:
             break
-    summary = dict(schema='telemetry-batch-pair-v1', passed=len(results) == 3 and all(row['passed'] for row in results),
+    summary = dict(schema='telemetry-batch-pair-v1', passed=len(results) == 2 and all(row['passed'] for row in results),
                    hardware=False, tests=results,
                    binaries=[dict(path=str(path), sha256=digest(path)) for path in binaries],
                    runnerSha256=digest(Path(__file__)),

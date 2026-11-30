@@ -13,7 +13,7 @@ public:
 	~DeviceServer() override;
 	bool listen(quint16 port = 5577);
 	void setTraceEnabled(bool enabled);
-	// Select before listen(); legacy device mode always disables extensions.
+	// Mixed Batch beside ReadMany; select before listen().
 	void setBatchEnabled(bool enabled);
 	// The unit's identity, served as /telemetry/identity.bin after the
 	// profile's files; false, with nothing changed, when a text is invalid.

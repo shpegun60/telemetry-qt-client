@@ -46,9 +46,8 @@ bool runWatchlistBatchCheck(telemetry::integration::qt::ConnectionSession& conne
     REQUIRE(settle([&] { return connection.ready() && provider.connected(); }), "The load profile admits");
     REQUIRE(bool(connection.batchCapability()) == batch, "Batch advertised exactly when asked for");
     // Each path with the lowest and highest value it may read: its index, plus
-    // under one for the device's step at each read. The rows read back in the
-    // one path grammar (group/endpoint.member[i]); the paths added below keep
-    // the older dotted form, which the Watchlist still reads.
+    // under one for the device's step at each read. Paths are added and read
+    // back in the one path grammar (group/endpoint.member[i]).
     struct Expected {
         const char* path;
         double low;
@@ -58,11 +57,11 @@ bool runWatchlistBatchCheck(telemetry::integration::qt::ConnectionSession& conne
         {"structs/S00.values[15]", 15}, {"structs/S01.values[0]", 16}, {"structs/S02.values[3]", 35},
         {"arrays/A0[0]", 0},        {"arrays/A0[63]", 63},      {"arrays/A1[5]", 69},
         {"arrays/Big[0]", 0},       {"arrays/Big[1535]", 1535}};
-    const QStringList paths{QStringLiteral("load00.V00"),  QStringLiteral("load00.V01"),
-                            QStringLiteral("structs.S00"), QStringLiteral("structs.S01"),
-                            QStringLiteral("structs.S02.values[3]"), QStringLiteral("arrays.A0"),
-                            QStringLiteral("arrays.A1[5]"), QStringLiteral("arrays.Big[0]"),
-                            QStringLiteral("arrays.Big[1535]")};
+    const QStringList paths{QStringLiteral("load00/V00"),  QStringLiteral("load00/V01"),
+                            QStringLiteral("structs/S00"), QStringLiteral("structs/S01"),
+                            QStringLiteral("structs/S02.values[3]"), QStringLiteral("arrays/A0"),
+                            QStringLiteral("arrays/A1[5]"), QStringLiteral("arrays/Big[0]"),
+                            QStringLiteral("arrays/Big[1535]")};
     const auto added = provider.addWatchPaths(paths);
     REQUIRE(added.value(QStringLiteral("status")).toString() == QStringLiteral("ok") &&
                 provider.watchCount() == 2 + 16 + 16 + 1 + 64 + 1 + 2,

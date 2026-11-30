@@ -106,10 +106,7 @@ struct DeviceServer::Impl {
 
 	void createNative()
 	{
-		if (emulator::legacyProfile()) {
-			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), emulator::files(), rx, tx);
-		} else if (batchEnabled) {
+		if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
 			encodedFiles = std::make_unique<resource::FileSystem<10>>(
@@ -373,30 +370,28 @@ quint64 DeviceServer::requests() const
 
 quint32 DeviceServer::claimWebLease()
 {
-	if (emulator::legacyProfile() || d->socket || d->webSession || d->server || d->pumping ||
+	if (d->socket || d->webSession || d->server || d->pumping ||
 	    d->lastWebSession == std::numeric_limits<quint32>::max())
 		return 0;
 	const auto session = ++d->lastWebSession;
 	d->createNative();
-	if (!emulator::legacyProfile()) {
-		const auto files = d->encodedProfile ? d->encodedProfile->files() : d->profile->files();
-		resource::FileIndex control = 0;
-		bool found = false;
-		for (std::size_t i = 0; i < files.size(); ++i)
-			if (files.path(static_cast<resource::FileIndex>(i)) == "/telemetry/session.bin") {
-				control = static_cast<resource::FileIndex>(i);
-				found = true;
-				break;
-			}
-		const std::array<std::byte, 4> value{
-		    std::byte(session & 255), std::byte((session >> 8) & 255),
-		    std::byte((session >> 16) & 255), std::byte(session >> 24)};
-		const auto bound = found ? files.write(control, 0, value, true) : resource::WriteResult{};
-		if (!found || bound.status != resource::Status::Ok || bound.consumed != 4 ||
-		    !bound.complete) {
-			d->retire();
-			return 0;
+	const auto files = d->encodedProfile ? d->encodedProfile->files() : d->profile->files();
+	resource::FileIndex control = 0;
+	bool found = false;
+	for (std::size_t i = 0; i < files.size(); ++i)
+		if (files.path(static_cast<resource::FileIndex>(i)) == "/telemetry/session.bin") {
+			control = static_cast<resource::FileIndex>(i);
+			found = true;
+			break;
 		}
+	const std::array<std::byte, 4> value{
+	    std::byte(session & 255), std::byte((session >> 8) & 255),
+	    std::byte((session >> 16) & 255), std::byte(session >> 24)};
+	const auto bound = found ? files.write(control, 0, value, true) : resource::WriteResult{};
+	if (!found || bound.status != resource::Status::Ok || bound.consumed != 4 ||
+	    !bound.complete) {
+		d->retire();
+		return 0;
 	}
 	if (d->server->closed()) {
 		d->retire();

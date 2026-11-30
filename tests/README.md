@@ -230,7 +230,6 @@ no packages, generator or SDK imports.
 
 ```powershell
 python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-01
-python -B tests/check_tcp.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/tcp-02 --profile legacy
 ```
 
 **Running it:**
@@ -247,14 +246,8 @@ seconds, until the old owner retires. Partial or invalid responses and timeouts 
 at once. No Write is retried, and the final counter check permits no extra
 successful request.
 
-**Profiles:**
-- `--profile default` runs the ReadMany/Batch profile, where each new connection
-  first selects its session with one Resource WRITE.
-- `--profile legacy` runs `--legacy-profile`, which binds the session on the first
-  request.
-
-The same scenarios run on both, 213 checks on the default profile and 209 on the
-legacy one:
+**The device:** the Basic model with ReadMany and Batch, where each new
+connection first selects its session with one Resource WRITE. 213 checks:
 
 - A partial Resource LIST followed by a real Descriptor STAT/READ.
 - Every split point inside the 32-byte FieldRead header.
@@ -264,7 +257,7 @@ legacy one:
 - An oversized advertised body: the connection closes before any native mutation.
 - A fresh connection after each refusal reads the prior configuration.
 - Final native counters: exactly six writes, zero Commands and Services, 44
-  requests.
+  requests and one session selection per connection.
 
 **Results:** `summary.json` records the outcomes, the executable and runner SHA-256,
 and the scope. The device's stdout and stderr are kept beside it.
@@ -279,8 +272,9 @@ throughput or keyboard coverage.
 python tests/check_persistence.py --emulator <build>/telemetry-demo-device.exe --output-dir <new external directory>
 ```
 
-Runs real localhost TCP requests against several device processes. 159 checks,
-which establish that:
+Runs real localhost TCP requests against several device processes, the Basic
+model with its configuration file, each connection selecting its session
+first. 166 checks, which establish that:
 
 - uncommitted changes do not survive a restart, and an explicit commit does;
 - a failed save reports *Failed* without replacing the previous file;
@@ -291,8 +285,8 @@ which establish that:
 Mutation counters show that the restarts executed no extra mutation.
 
 **Options and scenarios:**
-- `--baseline <older telemetry-demo-device>` also compares the exact default and
-  legacy Descriptor bytes with a previous build.
+- `--baseline <older telemetry-demo-device>` also compares the exact default
+  Descriptor bytes with a previous build.
 - One scenario sends a Commit without reading its reply, then checks the next
   process's state and counters.
 

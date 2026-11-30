@@ -34,12 +34,8 @@ struct Wide {
     }
 } wide;
 
-constexpr telemetry::FieldTable wideTable{telemetry::field<&Wide::readCounts>("Counts", wide),
-                                          telemetry::field<&Wide::readPoint>("Point", wide)};
-constexpr telemetry::FieldCatalogTable wideFields{telemetry::group("wide", wideTable)};
-constexpr telemetry::CommandCatalogTable noCommands{};
-constexpr telemetry::ServiceCatalogTable noServices{};
-constexpr telemetry::Model wideModel{wideFields, noCommands, noServices};
+constexpr telemetry::Model wideModel{telemetry::group("wide", telemetry::field<&Wide::readCounts>("Counts", wide),
+                                                     telemetry::field<&Wide::readPoint>("Point", wide))};
 constexpr telemetry::descriptor::Descriptor wideDescriptor{wideModel};
 constexpr auto widePacked = telemetry::descriptor::packDescriptor<wideDescriptor>();
 alignas(32) std::array<std::byte, wideModel.maxScratch() + 1> wideScratch{};

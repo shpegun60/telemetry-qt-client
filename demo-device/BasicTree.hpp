@@ -1,11 +1,11 @@
 // The Basic model's tree (descriptor v3.1): measure, device, signals, control
-// and demo, the groups every model starts with. Every path the flat v3.0
-// descriptor had stays (measure/Voltage, device/Config.Gain, signals/Signal01,
-// control/Reset, control/Scale), and the Fields keep their IDs, since measure,
-// device and signals are the first three groups; control's Commands and its
-// Service are its group's. demo/adc adds a nested branch with subgroups,
-// scoped type names and handles. The Rich and Large models mount these
-// groups first and their own after them, so no ID here moves. MIT.
+// and demo, the groups every model starts with (measure/Voltage,
+// device/Config.Gain, signals/Signal01, control/Reset, control/Scale). A
+// group's number is its place in the tree, shared by the three kinds:
+// measure 0, device 1, signals 2, control 3, so control/Reset is 0x30000.
+// demo/adc adds a nested branch with subgroups, scoped type names and
+// handles. The Rich and Large models mount these groups first and their own
+// after them, so no ID here moves. MIT.
 #ifndef TELEMETRY_CLIENT_EMULATOR_BASIC_TREE_HPP
 #define TELEMETRY_CLIENT_EMULATOR_BASIC_TREE_HPP
 #pragma once

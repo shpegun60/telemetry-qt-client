@@ -175,10 +175,8 @@ def main() -> int:
             [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle']),
         run('Lifecycle: the device exits after a Batch',
             [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle-batch', '--batch']),
-        run('Device TCP boundaries, default profile',
+        run('Device TCP boundaries',
             [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp']),
-        run('Device TCP boundaries, legacy profile',
-            [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp-legacy', '--profile', 'legacy']),
         run('Device configuration persistence',
             [python, HERE / 'check_persistence.py', '--emulator', device, '--output-dir', output / 'persistence']),
     ]

@@ -2,7 +2,9 @@
 #include "ProjectPresentation.hpp"
 #include "ProjectState.hpp"
 #include "ProjectPresentationCheck.hpp"
+#include "ChangedDescriptor.hpp"
 #include "DemoDevice.hpp"
+#include "Device.hpp"
 #include "DeviceServer.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -16,6 +18,7 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QPersistentModelIndex>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QThread>
 #include <cstdio>
 #include <functional>
@@ -344,19 +347,21 @@ bool runProjectPresentationCheck(const QString& folder)
             "the project's bindings are what the Watchlist holds"); 
     REQUIRE(!provider->watchActive() && device.writes() == 0 && device.commands() == 0 && device.services() == 0,
             "reconnect never replays a mutation or resumes saved polling");
-    // A different Descriptor has no Signals group. Names absent from that
+    // A different Descriptor has no Signals group, and its control group
+    // holds the number signals had (0x20000). Names absent from that
     // admission remain saved instead of being rebound by an old numeric id.
     session.disconnect();
     device.stop();
-    options.legacyProfile = true;
+    emulator::setProfileOverride(&checks::changedDescriptor());
+    const auto basicAgain = qScopeGuard([] { emulator::setProfileOverride(nullptr); });
     REQUIRE(device.start(options) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()),
-            "a different legacy Descriptor is connected explicitly");
+            "a device whose Descriptor changed is connected explicitly");
     REQUIRE(await([&] { return session.ready() && provider->watchCount() == 4 && bound(0) && bound(1) &&
                 session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }) &&
             !bound(2) && !bound(3) && held(state.capture()) == held(remembered) && state.unresolved().size() == 1,
             "changed schema rebinds available names and keeps the missing Signals row without numeric fallback");
-    REQUIRE(!provider->watchReadManySupported() && provider->watchIndividual() && !provider->watchActive(),
-            "saved explicit Individual mode remains stopped on a device without ReadMany");
+    REQUIRE(provider->watchIndividual() && !provider->watchActive(),
+            "saved explicit Individual mode remains, stopped, on the changed device");
     // A local missing file can be recovered explicitly, without a device read.
     QFile later(project.filePath(QStringLiteral("files/later.txt")));
     REQUIRE(later.open(QIODevice::WriteOnly) && later.write("later") == 5, "missing local file becomes available");

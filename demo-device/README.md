@@ -41,9 +41,7 @@ thread.
   with `--profile basic`, a check's own process with
   `demo::setDefaultProfile(emulator::Profile::Basic)` before it makes a device.
   People get Rich.
-- **The legacy profile** (`--legacy-profile`) is not a model: it is the original
-  flat fixture, below.
-- **A configuration file** (`--config-file`) is served with Basic or legacy only.
+- **A configuration file** (`--config-file`) is served with Basic only.
 
 ### The Rich model
 
@@ -111,22 +109,20 @@ is served meanwhile.
 | measure/Counter | Read-only Field | 3 | U64 |
 | signals/Signal01–Signal65 | Read-only Fields | 131072–131136 | F64, Voltage + 0…64 |
 | device/Config | Read/write Field | 65536 | `emulator::Config`: Gain F32, Enabled Bool, SamplePeriodMs U32 |
-| control/Reset | Command | 196608 (legacy 0) | Void |
-| control/SetEnabled | Command | 196609 (legacy 1) | `emulator::EnableRequest`: enabled Bool |
-| control/Scale | Service | 196608 (legacy 0) | `emulator::ScaleRequest`: value F32, factor F32 -> `emulator::ScaleReply`: result F32 |
+| control/Reset | Command | 196608 | Void |
+| control/SetEnabled | Command | 196609 | `emulator::EnableRequest`: enabled Bool |
+| control/Scale | Service | 196608 | `emulator::ScaleRequest`: value F32, factor F32 -> `emulator::ScaleReply`: result F32 |
 | demo/adc/channel1/Gain | Read/write Field | 393216 | F32, finite, 0..10 |
 | demo/adc/Config | Read/write Field | 327680 | `adc::Config`: RateHz U16 (1..50000), mode `adc::Mode` (Idle, Sampling, Hold), Averaging Bool |
 | demo/adc/Reset | Command | 327680 | Void: Gain back to 1, Config to its defaults |
 
-**The two descriptors:**
-- **The Basic tree** is one tree of groups (descriptor v3.1) with type
-  names: `measure`, `device`, `signals`, `control`, and `demo` with `adc` and
-  `adc/channel1` nested in it. Every path the flat descriptor had stays as it
-  was, so saved projects keep working, and the Fields keep their IDs, since
-  `measure`, `device` and `signals` are still the first three groups.
-  Commands and Services take their group's index too, so `control`'s moved
-  from group 0 to group 3. An older project's dotted Watchlist key
-  (`device.Config.Gain`) still reads as the same path.
+**The Basic tree:**
+- **One tree of groups** (descriptor v3.1) with type names: `measure`,
+  `device`, `signals`, `control`, and `demo` with `adc` and `adc/channel1`
+  nested in it. A group's number is its place in the tree, shared by Fields,
+  Commands and Services, so `control` is group 3. Paths are written
+  `group/.../endpoint.member[i]` only (`device/Config.Gain`); a dotted key such
+  as `device.Config.Gain` is not a path.
 - **The `demo/adc` branch** shows what the group tree adds: subgroups at more
   than one level, Fields and a Command side by side in one group, scoped type
   names (`adc::Config` and `adc::Mode` beside `emulator::Config`), and named
@@ -134,8 +130,6 @@ is served meanwhile.
   `telemetry::endpoint<model, "demo/adc/channel1/Gain">`, a path the build
   checks once. The Rich and Large models check that the Basic tree's IDs
   above are theirs too.
-- **The legacy profile** (`--legacy-profile`, the original fixture) keeps the
-  flat descriptor with no type names, so its bytes stay those of v3.0.
 - **`/telemetry/values.bin`** is the SDK's `ValuesFile` over each model's
   descriptor.
 
@@ -158,7 +152,8 @@ system can delay or coalesce timer events.
 
 ## Protocol profile
 
-Ordinary start advertises the combined ReadMany/Batch TCP profile:
+The device advertises the combined ReadMany/Batch TCP profile (ReadMany alone
+with `--read-many-only`):
 1. The client first chooses its session through the connection-owned
    `/telemetry/session.bin` Resource.
 2. It then validates `/telemetry/read-many.bin` (`TRM1`) against that session and the
@@ -168,12 +163,12 @@ Ordinary start advertises the combined ReadMany/Batch TCP profile:
 **Wire format and bootstrap:** this changes no Encoded or Resource wire format, and
 bootstrap calls no device getter and no mutation.
 
-**Demo files:** every model (not the legacy profile) also lists files for the Device
+**Demo files:** every model also lists files for the Device
 files dock, after the Descriptor, which stays file 0: `/logs/events.csv` (240 made-up
 rows), `/config/settings.csv` (the configuration's defaults as a table),
 `/data/capture.bin` (1 MiB: `TLMCAP01`, a 64-bit sample count, then little-endian
 int16 samples of a sine) and `/readme.txt`. They are made once at start and are
-not live. The legacy profile keeps the Descriptor alone.
+not live.
 
 `/config/settings.csv` and `/data/capture.bin` can be written, as a whole file of
 the same size: the pieces of a write are kept apart and applied when the final one
@@ -207,8 +202,7 @@ executable takes `--config-file <path>`:
 - **Version 2** (what commits write) stores the exact F32 bits of Gain, negative
   zero included.
 - **The extra Command:** with a file, the Descriptor advertises an additional
-  `control/CommitConfiguration` Void Command (ID 196610; 2 in the legacy
-  profile).
+  `control/CommitConfiguration` Void Command (ID 196610).
   1. Write `device/Config`.
   2. Then invoke the Command explicitly.
 
@@ -240,7 +234,6 @@ telemetry-demo-device --port 0 --profile large
 telemetry-demo-device --port 0 --quit-after 10000
 telemetry-demo-device --self-test
 telemetry-demo-device --pause
-telemetry-demo-device --legacy-profile
 telemetry-demo-device --read-many-only
 telemetry-demo-device --watch-load --port 0
 telemetry-demo-device --profile basic --config-file C:/example/device-config.json
@@ -252,22 +245,20 @@ telemetry-demo-device --profile basic --config-file C:/example/device-config.jso
 - A graceful exit prints a JSON summary with the write, Command and Service counts
   and the requests served, so checks can see an unexpected replay.
 - `--profile` chooses the model: `rich` (the default), `basic` (the one the
-  checks count) or `large`. It does not combine with `--legacy-profile` or
-  `--watch-load`, and `--config-file` needs `basic` (or `--legacy-profile`).
+  checks count) or `large`. It does not combine with `--watch-load`, and
+  `--config-file` needs `basic`.
 - `--pause` starts with the Counter paused.
-- `--legacy-profile` keeps the original Descriptor and operations 1–4, for
-  compatibility checks.
 - `--read-many-only` advertises ReadMany without Batch.
 - `--trace-encoded` prints Encoded reply bytes, for bounded local tests.
 - `--watch-load` serves the Watchlist load profile (WL-6, WL-7) instead of the
-  demo's: 8192 f32 values in 128 groups of 64 (`load00.V00` to `load127.V63`;
+  demo's: 8192 f32 values in 128 groups of 64 (`load00/V00` to `load127/V63`;
   its descriptor is packed at compile time, so LoadProfile.cpp alone is built
   with a larger constexpr budget), 16 structs
-  of 64 bytes (`structs.S00` to `S15`), 8 arrays of 256 bytes (`arrays.A0` to
-  `A7`) and one array of 6 KiB (`arrays.Big`), larger than a Batch reply can
+  of 64 bytes (`structs/S00` to `S15`), 8 arrays of 256 bytes (`arrays/A0` to
+  `A7`) and one array of 6 KiB (`arrays/Big`), larger than a Batch reply can
   carry. Every value moves a little at each read. The summary adds `loadReads`.
   Only this executable has it; the client's own emulated device does not. It
-  cannot be combined with `--legacy-profile` or `--config-file`.
+  cannot be combined with `--config-file`.
 - `--self-test` runs the native model check of every model, reads, writes,
   refusals and Services through their handles, and prints each model's Fields
   and descriptor size; it is registered with CTest, and with `--watch-load`

@@ -77,14 +77,13 @@ bool DemoDevice::start(const Options& options)
         return true;
     }
     error_.clear();
-    if (!options.configFile.isEmpty() && !options.legacyProfile && options.profile != emulator::Profile::Basic) {
-        error_ = QStringLiteral("A configuration file is served only with the Basic model or the legacy profile");
+    if (!options.configFile.isEmpty() && options.profile != emulator::Profile::Basic) {
+        error_ = QStringLiteral("A configuration file is served only with the Basic model");
         Q_EMIT stateChanged();
         return false;
     }
     setProfile(options.profile);
     // The device model is process-lived; the profile is chosen before listening.
-    emulator::setLegacyProfile(options.legacyProfile);
     emulator::setProfile(options.profile);
     auto& device = emulator::device();
     if (!options.configFile.isEmpty()) {

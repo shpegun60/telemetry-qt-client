@@ -22,8 +22,6 @@ parser.add_argument('--emulator', type=Path, required=True,
                     help='Built emulator executable; compatible Qt runtime must be available')
 parser.add_argument('--output-dir', type=Path, required=True,
                     help='Fresh external directory for logs and summary; existing paths refused')
-parser.add_argument('--profile', choices=('default', 'legacy'), default='default',
-                    help='Emulator profile: the default ReadMany/Batch profile or --legacy-profile')
 args = parser.parse_args()
 EXE = args.emulator.expanduser().resolve()
 HERE = args.output_dir.expanduser().resolve()
@@ -74,9 +72,8 @@ def reply(peer, op, rid, endpoint=0, expected=0, session=71, prefix=b''):
 binds = 0
 
 def bind_session(peer):
-    """The default ReadMany/Batch profile selects the TEQ1 session for a new
-    connection with one Resource WRITE to its session file (index 1) before
-    any TEQ1 request; the legacy profile binds on the first TEQ1 instead.
+    """The device selects the TEQ1 session for a new connection with one
+    Resource WRITE to its session file (index 1) before any TEQ1 request.
     Returns False only when the listener refused the connection outright."""
     global binds
     peer.sendall(struct.pack('<BIQBH', 4, 1, 0, 1, 4) + struct.pack('<I', 71))
@@ -92,8 +89,7 @@ def opened(port):
     peer = socket.create_connection(('127.0.0.1', port), timeout=2)
     peer.settimeout(2)
     peer.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-    if args.profile == 'default':
-        check(bind_session(peer), 'Session selected on the first connection')
+    check(bind_session(peer), 'Session selected on the first connection')
     return peer
 
 def retired(peer):
@@ -115,7 +111,7 @@ def fresh_config(port):
         candidate.settimeout(min(2, remaining))
         candidate.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         try:
-            if args.profile == 'default' and not bind_session(candidate):
+            if not bind_session(candidate):
                 candidate.close()
                 continue
             candidate.sendall(frame(4, 1, 65536, expected=9))
@@ -144,8 +140,7 @@ peer = None
 result = None
 try:
     with stdout_path.open('x', encoding='utf-8') as out, stderr_path.open('x', encoding='utf-8') as err:
-        profile = ['--legacy-profile'] if args.profile == 'legacy' else ['--profile', 'basic']
-        process = subprocess.Popen([str(EXE), *profile, '--port', '0', '--quit-after', '30000'],
+        process = subprocess.Popen([str(EXE), '--profile', 'basic', '--port', '0', '--quit-after', '30000'],
                                    stdout=out, stderr=err, env=env,
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         port = None

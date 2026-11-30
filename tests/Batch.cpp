@@ -198,7 +198,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 off.value(QStringLiteral("message")) == QStringLiteral("Changes are off. Allow changes to add a Command or a Service."),
             "With changes off a Command is refused at once, before its values");
     const QStringList byPath{power.value(QStringLiteral("path")).toString(), config.value(QStringLiteral("path")).toString()};
-    REQUIRE(provider.addBatchPaths({byPath[0], QStringLiteral("nope.Missing")}).value(QStringLiteral("status")) ==
+    REQUIRE(provider.addBatchPaths({byPath[0], QStringLiteral("nope/Missing")}).value(QStringLiteral("status")) ==
                 QStringLiteral("refused") && provider.batchCount() == 0, "A paste with a missing path adds nothing");
     const auto added = provider.addBatchPaths(byPath);
     REQUIRE(added.value(QStringLiteral("status")) == QStringLiteral("ok") && added.value(QStringLiteral("added")).toInt() == 2 &&
@@ -218,7 +218,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(enabled.value(QStringLiteral("status")) == QStringLiteral("adds") &&
                 enabled.value(QStringLiteral("message")).toString().contains(QStringLiteral("with enabled false")),
             "A Command that takes a value is added at its initial value, said on the line");
-    REQUIRE(provider.checkBatchPath(QStringLiteral("control.SetEnabled enabled=false")).value(QStringLiteral("status")) ==
+    REQUIRE(provider.checkBatchPath(QStringLiteral("control/SetEnabled enabled=false")).value(QStringLiteral("status")) ==
                 QStringLiteral("error"),
             "A value typed after the path is refused: it is set on the item");
     REQUIRE(provider.clearBatch() && add("SetEnabled") && add("Power") && add("Scale") && put("value", "2.5") &&
