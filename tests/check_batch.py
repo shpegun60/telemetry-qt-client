@@ -70,7 +70,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 56 if mode == 'mixed' else 4
+        expected_checks = 57 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
