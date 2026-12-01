@@ -293,7 +293,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             "Thirty-nine reads before the write");
     REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
                 put("SamplePeriodMs", "100"), "Item 40, a write the device refuses");
-    REQUIRE(addReads(26) == 26 &&
+    REQUIRE(addReads(25) == 25 &&
                 add("SetEnabled") && put("enabled", "true") &&
                 addReads(4) == 4 &&
                 provider.batchCount() == 70,
@@ -304,7 +304,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 role(65, "notSent").toBool() && facts(65).isEmpty() && provider.batchAttention() &&
                 transfer(1).value("state").toString() == QStringLiteral("stopped") &&
                 transfer(2).value("state").toString() == QStringLiteral("notSent") && provider.batchResumeFrom() == 40 &&
-                provider.batchSelection() == 39,
+                await([&] { return provider.batchSelection() == 39; }),
             "Item 40 refused, the rest of transfer 2 ran, transfer 3 not sent, the refused item current");
     REQUIRE(provider.batchStatus() == QStringLiteral(
                 "Stopped after transfer 2 of 3: item 40, device/Config, refused its value · items 65-70 not sent"),
