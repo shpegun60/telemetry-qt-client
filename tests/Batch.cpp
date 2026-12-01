@@ -211,16 +211,21 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
             member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5",
             "The Struct read by path shows the device's Config");
     // A Command and a Service added by name at their initial values, and
-    // their values set on the items (BA-4b); values typed after a path are
-    // refused, since they are set on the item.
+    // their values set on the items (BA-4b); values typed after a path in the
+    // item's own form are taken too (WL-10b).
     provider.setAllowMutations(true);
     const auto enabled = provider.checkBatchPath(QStringLiteral("SetEnabled"));
     REQUIRE(enabled.value(QStringLiteral("status")) == QStringLiteral("adds") &&
                 enabled.value(QStringLiteral("message")).toString().contains(QStringLiteral("with enabled false")),
             "A Command that takes a value is added at its initial value, said on the line");
     REQUIRE(provider.checkBatchPath(QStringLiteral("control/SetEnabled enabled=false")).value(QStringLiteral("status")) ==
+                    QStringLiteral("adds") &&
+                provider.checkBatchPath(QStringLiteral("control/SetEnabled enabled=false"))
+                    .value(QStringLiteral("message")).toString().contains(QStringLiteral("with enabled false")),
+            "A value typed after the path in the item's own form is taken (WL-10b)");
+    REQUIRE(provider.checkBatchPath(QStringLiteral("control/SetEnabled gain=1")).value(QStringLiteral("status")) ==
                 QStringLiteral("error"),
-            "A value typed after the path is refused: it is set on the item");
+            "A value the Command does not take is refused in words");
     REQUIRE(provider.clearBatch() && add("SetEnabled") && add("Power") && add("Scale") && put("value", "2.5") &&
                 put("factor", "3") && add("device/Config") && provider.batchCount() == 4 && completions == 4,
             "A Command and a Service added, their values set on the items, nothing sent");
