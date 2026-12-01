@@ -429,6 +429,14 @@ App::App(const Options& options)
     // dock's second provider records none (its tree offers no watching).
     device_->setHistory(&workspaceHistory_);
     compare_ = binding_.createProvider();
+    // The "+" rows' words name the device ("Nothing on Bench R matches …")
+    // instead of "this device", following a rename or another device.
+    const auto nameDevice = [this] {
+        device_->setDeviceName(connection_.deviceName());
+        compare_->setDeviceName(connection_.deviceName());
+    };
+    QObject::connect(&connection_, &telemetry::integration::qt::ConnectionSession::identityChanged, device_, nameDevice);
+    nameDevice();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);

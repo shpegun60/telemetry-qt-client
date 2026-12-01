@@ -245,6 +245,75 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.selectBatch(2) &&
                 member(*chosen->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "7.5",
             "The typed 2.5 and 3 reached the Service");
+    // BA-5: a Batch longer than one transfer. The emulator takes 32 items and
+    // 4,096 request and reply bytes in one transfer, so 70 reads run as the
+    // transfers 1-32, 33-64 and 65-70, one after another, each with its own
+    // reply time, and the run ends once.
+    const auto shots = qEnvironmentVariable("TELEMETRY_BATCH_SHOTS");
+    const auto shoot = [&](const char* name) {
+        if (shots.isEmpty()) return;
+        if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
+        QDir().mkpath(shots);
+        QElapsedTimer settle; settle.start();
+        while (settle.elapsed() < 500) { QCoreApplication::processEvents(); QThread::msleep(5); }
+        window.grabWindow().save(QDir(shots).filePath(QString::fromLatin1(name) + QStringLiteral(".png")));
+    };
+    const auto role = [&](int row, const char* name) { return rows->index(row, 0).data(roles.key(name, -1)); };
+    const auto transfer = [&](int at) { return provider.batchTransfers().value(at).toMap(); };
+    const auto powerPath = power.value(QStringLiteral("path")).toString();
+    REQUIRE(provider.clearBatch() && addReads(70) == 70,
+            "Seventy reads added at once");
+    REQUIRE(provider.batchTransfers().size() == 3 && transfer(0).value("last").toInt() == 32 &&
+                transfer(1).value("first").toInt() == 33 && transfer(2).value("last").toInt() == 70 &&
+                transfer(0).value("state").toString() == QStringLiteral("draft"),
+            "The device's limits split them into transfers of 32, 32 and 6");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 6 && !provider.batchPending(); }),
+            "Seventy items run as three transfers, one completion");
+    bool allRead = true;
+    for (int at = 0; at < 70; ++at)
+        allRead = allRead && facts(at).value("succeeded").toBool() && hasValue(at);
+    REQUIRE(allRead && transfer(0).value("state").toString() == QStringLiteral("done") &&
+                transfer(2).value("state").toString() == QStringLiteral("done") &&
+                transfer(1).value("at").toString().size() == 12 && !provider.batchAttention() &&
+                provider.batchStatus().contains(QStringLiteral(" in 3 transfers over ")) &&
+                provider.batchStatus().contains(QStringLiteral(" · 70 of 70 done")),
+            "Every item read, each transfer done with its time to the ms");
+    shoot("batch-70-transfers");
+    // A refused write in transfer 2 (item 40) stops the run before transfer
+    // 3, whose items - a Command among them - are not sent; "Execute from
+    // item 40" goes on from the refused item in transfers made afresh.
+    REQUIRE(provider.clearBatch() && addReads(39) == 39,
+            "Thirty-nine reads before the write");
+    REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
+                put("SamplePeriodMs", "100"), "Item 40, a write the device refuses");
+    REQUIRE(addReads(26) == 26 &&
+                add("SetEnabled") && put("enabled", "true") &&
+                addReads(4) == 4 &&
+                provider.batchCount() == 70,
+            "Item 66, a Command in transfer 3");
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 7 && !provider.batchPending(); }),
+            "The run stops once, after transfer 2");
+    REQUIRE(role(39, "failed").toBool() && facts(40).value("succeeded").toBool() && role(64, "notSent").toBool() &&
+                role(65, "notSent").toBool() && facts(65).isEmpty() && provider.batchAttention() &&
+                transfer(1).value("state").toString() == QStringLiteral("stopped") &&
+                transfer(2).value("state").toString() == QStringLiteral("notSent") && provider.batchResumeFrom() == 40 &&
+                provider.batchSelection() == 39,
+            "Item 40 refused, the rest of transfer 2 ran, transfer 3 not sent, the refused item current");
+    REQUIRE(provider.batchStatus() == QStringLiteral(
+                "Stopped after transfer 2 of 3: item 40, device/Config, refused its value · items 65-70 not sent"),
+            "The status line says where it stopped and what was not sent");
+    shoot("batch-refusal-transfer-2");
+    REQUIRE(provider.selectBatch(39) && put("Gain", "2.5"), "Item 40 set to a value the device takes");
+    REQUIRE(provider.executeBatchFrom(provider.batchResumeFrom() - 1) &&
+                await([&] { return completions == 8 && !provider.batchPending(); }),
+            "Execute from item 40 runs items 40-70");
+    REQUIRE(facts(39).value("succeeded").toBool() && facts(65).value("executed").toBool() && facts(0).value("succeeded").toBool() &&
+                provider.batchTransfers().size() == 3 && transfer(1).value("last").toInt() == 39 &&
+                transfer(2).value("first").toInt() == 40 && transfer(2).value("state").toString() == QStringLiteral("done") &&
+                provider.batchResumeFrom() == 0 && provider.batchStatus().contains(QStringLiteral(" in 1 transfer over ")) &&
+                provider.batchStatus().contains(QStringLiteral(" · 70 of 70 done")),
+            "Items 40-70 ran in one fresh transfer, the items before kept");
+    shoot("batch-executed-from-40");
     provider.setAllowMutations(false);
     if (auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"))) toggle->setProperty("checked", true);
     QCoreApplication::processEvents();

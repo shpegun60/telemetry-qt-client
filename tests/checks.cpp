@@ -26,6 +26,8 @@
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <Telemetry/UX/UndoScope.hpp>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 #include <QtCore/QDateTime>
@@ -1163,6 +1165,36 @@ int main(int argc, char** argv)
             const bool named = QFileInfo(firstFolder).isDir() &&
                                firstFolder.endsWith(QStringLiteral("/devices/Emulated device [%1]").arg(id));
             std::printf("identity: known=%d named=%d (%s)\n", identified, named, qPrintable(firstFolder));
+            // The provider names the device in the "+" rows' words, not "this device".
+            const bool deviceWords = device.deviceName() == QStringLiteral("Emulated device") &&
+                device.checkBatchPath(QStringLiteral("nope/Missing")).value(QStringLiteral("message")).toString() ==
+                    QStringLiteral("Nothing on Emulated device matches \"nope/Missing\".");
+            std::printf("deviceName: in the words=%d\n", deviceWords);
+            // Every panel follows Motion.reduced (DD-1): Windows' "Animation
+            // effects", or an override; reset, the system's setting again.
+            bool motionFollows = false;
+            {
+                const auto evaluate = [&](const char* expression) {
+                    QQmlExpression e(qmlContext(root), root, QString::fromLatin1(expression));
+                    return e.evaluate();
+                };
+                const bool system = evaluate("Motion.systemReduced").toBool();
+                auto* batchPane = findItem(QStringLiteral("batchPane"));
+                auto* details = findItem(QStringLiteral("detailsPanel"));
+                const auto panelsAre = [&](bool reduced) {
+                    return root->property("reducedMotion").toBool() == reduced &&
+                           (!batchPane || batchPane->property("reducedMotion").toBool() == reduced) &&
+                           (!details || details->property("reducedMotion").toBool() == reduced) && (batchPane || details);
+                };
+                const bool before = panelsAre(system);
+                evaluate(system ? "Motion.reduced = false" : "Motion.reduced = true");
+                wait(20);
+                const bool flipped = panelsAre(!system);
+                evaluate("Motion.reduced = undefined");
+                wait(20);
+                motionFollows = before && flipped && panelsAre(system);
+            }
+            std::printf("motion: panels follow Motion.reduced=%d\n", motionFollows);
             // A known unreadable file is selectable, but Enter and the row's
             // double-click route must not start an impossible Read or a tab.
             call(root, "showPanelByName", QStringLiteral("files"));
@@ -2292,7 +2324,7 @@ int main(int argc, char** argv)
                 }
             }
             std::printf("values: Live waits for the device=%d\n", liveWaits);
-            return listed && identified && named && unreadableRefused && table && sortedFiltered && textView && hex && descriptorView &&
+            return listed && identified && named && deviceWords && motionFollows && unreadableRefused && table && sortedFiltered && textView && hex && descriptorView &&
                    descriptorFolded && membersOnOpen && descriptorFound && valuesView && liveRead && valuesFolded && rangesShown && rangeOpened && capabilityShown && jsonShown && jsonOpened && editTyped && tabMenuEdits && replacedAll && deviceLayer && closeAsked && discardKept && saveWritten &&
                    everyReadShown && pausedHidden && resumedShown && retiredMode && asksForDescriptor && liveWaits && twoTabs &&
                    downloaded && transfersDocked && closeButtons && closedRight && followed && writeAsked && accentOnAccept && written && conflicted && stoppedPartWay && kept && identityHeld && renameOffWhenLocked && refusedAsTyped && folderKept && renamedHere &&
