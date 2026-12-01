@@ -261,6 +261,13 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     const auto role = [&](int row, const char* name) { return rows->index(row, 0).data(roles.key(name, -1)); };
     const auto transfer = [&](int at) { return provider.batchTransfers().value(at).toMap(); };
     const auto powerPath = power.value(QStringLiteral("path")).toString();
+    // One paste reads a Field once; a recipe may read it again, item by item.
+    const auto addReads = [&](int count) {
+        int added = 0;
+        for (int at = 0; at < count; ++at)
+            added += provider.addBatchPaths({powerPath}).value(QStringLiteral("added")).toInt();
+        return added;
+    };
     REQUIRE(provider.clearBatch() && addReads(70) == 70,
             "Seventy reads added at once");
     REQUIRE(provider.batchTransfers().size() == 3 && transfer(0).value("last").toInt() == 32 &&
