@@ -57,17 +57,20 @@ def one(emulator, client, folder, environment, interval, seconds, plot):
 
 def table(results):
     rows = ['| Interval | Plot | Reads/s | Frames/s | Round trip p50 / p95 / max ms | '
-            'Reply stamp late p95 / p99 / max ms (>5 ms) | Request stamp late p95 / p99 / max ms (>5 ms) |',
-            '|---:|:---:|---:|---:|---:|---:|---:|']
+            'Reply stamp late p95 / p99 / max ms (>5 ms) | Request stamp late p95 / p99 / max ms (>5 ms) | '
+            'Sync p95 / max ms (>5 ms) | GUI lag p99 / max ms (>5 ms) |',
+            '|---:|:---:|---:|---:|---:|---:|---:|---:|---:|']
     for r in results:
         if 'error' in r:
-            rows.append(f"| {r.get('intervalMs')} | {'yes' if r.get('plot') else 'no'} | {r['error']} | | | | |")
+            rows.append(f"| {r.get('intervalMs')} | {'yes' if r.get('plot') else 'no'} | {r['error']} | | | | | | |")
             continue
         def late(s):
             return f"{s['p95Ms']:.2f} / {s['p99Ms']:.2f} / {s['maxMs']:.2f} ({s['over5Ms']} of {s['readings']})"
         rows.append(f"| {r['intervalMs']} | {'yes' if r['plot'] else 'no'} | {r['readsPerSecond']:.1f} | "
                     f"{r['framesPerSecond']:.1f} | {r['roundTripMedianMs']:.2f} / {r['roundTripP95Ms']:.2f} / "
-                    f"{r['roundTripMaxMs']:.2f} | {late(r['completed'])} | {late(r['started'])} |")
+                    f"{r['roundTripMaxMs']:.2f} | {late(r['completed'])} | {late(r['started'])} | "
+                    f"{r['syncP95Ms']:.2f} / {r['syncMaxMs']:.2f} ({r['syncsOver5Ms']}) | "
+                    f"{r['guiLagP99Ms']:.2f} / {r['guiLagMaxMs']:.2f} ({r['guiLagsOver5Ms']}) |")
     return '\n'.join(rows) + '\n'
 
 

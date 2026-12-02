@@ -22,9 +22,11 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <mutex>
 #include <vector>
 
 namespace ux = telemetry::ux;
@@ -160,17 +162,63 @@ bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection, 
     });
     int frames = 0;
     const auto swaps = QObject::connect(&window, &QQuickWindow::frameSwapped, &window, [&] { if (collecting) ++frames; });
+    // The scene graph's sync, on the render thread with the GUI thread held:
+    // where a QQuickPaintedItem paints. And the GUI thread's lag: how late a
+    // 5 ms timer fires.
+    std::atomic<bool> syncing{false};
+    std::mutex syncLock;
+    std::vector<double> syncs;
+    QElapsedTimer syncClock;
+    syncClock.start();
+    qint64 syncFrom = 0;
+    const auto syncStart = QObject::connect(&window, &QQuickWindow::beforeSynchronizing, &window, [&] {
+        syncFrom = syncClock.nsecsElapsed();
+    }, Qt::DirectConnection);
+    const auto syncEnd = QObject::connect(&window, &QQuickWindow::afterSynchronizing, &window, [&] {
+        if (!syncing.load())
+            return;
+        const std::lock_guard<std::mutex> guard(syncLock);
+        syncs.push_back(double(syncClock.nsecsElapsed() - syncFrom) / 1e6);
+    }, Qt::DirectConnection);
+    std::vector<double> lag;
+    QElapsedTimer lagClock;
+    qint64 due = 0;
+    QTimer probe;
+    probe.setTimerType(Qt::PreciseTimer);
+    probe.setInterval(5);
+    QObject::connect(&probe, &QTimer::timeout, &window, [&] {
+        const auto now = lagClock.nsecsElapsed();
+        lag.push_back(double(std::max<qint64>(0, now - due)) / 1e6);
+        due = now + 5'000'000;
+    });
     provider.startWatch();
     if (!provider.watchActive())
         return fail("polling did not start");
     runFor(measure.warmupMs);
     collecting = true;
+    syncing = true;
+    lagClock.start();
+    due = 5'000'000;
+    probe.start();
     QElapsedTimer wall;
     wall.start();
     runFor(measure.seconds * 1000);
+    probe.stop();
     collecting = false;
+    syncing = false;
     QObject::disconnect(completions);
     QObject::disconnect(swaps);
+    QObject::disconnect(syncStart);
+    QObject::disconnect(syncEnd);
+    {
+        const std::lock_guard<std::mutex> guard(syncLock);
+        out.insert(QStringLiteral("syncP95Ms"), at(syncs, 0.95));
+        out.insert(QStringLiteral("syncMaxMs"), syncs.empty() ? 0.0 : *std::max_element(syncs.begin(), syncs.end()));
+        out.insert(QStringLiteral("syncsOver5Ms"), int(std::count_if(syncs.begin(), syncs.end(), [](double v) { return v > 5.0; })));
+    }
+    out.insert(QStringLiteral("guiLagP99Ms"), at(lag, 0.99));
+    out.insert(QStringLiteral("guiLagMaxMs"), lag.empty() ? 0.0 : *std::max_element(lag.begin(), lag.end()));
+    out.insert(QStringLiteral("guiLagsOver5Ms"), int(std::count_if(lag.begin(), lag.end(), [](double v) { return v > 5.0; })));
     const auto wallMs = double(wall.elapsed());
     provider.stopWatch();
     settled([&] { return !provider.watchActive(); });
