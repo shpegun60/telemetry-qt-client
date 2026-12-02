@@ -28,5 +28,17 @@ struct WatchMeasure {
 bool runWatchMeasure(telemetry::integration::qt::ConnectionSession& connection,
     telemetry::ux::DynamicConfiguratorProvider& provider, QQuickWindow& window, const QString& host,
     unsigned short port, const WatchMeasure& measure);
+// How late each reading's time stamp is against the demo device's own clock
+// (PL-2 a): 16 waves of the rich profile polled at intervalMs for seconds
+// after warmupMs, drawn in the Plot or not; one JSON line, {"stamps": {...}}.
+struct StampMeasure {
+    int intervalMs = 10;
+    int seconds = 10;
+    int warmupMs = 2000;
+    bool plot = true;
+};
+bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection,
+    telemetry::ux::DynamicConfiguratorProvider& provider, QQuickWindow& window, QObject* root, const QString& host,
+    unsigned short port, const StampMeasure& measure);
 bool runWatchlistBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     telemetry::ux::DynamicConfiguratorProvider& provider, const QString& host, unsigned short port, bool batch);

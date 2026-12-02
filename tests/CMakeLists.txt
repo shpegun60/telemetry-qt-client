@@ -5,7 +5,7 @@ qt_add_executable(telemetry-qt-client-checks
     checks.cpp
     SmokeTest.cpp SmokeTest.hpp
     Lifecycle.cpp Lifecycle.hpp
-    Watchlist.cpp Watchlist.hpp WatchlistBatch.cpp WatchMeasure.cpp
+    Watchlist.cpp Watchlist.hpp WatchlistBatch.cpp WatchMeasure.cpp StampMeasure.cpp
     Batch.cpp Batch.hpp
     WideValues.cpp WideValues.hpp
     FilesOnly.cpp FilesOnly.hpp
