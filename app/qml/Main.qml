@@ -24,6 +24,9 @@ ApplicationWindow {
     minimumHeight: 600
     visible: true
     // The device's own name when it gives one, else where the program connected.
+    // Nothing moves while Windows' "Animation effects" is off (DD-1): every
+    // panel follows Motion.reduced, read at start and on a settings change.
+    readonly property bool reducedMotion: Motion.reduced
     readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
     title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device")).arg(applicationTitle)
@@ -334,6 +337,7 @@ ApplicationWindow {
                     visible: !connection.filesOnly
                     anchors.fill: parent
                     provider: device
+                    reducedMotion: window.reducedMotion
                     operationActive: watchRecording.busy
                     startHandler: function(polling) { window.startRecordedWatch(polling) }
                     stopHandler: function() { window.stopRecordedWatch() }
@@ -404,6 +408,7 @@ ApplicationWindow {
                 EndpointTreePanel {
                     id: treePanel
                     anchors.fill: parent
+                    reducedMotion: window.reducedMotion
                     visible: !connection.filesOnly
                     provider: device
                     framed: false
@@ -440,6 +445,7 @@ ApplicationWindow {
                 TracePlot {
                     objectName: "livePlot"
                     anchors.fill: parent
+                    reducedMotion: window.reducedMotion
                     visible: !connection.filesOnly
                     traces: device.watchTraces
                 }
@@ -499,6 +505,7 @@ ApplicationWindow {
                     id: detailsPanel
                     objectName: "detailsPanel"
                     anchors.fill: parent
+                    reducedMotion: window.reducedMotion
                     visible: !connection.filesOnly
                     provider: device
                     framed: false
@@ -525,7 +532,7 @@ ApplicationWindow {
             Rectangle {
                 anchors.fill: parent
                 color: Theme.surfaceWindow
-                BatchPanel { anchors.fill: parent; provider: device }
+                BatchPanel { anchors.fill: parent; provider: device; reducedMotion: window.reducedMotion }
             }
         }
         KDDW.DockWidget {
@@ -545,6 +552,7 @@ ApplicationWindow {
                     EndpointTreePanel {
                         id: compareTreePanel
                         objectName: "compareTreePanel"
+                        reducedMotion: window.reducedMotion
                         selectionHandler: function(index) { return compareEndpointSelection.request(index) }
                         framed: false
                         openOnLoad: false
@@ -560,6 +568,7 @@ ApplicationWindow {
                         SplitView.fillWidth: true
                         SplitView.fillHeight: true
                         SplitView.minimumWidth: 300
+                        reducedMotion: window.reducedMotion
                         SplitView.minimumHeight: 200
                         provider: compareDevice
                     }
@@ -659,6 +668,7 @@ ApplicationWindow {
                 DeviceTransfersPanel {
                     anchors.fill: parent
                     fill: true
+                    reducedMotion: window.reducedMotion
                     transfers: fileTransfers
                     onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
                 }
