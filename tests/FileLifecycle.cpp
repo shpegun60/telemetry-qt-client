@@ -588,7 +588,12 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         settle(250);
         return qvariant_cast<QObject*>(call(root, "currentViewer"));
     };
-    const auto timeOf = [](const QDateTime& when) { return QLocale().toString(when.time(), QLocale::ShortFormat); };
+    // As the viewer says a time (FileViewer.timeText): the time today, the
+    // date and time on another day - a run that crosses midnight included.
+    const auto timeOf = [](const QDateTime& when) {
+        return when.date() == QDate::currentDate() ? QLocale().toString(when.time(), QLocale::ShortFormat)
+                                                   : QLocale().toString(when, QLocale::ShortFormat);
+    };
     auto* settingsViewer = viewerOf(settingsCopy);
     const auto stateOf = [](QObject* viewer) { return viewer ? viewer->property("stateText").toString() : QString(); };
     std::printf("state: %s\n", qPrintable(stateOf(settingsViewer)));

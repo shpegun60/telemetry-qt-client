@@ -13,6 +13,7 @@ qt_add_executable(telemetry-qt-client-checks
     FileLifecycle.cpp FileLifecycle.hpp
     Perspectives.cpp Perspectives.hpp
     CommandPalette.cpp CommandPalette.hpp
+    KeyboardWalk.cpp KeyboardWalk.hpp
     EndpointSelectionUi.cpp EndpointSelectionUi.hpp
     EndpointSelectionCheck.cpp EndpointSelectionCheck.hpp
     RecordingWindowCheck.cpp RecordingWindowCheck.hpp
@@ -159,7 +160,8 @@ qt_add_resources(telemetry-history-content-checks history-content-fixture
 target_link_libraries(telemetry-history-content-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
-    Qt6::Sql)
+    Qt6::Sql
+    Qt6::QmlPrivate)
 qt_import_qml_plugins(telemetry-history-content-checks)
 add_test(NAME history-content COMMAND telemetry-history-content-checks
     "${CMAKE_CURRENT_BINARY_DIR}/history-content")

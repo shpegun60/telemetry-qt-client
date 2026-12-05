@@ -38,6 +38,17 @@ Rectangle {
         if (list.currentIndex >= 0)
             Clipboard.setText(currentText())
     }
+    // The current event's path ("device/Config.Gain"), "" when it names none.
+    function currentPath() {
+        const shown = list.currentItem
+        return shown && shown.model && typeof shown.model.path === "string" ? shown.model.path : ""
+    }
+    // Its path alone, as every window copies one (NT-1).
+    function copyPath() {
+        const path = currentPath()
+        if (path.length > 0)
+            Clipboard.setText(path)
+    }
     function copyShown() { Clipboard.setText(panel.log.text(panel.shownRows())) }
     function save() {
         panel.saveRequested(panel.log.text(panel.shownRows()), panel.filtered
@@ -70,6 +81,7 @@ Rectangle {
             TextField {
                 id: filter
                 objectName: "logFilter"
+                Accessible.name: qsTr("Filter the log")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 60
                 placeholderText: qsTr("Filter (Ctrl+F)")
@@ -137,6 +149,7 @@ Rectangle {
         ListView {
             id: list
             objectName: "logView"
+            Accessible.name: qsTr("Log events")
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -151,7 +164,9 @@ Rectangle {
 
             Keys.onPressed: function(event) {
                 const control = event.modifiers & Qt.ControlModifier
-                if (control && event.key === Qt.Key_C) {
+                if (event.key === Qt.Key_C && event.modifiers === (Qt.AltModifier | Qt.ShiftModifier)) {
+                    panel.copyPath()
+                } else if (control && event.key === Qt.Key_C) {
                     panel.copyCurrent()
                 } else if (control && event.key === Qt.Key_F) {
                     panel.focusFilter()
@@ -250,12 +265,22 @@ Rectangle {
         id: menu
         objectName: "logMenu"
         property string selectedText: ""
-        onAboutToShow: selectedText = panel.currentText()
+        property string selectedPath: ""
+        onAboutToShow: {
+            selectedText = panel.currentText()
+            selectedPath = panel.currentPath()
+        }
         MenuItem {
             objectName: "logContextCopy"
             text: qsTr("&Copy\tCtrl+C")
             enabled: menu.selectedText.length > 0
             onTriggered: Clipboard.setText(menu.selectedText)
+        }
+        MenuItem {
+            objectName: "logContextCopyPath"
+            text: qsTr("Copy &path\tAlt+Shift+C")
+            enabled: menu.selectedPath.length > 0
+            onTriggered: Clipboard.setText(menu.selectedPath)
         }
         MenuItem { text: qsTr("Copy all &shown"); enabled: list.count > 0; onTriggered: panel.copyShown() }
         MenuSeparator {}

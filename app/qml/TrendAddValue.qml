@@ -160,6 +160,12 @@ Button {
                 Accessible.role: Accessible.List
                 Accessible.name: add.stage === 2 ? qsTr("Values recorded in the other run") : qsTr("Values recorded in this run")
                 model: {
+                    // Rows only while the list is shown: every change of what is
+                    // plotted makes them again, and a resize fits every row's
+                    // path again - work a closed list did for nothing, enough to
+                    // hold the Trend's header back from folding in a narrow dock.
+                    if (!values.visible)
+                        return []
                     const words = filter.text.trim().toLowerCase()
                     // The plotted ones are read here so the ticks follow them.
                     const plotted = add.plotted
@@ -179,6 +185,28 @@ Button {
                     text: modelData.path
                     checked: add.plotted.indexOf(key) >= 0
                     enabled: checked || add.plotted.length < add.limit
+                    // The path as every panel shows it (NT-1): the prefix muted,
+                    // the leaf bright, whole segments dropped when room is short
+                    // so that phaseA/H3 and phaseB/H3 still read apart.
+                    contentItem: Item {
+                        implicitWidth: valuePath.implicitWidth + valuePath.x
+                        implicitHeight: valuePath.implicitHeight
+                        PathLabel {
+                            id: valuePath
+                            objectName: "trendValuePath"
+                            // The style's box and its gap. Not value.indicator: a
+                            // contentItem that reads another deferred part while it
+                            // is being made leaves Qt counting a creation that never
+                            // ends, warned about when the engine goes.
+                            x: Type.checkSize + value.spacing
+                            width: Math.max(0, parent.width - x)
+                            anchors.verticalCenter: parent.verticalCenter
+                            font: value.font
+                            path: value.modelData.path
+                            leafColor: value.enabled ? Theme.textPrimary : Theme.textDisabled
+                            prefixColor: value.enabled ? Theme.textMuted : Theme.textDisabled
+                        }
+                    }
                     Accessible.name: key
                     Accessible.description: modelData.states ? qsTr("A state, drawn in a lane") : ""
                     onToggled: {

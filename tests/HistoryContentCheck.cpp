@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QQmlApplicationEngine>
+#include <QQmlIncubationController>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -25,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QWheelEvent>
+#include <QtQml/private/qqmlengine_p.h>
 #include <QtTest/QTest>
 #include <cmath>
 #include <cstdio>
@@ -78,7 +80,7 @@ QString chipValue(QQuickWindow* window, const QString& path)
             QString name, value;
             for (auto* child : node->findChildren<QQuickItem*>()) {
                 if (child->objectName() == QStringLiteral("plotChipName"))
-                    name = child->property("text").toString();
+                    name = child->property("path").toString();
                 if (child->objectName() == QStringLiteral("plotChipValue"))
                     value = child->property("text").toString();
             }
@@ -400,6 +402,14 @@ int main(int argc, char** argv)
 
     // The graph's share of the dock, and the narrow rules.
     const auto share = [&] { return view->height() / content->height(); };
+    // A window minimized from outside - someone at the desk - keeps its old
+    // layout whatever size it is given, and the narrow rules would be read
+    // from the wide one. Shown normally again, and said, so it stays visible.
+    if (window->windowStates() & Qt::WindowMinimized) {
+        std::printf("note: the window was minimized from outside; shown normally again\n");
+        window->showNormal();
+        QTest::qWait(200);
+    }
     window->resize(760, 520);
     await([&] { return std::abs(content->width() - 760) < 1; });
     QTest::qWait(300);
@@ -437,6 +447,26 @@ int main(int argc, char** argv)
           "Nothing recorded: what records, and no empty graph");
     check(click(window, openWatch) && await([&] { return watchRequested.count() == 1; }), "Open Watchlist asks the host");
     check(window->grabWindow().save(prefix + QStringLiteral("-empty.png")), "Empty screenshot saved");
+    // A finished check can leave a delegate being made. Complete it while the
+    // engine and the history still exist, as the client's main checks do,
+    // rather than call Qt's engine-destruction warning harmless: the gate is
+    // the count that warning reports, at zero for five turns of 16 ms, and the
+    // wait is bounded. A creation that never ends - a control's part whose
+    // binding reads another deferred part, as + Value's rows once did - fails
+    // here by name instead of as a warning at teardown.
+    QElapsedTimer creations;
+    creations.start();
+    const auto inProgress = [&] { return QQmlEnginePrivate::get(&engine)->inProgressCreations; };
+    for (int quiet = 0; quiet < 5 && creations.elapsed() < 2000;) {
+        if (auto* controller = engine.incubationController())
+            controller->incubateFor(5);
+        QElapsedTimer turn;
+        turn.start();
+        while (turn.elapsed() < 16)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 16);
+        quiet = inProgress() == 0 ? quiet + 1 : 0;
+    }
+    check(inProgress() == 0, "Every QML creation completes before teardown");
     window->close();
     ownedEngine.reset();
     QCoreApplication::processEvents();

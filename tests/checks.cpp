@@ -11,6 +11,7 @@
 #include "LogLines.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
+#include "KeyboardWalk.hpp"
 #include "EndpointSelectionUi.hpp"
 #include "EndpointSelectionCheck.hpp"
 #include "ProjectWorkflow.hpp"
@@ -702,6 +703,22 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
            !QGuiApplication::clipboard()->text().contains(QStringLiteral("replacement")),
            "context Copy keeps its targeted Log event after the live model replaces it");
     if (logMenu) QMetaObject::invokeMethod(logMenu, "close");
+    // NT-1: an event's path alone, as every window copies one (Alt+Shift+C).
+    log.clear();
+    log.record(QVariantMap{{QStringLiteral("result"), QStringLiteral("ok")}, {QStringLiteral("source"), QStringLiteral("Test")},
+                           {QStringLiteral("kind"), QStringLiteral("value")}, {QStringLiteral("path"), QStringLiteral("device/Config.Gain")},
+                           {QStringLiteral("values"), QStringLiteral("= 2")}, {QStringLiteral("text"), QStringLiteral("written")}});
+    wait(30);
+    QGuiApplication::clipboard()->clear();
+    if (list) {
+        list->setProperty("currentIndex", 0);
+        list->forceActiveFocus();
+        QKeyEvent copyPath(QEvent::KeyPress, Qt::Key_C, Qt::AltModifier | Qt::ShiftModifier);
+        QGuiApplication::sendEvent(&window, &copyPath);
+    }
+    wait(30);
+    expect(QGuiApplication::clipboard()->text() == QStringLiteral("device/Config.Gain"),
+           "Alt+Shift+C copies the current Log event's path alone");
     log.clear();
     log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("First retained event"));
     log.append(Severity::Warning, QStringLiteral("Test"), QStringLiteral("Second event"));
@@ -907,6 +924,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
+    arguments.addOption({QStringLiteral("keyboard-walk-check"), QStringLiteral("Walk every perspective of the main window with Tab and Shift+Tab: named, visible, enabled stops in one cycle")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
     arguments.addOption({QStringLiteral("endpoint-selection-check"), QStringLiteral("Check endpoint selection and discard ownership through one real TCP session and two providers")});
     arguments.addOption({QStringLiteral("endpoint-selection-ui-check"), QStringLiteral("Check guarded endpoint activation through real menus, Cancel focus and independent panels")});
@@ -941,6 +959,7 @@ int main(int argc, char** argv)
     const bool logLinesCheck = arguments.isSet(QStringLiteral("log-lines-check"));
     const bool workspaceCheck = arguments.isSet(QStringLiteral("workspace-check"));
     const bool commandPaletteCheck = arguments.isSet(QStringLiteral("command-palette-check"));
+    const bool keyboardWalkCheck = arguments.isSet(QStringLiteral("keyboard-walk-check"));
     const bool perspectivesCheck = arguments.isSet(QStringLiteral("perspectives-check"));
     const auto expectedPerspective = arguments.value(QStringLiteral("expect-perspective"));
     const auto fallbackPerspective = arguments.value(QStringLiteral("expect-perspective-fallback"));
@@ -950,7 +969,7 @@ int main(int argc, char** argv)
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
-                      int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
+                      int(commandPaletteCheck) + int(keyboardWalkCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
@@ -989,7 +1008,7 @@ int main(int argc, char** argv)
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
     // Never the user's own list of recent projects.
     options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
-    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || logLinesCheck) {
+    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || keyboardWalkCheck || logLinesCheck) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
         // A check's project file is made the first time it is named; the
@@ -1073,6 +1092,8 @@ int main(int argc, char** argv)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (commandPaletteCheck)
             return runCommandPaletteCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (keyboardWalkCheck)
+            return runKeyboardWalkCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("recording-window-check")))
             return runRecordingWindowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("endpoint-selection-check")))
@@ -1335,7 +1356,7 @@ int main(int argc, char** argv)
                 }
                 return false;
             };
-            // It opens folded: only the categories, every one closed.
+            // It opens folded: only the top groups, every one closed.
             bool descriptorFolded = false;
             if (auto* tree = descriptorView ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
                 wait(150);
@@ -1356,16 +1377,17 @@ int main(int argc, char** argv)
                 }
             };
             descriptorShot("-descriptor.png");
-            // A row opened makes its members: Fields, the group "device", its Config struct.
+            // A row opened makes its members: the group "device", its Config struct
+            // (DV-1: no Fields / Commands / Services level above the groups).
             bool membersOnOpen = false;
             if (auto* tree = descriptorFolded ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
-                if (expandNamed(tree, QStringLiteral("Fields")) && expandNamed(tree, QStringLiteral("device"))) {
+                if (expandNamed(tree, QStringLiteral("device"))) {
                     const int before = tree->property("rows").toInt();
                     int configRow = -1;
                     for (int row = 0; row < before && configRow < 0; ++row)
                         configRow = rowName(tree, row) == QStringLiteral("Config") ? row : -1;
                     membersOnOpen = configRow >= 0 && expandNamed(tree, QStringLiteral("Config")) &&
-                                    tree->property("rows").toInt() > before && rowDepth(tree, configRow + 1) == 3;
+                                    tree->property("rows").toInt() > before && rowDepth(tree, configRow + 1) == 2;
                 }
             }
             std::printf("descriptor: members made when opened=%d\n", membersOnOpen);

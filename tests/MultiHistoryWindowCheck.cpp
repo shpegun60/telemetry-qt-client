@@ -65,7 +65,7 @@ QQuickItem* chipPart(QQuickWindow* window, const QString& path, const QString& p
             return;
         if (node->objectName() == QStringLiteral("plotChip")) {
             auto* name = item(window, QStringLiteral("plotChipName"), node);
-            if (name && name->property("text").toString() == path)
+            if (name && name->property("path").toString() == path)
                 found = item(window, part, node);
             return;
         }

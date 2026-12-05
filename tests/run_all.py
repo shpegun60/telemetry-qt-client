@@ -120,6 +120,8 @@ def main() -> int:
         run('Workspace: shared Actions and all named Views', [checks, '--workspace-check']),
         run('Command palette: real keys, live Actions, disabled execution and floating-window focus',
             [checks, '--command-palette-check']),
+        run('Keyboard: Tab and Shift+Tab walk every perspective - named, visible, enabled stops, no trap',
+            [checks, '--keyboard-walk-check']),
         run('Endpoint selection: real TCP, independent input ownership and refusal',
             [checks, '--endpoint-selection-check']),
         run('Endpoint activation: native menu ordering, Cancel focus, discard and independent panels',

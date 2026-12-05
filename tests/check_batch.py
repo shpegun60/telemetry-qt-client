@@ -58,8 +58,12 @@ def journey(emulator, client, output, mode):
             time.sleep(0.01)
         demand(port is not None, 'Peer did not become ready')
         options = [] if mode == 'mixed' else ['--expect-no-batch']
+        # The mixed run shows the Batch expanded, its item pane drawn for every
+        # item it selects, with a picture of each (BA-4, BA-5): a warning the
+        # pane gives only when it is drawn - BA-6 - fails here too.
+        client_env = dict(env, TELEMETRY_BATCH_SHOTS=str(output/'shots')) if mode == 'mixed' else env
         actual = Capture('client', [str(client), '--batch-test', *options, '--host', '127.0.0.1',
-                         '--port', str(port), '--screenshot', str(output/'client.png')], output, env)
+                         '--port', str(port), '--screenshot', str(output/'client.png')], output, client_env)
         captures.append(actual)
         while actual.process.poll() is None and time.monotonic() - started < 24:
             actual.refresh(); peer.refresh()

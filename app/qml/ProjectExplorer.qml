@@ -134,6 +134,7 @@ FocusScope {
     TreeView {
         id: tree
         objectName: "projectFilesTree"
+        Accessible.name: qsTr("Project files")
         anchors.fill: parent
         visible: panel.project.active && panel.projectFiles.ready && panel.entryCount > 0
         model: panel.projectFiles
@@ -147,6 +148,10 @@ FocusScope {
         onWidthChanged: Qt.callLater(function() { tree.forceLayout() })
         Keys.onReturnPressed: panel.activate(currentRow)
         Keys.onEnterPressed: panel.activate(currentRow)
+        // Tab leaves the tree and the arrows move within it, as in any grid;
+        // TableView itself would step through every row first (S4-E).
+        Keys.onTabPressed: tree.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+        Keys.onBacktabPressed: tree.nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
         Keys.onShortcutOverride: function(event) {
             event.accepted = (event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_R
         }
