@@ -126,6 +126,15 @@ with mouse and key events.
   minutes. `--rows 1024` limits it to one size; `--scroll` also moves the list
   through all its rows and back, 40 px every 16 ms, while it measures. The
   numbers and what they mean are in [WATCHLIST_SCALE.md](../doc/WATCHLIST_SCALE.md).
+- `measure_stamps.py` (PL-2) measures how late a reading's time stamp is against
+  the device's own clock: the rich demo device's `waves/Ramp` grows with its
+  time, so a reading stamped late sits above the ramp's line by its delay.
+  Through `--stamp-measure` it watches 16 waves at 10 and 100 ms (`--interval`
+  to choose), each with the Plot drawing them and without, and reports per run
+  the reply's stamp (what the Plot draws at) and the request's: p95, p99, the
+  worst, and how many readings were more than 5 ms late; `results.json` and a
+  Markdown table. Qt's `bin` must be on `PATH`. Not in `run_all.py`. The first
+  numbers are in the ROADMAP's PL-2 row.
 - `telemetry-history-measure <output dir> [--curves 16] [--rate 100]
   [--backlog 600] [--seconds 20] [--span 0] [--headless] [--digest]` (LP-1,
   TR-2) measures Trend's Follow: a recording of N curves at a rate, its
