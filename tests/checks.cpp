@@ -703,6 +703,22 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
            !QGuiApplication::clipboard()->text().contains(QStringLiteral("replacement")),
            "context Copy keeps its targeted Log event after the live model replaces it");
     if (logMenu) QMetaObject::invokeMethod(logMenu, "close");
+    // NT-1: an event's path alone, as every window copies one (Alt+Shift+C).
+    log.clear();
+    log.record(QVariantMap{{QStringLiteral("result"), QStringLiteral("ok")}, {QStringLiteral("source"), QStringLiteral("Test")},
+                           {QStringLiteral("kind"), QStringLiteral("value")}, {QStringLiteral("path"), QStringLiteral("device/Config.Gain")},
+                           {QStringLiteral("values"), QStringLiteral("= 2")}, {QStringLiteral("text"), QStringLiteral("written")}});
+    wait(30);
+    QGuiApplication::clipboard()->clear();
+    if (list) {
+        list->setProperty("currentIndex", 0);
+        list->forceActiveFocus();
+        QKeyEvent copyPath(QEvent::KeyPress, Qt::Key_C, Qt::AltModifier | Qt::ShiftModifier);
+        QGuiApplication::sendEvent(&window, &copyPath);
+    }
+    wait(30);
+    expect(QGuiApplication::clipboard()->text() == QStringLiteral("device/Config.Gain"),
+           "Alt+Shift+C copies the current Log event's path alone");
     log.clear();
     log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("First retained event"));
     log.append(Severity::Warning, QStringLiteral("Test"), QStringLiteral("Second event"));

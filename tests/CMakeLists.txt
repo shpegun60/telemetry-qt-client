@@ -160,7 +160,8 @@ qt_add_resources(telemetry-history-content-checks history-content-fixture
 target_link_libraries(telemetry-history-content-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
-    Qt6::Sql)
+    Qt6::Sql
+    Qt6::QmlPrivate)
 qt_import_qml_plugins(telemetry-history-content-checks)
 add_test(NAME history-content COMMAND telemetry-history-content-checks
     "${CMAKE_CURRENT_BINARY_DIR}/history-content")
