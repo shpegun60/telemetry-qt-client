@@ -27,6 +27,7 @@
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <Telemetry/UX/UndoScope.hpp>
+#include <Telemetry/UX/Wording.hpp>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
 #include <QtTest/QSignalSpy>
@@ -401,6 +402,33 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
     wait(50);
     expect(app.zoom().percent() == 100 && changes == 3, "the shared Reset action returns to the normal scale");
     QObject::disconnect(changed);
+    // S4-F: View > Protocol terms in messages - one shared Action that turns
+    // Telemetry.UX's developer view on and off, kept in the settings.
+    auto* terms = root->findChild<QObject*>(QStringLiteral("commandProtocolTerms"));
+    auto* menuTerms = root->findChild<QObject*>(QStringLiteral("menuProtocolTerms"));
+    expect(terms && menuTerms && menuTerms->property("action").value<QObject*>() == terms &&
+               !terms->property("checked").toBool() && !telemetry::ux::Wording::termsShown(),
+           "View > Protocol terms in messages is one shared Action, off by default");
+    if (terms) QMetaObject::invokeMethod(terms, "trigger");
+    wait(50);
+    expect(terms && terms->property("checked").toBool() && telemetry::ux::Wording::termsShown(),
+           "Protocol terms turns the developer view on");
+    if (terms) QMetaObject::invokeMethod(terms, "trigger");
+    wait(50);
+    expect(terms && !terms->property("checked").toBool() && !telemetry::ux::Wording::termsShown(),
+           "and off again");
+    {
+        QTemporaryDir folder;
+        const auto ini = folder.filePath(QStringLiteral("ui.ini"));
+        telemetry_client::ProtocolTerms kept(ini);
+        const bool startsOff = !kept.on();
+        kept.setOn(true);
+        telemetry_client::ProtocolTerms reloaded(ini);
+        expect(startsOff && reloaded.on() &&
+                   QSettings(ini, QSettings::IniFormat).value(QStringLiteral("view/protocolTerms")).toBool(),
+               "Protocol terms is kept in the settings and read back");
+        reloaded.setOn(false);
+    }
     auto* read = root->findChild<QObject*>(QStringLiteral("commandReadWatch"));
     auto* poll = root->findChild<QObject*>(QStringLiteral("commandPollWatch"));
     const auto beforeLog = app.eventLog().count();

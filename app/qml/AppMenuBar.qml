@@ -297,6 +297,11 @@ MenuBar {
                 action: bar.commands.resetZoomAction
             }
         }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "menuProtocolTerms"
+            action: bar.commands.protocolTermsAction
+        }
     }
     Menu {
         title: qsTr("&Device")

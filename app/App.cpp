@@ -29,6 +29,7 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuickControls2/QQuickStyle>
+#include <Telemetry/UX/Wording.hpp>
 
 #include <algorithm>
 
@@ -344,6 +345,39 @@ void Zoom::set(int percent)
     Q_EMIT changed();
 }
 
+const QString protocolTermsKey = QStringLiteral("view/protocolTerms");
+
+ProtocolTerms::ProtocolTerms(const QString& settingsFile, QObject* parent)
+    : QObject(parent)
+{
+    setStorage(settingsFile);
+}
+
+ProtocolTerms::~ProtocolTerms() = default;
+
+void ProtocolTerms::setStorage(const QString& settingsFile)
+{
+    store_.reset();
+    if (!settingsFile.isEmpty())
+        store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
+    telemetry::ux::Wording::showTerms(store_ && store_->value(protocolTermsKey, false).toBool());
+    Q_EMIT changed();
+}
+
+bool ProtocolTerms::on() const
+{
+    return telemetry::ux::Wording::termsShown();
+}
+
+void ProtocolTerms::setOn(bool on)
+{
+    if (on == this->on())
+        return;
+    telemetry::ux::Wording::showTerms(on);
+    if (store_) store_->setValue(protocolTermsKey, on);
+    Q_EMIT changed();
+}
+
 namespace {
 // The application palette - for every window, dock title bars and floating
 // docks included - read from the Telemetry.UX Theme roles themselves, before
@@ -419,7 +453,7 @@ void prepareApplication()
 App::App(const Options& options)
     : options_(options), recent_(options.recentProjectsFile), noProjectLayout_(options.layoutFile),
       noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
-      zoom_(options.settingsFile), methods_(makeConnectionMethods(connection_))
+      zoom_(options.settingsFile), protocolTerms_(options.settingsFile), methods_(makeConnectionMethods(connection_))
 {
     // Every item starts at the saved zoom; the window binds the rest.
     zoom_.apply();
@@ -490,6 +524,7 @@ App::App(const Options& options)
         // A project restores data/layout, not connection credentials/settings.
         history_.setStorage({});
         zoom_.setStorage(options_.settingsFile);
+        protocolTerms_.setStorage(options_.settingsFile);
     }
     projectPath_ = project_.rootPath();
     projectFiles_.setProjectRoot(projectPath_, project_.file());
@@ -564,10 +599,12 @@ App::App(const Options& options)
         const auto layout = project_.active() ? project_.filePath(QStringLiteral(".telemetry/layout.json")) : noProjectLayout_;
         history_.setStorage(project_.active() ? QString() : noProjectSettings_);
         zoom_.setStorage(settings);
+        protocolTerms_.setStorage(settings);
         (void)workspace_->setStorage(layout, settings);
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
+    context->setContextProperty(QStringLiteral("protocolTermsSetting"), &protocolTerms_);
     QList<QObject*> methods;
     for (const auto& method : methods_)
         methods.append(method.get());
