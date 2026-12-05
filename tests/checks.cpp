@@ -899,7 +899,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project"), QStringLiteral("Checks: an isolated project file (.tproj), created when missing"), QStringLiteral("file")});
     arguments.addOption({QStringLiteral("prepare-layout"), QStringLiteral("Layout check: move docks away from the default, save, exit")});
     arguments.addOption({QStringLiteral("expect-layout"), QStringLiteral("Layout check: the restored layout must be 'restored' or 'default'"), QStringLiteral("which")});
-    arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button and dock it back")});
+    arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button, maximise and restore it, dock it back")});
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
@@ -1123,6 +1123,7 @@ int main(int argc, char** argv)
             measure.intervalMs = arguments.value(QStringLiteral("interval")).toInt();
             measure.seconds = arguments.value(QStringLiteral("seconds")).toInt();
             measure.plot = !arguments.isSet(QStringLiteral("no-plot"));
+            measure.screenshot = arguments.value(QStringLiteral("screenshot"));
             if (measure.intervalMs < 0 || measure.seconds < 1)
                 return false;
             return runStampMeasure(connection, device, window, root, host, devicePort, measure);
@@ -3144,14 +3145,29 @@ int main(int argc, char** argv)
             if (bar) break;
             QThread::msleep(1);
         } while (titleReady.elapsed() < 3000);
-        auto* floatButton = bar ? qobject_cast<QQuickItem*>(bar->property("floatButton").value<QObject*>()) : nullptr;
-        const bool floated = tree && click(floatButton) && tree->property("isFloating").toBool();
+        const auto button = [](QObject* titleBar, const char* name) {
+            return titleBar ? qobject_cast<QQuickItem*>(titleBar->property(name).value<QObject*>()) : nullptr;
+        };
+        // Docked, a bar has no maximise button (WN-1).
+        auto* dockedMaximize = button(bar, "maximizeButton");
+        const bool dockedPlain = dockedMaximize && !dockedMaximize->isVisible();
+        const bool floated = tree && click(button(bar, "floatButton")) && tree->property("isFloating").toBool();
         auto* floatingBar = floated ? titleBar(QStringLiteral("Device tree")) : nullptr;
-        const bool docked = floatingBar &&
-            click(qobject_cast<QQuickItem*>(floatingBar->property("floatButton").value<QObject*>())) &&
-            !tree->property("isFloating").toBool() && tree->property("isOpen").toBool();
-        std::printf("title bar: floated=%d docked=%d\n", floated, docked);
-        return floated && docked;
+        // Floating, it maximises and restores from its own button.
+        auto* floatingItem = qobject_cast<QQuickItem*>(floatingBar);
+        auto* floatingWindow = floatingItem ? floatingItem->window() : nullptr;
+        auto* maximize = button(floatingBar, "maximizeButton");
+        const auto maximized = [&] { return floatingWindow && (floatingWindow->windowStates() & Qt::WindowMaximized); };
+        const bool maximizes = floatingWindow && floatingWindow != &window && maximize && maximize->isVisible() &&
+                               click(maximize) && maximized() &&
+                               maximize->property("text").toString() == QStringLiteral("Restore");
+        const bool restores = maximizes && click(maximize) && !maximized() &&
+                              maximize->property("text").toString() == QStringLiteral("Maximize");
+        const bool docked = floatingBar && click(button(floatingBar, "floatButton")) &&
+                            !tree->property("isFloating").toBool() && tree->property("isOpen").toBool();
+        std::printf("title bar: floated=%d docked=%d docked-plain=%d maximizes=%d restores=%d\n", floated, docked,
+                    dockedPlain, maximizes, restores);
+        return floated && docked && dockedPlain && maximizes && restores;
     };
 
     // Layout completion can precede the first exposed/polished frame. Deliver

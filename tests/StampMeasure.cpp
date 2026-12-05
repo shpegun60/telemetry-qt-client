@@ -203,6 +203,10 @@ bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection, 
     QElapsedTimer wall;
     wall.start();
     runFor(measure.seconds * 1000);
+    // The window as drawn at the end of the run - the curves as the GPU (or the
+    // software scene graph) stroked them - for a look.
+    if (!measure.screenshot.isEmpty())
+        out.insert(QStringLiteral("screenshot"), window.grabWindow().save(measure.screenshot));
     probe.stop();
     collecting = false;
     syncing = false;

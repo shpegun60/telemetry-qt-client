@@ -36,6 +36,7 @@ struct StampMeasure {
     int seconds = 10;
     int warmupMs = 2000;
     bool plot = true;
+    QString screenshot; // the window at the end of the run, when given
 };
 bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection,
     telemetry::ux::DynamicConfiguratorProvider& provider, QQuickWindow& window, QObject* root, const QString& host,

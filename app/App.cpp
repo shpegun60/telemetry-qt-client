@@ -406,7 +406,12 @@ void prepareApplication()
     auto& config = KDDockWidgets::Config::self();
     config.setFlags(config.flags() | KDDockWidgets::Config::Flag_HideTitleBarWhenTabsVisible |
                     KDDockWidgets::Config::Flag_ShowButtonsOnTabBarIfTitleBarHidden |
-                    KDDockWidgets::Config::Flag_AllowSwitchingTabsViaMenu);
+                    KDDockWidgets::Config::Flag_AllowSwitchingTabsViaMenu |
+                    // A double click on a floating window's title maximises and restores it
+                    // rather than docking it (WN-1); DockTitleBar.qml draws the button, since
+                    // Flag_TitleBarHasMaximizeButton would take every bar's float button away.
+                    // Windows snapping comes with the default Flag_AeroSnapWithClientDecos.
+                    KDDockWidgets::Config::Flag_DoubleClickMaximizes);
     // The program's own dock title bar, which follows the zoom.
     config.setViewFactory(new DockViews());
 }
