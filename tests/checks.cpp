@@ -1356,7 +1356,7 @@ int main(int argc, char** argv)
                 }
                 return false;
             };
-            // It opens folded: only the categories, every one closed.
+            // It opens folded: only the top groups, every one closed.
             bool descriptorFolded = false;
             if (auto* tree = descriptorView ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
                 wait(150);
@@ -1377,16 +1377,17 @@ int main(int argc, char** argv)
                 }
             };
             descriptorShot("-descriptor.png");
-            // A row opened makes its members: Fields, the group "device", its Config struct.
+            // A row opened makes its members: the group "device", its Config struct
+            // (DV-1: no Fields / Commands / Services level above the groups).
             bool membersOnOpen = false;
             if (auto* tree = descriptorFolded ? findVisibleItem(QStringLiteral("descriptorTree")) : nullptr) {
-                if (expandNamed(tree, QStringLiteral("Fields")) && expandNamed(tree, QStringLiteral("device"))) {
+                if (expandNamed(tree, QStringLiteral("device"))) {
                     const int before = tree->property("rows").toInt();
                     int configRow = -1;
                     for (int row = 0; row < before && configRow < 0; ++row)
                         configRow = rowName(tree, row) == QStringLiteral("Config") ? row : -1;
                     membersOnOpen = configRow >= 0 && expandNamed(tree, QStringLiteral("Config")) &&
-                                    tree->property("rows").toInt() > before && rowDepth(tree, configRow + 1) == 3;
+                                    tree->property("rows").toInt() > before && rowDepth(tree, configRow + 1) == 2;
                 }
             }
             std::printf("descriptor: members made when opened=%d\n", membersOnOpen);
