@@ -1123,6 +1123,7 @@ int main(int argc, char** argv)
             measure.intervalMs = arguments.value(QStringLiteral("interval")).toInt();
             measure.seconds = arguments.value(QStringLiteral("seconds")).toInt();
             measure.plot = !arguments.isSet(QStringLiteral("no-plot"));
+            measure.screenshot = arguments.value(QStringLiteral("screenshot"));
             if (measure.intervalMs < 0 || measure.seconds < 1)
                 return false;
             return runStampMeasure(connection, device, window, root, host, devicePort, measure);
