@@ -11,6 +11,7 @@ SPDX-License-Identifier: MIT
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import time
 from check_process_lifecycle import Capture, demand, digest, qt_test_environment
@@ -83,7 +84,13 @@ def run(args):
     emulator, client = (p.expanduser().resolve() for p in (args.emulator, args.client))
     demand(emulator.is_file() and client.is_file(), 'Both built programs are required')
     output.mkdir(parents=True)
+    # The program as people run it: a native window, the platform's graphics
+    # and its threaded render loop. --offscreen measures the checks' own
+    # setting instead (software, everything on the GUI thread).
     environment = qt_test_environment()
+    if not args.offscreen:
+        environment = {k: v for k, v in os.environ.items()
+                       if k.upper() not in ('QT_QPA_PLATFORM', 'QT_QUICK_BACKEND', 'QSG_RENDER_LOOP', '__COMPAT_LAYER')}
     results = []
     for interval in args.interval or [10, 100]:
         # With and without the Plot in turn, so a busy moment on the host
@@ -98,7 +105,7 @@ def run(args):
                 except Exception as error:
                     results.append(dict(intervalMs=interval, plot=plot, error=f'{type(error).__name__}: {error}'))
                 print(json.dumps(results[-1]), flush=True)
-    summary = dict(schema='telemetry-stamp-measure-v1', hardware=False, seconds=args.seconds,
+    summary = dict(schema='telemetry-stamp-measure-v1', hardware=False, seconds=args.seconds, offscreen=args.offscreen,
                    binaries=[dict(path=p.name, sha256=digest(p)) for p in (emulator, client)],
                    runnerSha256=digest(Path(__file__)), results=results)
     (output/'results.json').write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
@@ -116,6 +123,8 @@ def main():
     parser.add_argument('--interval', type=int, action='append',
                         help='Polling interval in ms; repeat for several (default: 10 and 100)')
     parser.add_argument('--repeat', type=int, default=1, help='Runs of each combination (default 1)')
+    parser.add_argument('--offscreen', action='store_true',
+                        help="The checks' offscreen software setting instead of a native window")
     args = parser.parse_args()
     try:
         return run(args)
