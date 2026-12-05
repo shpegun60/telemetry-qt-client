@@ -191,7 +191,7 @@ def main() -> int:
     results.append(run('Layout: a damaged file falls back to the default', [checks, '--expect-layout', 'default', '--layout-file', layout]))
     layout.unlink()
     results.append(run('Layout: a missing file gives the default', [checks, '--expect-layout', 'default', '--layout-file', layout]))
-    results.append(run('Title bar: float and dock the Device tree', [checks, '--title-bar-check', '--layout-file', output / 'title-bar.json']))
+    results.append(run('Title bar: float the Device tree, maximise and restore it, dock it back', [checks, '--title-bar-check', '--layout-file', output / 'title-bar.json']))
     # Negative control: a restored layout must not be claimed when there is none.
     (output / 'none.json').unlink(missing_ok=True)
     control = subprocess.run([str(checks), '--expect-layout', 'restored', '--layout-file', str(output / 'none.json')],
