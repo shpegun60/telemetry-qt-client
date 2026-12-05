@@ -13,6 +13,7 @@ qt_add_executable(telemetry-qt-client-checks
     FileLifecycle.cpp FileLifecycle.hpp
     Perspectives.cpp Perspectives.hpp
     CommandPalette.cpp CommandPalette.hpp
+    KeyboardWalk.cpp KeyboardWalk.hpp
     EndpointSelectionUi.cpp EndpointSelectionUi.hpp
     EndpointSelectionCheck.cpp EndpointSelectionCheck.hpp
     RecordingWindowCheck.cpp RecordingWindowCheck.hpp

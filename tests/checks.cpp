@@ -11,6 +11,7 @@
 #include "LogLines.hpp"
 #include "Perspectives.hpp"
 #include "CommandPalette.hpp"
+#include "KeyboardWalk.hpp"
 #include "EndpointSelectionUi.hpp"
 #include "EndpointSelectionCheck.hpp"
 #include "ProjectWorkflow.hpp"
@@ -907,6 +908,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
+    arguments.addOption({QStringLiteral("keyboard-walk-check"), QStringLiteral("Walk every perspective of the main window with Tab and Shift+Tab: named, visible, enabled stops in one cycle")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
     arguments.addOption({QStringLiteral("endpoint-selection-check"), QStringLiteral("Check endpoint selection and discard ownership through one real TCP session and two providers")});
     arguments.addOption({QStringLiteral("endpoint-selection-ui-check"), QStringLiteral("Check guarded endpoint activation through real menus, Cancel focus and independent panels")});
@@ -941,6 +943,7 @@ int main(int argc, char** argv)
     const bool logLinesCheck = arguments.isSet(QStringLiteral("log-lines-check"));
     const bool workspaceCheck = arguments.isSet(QStringLiteral("workspace-check"));
     const bool commandPaletteCheck = arguments.isSet(QStringLiteral("command-palette-check"));
+    const bool keyboardWalkCheck = arguments.isSet(QStringLiteral("keyboard-walk-check"));
     const bool perspectivesCheck = arguments.isSet(QStringLiteral("perspectives-check"));
     const auto expectedPerspective = arguments.value(QStringLiteral("expect-perspective"));
     const auto fallbackPerspective = arguments.value(QStringLiteral("expect-perspective-fallback"));
@@ -950,7 +953,7 @@ int main(int argc, char** argv)
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
-                      int(commandPaletteCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
+                      int(commandPaletteCheck) + int(keyboardWalkCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
@@ -989,7 +992,7 @@ int main(int argc, char** argv)
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
     // Never the user's own list of recent projects.
     options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
-    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || logLinesCheck) {
+    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || keyboardWalkCheck || logLinesCheck) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
         // A check's project file is made the first time it is named; the
@@ -1073,6 +1076,8 @@ int main(int argc, char** argv)
             return workspaceChecks(app, window, arguments.value(QStringLiteral("screenshot")));
         if (commandPaletteCheck)
             return runCommandPaletteCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (keyboardWalkCheck)
+            return runKeyboardWalkCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("recording-window-check")))
             return runRecordingWindowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("endpoint-selection-check")))

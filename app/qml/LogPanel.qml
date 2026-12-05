@@ -70,6 +70,7 @@ Rectangle {
             TextField {
                 id: filter
                 objectName: "logFilter"
+                Accessible.name: qsTr("Filter the log")
                 Layout.fillWidth: true
                 Layout.minimumWidth: 60
                 placeholderText: qsTr("Filter (Ctrl+F)")
@@ -137,6 +138,7 @@ Rectangle {
         ListView {
             id: list
             objectName: "logView"
+            Accessible.name: qsTr("Log events")
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
