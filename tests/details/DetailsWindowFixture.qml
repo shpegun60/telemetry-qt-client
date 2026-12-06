@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import Telemetry.UX
+import TelemetryClient
 
 ApplicationWindow {
     id: window

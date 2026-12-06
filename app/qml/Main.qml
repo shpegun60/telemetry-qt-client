@@ -9,7 +9,6 @@ import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
 import com.kdab.dockwidgets 2.0 as KDDW
-import "connection"
 
 ApplicationWindow {
     id: window

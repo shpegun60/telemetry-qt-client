@@ -276,8 +276,8 @@ const QString zoomKey = QStringLiteral("view/zoom");
 // program's own, which follow the zoom (DockTitleBar.qml, DockTabBar.qml).
 class DockViews final : public KDDockWidgets::QtQuick::ViewFactory {
 public:
-    QUrl titleBarFilename() const override { return QUrl(QStringLiteral("qrc:/DockTitleBar.qml")); }
-    QUrl tabbarFilename() const override { return QUrl(QStringLiteral("qrc:/DockTabBar.qml")); }
+    QUrl titleBarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/DockTitleBar.qml")); }
+    QUrl tabbarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/DockTabBar.qml")); }
 };
 } // namespace
 
@@ -494,7 +494,6 @@ App::App(const Options& options)
     QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
         [this](const QString&) { recordedTraces_->setLiveRunId({}); });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
-    engine_.addImportPath(QStringLiteral("qrc:/"));
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
         warnings_ += unsigned(list.size());
         for (const auto& error : list)
@@ -629,7 +628,7 @@ bool App::load()
 {
     if (!device_ || !compare_ || (!options_.project.isEmpty() && !project_.active()))
         return false;
-    engine_.load(QUrl(QStringLiteral("qrc:/Main.qml")));
+    engine_.loadFromModule(QStringLiteral("TelemetryClient"), QStringLiteral("Main"));
     if (engine_.rootObjects().size() != 1)
         return false;
     if (auto* main = KDDockWidgets::DockRegistry::self()->mainWindowByName(QStringLiteral("telemetry-qt-client"))) {
@@ -650,7 +649,7 @@ bool App::showStartProblem()
         !engine_.rootObjects().isEmpty())
         return false;
     engine_.setInitialProperties({{QStringLiteral("message"), project_.error()}});
-    engine_.load(QUrl(QStringLiteral("qrc:/StartProblem.qml")));
+    engine_.loadFromModule(QStringLiteral("TelemetryClient"), QStringLiteral("StartProblem"));
     return engine_.rootObjects().size() == 1;
 }
 

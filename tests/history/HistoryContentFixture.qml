@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import Telemetry.UX
+import TelemetryClient
 
 // The production Trend over a real RecordedTraces, with a recorder whose
 // counts are past what a JavaScript number holds.
