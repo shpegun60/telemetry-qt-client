@@ -68,10 +68,8 @@ set(client_module_qml
     qml/connection/StartCard.qml
     qml/connection/Format.js)
 
-# The program's Qt Quick Controls style and its own controls, each a module of
-# its own (DS-2c): TelemetryDark, found by the style selection, and
-# TelemetryControls.
-add_subdirectory(qml/TelemetryDark)
+# The program's own controls, a module of its own (DS-2c): TelemetryControls.
+# The style, TelemetryDark, is the library's (TelemetryUX::style, DS-4).
 add_subdirectory(qml/TelemetryControls)
 
 qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
@@ -161,7 +159,7 @@ source_group("QML\\Connection" FILES
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC
-    client_style
+    TelemetryUX::style
     client_controls
     TelemetryUX::qt_connection
     KDAB::kddockwidgets
