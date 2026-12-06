@@ -33,6 +33,19 @@ set(client_app_sources
     ${client_methods_sources})
 set(client_module_qml
     qml/Main.qml
+    qml/WatchDock.qml
+    qml/TreeDock.qml
+    qml/PlotDock.qml
+    qml/ExtraPlotDock.qml
+    qml/TrendDock.qml
+    qml/DetailsDock.qml
+    qml/BatchDock.qml
+    qml/CompareDock.qml
+    qml/OwnPanelDock.qml
+    qml/LogDock.qml
+    qml/FilesDock.qml
+    qml/ProblemsDock.qml
+    qml/TransfersDock.qml
     qml/WorkspaceViews.qml
     qml/WorkspaceActions.qml
     qml/CommandPalette.qml
@@ -121,6 +134,20 @@ source_group("QML\\Shell" FILES
     qml/AboutDialog.qml
     qml/StatusBar.qml
     qml/PollingChip.qml)
+source_group("QML\\Docks" FILES
+    qml/WatchDock.qml
+    qml/TreeDock.qml
+    qml/PlotDock.qml
+    qml/ExtraPlotDock.qml
+    qml/TrendDock.qml
+    qml/DetailsDock.qml
+    qml/BatchDock.qml
+    qml/CompareDock.qml
+    qml/OwnPanelDock.qml
+    qml/LogDock.qml
+    qml/FilesDock.qml
+    qml/ProblemsDock.qml
+    qml/TransfersDock.qml)
 source_group("QML\\Workspace" FILES
     qml/WorkspaceViews.qml
     qml/WorkspaceActions.qml

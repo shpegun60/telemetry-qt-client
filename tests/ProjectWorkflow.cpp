@@ -255,23 +255,23 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
           expression(explorer, QStringLiteral("project.active && projectFiles.ready")).toBool(),
           "Files contains the real local project model alongside the independent device source");
     // The Device tree's values (PV-2) are saved with the project, and put back.
-    check(expression(root, QStringLiteral("treePanel.previewIntervalMs = 5000; treePanel.previewValues = true; true")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewIntervalMs = 5000; treeDock.panel.previewValues = true; true")).toBool(),
           "the Device tree's values can be turned on every 5 s");
     check(call(root, "saveProject").toBool() && app.project().state().value(QStringLiteral("openFiles")).toList().size() == 2,
           "Save project captures both local documents using project-relative paths");
     const auto previews = app.project().state().value(QStringLiteral("devicePreviews")).toMap();
     check(previews.value(QStringLiteral("values")).toBool() && previews.value(QStringLiteral("intervalMs")).toInt() == 5000,
           "the project keeps the Device tree's values and their interval");
-    check(expression(root, QStringLiteral("treePanel.previewValues = false; treePanel.previewIntervalMs = 2000; true")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues = false; treeDock.panel.previewIntervalMs = 2000; true")).toBool(),
           "the values are turned off again");
     call(root, "restoreDevicePreviews", previews);
-    check(expression(root, QStringLiteral("treePanel.previewValues && treePanel.previewIntervalMs === 5000")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewIntervalMs === 5000")).toBool(),
           "a saved project turns the values back on at its interval");
     call(root, "restoreDevicePreviews", QVariantMap{{QStringLiteral("values"), true}, {QStringLiteral("intervalMs"), 50}});
-    check(expression(root, QStringLiteral("treePanel.previewValues && treePanel.previewIntervalMs === 5000")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewIntervalMs === 5000")).toBool(),
           "an interval outside 1 to 10 s is not taken");
     call(root, "restoreDevicePreviews", QVariantMap{});
-    check(expression(root, QStringLiteral("!treePanel.previewValues")).toBool(), "a project that saved none keeps them off");
+    check(expression(root, QStringLiteral("!treeDock.panel.previewValues")).toBool(), "a project that saved none keeps them off");
     // The live Plot (LP-1f): the curves chosen and their looks are saved
     // with the project, and plotted again in their order.
     check(expression(root, QStringLiteral(
@@ -402,8 +402,8 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
                     localTree->width(), localTree->height(), localTree->property("rows").toInt(), app.projectFiles().ready(),
                     qPrintable(app.projectFiles().rootPath()),
                     qPrintable(expression(root, QStringLiteral("'files dock=' + filesDock.isOpen + ' explorer=' + "
-                                                               "filesExplorer.width + 'x' + filesExplorer.height + ' visible=' + "
-                                                               "filesExplorer.visible + ' perspective=' + workspaceState.currentKey")).toString()));
+                                                               "filesDock.explorer.width + 'x' + filesDock.explorer.height + ' visible=' + "
+                                                               "filesDock.explorer.visible + ' perspective=' + workspaceState.currentKey")).toString()));
     check(treeShown && rowNamed(localTree, QStringLiteral("devices")) && !rowNamed(localTree, QStringLiteral("Voltage bench.tproj")) &&
           !rowNamed(localTree, QStringLiteral(".telemetry")),
           "the tree hides the project's own file and .telemetry beside its folders");
