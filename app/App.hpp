@@ -123,6 +123,25 @@ private:
     int percent_ = 100;
 };
 
+// View > Protocol terms in messages (S4-F): every status the program says
+// in plain words also names the protocol's term, "[client Timeout (7)]", for
+// a developer. Kept with the zoom in the program's settings; off by default.
+// It is Telemetry.UX's Wording switch, which applies to messages made after it.
+class ProtocolTerms final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool on READ on WRITE setOn NOTIFY changed)
+public:
+    explicit ProtocolTerms(const QString& settingsFile = {}, QObject* parent = nullptr);
+    ~ProtocolTerms() override;
+    bool on() const;
+    void setOn(bool on);
+    Q_INVOKABLE void setStorage(const QString& settingsFile);
+Q_SIGNALS:
+    void changed();
+private:
+    std::unique_ptr<QSettings> store_;
+};
+
 struct Options {
     // A connection to select at start instead of the last one: a method id and
     // its settings. Selecting never connects; connectAtStart does.
@@ -239,6 +258,7 @@ private:
     telemetry::ux::SessionProblems sessionProblems_{&connection_, &problems_};
     ConnectionHistory history_;
     Zoom zoom_;
+    ProtocolTerms protocolTerms_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;
     unsigned warnings_ = 0;

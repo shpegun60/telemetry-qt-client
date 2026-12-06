@@ -112,6 +112,7 @@ ApplicationWindow {
         provider: device
         router: undoRouter
         zoom: uiZoom
+        protocolTerms: protocolTermsSetting
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject

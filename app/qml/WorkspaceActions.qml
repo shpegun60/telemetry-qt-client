@@ -9,6 +9,8 @@ QtObject {
     required property QtObject session
     required property QtObject provider
     required property QtObject zoom
+    // View > Protocol terms in messages (S4-F): the program's setting.
+    required property QtObject protocolTerms
     required property QtObject workspace
     required property QtObject project
     // ProjectRecordings: Clear recordings; null where the host has none.
@@ -95,6 +97,7 @@ QtObject {
           reason: zoomOutAction.enabled ? "" : qsTr("The minimum zoom level is already selected.") },
         { key: "resetZoom", category: qsTr("Workspace"), action: resetZoomAction,
           reason: resetZoomAction.enabled ? "" : qsTr("The zoom is already 100%.") },
+        { key: "protocolTerms", category: qsTr("Workspace"), action: protocolTermsAction, reason: "" },
         { key: "allowChanges", category: qsTr("Device"), action: allowChangesAction,
           reason: allowChangesAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
@@ -269,6 +272,19 @@ QtObject {
         shortcut: "Ctrl+0"
         enabled: commands.zoom.percent !== 100
         onTriggered: commands.zoom.reset()
+    }
+    // Every status said in plain words also names the protocol's term, as the
+    // SDK and a trace name it: "the device did not answer in time [client
+    // Timeout (7)]". For a developer; messages made from then on carry it.
+    readonly property Action protocolTermsAction: Action {
+        objectName: "commandProtocolTerms"
+        text: qsTr("Protocol terms in &messages")
+        checkable: true
+        checked: commands.protocolTerms.on
+        onTriggered: {
+            commands.protocolTerms.on = checked
+            checked = Qt.binding(function() { return commands.protocolTerms.on })
+        }
     }
     readonly property Action allowChangesAction: Action {
         objectName: "commandAllowChanges"
