@@ -26,7 +26,9 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SKIP_LINE = re.compile(r'^\s*(import\b|//|\*)')
 IDENTIFIER_PROPERTY = re.compile(r'(objectName|uniqueName|sequence|shortcut|font\.family|source)\s*:\s*("(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')')
-VIEW_TITLE_LOOKUP = re.compile(r'workspaceViews\.titleFor\(\s*(?:"[a-z][a-z0-9-]*"|\'[a-z][a-z0-9-]*\')\s*\)')
+# The views' title by its key: workspaceViews in the window, host.views in a
+# dock of its own (DS-2c).
+VIEW_TITLE_LOOKUP = re.compile(r'(?:workspaceViews|\bhost\.views)\.titleFor\(\s*(?:"[a-z][a-z0-9-]*"|\'[a-z][a-z0-9-]*\')\s*\)')
 VISIBLE_PROPERTY = re.compile(r'^\s*(text|title|placeholderText|ToolTip\.text|Accessible\.name|caption|detail|description)\s*:')
 LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|`((?:[^`\\]|\\.)*)`')
 QSTR_CALL = re.compile(r'qsTr\(\s*(?P<arg>"(?:[^"\\]|\\.)*")\s*(?P<next>[,)])')
@@ -82,10 +84,11 @@ def self_test() -> None:
     """The cases that once slipped through, and ordinary ones that must pass."""
     bad = ['text: "yes"', 'text: x ? "yes" : "no"', 'title: qsTr("&%1…qsTr(").arg(a) : ")"',
            'text: qsTr("Found " + n)', 'text: qsTr(name)', "text: 'Hello'", 'foo("Open file")',
-           'title: "Watchlist"', 'title: workspaceViews.titleFor("tree") + " untranslated"']
+           'title: "Watchlist"', 'title: workspaceViews.titleFor("tree") + " untranslated"',
+           'title: dock.host.views.titleFor("tree") + " untranslated"', 'title: titleFor("tree")']
     good = ['text: qsTr("yes")', 'text: x ? qsTr("&Stop") : qsTr("&Start")', 'objectName: "Startcard"',
             'state === "ready"', 'text: qsTr("%n day(s)", "", n)', 'color: "#ffffff"', 'key: "recent:" + index',
-            'title: workspaceViews.titleFor("tree")', 'shortcut: "Ctrl+K"']
+            'title: workspaceViews.titleFor("tree")', 'title: dock.host.views.titleFor("tree")', 'shortcut: "Ctrl+K"']
     for line in bad:
         assert list(check_line(line)), f'should fail: {line}'
     for line in good:

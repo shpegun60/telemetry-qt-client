@@ -26,42 +26,6 @@ ApplicationWindow {
     // Nothing moves while Windows' "Animation effects" is off (DD-1): every
     // panel follows Motion.reduced, read at start and on a settings change.
     readonly property bool reducedMotion: Motion.reduced
-    // More Plots (LP-2): Plot 2 to Plot 5, each with its own curves on the
-    // Watchlist's readings (WatchTraces.newPlot). They are made at start, so
-    // the layout keeps their places like any panel's; View > New Plot opens
-    // the first one closed, emptied, as a tab beside the Plot.
-    component ExtraPlotDock: KDDW.DockWidget {
-        id: extra
-        required property int number
-        // The window: an inline component sees none of its file's ids.
-        required property var host
-        readonly property string name: qsTr("Plot %1").arg(number)
-        readonly property var plotTraces: device.watchTraces ? device.watchTraces.newPlot(extra) : null
-        uniqueName: "telemetry.plot." + number
-        title: name
-        // Its steps go where the Plot's go, each step undoing its own Plot.
-        Binding {
-            target: extra.plotTraces
-            property: "history"
-            value: device.watchTraces ? device.watchTraces.history : null
-            when: !!extra.plotTraces
-        }
-        onIsFocusedChanged: if (isFocused && plotTraces) host.lastPlotTraces = plotTraces
-        // Closed while it took Ctrl+P: the Plot takes it again.
-        onIsOpenChanged: if (!isOpen && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.watchTraces
-        Rectangle {
-            property var kddockwidgets_min_size: Qt.size(320, 220)
-            anchors.fill: parent
-            color: Theme.surfaceWindow
-            TracePlot {
-                objectName: "livePlot" + extra.number
-                anchors.fill: parent
-                reducedMotion: extra.host.reducedMotion
-                visible: !connection.filesOnly
-                traces: extra.plotTraces
-            }
-        }
-    }
     readonly property var extraPlots: [plotDock2, plotDock3, plotDock4, plotDock5]
     // The first of them closed, or null when all are open.
     readonly property var freePlot: {
@@ -225,7 +189,7 @@ ApplicationWindow {
         id: endpointDiscard
         objectName: "endpointDiscardDialog"
         coordinator: endpointSelection
-        sourcePanel: treePanel
+        sourcePanel: treeDock.panel
         hostWindow: window
         panelTitle: workspaceViews.titleFor("details")
     }
@@ -233,7 +197,7 @@ ApplicationWindow {
         id: compareEndpointDiscard
         objectName: "compareEndpointDiscardDialog"
         coordinator: compareEndpointSelection
-        sourcePanel: compareTreePanel
+        sourcePanel: compareDock.tree
         hostWindow: window
         panelTitle: workspaceViews.titleFor("compare")
     }
@@ -386,365 +350,35 @@ ApplicationWindow {
         }
     }
 
+    // What the docks in files of their own reach of the window (DS-2c).
+    readonly property alias views: workspaceViews
+    readonly property alias actions: workspaceActions
+    readonly property alias connections: connectionController
+    function saveLog(capturedText, title) {
+        saveLogDialog.capturedText = capturedText
+        saveLogDialog.title = title
+        saveLogDialog.open()
+    }
     KDDW.DockingArea {
         id: docks
         anchors.fill: parent
         uniqueName: "telemetry-qt-client"
-        KDDW.DockWidget {
-            id: watchDock
-            uniqueName: "telemetry.watch"
-            title: workspaceViews.titleFor("watch")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(400, 240)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                WatchlistPanel {
-                    visible: !connection.filesOnly
-                    anchors.fill: parent
-                    provider: device
-                    plotTraces: window.lastPlotTraces
-                    reducedMotion: window.reducedMotion
-                    operationActive: watchRecording.busy
-                    startHandler: function(polling) { window.startRecordedWatch(polling) }
-                    stopHandler: function() { window.stopRecordedWatch() }
-                    expanded: true
-                    collapsible: false
-                    framed: false
-                    // The status bar already says how polling went.
-                    statusShown: false
-                }
-                StartCard {
-                    anchors.fill: parent
-                    controller: connectionController
-                    session: connection
-                    project: window.activeProject
-                    projects: window.recentList
-                    projectConnection: window.projectConnection
-                    newProjectAction: workspaceActions.newProjectAction
-                    openProjectAction: workspaceActions.openProjectAction
-                    visible: !connection.ready && !connection.filesOnly && device.watchCount === 0
-                    onProjectRequested: function(path) { window.openRecent(path) }
-                }
-                ColumnLayout {
-                    objectName: "filesOnlyCard"
-                    anchors.centerIn: parent
-                    width: Math.min(parent.width - 2 * Type.groupSpacing, 480)
-                    visible: connection.filesOnly
-                    spacing: Type.padding
-                    Label {
-                        text: qsTr("Telemetry is unavailable")
-                        font.pointSize: Type.heading
-                        font.weight: Type.headingWeight
-                        color: Theme.textPrimary
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                    }
-                    Label {
-                        objectName: "filesOnlyReason"
-                        text: connection.limitationText
-                        color: Theme.textSecondary
-                        textFormat: Text.PlainText
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                    }
-                    // The way on, as the card's one button; details as a link.
-                    Button {
-                        objectName: "filesOnlyOpenFiles"
-                        highlighted: true
-                        text: qsTr("Open device files")
-                        onClicked: window.showPanelByName("files")
-                    }
-                    LinkButton {
-                        objectName: "filesOnlyDetails"
-                        tint: Theme.textSecondary
-                        text: qsTr("Show details in Problems")
-                        onClicked: workspaceActions.problemsAction.trigger()
-                    }
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: treeDock
-            uniqueName: "telemetry.tree"
-            title: workspaceViews.titleFor("tree")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(230, 220)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                EndpointTreePanel {
-                    id: treePanel
-                    anchors.fill: parent
-                    reducedMotion: window.reducedMotion
-                    visible: !connection.filesOnly
-                    provider: device
-                    framed: false
-                    openOnLoad: false
-                    selectionHandler: function(index) { return endpointSelection.request(index) }
-                    emptyText: connectionController.recoveryPending
-                        ? qsTr("Reconnect to see the device's Fields, Commands and Services.")
-                        : qsTr("Connect to see the device's Fields, Commands and Services.")
-                }
-                Label {
-                    objectName: "filesOnlyTreeHint"
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Type.groupSpacing
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    visible: connection.filesOnly
-                    // The Watchlist's card explains; the other docks say it once, quietly.
-                    text: qsTr("No telemetry on this device.")
-                    font.pointSize: Type.caption
-                    color: Theme.textMuted
-                }
-            }
-        }
-        // The live Plot (LP-1): what the Watchlist reads, following the
-        // newest reading; values are put on it from the Watchlist's menu.
-        KDDW.DockWidget {
-            id: plotDock
-            uniqueName: "telemetry.plot"
-            title: workspaceViews.titleFor("plot")
-            onIsFocusedChanged: if (isFocused && device.watchTraces) window.lastPlotTraces = device.watchTraces
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(320, 220)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                TracePlot {
-                    objectName: "livePlot"
-                    anchors.fill: parent
-                    reducedMotion: window.reducedMotion
-                    visible: !connection.filesOnly
-                    traces: device.watchTraces
-                }
-                Label {
-                    objectName: "filesOnlyPlotHint"
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Type.groupSpacing
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    visible: connection.filesOnly
-                    text: qsTr("No telemetry on this device.")
-                    font.pointSize: Type.caption
-                    color: Theme.textMuted
-                }
-            }
-        }
+        WatchDock { id: watchDock; host: window }
+        TreeDock { id: treeDock; host: window }
+        PlotDock { id: plotDock; host: window }
         ExtraPlotDock { id: plotDock2; number: 2; host: window }
         ExtraPlotDock { id: plotDock3; number: 3; host: window }
         ExtraPlotDock { id: plotDock4; number: 4; host: window }
         ExtraPlotDock { id: plotDock5; number: 5; host: window }
-        KDDW.DockWidget {
-            id: trendDock
-            uniqueName: "telemetry.trend"
-            title: workspaceViews.titleFor("trend")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(320, 220)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                Loader {
-                    anchors.fill: parent
-                    sourceComponent: TrendContent {
-                        watchlistShown: watchDock.isOpen
-                        onShowWatchlistRequested: workspaceViews.show("watch")
-                        onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
-                    }
-                }
-                Label {
-                    objectName: "filesOnlyTrendHint"
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Type.groupSpacing
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    visible: connection.filesOnly && !recordedTraces.hasDatabase
-                    // The Watchlist's card explains; the other docks say it once, quietly.
-                    text: qsTr("No telemetry on this device.")
-                    font.pointSize: Type.caption
-                    color: Theme.textMuted
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: endpointDock
-            uniqueName: "telemetry.endpoint"
-            title: workspaceViews.titleFor("details")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(300, 200)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                // What Details sends is not undone: Ctrl+Z here says so (UR-1).
-                EndpointPanel {
-                    id: detailsPanel
-                    objectName: "detailsPanel"
-                    anchors.fill: parent
-                    reducedMotion: window.reducedMotion
-                    visible: !connection.filesOnly
-                    provider: device
-                    framed: false
-                    UndoScope.refusal: detailsPanel.undoRefusal
-                }
-                Label {
-                    objectName: "filesOnlyDetailsHint"
-                    anchors.centerIn: parent
-                    width: parent.width - 2 * Type.groupSpacing
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    visible: connection.filesOnly
-                    // The Watchlist's card explains; the other docks say it once, quietly.
-                    text: qsTr("No telemetry on this device.")
-                    font.pointSize: Type.caption
-                    color: Theme.textMuted
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: batchDock
-            uniqueName: "telemetry.batch"
-            title: workspaceViews.titleFor("batch")
-            Rectangle {
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                BatchPanel { anchors.fill: parent; provider: device; reducedMotion: window.reducedMotion }
-            }
-        }
-        KDDW.DockWidget {
-            id: compareDock
-            uniqueName: "telemetry.compare"
-            title: workspaceViews.titleFor("compare")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(560, 300)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                // A second device: nothing here is a step of the workspace,
-                // and Ctrl+Z does nothing (UR-1).
-                UndoScope.inert: true
-                SplitView {
-                    anchors.fill: parent
-                    orientation: width < 600 ? Qt.Vertical : Qt.Horizontal
-                    EndpointTreePanel {
-                        id: compareTreePanel
-                        objectName: "compareTreePanel"
-                        reducedMotion: window.reducedMotion
-                        selectionHandler: function(index) { return compareEndpointSelection.request(index) }
-                        framed: false
-                        openOnLoad: false
-                        // Its Watchlist is not the one on screen: no watching here.
-                        watchBoxes: false
-                        SplitView.preferredWidth: 240
-                        SplitView.preferredHeight: 230
-                        SplitView.minimumWidth: 220
-                        SplitView.minimumHeight: 160
-                        provider: compareDevice
-                    }
-                    EndpointPanel {
-                        SplitView.fillWidth: true
-                        SplitView.fillHeight: true
-                        SplitView.minimumWidth: 300
-                        reducedMotion: window.reducedMotion
-                        SplitView.minimumHeight: 200
-                        provider: compareDevice
-                    }
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: exampleDock
-            uniqueName: "example.own"
-            title: workspaceViews.titleFor("own")
-            Rectangle {
-                anchors.fill: parent
-                color: Theme.surface
-                Label {
-                    anchors.centerIn: parent
-                    width: parent.width - 32
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    text: qsTr("Put your own QML here: it gets the same `device` provider and connection.")
-                    color: Theme.textSecondary
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: logDock
-            uniqueName: "telemetry.log"
-            title: workspaceViews.titleFor("log")
-            LogPanel {
-                anchors.fill: parent
-                log: eventLog
-                shown: eventLogShown
-                onSaveRequested: function(capturedText, title) {
-                    saveLogDialog.capturedText = capturedText
-                    saveLogDialog.title = title
-                    saveLogDialog.open()
-                }
-            }
-        }
-        KDDW.DockWidget {
-            id: filesDock
-            uniqueName: "telemetry.files"
-            title: workspaceViews.titleFor("files")
-            FilesExplorer {
-                id: filesExplorer
-                property var kddockwidgets_min_size: Qt.size(300, 220)
-                anchors.fill: parent
-                project: window.activeProject
-                projectFiles: window.localProjectFiles
-                deviceFiles: window.remoteFiles
-                transfers: window.transfersModel
-                importer: projectImport
-                deviceName: window.deviceTitle
-                newProjectAction: workspaceActions.newProjectAction
-                openProjectAction: workspaceActions.openProjectAction
-                settingsProjectAction: workspaceActions.projectSettingsAction
-                recentProjects: window.recentList
-                onRecentProjectRequested: function(path) { window.openRecent(path) }
-                onDownloadRequested: function(selection) { window.downloadFiles(selection) }
-                onOpenRequested: function(file) { window.openDeviceFile(file) }
-                onOpenWithRequested: function(file, view) { window.openDeviceFileAs(file, view) }
-                onLocalFileRequested: function(localFile) { window.openLocalFile(localFile) }
-                onShowInFolderRequested: function(localPath) {
-                    if (localPath === project.rootPath)
-                        Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localPath))
-                    else window.showInFolder(localPath)
-                }
-            }
-        }
-        // What is wrong now, errors first (the designer's spec): at the bottom
-        // with Transfers and the Log, shown by the status bar's counts or
-        // Ctrl+Shift+M, never by itself.
-        KDDW.DockWidget {
-            id: problemsDock
-            uniqueName: "telemetry.problems"
-            title: window.problemsModel.count > 0 ? qsTr("%1 %L2").arg(workspaceViews.titleFor("problems")).arg(window.problemsModel.count)
-                                                 : workspaceViews.titleFor("problems")
-            ProblemsPanel {
-                id: problemsPanel
-                property var kddockwidgets_min_size: Qt.size(300, 120)
-                anchors.fill: parent
-                problems: window.problemsModel
-                fixFor: window.problemFix
-                onGoToRequested: function(key) { window.goToProblem(key) }
-                onFixRequested: function(key) { window.fixProblem(key) }
-            }
-        }
-        // Downloads and writes with their progress and outcome: at the bottom
-        // beside the Log, opened by a Download or a Write, closed only by hand.
-        KDDW.DockWidget {
-            id: transfersDock
-            uniqueName: "telemetry.transfers"
-            title: workspaceViews.titleFor("transfers")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(300, 120)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                DeviceTransfersPanel {
-                    anchors.fill: parent
-                    fill: true
-                    reducedMotion: window.reducedMotion
-                    transfers: fileTransfers
-                    onShowInFolderRequested: function(localPath) { window.showInFolder(localPath) }
-                }
-            }
-        }
+        TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
+        DetailsDock { id: endpointDock; host: window }
+        BatchDock { id: batchDock; host: window }
+        CompareDock { id: compareDock; host: window }
+        OwnPanelDock { id: exampleDock; host: window }
+        LogDock { id: logDock; host: window }
+        FilesDock { id: filesDock; host: window }
+        ProblemsDock { id: problemsDock; host: window }
+        TransfersDock { id: transfersDock; host: window }
         // The opened files, one tab each: made on the first Open, beside the
         // Watchlist, where a table has room.
         KDDW.DockWidget {
@@ -1099,7 +733,7 @@ ApplicationWindow {
         showDock(problemsDock)
         // Dock activation restores its previous focus on the next turn.
         // Choose the Problems list after that restoration has completed.
-        Qt.callLater(function() { if (problemsDock.isOpen) problemsPanel.focusList() })
+        Qt.callLater(function() { if (problemsDock.isOpen) problemsDock.panel.focusList() })
     }
     // What a problem offers to fix it, by its key.
     function problemFix(key) {
@@ -1190,7 +824,7 @@ ApplicationWindow {
     // Ctrl+K: the Device tree comes forward with its search focused.
     function findEndpoint() {
         showDock(treeDock)
-        treePanel.find()
+        treeDock.panel.find()
     }
 
     property bool projectChanging: false
@@ -1373,9 +1007,9 @@ ApplicationWindow {
         // Plot 2 to Plot 5 (LP-2), each its own curves; where each is, the layout keeps.
         state.livePlots = device.watchTraces ? extraPlots.map(dock => ({ number: dock.number,
             plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
-        state.filesExplorer = filesExplorer.state()
+        state.filesExplorer = filesDock.explorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
-        state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
+        state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewIntervalMs }
         state.currentPerspective = workspaceState.currentKey
         // The last connection made with this project open: never a secret,
         // never connected by itself.
@@ -1490,8 +1124,8 @@ ApplicationWindow {
     function restoreDevicePreviews(saved) {
         const previews = saved && typeof saved === "object" ? saved : ({})
         if (typeof previews.intervalMs === "number" && previews.intervalMs >= 1000 && previews.intervalMs <= 10000)
-            treePanel.previewIntervalMs = Math.round(previews.intervalMs)
-        treePanel.previewValues = previews.values === true
+            treeDock.panel.previewIntervalMs = Math.round(previews.intervalMs)
+        treeDock.panel.previewValues = previews.values === true
     }
     // The live Plot as a project saved it: its curves plotted again in their
     // order and colours, each waiting for its first reading if it has none.
@@ -1517,7 +1151,7 @@ ApplicationWindow {
         if (!project.active) return
         const state = project.state
         restoreProjectConnection(state.connection)
-        filesExplorer.restoreState(state.filesExplorer)
+        filesDock.explorer.restoreState(state.filesExplorer)
         restoreDevicePreviews(state.devicePreviews)
         if (!recordedTraces.restore(state.recordingView || ({})))
             projectProblem(recordedTraces.error)
@@ -1612,7 +1246,7 @@ ApplicationWindow {
             restoreLivePlot(({}))
             restoreExtraPlots([])
             restoreDevicePreviews(({}))
-            filesExplorer.restoreState(({}))
+            filesDock.explorer.restoreState(({}))
             window.projectConnection = null
             window.projectChanging = false
             if (typeof after === "function") Qt.callLater(after)
