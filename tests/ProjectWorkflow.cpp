@@ -294,6 +294,24 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(call(root, "restoreLivePlot", QVariantMap{}).toBool() &&
               expression(root, QStringLiteral("device.watchTraces.plotted.length === 0")).toBool(),
           "a project that saved no Plot starts with an empty one");
+    // LP-2: Plot 2 to Plot 5 keep their own curves in the project.
+    check(expression(root, QStringLiteral("plotDock2.plotTraces.plot('device/C') === '' && "
+                                          "device.watchTraces.plotted.indexOf('device/C') < 0")).toBool(),
+          "Plot 2 plots a curve of its own");
+    check(call(root, "saveProject").toBool(), "Save project keeps Plot 2");
+    const auto extras = app.project().state().value(QStringLiteral("livePlots")).toList();
+    QStringList secondKept;
+    for (const auto& entry : extras)
+        if (entry.toMap().value(QStringLiteral("number")).toInt() == 2)
+            secondKept = entry.toMap().value(QStringLiteral("plot")).toMap().value(QStringLiteral("plotted")).toStringList();
+    check(extras.size() == 4 && secondKept == QStringList{QStringLiteral("device/C")}, "the project keeps each Plot's curves");
+    check(expression(root, QStringLiteral("plotDock2.plotTraces.unplot('device/C'); plotDock2.plotTraces.plotted.length === 0")).toBool() &&
+              call(root, "restoreExtraPlots", QVariant(extras)).toBool() &&
+              expression(root, QStringLiteral("plotDock2.plotTraces.plotted.join(',') === 'device/C'")).toBool(),
+          "a saved project gives Plot 2 its curve again");
+    check(call(root, "restoreExtraPlots", QVariant(QVariantList{})).toBool() &&
+              expression(root, QStringLiteral("plotDock2.plotTraces.plotted.length === 0")).toBool(),
+          "a project that saved no Plot 2 gives it none");
     const auto saved = read(app.project().file());
     check(!saved.contains(first.toUtf8()) && !saved.contains(outside.toUtf8()) &&
           QJsonDocument::fromJson(saved).object().value(QStringLiteral("format")) == QStringLiteral("telemetry-project") &&

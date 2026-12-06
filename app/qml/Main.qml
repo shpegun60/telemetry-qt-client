@@ -1496,11 +1496,17 @@ ApplicationWindow {
     }
     // The live Plot as a project saved it: its curves plotted again in their
     // order and colours, each waiting for its first reading if it has none.
-    function restoreLivePlot(saved, extras) {
+    function restoreLivePlot(saved) {
         if (!device.watchTraces) return true
-        let whole = device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
-        // Plot 2 to Plot 5: each one saved gets its curves back, the others none.
-        const kept = Array.isArray(extras) ? extras : []
+        return device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
+    }
+    // Plot 2 to Plot 5 (LP-2) as a project saved them: each one saved gets
+    // its curves back, the others none.
+    function restoreExtraPlots(saved) {
+        // A list the project kept reaches JavaScript as a sequence, not
+        // always an Array (Qt 6.12): taken by its length.
+        const kept = saved && typeof saved.length === "number" ? Array.from(saved) : []
+        let whole = true
         for (const dock of extraPlots) {
             if (!dock.plotTraces) continue
             const entry = kept.find(item => item && item.number === dock.number)
@@ -1525,7 +1531,7 @@ ApplicationWindow {
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
             projectProblem(projectPresentation.error)
-        else if (!restoreLivePlot(state.livePlot, state.livePlots))
+        else if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean))
             projectProblem(qsTr("Some curves of the saved Plot could not be restored."))
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
@@ -1605,6 +1611,7 @@ ApplicationWindow {
             project.close()
             device.clearWatch()
             restoreLivePlot(({}))
+            restoreExtraPlots([])
             restoreDevicePreviews(({}))
             filesExplorer.restoreState(({}))
             window.projectConnection = null
