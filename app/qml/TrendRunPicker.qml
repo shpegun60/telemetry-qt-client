@@ -1,7 +1,8 @@
 // The Trend's run picker (TR-2): the run and session shown, "Today 22:26 ·
 // session 1", and in its popup every run of the recording, newest first - its
 // span, or "now · Recording" while it is written - with the file's path, Copy
-// path and Show in folder at its foot. MIT.
+// path and Show in folder at its foot. Above the runs, once there are two,
+// All runs shows every run one after another on the time of day (TR-4). MIT.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -67,11 +68,60 @@ Button {
             border.color: Theme.outline
         }
         onOpened: {
-            list.currentIndex = picker.history.runIndex
-            list.forceActiveFocus(Qt.PopupFocusReason)
+            if (picker.history.allRuns && allRuns.visible) {
+                list.currentIndex = -1
+                allRuns.forceActiveFocus(Qt.PopupFocusReason)
+            } else {
+                list.currentIndex = picker.history.runIndex
+                list.forceActiveFocus(Qt.PopupFocusReason)
+            }
         }
         contentItem: ColumnLayout {
             spacing: Type.tight
+            // Every run on one axis: offered once the recording has two.
+            ItemDelegate {
+                id: allRuns
+                objectName: "trendAllRuns"
+                readonly property var entry: picker.history.allRunsEntry
+                visible: entry.runs !== undefined && entry.runs > 1
+                Layout.fillWidth: true
+                highlighted: activeFocus
+                padding: Type.tight
+                leftPadding: Type.padding
+                contentItem: ColumnLayout {
+                    spacing: 0
+                    Text {
+                        Layout.fillWidth: true
+                        text: allRuns.entry.title !== undefined ? allRuns.entry.title : ""
+                        elide: Text.ElideRight
+                        font.bold: picker.history.allRuns
+                        color: Theme.textPrimary
+                        Accessible.ignored: true
+                    }
+                    Text {
+                        Layout.fillWidth: true
+                        text: allRuns.entry.detail !== undefined ? allRuns.entry.detail : ""
+                        elide: Text.ElideRight
+                        font.pointSize: Type.caption
+                        color: Theme.textMuted
+                        Accessible.ignored: true
+                    }
+                }
+                Accessible.name: (entry.title !== undefined ? entry.title : "") + ", " + (entry.detail !== undefined ? entry.detail : "")
+                Accessible.description: entry.tooltip !== undefined ? entry.tooltip : ""
+                ToolTip.visible: hovered
+                ToolTip.delay: 700
+                ToolTip.text: entry.tooltip !== undefined ? entry.tooltip : ""
+                KeyNavigation.down: list
+                Keys.onReturnPressed: choose()
+                Keys.onEnterPressed: choose()
+                onClicked: choose()
+                function choose() {
+                    picker.history.selectAllRuns()
+                    runs.close()
+                }
+            }
+            Rectangle { visible: allRuns.visible; Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.outlineVariant }
             ListView {
                 id: list
                 objectName: "trendRuns"
@@ -86,6 +136,15 @@ Button {
                 Accessible.name: qsTr("Runs of this recording")
                 Keys.onReturnPressed: list.choose(list.currentIndex)
                 Keys.onEnterPressed: list.choose(list.currentIndex)
+                // Up from the newest run: All runs above it.
+                Keys.onUpPressed: event => {
+                    if (list.currentIndex <= 0 && allRuns.visible) {
+                        list.currentIndex = -1
+                        allRuns.forceActiveFocus(Qt.TabFocusReason)
+                    } else {
+                        list.decrementCurrentIndex()
+                    }
+                }
                 function choose(index) {
                     if (index >= 0)
                         picker.history.selectRun(index)
@@ -106,7 +165,7 @@ Button {
                             Layout.fillWidth: true
                             text: row.modelData.title
                             elide: Text.ElideRight
-                            font.bold: row.index === picker.history.runIndex
+                            font.bold: row.index === picker.history.runIndex && !picker.history.allRuns
                             color: row.modelData.unclean ? Theme.warning : Theme.textPrimary
                             Accessible.ignored: true
                         }

@@ -5,6 +5,7 @@
 #include "RecordingHistory.hpp"
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QPointer>
+#include <QtCore/QSet>
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
 #include <QtCore/QVariantList>
@@ -37,6 +38,16 @@ class ProjectState;
 // this program is writing (liveRunId) is followed: twice a second the readings
 // after the last one read are added.
 //
+// All runs (TR-4, selectAllRuns): every run of the file one after another on
+// the time of day, each plotted value one curve across them. Each run's part
+// of a value is read as one run's value is, its share of the budget the
+// runs' (the page, the buckets and what is read whole divided among them),
+// moved onto the newest run's clock by its time of day, and joined: the line
+// breaks between two runs, and the time between them is a pause, "No
+// recording 20:36-22:14". Zoomed in, a part's every reading is read as for
+// one run. From run start has no meaning there: the axis is the time of day.
+// "From another run..." does not apply (every run is there already).
+//
 // What a project keeps (capture/restore, "recordingView" in project.json):
 // the file, the run and session, the values plotted and their looks, and the
 // axis. The saved Trend of version 1 to 3 - a series by run, session and Field
@@ -53,6 +64,12 @@ class RecordedTraces final : public QObject {
     Q_PROPERTY(QVariantList runs READ runs NOTIFY runsChanged)
     Q_PROPERTY(int runIndex READ runIndex NOTIFY runsChanged)
     Q_PROPERTY(QVariantMap run READ run NOTIFY runsChanged)
+    // Every run of the file is shown on one axis (selectAllRuns); run is then
+    // allRunsEntry.
+    Q_PROPERTY(bool allRuns READ allRuns NOTIFY runsChanged)
+    // The run picker's entry for every run: {label, name, title, detail,
+    // tooltip, runs}; runs counts the runs (a run's sessions are one run).
+    Q_PROPERTY(QVariantMap allRunsEntry READ allRunsEntry NOTIFY runsChanged)
     // The chosen run and session's recorded values: {path, states,
     // hasSamples}, in the catalogue's order. Whether one is plotted is the
     // traces' (plotted).
@@ -95,6 +112,8 @@ public:
     QVariantList runs() const { return runsCache_; }
     int runIndex() const { return runIndex_; }
     QVariantMap run() const;
+    bool allRuns() const { return allRuns_; }
+    QVariantMap allRunsEntry() const { return allRunsCache_; }
     QVariantList values() const { return valuesCache_; }
     bool catalogLimited() const { return catalogLimited_; }
     bool busy() const { return inFlight_ > 0; }
@@ -107,7 +126,8 @@ public:
     void setLiveRunId(const QString& runId);
     // The run shown is the one this program writes, or the last it wrote.
     bool showsLiveRun() const;
-    bool fromStart() const { return fromStart_; }
+    // Always the time of day while every run is shown.
+    bool fromStart() const { return fromStart_ && !allRuns_; }
     void setFromStart(bool fromStart);
     QObject* view() const { return view_; }
     void setView(QObject* view);
@@ -122,6 +142,8 @@ public:
     // Reads the file's runs again.
     Q_INVOKABLE void refresh();
     Q_INVOKABLE bool selectRun(int index);
+    // Every run of the file on one time axis; selectRun goes back to one.
+    Q_INVOKABLE bool selectAllRuns();
     // + Value: plots a value of the chosen run; empty, or why not in words.
     Q_INVOKABLE QString add(const QString& path);
     Q_INVOKABLE void remove(const QString& path);
@@ -188,6 +210,12 @@ private:
         bool detailWanted = false, following = false;
         // Every reading of the whole value is being read: no view of it is.
         bool wholePending = false;
+        // A run's part of a value shown across every run: the value's path,
+        // the shift from its run's clock to the newest run's, its run's
+        // start (the parts' order), and how many parts share the budget.
+        QString owner;
+        qint64 shift = 0, startUtcMs = 0;
+        int share = 1;
     };
     enum Kind { Overview = 0, Range = 1, Tail = 2 };
     struct Read {
@@ -213,6 +241,24 @@ private:
     // A curve's shift from the time its own run recorded to the shared time
     // of the traces (the view's).
     qint64 shiftOf(const QString& path) const { return traces_.shiftNs(path); }
+    // The same for a curve, a run's part of a value included.
+    qint64 shiftOf(const QString& key, const Curve& curve) const { return curve.owner.isEmpty() ? shiftOf(key) : curve.shift; }
+    // Every run: the series of a path, one a run and session; a part's key.
+    std::vector<const HistorySeries*> partsOf(const QString& path) const;
+    static QString partKey(const QString& path, const HistorySeries& series);
+    void enterAllRuns(bool keepPlotted);
+    void startPart(const QString& path, const HistorySeries& series, int share);
+    // The parts of a value joined into its one curve, at most once an
+    // event-loop turn however many reads come in.
+    void queueJoin(const QString& path);
+    void publishJoined(const QString& path);
+    // The pauses between two runs, on the newest run's clock.
+    void setRunGaps();
+    std::vector<telemetry::ux::TraceReading> mergedOf(const Curve& curve) const;
+    QVariantMap listAllRuns() const;
+    bool hasRun(const QString& runId) const;
+    // A run's readings moved onto the axis's clock (the oldest run's) by its time of day.
+    qint64 runShift(const RunRow& row) const;
 
     void clear();
     HistoryRequest base() const;
@@ -254,9 +300,12 @@ private:
     QVector<HistorySeries> catalog_;
     std::vector<RunRow> runs_;
     QVariantList runsCache_, valuesCache_;
+    QVariantMap allRunsCache_;
     int runIndex_ = -1;
     int shownRunIndex_ = -1; // the runIndex_ runsChanged last announced
     bool catalogLimited_ = false, emptyView_ = false, fromStart_ = true;
+    bool allRuns_ = false, shownAllRuns_ = false, joinQueued_ = false;
+    QSet<QString> joins_;
     quint64 generation_ = 0, curveGeneration_ = 0, catalogTicket_ = 0;
     int inFlight_ = 0, tailsOut_ = 0;
     std::map<QString, Curve> curves_;
@@ -270,7 +319,7 @@ private:
         qint64 session = 0;
         QStringList paths;
         QVariantMap curves;
-        bool showPoints = false;
+        bool showPoints = false, allRuns = false;
         // Version 1 to 3: series by Field id, with a look each.
         struct Old { qint64 field = 0; QString color; double multiplier = 1, offset = 0; };
         std::vector<Old> fields;

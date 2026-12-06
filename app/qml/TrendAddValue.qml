@@ -2,7 +2,8 @@
 // over them, a tick on each one plotted; ticking one plots it, unticking
 // takes it off. At most 16. "From another run..." goes on from there: a run
 // of the recording, then its values, drawn beside this run's curves with the
-// run's start as the chip's suffix. MIT.
+// run's start as the chip's suffix; not while every run is shown (TR-4),
+// where each value is drawn across them all already. MIT.
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
@@ -224,14 +225,14 @@ Button {
                 }
             }
             Rectangle {
-                visible: add.stage === 0
+                visible: add.stage === 0 && !add.history.allRuns
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
                 color: Theme.outlineVariant
             }
             Button {
                 objectName: "trendFromAnotherRun"
-                visible: add.stage === 0
+                visible: add.stage === 0 && !add.history.allRuns
                 Layout.alignment: Qt.AlignLeft
                 flat: true
                 enabled: add.otherRuns.length > 0

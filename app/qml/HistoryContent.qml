@@ -64,11 +64,15 @@ Pane {
         recording: true
         writing: content.history.writing
         runName: content.history.run.name !== undefined ? content.history.run.name : ""
-        emptyText: qsTr("Choose + Value to plot a value recorded in this run.")
+        emptyText: content.history.allRuns ? qsTr("Choose + Value to plot a value across every run.")
+                                           : qsTr("Choose + Value to plot a value recorded in this run.")
         emptyHint: ""
-        waitingText: content.history.loading ? qsTr("Reading the recording…") : qsTr("No readings of these values in this run.")
+        waitingText: content.history.loading ? qsTr("Reading the recording…")
+                   : content.history.allRuns ? qsTr("No readings of these values in any run.")
+                   : qsTr("No readings of these values in this run.")
         message: content.history.error.length > 0 ? content.history.error
-               : content.history.emptyView ? qsTr("No readings here. Press All to see the whole run.") : ""
+               : content.history.emptyView ? (content.history.allRuns ? qsTr("No readings here. Press All to see every run.")
+                                                                      : qsTr("No readings here. Press All to see the whole run.")) : ""
         leading: [
             TrendRunPicker {
                 history: content.history
@@ -129,7 +133,8 @@ Pane {
         ]
     }
     // The axis counts from the run's start unless the project chose the time
-    // of day; the choice is the adapter's, so the project keeps it.
+    // of day; the choice is the adapter's, so the project keeps it. Every
+    // run shown (TR-4): the time of day only, a run's start has no meaning.
     Binding {
         target: plot.view
         property: "fromStart"
@@ -138,6 +143,11 @@ Pane {
     Connections {
         target: plot.view
         function onViewChanged() {
+            if (content.history.allRuns) {
+                if (plot.view.fromStart)
+                    plot.view.fromStart = false
+                return
+            }
             if (content.history.fromStart !== plot.view.fromStart)
                 content.history.fromStart = plot.view.fromStart
         }
@@ -146,6 +156,10 @@ Pane {
     Connections {
         target: content.history
         function onRunChanged() {
+            // The axis first: into or out of every run, the binding hears of
+            // it a turn later, and the view's change below would write the
+            // old axis back.
+            plot.view.fromStart = content.history.fromStart
             plot.view.clearEnd()
             plot.view.clearReference()
             plot.view.hideCursor()

@@ -264,6 +264,24 @@ int main(int argc, char** argv)
           "The value it recorded stays plotted; the one it did not leaves");
     check(await([&] { return picker->property("text").toString() == history.run().value("label").toString(); }),
           "The picker says the new run");
+    // All runs (TR-4): above the runs in the picker; every run on the time of
+    // day, the picker saying so, + Value without From another run.
+    check(click(window, picker) && await([&] { return item(window, QStringLiteral("trendAllRuns")) != nullptr; }),
+          "The run picker offers All runs above the runs");
+    check(window->grabWindow().save(prefix + QStringLiteral("-all-runs-entry.png")), "All runs entry screenshot saved");
+    check(click(window, item(window, QStringLiteral("trendAllRuns"))) &&
+              await([&] { return history.allRuns() && !history.loading() && !history.busy(); }) &&
+              await([&] { return picker->property("text").toString() == QStringLiteral("All runs"); }),
+          "All runs is chosen and the picker says so");
+    check(await([&] { return view->property("drawnCurves").toInt() == 1 && view->property("drawnGaps").toInt() == 1; }) &&
+              !view->property("fromStart").toBool(),
+          "Every run drawn on the time of day, the time between them a band");
+    check(window->grabWindow().save(prefix + QStringLiteral("-all-runs.png")), "All runs screenshot saved");
+    check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendValues")) != nullptr; }) &&
+              item(window, QStringLiteral("trendFromAnotherRun")) == nullptr,
+          "+ Value offers no From another run while every run is shown");
+    QTest::keyClick(window, Qt::Key_Escape);
+    check(await([&] { return item(window, QStringLiteral("trendValues")) == nullptr; }), "+ Value closes");
     // The label, the highlighted index and the drawn run are one run, also across a re-read.
     {
         int runsSignals = 0;

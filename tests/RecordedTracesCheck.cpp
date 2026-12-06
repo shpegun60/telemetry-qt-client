@@ -530,6 +530,80 @@ int main(int argc, char** argv)
         CHECK(traces.valuesOf(newer).first().toMap().value(QStringLiteral("plotted")).toBool() == false);
     }
 
+    // Every run on one axis (TR-4): each run's readings at their time of day
+    // on the oldest run's clock, the line broken after each run, the hour
+    // between them a pause; kept with the project; one run again on choosing it.
+    {
+        constexpr qint64 olderUtc = 1'763'300'000'000, newerUtc = olderUtc + 3'600'000;
+        constexpr qint64 olderOrigin = 7'000'000'000, newerOrigin = 2'000'000'000;
+        const auto relative = QStringLiteral("devices/span/recordings/span.sqlite");
+        const auto wavePath = QStringLiteral("pair/Wave");
+        QString olderRun, newerRun, database;
+        CHECK(Mini::write(project, relative, olderOrigin, olderUtc, 100, olderRun, database));
+        CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
+        RecordedTraces traces(&project, &reader);
+        CHECK(traces.open(database, newerRun) && settled(traces));
+        const int older = indexOf(traces, olderRun, 1);
+        CHECK(!traces.allRuns() && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 2 &&
+              traces.allRunsEntry().value(QStringLiteral("detail")).toString().startsWith(QStringLiteral("2 runs")));
+        CHECK(traces.add(wavePath).isEmpty() && settled(traces));
+        // Another run's value laid over this one goes: every run is there.
+        CHECK(traces.addFromRun(older, wavePath).isEmpty() && settled(traces));
+        const auto overlay = traces.watchTraces().plotted().value(1);
+        CHECK(traces.isOverlay(overlay));
+        traces.setFromStart(true);
+        int runChanges = 0;
+        QObject::connect(&traces, &RecordedTraces::runChanged, &traces, [&] { ++runChanges; });
+        CHECK(traces.selectAllRuns() && traces.allRuns() && runChanges == 1 && !traces.fromStart());
+        CHECK(!traces.isOverlay(overlay) && traces.watchTraces().plotted() == QStringList{wavePath});
+        CHECK(traces.run().value(QStringLiteral("label")).toString() == QStringLiteral("All runs") && traces.values().size() == 1);
+        CHECK(!traces.addFromRun(older, wavePath).isEmpty() && traces.watchTraces().plotted() == QStringList{wavePath});
+        const auto joinedOnce = [&](RecordedTraces& shown) {
+            return waitFor([&] {
+                const auto* wave = ring(shown, wavePath);
+                return wave && wave->size() == 22 && !shown.busy();
+            });
+        };
+        CHECK(joinedOnce(traces));
+        const qint64 hour = (newerUtc - olderUtc) * 1'000'000;
+        const auto* wave = ring(traces, wavePath);
+        bool joined = wave && wave->size() == 22;
+        for (std::size_t i = 0; joined && i < 10; ++i)
+            joined = (*wave)[i].ns == olderOrigin + qint64(i + 1) * 1'000'000'000 && (*wave)[i].value == 101 + double(i);
+        joined = joined && std::isnan((*wave)[10].value) && (*wave)[10].ns == olderOrigin + 10'000'000'001;
+        for (std::size_t i = 0; joined && i < 10; ++i)
+            joined = (*wave)[11 + i].ns == olderOrigin + hour + qint64(i + 1) * 1'000'000'000 && (*wave)[11 + i].value == 1 + double(i);
+        joined = joined && std::isnan(wave->back().value);
+        CHECK(joined);
+        // The hour between them: one pause, from the older run's last reading
+        // to the newer run's first, the time of day by the older run's clock.
+        const auto& pauses = traces.watchTraces().pauses();
+        CHECK(pauses.size() == 1 && pauses.front().reason == ux::WatchTraces::PauseReason::NotRecorded &&
+              pauses.front().fromNs == olderOrigin + 10'000'000'000 && pauses.front().toNs == olderOrigin + hour + 1'000'000'000);
+        CHECK(traces.watchTraces().lastReadUtcMs(wavePath) >= double(newerUtc) + 10'000.0);
+        // Kept with the project, the one-run axis choice beside it.
+        const auto saved = traces.capture();
+        CHECK(saved.value(QStringLiteral("allRuns")).toBool() && saved.value(QStringLiteral("plotted")).toStringList() == QStringList{wavePath} &&
+              saved.value(QStringLiteral("fromStart")).toBool());
+        // One run again: its own readings, no pause, its axis choice back.
+        CHECK(traces.selectRun(indexOf(traces, newerRun, 1)) && settled(traces) && !traces.allRuns() && traces.fromStart());
+        CHECK(waitFor([&] { return ring(traces, wavePath) && ring(traces, wavePath)->size() == 10; }) &&
+              traces.watchTraces().pauses().empty() && !traces.capture().contains(QStringLiteral("allRuns")));
+        // The run whose clock the axis was, chosen from every run: shown alone.
+        CHECK(traces.selectAllRuns() && joinedOnce(traces));
+        CHECK(traces.selectRun(indexOf(traces, olderRun, 1)) && settled(traces) && !traces.allRuns() &&
+              traces.runIndex() == indexOf(traces, olderRun, 1));
+        CHECK(waitFor([&] { return ring(traces, wavePath) && ring(traces, wavePath)->size() == 10 && ring(traces, wavePath)->front().value == 101; }));
+        // Restored from the project: every run again.
+        RecordedTraces again(&project, &reader);
+        CHECK(again.restore(saved) && settled(again) && again.allRuns() && joinedOnce(again) && again.watchTraces().pauses().size() == 1);
+        // A saved allRuns that is not true or false is not read.
+        auto broken = saved;
+        broken.insert(QStringLiteral("allRuns"), QStringLiteral("yes"));
+        RecordedTraces refused(&project, &reader);
+        CHECK(!refused.restore(broken) && !refused.error().isEmpty());
+    }
+
     CHECK(waitFor([&] { return reader.statistics().queries > 0; }));
     CHECK(warnings == 0);
     std::printf("Recorded traces: %d checks, %d failures, %d warnings\n", checkCount, failures, warnings);
