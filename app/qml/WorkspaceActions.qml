@@ -278,7 +278,7 @@ QtObject {
     // Timeout (7)]". For a developer; messages made from then on carry it.
     readonly property Action protocolTermsAction: Action {
         objectName: "commandProtocolTerms"
-        text: qsTr("Protocol &terms in messages")
+        text: qsTr("Protocol terms in &messages")
         checkable: true
         checked: commands.protocolTerms.on
         onTriggered: {
