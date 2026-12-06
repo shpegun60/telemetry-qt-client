@@ -450,9 +450,25 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     auto* readAgain = visibleItem(QStringLiteral("fileViewerCodecReadAgain"));
     check(restore && readAgain, "the broken copy offers Restore the device's version and Read again from the device");
     shot("-descriptor-read-only.png");
+    // Edit › Next difference: the copy is not the device's, so it goes to
+    // the first byte that differs, in Hex; Find and Go to follow the view.
+    auto* frontViewer = visibleItem(QStringLiteral("fileViewer"));
+    auto* nextDifference = menuItem("menuNextDifference");
+    auto* previousDifference = menuItem("menuPreviousDifference");
+    check(frontViewer && nextDifference && previousDifference && nextDifference->property("enabled").toBool() &&
+              previousDifference->property("enabled").toBool() &&
+              nextDifference->property("text").toString() == QStringLiteral("&Next difference\tF8"),
+          "Edit › Next and Previous difference are on while the copy differs from the device's bytes");
+    if (nextDifference)
+        QMetaObject::invokeMethod(nextDifference, "triggered");
+    check(await([&] { return frontViewer && frontViewer->property("shownMode").toString() == QStringLiteral("hex"); }),
+          "Next difference shows the bytes in Hex");
+    auto* findMenu = menuItem("menuFind");
+    auto* goToMenu = menuItem("menuGoTo");
+    check(findMenu && goToMenu && findMenu->property("enabled").toBool() && goToMenu->property("enabled").toBool(),
+          "Edit › Find and Go to are on for the bytes in Hex");
     click(restore);
     // The question of the viewer in front: the descriptor's.
-    auto* frontViewer = visibleItem(QStringLiteral("fileViewer"));
     auto* restoreDialog =
         frontViewer ? frontViewer->findChild<QObject*>(QStringLiteral("restoreDeviceDialog")) : nullptr;
     check(await([&] { return restoreDialog && restoreDialog->property("visible").toBool(); }),
@@ -462,6 +478,8 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     check(await([&] { return descriptor && descriptor->modified(); }) && descriptor->save().isEmpty() &&
               await([&] { return descriptor->codecName() == QStringLiteral("Descriptor") && descriptor->decoded(); }),
           "restored and saved, the copy reads again");
+    check(await([&] { return nextDifference && !nextDifference->property("enabled").toBool(); }),
+          "the device's bytes again: Next difference is off");
     const auto readOnlyOf = [&](const char* path, const QString& local) {
         openDevice(path);
         telemetry::ux::FileContent* content = nullptr;
