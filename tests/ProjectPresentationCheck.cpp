@@ -256,6 +256,53 @@ bool runProjectPresentationCheck(const QString& folder)
             badSort[QStringLiteral("watchlist")] = badSortWatch;
             REQUIRE(!state.restore(badSort) && !rows->property("sorted").toBool(), "a sort that is not a bool refuses");
         }
+        // The optional columns (S4-H) travel with the view too; absent is
+        // none, a name this Client does not know is left out.
+        REQUIRE(state.restore(first) && rows->property("columns").toStringList().isEmpty(), "a project saved without columns shows none");
+        REQUIRE(rows->setProperty("columns", QStringList{QStringLiteral("mean"), QStringLiteral("age")}), "the rows take columns");
+        const auto columnsProject = state.capture();
+        const auto columnsView = columnsProject.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap();
+        REQUIRE(columnsView.value(QStringLiteral("columns")).toStringList() == QStringList({QStringLiteral("mean"), QStringLiteral("age")}),
+                "the columns are saved");
+        REQUIRE(!first.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap().contains(QStringLiteral("columns")),
+                "a view without columns saves no key for them");
+        REQUIRE(state.restore(first) && rows->property("columns").toStringList().isEmpty() && state.restore(columnsProject) &&
+                    rows->property("columns").toStringList() == QStringList({QStringLiteral("mean"), QStringLiteral("age")}),
+                "saved columns come back");
+        {
+            auto newer = columnsProject;
+            auto newerWatch = newer.value(QStringLiteral("watchlist")).toMap();
+            auto newerView = newerWatch.value(QStringLiteral("view")).toMap();
+            newerView[QStringLiteral("columns")] = QVariantList{QStringLiteral("unit"), QStringLiteral("minimum")};
+            newerWatch[QStringLiteral("view")] = newerView;
+            newer[QStringLiteral("watchlist")] = newerWatch;
+            REQUIRE(state.restore(newer) && rows->property("columns").toStringList() == QStringList{QStringLiteral("minimum")},
+                    "a column this Client does not know is left out");
+            newerView[QStringLiteral("columns")] = QStringLiteral("minimum");
+            newerWatch[QStringLiteral("view")] = newerView;
+            newer[QStringLiteral("watchlist")] = newerWatch;
+            REQUIRE(!state.restore(newer), "columns that are not a list refuse");
+        }
+        // A value's limits (S4-H) too: saved only when there are some; a
+        // limit that is not one refuses.
+        REQUIRE(provider->restoreWatchLimits({{path, QVariantMap{{QStringLiteral("low"), 0.0}, {QStringLiteral("high"), 10.0}}}}),
+                "the provider takes limits");
+        const auto limitsProject = state.capture();
+        const auto limitsView = limitsProject.value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap();
+        REQUIRE(limitsView.value(QStringLiteral("limits")).toMap() == provider->watchLimits(), "the limits are saved");
+        REQUIRE(state.restore(first) && provider->watchLimits().isEmpty(), "a project saved without limits has none");
+        REQUIRE(state.restore(limitsProject) && provider->watchLimits().contains(path), "saved limits come back");
+        for (const QVariant wrong : {QVariant(QVariantMap{{QStringLiteral("low"), 5.0}, {QStringLiteral("high"), 1.0}}),
+                                     QVariant(QVariantMap{{QStringLiteral("low"), QStringLiteral("a")}}), QVariant(QVariantMap{}),
+                                     QVariant(QStringLiteral("0..10"))}) {
+            auto bad = limitsProject;
+            auto badWatch = bad.value(QStringLiteral("watchlist")).toMap();
+            auto badView = badWatch.value(QStringLiteral("view")).toMap();
+            badView[QStringLiteral("limits")] = QVariantMap{{path, wrong}};
+            badWatch[QStringLiteral("view")] = badView;
+            bad[QStringLiteral("watchlist")] = badWatch;
+            REQUIRE(!state.restore(bad) && provider->watchLimits().contains(path), "a limit that is not one refuses");
+        }
         REQUIRE(state.restore(first) && !rows->property("tree").toBool() && !rows->property("sorted").toBool(),
                 "back to the list, as added");
     }

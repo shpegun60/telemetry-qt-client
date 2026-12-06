@@ -43,6 +43,14 @@ const QString treeKey = QStringLiteral("tree");
 const QString foldedKey = QStringLiteral("folded");
 // The list by name A-Z (WL-2c); absent is the order added.
 const QString sortedKey = QStringLiteral("sorted");
+// The optional columns after Value (S4-H): "minimum", "maximum", "mean",
+// "age"; absent is none. A name this Client does not know is left out.
+const QString columnsKey = QStringLiteral("columns");
+constexpr int columnsLimit = 16;
+// A value's limits (S4-H), by path: {"device/Config.Gain": {"low": 0,
+// "high": 50}}; absent is none.
+const QString limitsKey = QStringLiteral("limits");
+constexpr int limitsLimit = 4096;
 constexpr int foldLimit = 4096;
 // How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
 // by path, {"device/Config.Gain": "hex"}.
@@ -184,12 +192,21 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
 {
     if (changing_ || !usable()) return {};
     rememberWatch();
-    if (const auto* rows = provider_->watchRows())
-        watch_[viewKey] = QVariantMap{{treeKey, rows->property("tree").toBool()},
-                                      {foldedKey, QVariant(rows->property("folded").toStringList()).toList()},
-                                      {sortedKey, rows->property("sorted").toBool()},
-                                      {formatKey, provider_->watchFormat()},
-                                      {rowFormatsKey, provider_->watchRowFormats()}};
+    if (const auto* rows = provider_->watchRows()) {
+        QVariantMap view{{treeKey, rows->property("tree").toBool()},
+                         {foldedKey, QVariant(rows->property("folded").toStringList()).toList()},
+                         {sortedKey, rows->property("sorted").toBool()},
+                         {formatKey, provider_->watchFormat()},
+                         {rowFormatsKey, provider_->watchRowFormats()}};
+        // Only when there are some: a project without them is saved as before.
+        const auto columns = rows->property("columns").toStringList();
+        if (!columns.isEmpty())
+            view.insert(columnsKey, QVariant(columns).toList());
+        const auto limits = provider_->watchLimits();
+        if (!limits.isEmpty())
+            view.insert(limitsKey, limits);
+        watch_[viewKey] = view;
+    }
     QVariantList documents;
     for (int row = 0; row < files_->count(); ++row) {
         const auto index = files_->index(row);
@@ -273,6 +290,25 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             // The sort is newer still: absent is the order added.
             const auto sorted = view.toMap().value(sortedKey);
             valid = valid && (!sorted.isValid() || QJsonValue::fromVariant(sorted).isBool());
+            // The optional columns are newer again: absent is none.
+            const auto columns = view.toMap().value(columnsKey);
+            valid = valid && (!columns.isValid() || (list(columns) && columns.toList().size() <= columnsLimit));
+            for (const auto& column : columns.toList())
+                valid = valid && string(column);
+            // Limits: by path, each a low, a high or both, low below high.
+            const auto limits = view.toMap().value(limitsKey);
+            valid = valid && (!limits.isValid() || (map(limits) && limits.toMap().size() <= limitsLimit));
+            const auto limitMap = limits.toMap();
+            for (auto at = limitMap.cbegin(); valid && at != limitMap.cend(); ++at) {
+                const auto limit = at.value().toMap();
+                const auto low = QJsonValue::fromVariant(limit.value(QStringLiteral("low")));
+                const auto high = QJsonValue::fromVariant(limit.value(QStringLiteral("high")));
+                valid = !at.key().isEmpty() && map(at.value()) && !limit.isEmpty() &&
+                        (limit.size() == int(limit.contains(QStringLiteral("low"))) + int(limit.contains(QStringLiteral("high")))) &&
+                        (!limit.contains(QStringLiteral("low")) || low.isDouble()) &&
+                        (!limit.contains(QStringLiteral("high")) || high.isDouble()) &&
+                        (!low.isDouble() || !high.isDouble() || low.toDouble() < high.toDouble());
+            }
             if (!valid) return fail(tr("The saved Watchlist view is invalid."));
         }
     }
@@ -309,6 +345,8 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         // Before the view: the list is laid out once, in its order.
         rows->setProperty("sorted", view.value(sortedKey, false).toBool());
         rows->setProperty("tree", view.value(treeKey).toBool());
+        rows->setProperty("columns", view.value(columnsKey).toStringList());
+        provider_->restoreWatchLimits(view.value(limitsKey).toMap());
         provider_->setWatchFormat(view.value(formatKey, QStringLiteral("original")).toString());
         provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());
     }
