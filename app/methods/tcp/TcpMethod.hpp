@@ -15,7 +15,7 @@ public:
     QString id() const override { return QStringLiteral("tcp"); }
     QString title() const override { return tr("TCP"); }
     QString description() const override { return tr("Network address and port"); }
-    QUrl settingsForm() const override { return QUrl(QStringLiteral("qrc:/methods/tcp/TcpSettings.qml")); }
+    QUrl settingsForm() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/methods/tcp/TcpSettings.qml")); }
 
     QVariantMap defaults() const override;
     QString problem(const QVariantMap& settings) const override;

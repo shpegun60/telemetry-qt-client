@@ -7,7 +7,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
-import ".."
 import "Format.js" as Format
 
 Rectangle {

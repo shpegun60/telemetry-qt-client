@@ -31,7 +31,7 @@ set(client_app_sources
     RecordedTraces.cpp RecordedTraces.hpp
     ProjectRecordings.cpp ProjectRecordings.hpp
     ${client_methods_sources})
-set(client_ui_qml
+set(client_module_qml
     qml/Main.qml
     qml/WorkspaceViews.qml
     qml/WorkspaceActions.qml
@@ -66,31 +66,32 @@ set(client_ui_qml
     qml/connection/ConnectionSelector.qml
     qml/connection/ConnectionChip.qml
     qml/connection/StartCard.qml
-    qml/connection/Format.js
-    qml/TelemetryDark/qmldir
-    qml/TelemetryDark/TabButton.qml
-    qml/TelemetryDark/TextField.qml
-    qml/TelemetryDark/MenuItem.qml
-    qml/TelemetryDark/Menu.qml
-    qml/TelemetryDark/Button.qml
-    qml/TelemetryDark/CheckBox.qml
-    qml/TelemetryDark/ToolButton.qml
-    qml/TelemetryDark/ComboBox.qml
-    qml/TelemetryDark/SpinBox.qml
-    qml/TelemetryDark/MenuBar.qml
-    qml/TelemetryDark/MenuBarItem.qml
-    qml/TelemetryDark/ToolSeparator.qml
-    qml/TelemetryDark/DialogButtonBox.qml
-    qml/TelemetryDark/Dialog.qml
-    qml/TelemetryDark/MenuSeparator.qml
-    qml/TelemetryControls/qmldir
-    qml/TelemetryControls/HeaderButton.qml
-    qml/TelemetryControls/LinkButton.qml
-    qml/TelemetryControls/ListRow.qml)
+    qml/connection/Format.js)
 
-# Qt finalization exposes resource inputs as header-only IDE sources on this
-# target, rather than creating a separate *_other_files target for the QML.
+# The program's Qt Quick Controls style and its own controls, each a module of
+# its own (DS-2c): TelemetryDark, found by the style selection, and
+# TelemetryControls.
+add_subdirectory(qml/TelemetryDark)
+add_subdirectory(qml/TelemetryControls)
+
 qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
+# The program's QML is one module, TelemetryClient (DS-2c): qmlcachegen compiles
+# every file, and its types reach each other through the module, so no file
+# imports a directory. The files keep their places under :/qt/qml/TelemetryClient
+# - Main.qml at the top, connection/ and methods/ below it.
+foreach(file IN LISTS client_module_qml)
+    string(REGEX REPLACE "^qml/" "" alias "${file}")
+    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS "${alias}")
+endforeach()
+# Format.js is imported by its path where it is used, not as a type.
+set_source_files_properties(qml/connection/Format.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+qt_add_qml_module(telemetry_qt_client_app
+    URI TelemetryClient
+    VERSION 1.0
+    NO_PLUGIN
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/TelemetryClient"
+    RESOURCE_PREFIX /qt/qml
+    QML_FILES ${client_module_qml} ${client_methods_qml})
 set_target_properties(telemetry_qt_client_app PROPERTIES FOLDER "Application/Window")
 # Root groups only claim composition files; a broad TREE here would shadow
 # the responsibility groups below in CMake's IDE model.
@@ -157,17 +158,11 @@ source_group("QML\\Connection" FILES
     qml/connection/ConnectionChip.qml
     qml/connection/StartCard.qml
     qml/connection/Format.js)
-set(client_style_qml ${client_ui_qml})
-list(FILTER client_style_qml INCLUDE REGEX "^qml/(TelemetryDark|TelemetryControls)/")
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/qml" PREFIX "QML/Styles"
-    FILES ${client_style_qml})
-qt_add_resources(telemetry_qt_client_app "client-ui" PREFIX "/" BASE qml
-    FILES ${client_ui_qml})
-qt_add_resources(telemetry_qt_client_app "client-methods" PREFIX "/methods" BASE methods
-    FILES ${client_methods_qml})
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC
+    client_style
+    client_controls
     TelemetryUX::qt_connection
     KDAB::kddockwidgets
     Qt6::Concurrent
