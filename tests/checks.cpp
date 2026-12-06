@@ -325,10 +325,14 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("batch"), QStringLiteral("telemetry.batch")},
         {QStringLiteral("compare"), QStringLiteral("telemetry.compare")},
         {QStringLiteral("own"), QStringLiteral("example.own")},
-        {QStringLiteral("log"), QStringLiteral("telemetry.log")}};
+        {QStringLiteral("log"), QStringLiteral("telemetry.log")},
+        {QStringLiteral("plot2"), QStringLiteral("telemetry.plot.2")},
+        {QStringLiteral("plot3"), QStringLiteral("telemetry.plot.3")},
+        {QStringLiteral("plot4"), QStringLiteral("telemetry.plot.4")},
+        {QStringLiteral("plot5"), QStringLiteral("telemetry.plot.5")}};
     QVariant keys = call(views, "keys");
     if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
-    expect(keys.toList().size() == names.size(), "the registry exposes the thirteen existing stable panel keys");
+    expect(keys.toList().size() == names.size(), "the registry exposes the seventeen stable panel keys, Plot 2 to Plot 5 among them");
     for (auto i = names.cbegin(); i != names.cend(); ++i) {
         auto* panel = dock(root, i.value());
         auto* item = panelMenuItem(root, i.key());
@@ -428,6 +432,58 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
                    QSettings(ini, QSettings::IniFormat).value(QStringLiteral("view/protocolTerms")).toBool(),
                "Protocol terms is kept in the settings and read back");
         reloaded.setOn(false);
+    }
+    // LP-2: View > New Plot opens Plot 2, empty, beside the Plot; each Plot its
+    // own curves on the shared readings; the Watchlist's Ctrl+P goes to the
+    // Plot last opened or in focus; four besides the Plot at most.
+    {
+        for (const auto* name : {"telemetry.plot.2", "telemetry.plot.3", "telemetry.plot.4", "telemetry.plot.5"})
+            if (auto* extra = dock(root, QString::fromLatin1(name))) QMetaObject::invokeMethod(extra, "close");
+        wait(20);
+        auto* newPlot = root->findChild<QObject*>(QStringLiteral("commandNewPlot"));
+        auto* menuNewPlot = root->findChild<QObject*>(QStringLiteral("menuNewPlot"));
+        auto* mainTraces = root->property("lastPlotTraces").value<QObject*>();
+        expect(newPlot && menuNewPlot && menuNewPlot->property("action").value<QObject*>() == newPlot &&
+                   newPlot->property("enabled").toBool() && mainTraces,
+               "View > New Plot is one shared Action, enabled while a Plot is free");
+        if (newPlot) QMetaObject::invokeMethod(newPlot, "trigger");
+        wait(50);
+        auto* second = dock(root, QStringLiteral("telemetry.plot.2"));
+        auto* secondTraces = second ? second->property("plotTraces").value<QObject*>() : nullptr;
+        expect(second && second->property("isOpen").toBool() && second->property("title").toString() == QStringLiteral("Plot 2") &&
+                   secondTraces && secondTraces != mainTraces && root->property("lastPlotTraces").value<QObject*>() == secondTraces,
+               "New Plot opens Plot 2, the Watchlist's Ctrl+P now going to it");
+        QString why;
+        if (secondTraces)
+            QMetaObject::invokeMethod(secondTraces, "plot", Q_RETURN_ARG(QString, why), Q_ARG(QString, QStringLiteral("measure/Voltage")));
+        const auto plotted = [](QObject* traces) { return traces ? traces->property("plotted").toStringList() : QStringList{}; };
+        expect(why.isEmpty() && plotted(secondTraces) == QStringList{QStringLiteral("measure/Voltage")} &&
+                   !plotted(mainTraces).contains(QStringLiteral("measure/Voltage")),
+               "Plot 2 has its own curves; the Plot keeps its own");
+        for (int more = 0; more < 3; ++more) {
+            if (newPlot) QMetaObject::invokeMethod(newPlot, "trigger");
+            wait(30);
+        }
+        bool allOpen = true;
+        for (const auto* name : {"telemetry.plot.3", "telemetry.plot.4", "telemetry.plot.5"})
+            allOpen = allOpen && dock(root, QString::fromLatin1(name)) && dock(root, QString::fromLatin1(name))->property("isOpen").toBool();
+        expect(allOpen && newPlot && !newPlot->property("enabled").toBool(), "Plot 2 to Plot 5 open, New Plot waits for one to close");
+        // The Plot that took Ctrl+P closed (Plot 5, the last opened): the Plot
+        // takes it again. Plot 2 closed and opened again by New Plot: empty.
+        auto* fifth = dock(root, QStringLiteral("telemetry.plot.5"));
+        auto* fifthTraces = fifth ? fifth->property("plotTraces").value<QObject*>() : nullptr;
+        expect(fifthTraces && root->property("lastPlotTraces").value<QObject*>() == fifthTraces, "the Plot last opened takes Ctrl+P");
+        if (fifth) QMetaObject::invokeMethod(fifth, "close");
+        if (second) QMetaObject::invokeMethod(second, "close");
+        wait(30);
+        expect(root->property("lastPlotTraces").value<QObject*>() == mainTraces && newPlot && newPlot->property("enabled").toBool(),
+               "Plot 5 closed: Ctrl+P goes to the Plot again, and New Plot is free");
+        if (newPlot) QMetaObject::invokeMethod(newPlot, "trigger");
+        wait(30);
+        expect(second && second->property("isOpen").toBool() && plotted(secondTraces).isEmpty(), "New Plot gives Plot 2 back, empty");
+        for (const auto* name : {"telemetry.plot.2", "telemetry.plot.3", "telemetry.plot.4", "telemetry.plot.5"})
+            if (auto* extra = dock(root, QString::fromLatin1(name))) QMetaObject::invokeMethod(extra, "close");
+        wait(20);
     }
     auto* read = root->findChild<QObject*>(QStringLiteral("commandReadWatch"));
     auto* poll = root->findChild<QObject*>(QStringLiteral("commandPollWatch"));
@@ -3033,9 +3089,10 @@ int main(int argc, char** argv)
                 QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Plot"), QStringLiteral("&Trend"),
                 QStringLiteral("D&etails"), QStringLiteral("F&iles"), QStringLiteral("Pro&blems\tCtrl+Shift+M"),
                 QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
-                QStringLiteral("&Advanced"),
+                QStringLiteral("New Pl&ot"), QStringLiteral("&Advanced"),
                 QStringLiteral("&Batch"),
                 QStringLiteral("&Compare"), QStringLiteral("&Your own panel"),
+                QStringLiteral("Plot &2"), QStringLiteral("Plot &3"), QStringLiteral("Plot &4"), QStringLiteral("Plot &5"),
                 QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
                 QStringLiteral("Command &palette…"),
                 QStringLiteral("&Find in Device tree"), QStringLiteral("&Reset perspective"),

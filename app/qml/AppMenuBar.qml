@@ -257,6 +257,7 @@ MenuBar {
                 onTriggered: bar.panelToggled(modelData.dock, this)
             }
         }
+        MenuItem { objectName: "menuNewPlot"; action: bar.commands.newPlotAction }
         Menu {
             title: qsTr("&Advanced")
             Repeater {

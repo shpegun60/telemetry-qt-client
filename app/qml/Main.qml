@@ -27,6 +27,65 @@ ApplicationWindow {
     // Nothing moves while Windows' "Animation effects" is off (DD-1): every
     // panel follows Motion.reduced, read at start and on a settings change.
     readonly property bool reducedMotion: Motion.reduced
+    // More Plots (LP-2): Plot 2 to Plot 5, each with its own curves on the
+    // Watchlist's readings (WatchTraces.newPlot). They are made at start, so
+    // the layout keeps their places like any panel's; View > New Plot opens
+    // the first one closed, emptied, as a tab beside the Plot.
+    component ExtraPlotDock: KDDW.DockWidget {
+        id: extra
+        required property int number
+        // The window: an inline component sees none of its file's ids.
+        required property var host
+        readonly property string name: qsTr("Plot %1").arg(number)
+        readonly property var plotTraces: device.watchTraces ? device.watchTraces.newPlot(extra) : null
+        uniqueName: "telemetry.plot." + number
+        title: name
+        // Its steps go where the Plot's go, each step undoing its own Plot.
+        Binding {
+            target: extra.plotTraces
+            property: "history"
+            value: device.watchTraces ? device.watchTraces.history : null
+            when: !!extra.plotTraces
+        }
+        onIsFocusedChanged: if (isFocused && plotTraces) host.lastPlotTraces = plotTraces
+        // Closed while it took Ctrl+P: the Plot takes it again.
+        onIsOpenChanged: if (!isOpen && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.watchTraces
+        Rectangle {
+            property var kddockwidgets_min_size: Qt.size(320, 220)
+            anchors.fill: parent
+            color: Theme.surfaceWindow
+            TracePlot {
+                objectName: "livePlot" + extra.number
+                anchors.fill: parent
+                reducedMotion: extra.host.reducedMotion
+                visible: !connection.filesOnly
+                traces: extra.plotTraces
+            }
+        }
+    }
+    readonly property var extraPlots: [plotDock2, plotDock3, plotDock4, plotDock5]
+    // The first of them closed, or null when all are open.
+    readonly property var freePlot: {
+        for (const dock of extraPlots)
+            if (dock && !dock.isOpen)
+                return dock
+        return null
+    }
+    // The Plot the Watchlist's Ctrl+P and row menu put values on: the one
+    // last in focus, the Plot until another was.
+    property var lastPlotTraces: device.watchTraces
+    function newPlot() {
+        const dock = freePlot
+        if (!dock)
+            return false
+        // New means empty: its curves from before go (no step).
+        if (dock.plotTraces)
+            dock.plotTraces.restore(({}))
+        plotDock.addDockWidgetAsTab(dock)
+        dock.setAsCurrentTab()
+        lastPlotTraces = dock.plotTraces
+        return true
+    }
     readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
     title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device")).arg(applicationTitle)
@@ -87,7 +146,11 @@ ApplicationWindow {
             { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
             { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
             { key: "compare", name: qsTr("Compare"), menuText: qsTr("&Compare"), dock: compareDock, advanced: true },
-            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true }
+            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true },
+            { key: "plot2", name: qsTr("Plot 2"), menuText: qsTr("Plot &2"), dock: plotDock2, advanced: true },
+            { key: "plot3", name: qsTr("Plot 3"), menuText: qsTr("Plot &3"), dock: plotDock3, advanced: true },
+            { key: "plot4", name: qsTr("Plot 4"), menuText: qsTr("Plot &4"), dock: plotDock4, advanced: true },
+            { key: "plot5", name: qsTr("Plot 5"), menuText: qsTr("Plot &5"), dock: plotDock5, advanced: true }
         ]
     }
 
@@ -113,6 +176,8 @@ ApplicationWindow {
         router: undoRouter
         zoom: uiZoom
         protocolTerms: protocolTermsSetting
+        newPlotHandler: function() { return window.newPlot() }
+        newPlotAvailable: window.freePlot !== null
         layoutReady: window.layoutReady
         workspace: workspaceState
         project: window.activeProject
@@ -338,6 +403,7 @@ ApplicationWindow {
                     visible: !connection.filesOnly
                     anchors.fill: parent
                     provider: device
+                    plotTraces: window.lastPlotTraces
                     reducedMotion: window.reducedMotion
                     operationActive: watchRecording.busy
                     startHandler: function(polling) { window.startRecordedWatch(polling) }
@@ -439,6 +505,7 @@ ApplicationWindow {
             id: plotDock
             uniqueName: "telemetry.plot"
             title: workspaceViews.titleFor("plot")
+            onIsFocusedChanged: if (isFocused && device.watchTraces) window.lastPlotTraces = device.watchTraces
             Rectangle {
                 property var kddockwidgets_min_size: Qt.size(320, 220)
                 anchors.fill: parent
@@ -463,6 +530,10 @@ ApplicationWindow {
                 }
             }
         }
+        ExtraPlotDock { id: plotDock2; number: 2; host: window }
+        ExtraPlotDock { id: plotDock3; number: 3; host: window }
+        ExtraPlotDock { id: plotDock4; number: 4; host: window }
+        ExtraPlotDock { id: plotDock5; number: 5; host: window }
         KDDW.DockWidget {
             id: trendDock
             uniqueName: "telemetry.trend"
@@ -864,8 +935,12 @@ ApplicationWindow {
             treeDock.setAsCurrentTab()
             plotDock.addDockWidgetAsTab(trendDock)
             plotDock.addDockWidgetAsTab(viewerDock)
+            for (const extra of window.extraPlots)
+                plotDock.addDockWidgetAsTab(extra)
             plotDock.setAsCurrentTab()
             viewerDock.close()
+            for (const extra of window.extraPlots)
+                extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
             endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
@@ -1296,6 +1371,9 @@ ApplicationWindow {
         state.recordingView = recordedTraces.capture()
         // The live Plot (LP-1f): the curves chosen, in order, and their looks.
         state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
+        // Plot 2 to Plot 5 (LP-2), each its own curves; where each is, the layout keeps.
+        state.livePlots = device.watchTraces ? extraPlots.map(dock => ({ number: dock.number,
+            plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
         state.filesExplorer = filesExplorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treePanel.previewValues, intervalMs: treePanel.previewIntervalMs }
@@ -1422,6 +1500,20 @@ ApplicationWindow {
         if (!device.watchTraces) return true
         return device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
     }
+    // Plot 2 to Plot 5 (LP-2) as a project saved them: each one saved gets
+    // its curves back, the others none.
+    function restoreExtraPlots(saved) {
+        // A list the project kept reaches JavaScript as a sequence, not
+        // always an Array (Qt 6.12): taken by its length.
+        const kept = saved && typeof saved.length === "number" ? Array.from(saved) : []
+        let whole = true
+        for (const dock of extraPlots) {
+            if (!dock.plotTraces) continue
+            const entry = kept.find(item => item && item.number === dock.number)
+            whole = dock.plotTraces.restore(entry && entry.plot && typeof entry.plot === "object" ? entry.plot : ({})) && whole
+        }
+        return whole
+    }
     function restoreProject(keepCurrentWatch, chosenWatch) {
         if (!project.active) return
         const state = project.state
@@ -1439,7 +1531,7 @@ ApplicationWindow {
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
             projectProblem(projectPresentation.error)
-        else if (!restoreLivePlot(state.livePlot))
+        else if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean))
             projectProblem(qsTr("Some curves of the saved Plot could not be restored."))
         else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
@@ -1519,6 +1611,7 @@ ApplicationWindow {
             project.close()
             device.clearWatch()
             restoreLivePlot(({}))
+            restoreExtraPlots([])
             restoreDevicePreviews(({}))
             filesExplorer.restoreState(({}))
             window.projectConnection = null

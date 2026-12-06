@@ -11,6 +11,9 @@ QtObject {
     required property QtObject zoom
     // View > Protocol terms in messages (S4-F): the program's setting.
     required property QtObject protocolTerms
+    // View > New Plot (LP-2): the window opens the next Plot; whether one is free.
+    property var newPlotHandler: null
+    property bool newPlotAvailable: false
     required property QtObject workspace
     required property QtObject project
     // ProjectRecordings: Clear recordings; null where the host has none.
@@ -98,6 +101,9 @@ QtObject {
         { key: "resetZoom", category: qsTr("Workspace"), action: resetZoomAction,
           reason: resetZoomAction.enabled ? "" : qsTr("The zoom is already 100%.") },
         { key: "protocolTerms", category: qsTr("Workspace"), action: protocolTermsAction, reason: "" },
+        { key: "newPlot", category: qsTr("Workspace"), action: newPlotAction,
+          reason: newPlotAction.enabled ? "" : !layoutReady ? qsTr("The workspace layout is still being prepared.")
+                  : qsTr("Plot 2 to Plot 5 are open. Close one to open another.") },
         { key: "allowChanges", category: qsTr("Device"), action: allowChangesAction,
           reason: allowChangesAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
@@ -276,6 +282,13 @@ QtObject {
     // Every status said in plain words also names the protocol's term, as the
     // SDK and a trace name it: "the device did not answer in time [client
     // Timeout (7)]". For a developer; messages made from then on carry it.
+    // Another Plot, its own curves on the Watchlist's readings (LP-2).
+    readonly property Action newPlotAction: Action {
+        objectName: "commandNewPlot"
+        text: qsTr("New Pl&ot")
+        enabled: commands.layoutReady && commands.newPlotAvailable
+        onTriggered: if (commands.newPlotHandler) commands.newPlotHandler()
+    }
     readonly property Action protocolTermsAction: Action {
         objectName: "commandProtocolTerms"
         text: qsTr("Protocol terms in &messages")
