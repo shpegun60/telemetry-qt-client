@@ -210,6 +210,20 @@ MenuBar {
             onTriggered: bar.router.redo()
         }
         MenuSeparator {}
+        // The file in front: its view's Find, Go to in Hex and Text.
+        MenuItem {
+            objectName: "menuFind"
+            text: qsTr("&Find…\tCtrl+F")
+            enabled: !!bar.viewer && bar.viewer.findable
+            onTriggered: bar.viewer.openFind()
+        }
+        MenuItem {
+            objectName: "menuGoTo"
+            text: qsTr("&Go to…\tCtrl+G")
+            enabled: !!bar.viewer && bar.viewer.goable
+            onTriggered: bar.viewer.openGoTo()
+        }
+        MenuSeparator {}
         MenuItem {
             objectName: "menuPaste"
             text: bar.viewerReadOnly.length > 0 ? qsTr("&Paste over the bytes (read-only)\tCtrl+V")
@@ -222,6 +236,20 @@ MenuBar {
             text: bar.viewerReadOnly.length > 0 ? qsTr("Repl&ace… (read-only)\tCtrl+H") : qsTr("Repl&ace…\tCtrl+H")
             enabled: !!bar.viewerContent && bar.viewerContent.editing && !bar.writing
             onTriggered: bar.viewer.openReplace()
+        }
+        // Edits not saved and bytes other than the device's, one run after
+        // another, in Hex.
+        MenuItem {
+            objectName: "menuNextDifference"
+            text: qsTr("&Next difference\tF8")
+            enabled: !!bar.viewer && bar.viewer.differences
+            onTriggered: bar.viewer.nextDifference(true)
+        }
+        MenuItem {
+            objectName: "menuPreviousDifference"
+            text: qsTr("Prev&ious difference\tShift+F8")
+            enabled: !!bar.viewer && bar.viewer.differences
+            onTriggered: bar.viewer.nextDifference(false)
         }
         MenuSeparator {}
         MenuItem {
