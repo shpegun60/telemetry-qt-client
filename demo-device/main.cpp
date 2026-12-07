@@ -101,7 +101,8 @@ int main(int argc, char** argv)
         QTextStream(stdout) << "{\"summary\":true,\"writes\":" << model.writes
             << ",\"commands\":" << model.commands << ",\"services\":" << model.services
             << ",\"signalReads\":" << model.signalReads << ",\"loadReads\":" << emulator::load::reads()
-            << ",\"requests\":" << (device.server() ? device.server()->requests() : 0) << "}" << Qt::endl;
+            << ",\"requests\":" << (device.server() ? device.server()->requests() : 0)
+            << ",\"pushes\":" << (device.server() ? device.server()->pushes() : 0) << "}" << Qt::endl;
     });
     if (quitAfter > 0)
         QTimer::singleShot(quitAfter, &app, &QCoreApplication::quit);

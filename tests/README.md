@@ -235,6 +235,27 @@ These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,
 screen-reader behaviour or physical transport timing.
 
+## Pushes from the device: `check_push.py`
+
+Holds the device's `/telemetry/subscribe.bin` (SDK `doc/DevicePushedValues.md`)
+with Python's standard library alone, against the actual Qt socket server.
+
+```powershell
+python -B tests/check_push.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/push-01
+python -B tests/check_push.py --emulator <build>/telemetry-demo-device.exe --output-dir C:/test-results/push-02 --no-read-many
+```
+
+It starts the Basic model, lists the files (`subscribe.bin` among the SDK's,
+before the identity and the device's own), binds the session (through
+`session.bin`, or with `--no-read-many` by the first FieldRead), reads the
+capability (256 Fields, a push buffer for all of them, Every and Changed),
+subscribes Every to two Fields - before any read on a profile device - and
+takes its pushes: a growing sequence, both Fields in order, the device's
+values. FieldReads sent meanwhile come back with their own ids among the
+pushes. A Changed subscription replaces it: everything once, then a heartbeat
+every 200 ms. A struct Field is refused; mode 0 ends the pushes. The device's
+summary counts them. `run_all.py` runs both.
+
 ## The device's TCP boundaries: `check_tcp.py`
 
 Tests the device's actual Qt socket server with Python's standard library alone:

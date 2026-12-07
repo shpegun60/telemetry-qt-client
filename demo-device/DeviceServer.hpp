@@ -32,6 +32,8 @@ public:
 	bool connected() const;
 	QString errorString() const;
 	quint64 requests() const;
+	// Push frames sent since the emulator started (subscribe.bin).
+	quint64 pushes() const;
 	// One trusted localhost Web lease shares this exact native owner with TCP.
 	quint32 claimWebLease();
 	QByteArray exchangeWebLease(quint32 session, const QByteArray& completeRequest);
