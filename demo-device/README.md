@@ -188,6 +188,16 @@ says "kept until the device restarts". Nothing is written to disk.
 transport buffers are 8192 bytes each, and incoming pending bytes are limited to
 16384.
 
+**Pushes:** every model also serves `/telemetry/subscribe.bin` right after the
+profile's files (after the Descriptor without a profile), so a client may
+subscribe instead of polling (SDK `doc/DevicePushedValues.md`): up to 256
+scalar Fields a subscription, Every or Changed, from 10 ms, a lease of 0.5 to
+60 s. Pushes go out between replies on the emulator's own 5 ms timer - never
+while a reply waits or is held back by the slow Service, and one due while the
+socket still has bytes to send is skipped, as a busy device skips it. A
+subscription ends with its connection. The summary line counts `pushes`, and
+`tests/check_push.py` holds it.
+
 **What the program does with them:** its Watchlist reads any number of scalar
 Fields, in sequential portions of at most 32. No mutation is ever replayed.
 

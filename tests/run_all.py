@@ -182,6 +182,11 @@ def main() -> int:
         run('Device TCP boundaries, without ReadMany',
             [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp-no-read-many',
              '--no-read-many']),
+        run('Device-pushed values: subscribe.bin, pushes between replies, Changed, the stop',
+            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push']),
+        run('Device-pushed values without ReadMany: the session bound by the first request',
+            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push-no-read-many',
+             '--no-read-many']),
         run('Device configuration persistence',
             [python, HERE / 'check_persistence.py', '--emulator', device, '--output-dir', output / 'persistence']),
     ]

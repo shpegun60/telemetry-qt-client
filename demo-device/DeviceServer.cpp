@@ -1,6 +1,7 @@
 // Single-client localhost socket adapter around the SDK TCP server. MIT.
 #include "DeviceServer.hpp"
 #include "Device.hpp"
+#include <integration/encoded/Subscription.hpp>
 #include <integration/tcp/Server.hpp>
 #include <integration/tcp/ReadManyProfile.hpp>
 #include <integration/tcp/EncodedProfile.hpp>
@@ -9,6 +10,7 @@
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 #include <QtNetwork/QHostAddress>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QPointer>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -17,15 +19,24 @@
 #include <QtCore/QTimer>
 #include <array>
 #include <limits>
+#include <optional>
+#include <vector>
 
 namespace {
-// The profile's files first, where its sessions expect them, then the
-// device's identity, its values and its demo files.
+// Device-pushed values (doc/DevicePushedValues.md in the SDK): up to this
+// many Fields a subscription, and a push buffer for all of them at 8 bytes.
+constexpr std::size_t maxPushedFields = 256;
+using PushEndpoint = telemetry::integration::encoded::BasicSubscriptionEndpoint<maxPushedFields>;
+constexpr std::size_t pushBytes = telemetry::protocol::encoded::headerBytes + 2 + maxPushedFields * 16;
+
+// The profile's files first, where its sessions expect them, then the SDK's
+// subscribe.bin, then the device's identity, its values and its demo files.
 template<std::size_t N, class Identity>
-resource::FileSystem<N + 6> withDemoFiles(const std::array<resource::FileEntry, N>& system, Identity& identity)
+resource::FileSystem<N + 7> withDemoFiles(const std::array<resource::FileEntry, N>& system, PushEndpoint& push,
+                                          Identity& identity)
 {
 	const auto demo = emulator::demoFiles();
-	return resource::filesystem(system, resource::file(telemetry::protocol::identity::path, identity),
+	return resource::filesystem(system, push.file(), resource::file(telemetry::protocol::identity::path, identity),
 	                            emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3]);
 }
 } // namespace
@@ -65,13 +76,22 @@ struct DeviceServer::Impl {
 	// The profile's own files, then the device's identity and demo files; the
 	// server reads them. The identity outlives connections.
 	Identity identity;
-	std::unique_ptr<resource::FileSystem<9>> profileFiles;
-	std::unique_ptr<resource::FileSystem<10>> encodedFiles;
+	// Pushes: one endpoint per connection, on the Model the emulator serves,
+	// with a Workspace of its own; pumped between replies.
+	std::array<std::byte, pushBytes> pushBuffer{};
+	std::vector<std::byte> pushScratch;
+	std::optional<telemetry::Workspace> pushWorkspace;
+	std::unique_ptr<PushEndpoint> push;
+	QTimer pushTimer;
+	QElapsedTimer clock;
+	quint64 pushes = 0;
+	std::unique_ptr<resource::FileSystem<10>> profileFiles;
+	std::unique_ptr<resource::FileSystem<11>> encodedFiles;
 	// Without ReadMany (setReadManyEnabled(false)): no profile, the device's
 	// own files with the Descriptor first. A connection's TEQ1 session is
 	// the one its first request names; there is no session file to write.
 	std::unique_ptr<resource::BytesFile> plainDescriptor;
-	std::unique_ptr<resource::FileSystem<7>> plainFiles;
+	std::unique_ptr<resource::FileSystem<8>> plainFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
 	QByteArray pending, reply;
 	qsizetype replyAt = 0;
@@ -112,11 +132,14 @@ struct DeviceServer::Impl {
 
 	void createNative()
 	{
+		pushScratch.assign(emulator::workspace().storage().size() + 64, std::byte{0});
+		pushWorkspace.emplace(std::span<std::byte>(pushScratch));
+		push = std::make_unique<PushEndpoint>(emulator::model(), pushBuffer, *pushWorkspace);
 		if (!readManyEnabled) {
 			plainDescriptor = std::make_unique<resource::BytesFile>(emulator::descriptor());
 			const auto demo = emulator::demoFiles();
-			plainFiles = std::make_unique<resource::FileSystem<7>>(resource::filesystem(
-			    resource::file("/telemetry/descriptor.bin", *plainDescriptor),
+			plainFiles = std::make_unique<resource::FileSystem<8>>(resource::filesystem(
+			    resource::file("/telemetry/descriptor.bin", *plainDescriptor), push->file(),
 			    resource::file(telemetry::protocol::identity::path, identity), emulator::valuesFile(), demo[0],
 			    demo[1], demo[2], demo[3]));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
@@ -124,15 +147,15 @@ struct DeviceServer::Impl {
 		} else if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
-			encodedFiles = std::make_unique<resource::FileSystem<10>>(
-			    withDemoFiles(encodedProfile->systemFiles(), identity));
+			encodedFiles = std::make_unique<resource::FileSystem<11>>(
+			    withDemoFiles(encodedProfile->systemFiles(), *push, identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
 			    emulator::model(), emulator::workspace(), *encodedProfile, encodedFiles->view(), rx, tx);
 		} else {
 			profile = std::make_unique<telemetry::integration::tcp::ReadManyProfile>(
 			    emulator::descriptor(), emulator::fingerprint());
-			profileFiles =
-			    std::make_unique<resource::FileSystem<9>>(withDemoFiles(profile->systemFiles(), identity));
+			profileFiles = std::make_unique<resource::FileSystem<10>>(
+			    withDemoFiles(profile->systemFiles(), *push, identity));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
 			    emulator::model(), emulator::workspace(), *profile, profileFiles->view(), rx, tx);
 		}
@@ -140,6 +163,11 @@ struct DeviceServer::Impl {
 
 	explicit Impl(DeviceServer& target) : owner(target)
 	{
+		clock.start();
+		pushTimer.setInterval(5);
+		QObject::connect(&pushTimer, &QTimer::timeout, &owner, [this] {
+			pumpPush();
+		});
 		QObject::connect(&listener, &QTcpServer::newConnection, &owner, [this] {
 			while (listener.hasPendingConnections()) {
 				auto* candidate = listener.nextPendingConnection();
@@ -154,6 +182,7 @@ struct DeviceServer::Impl {
 				candidate->setReadBufferSize(16384);
 				candidate->setSocketOption(QAbstractSocket::LowDelayOption, 1);
 				createNative();
+				pushTimer.start();
 				QObject::connect(candidate, &QTcpSocket::readyRead, &owner, [this] {
 					read();
 				});
@@ -184,6 +213,9 @@ struct DeviceServer::Impl {
 			old->abort(); // Qt owns copied socket TX bytes; no borrowed DMA storage remains.
 			old->deleteLater();
 		}
+		pushTimer.stop();
+		if (push)
+			push->end();
 		if (server)
 			server->close();
 		server.reset();
@@ -193,6 +225,8 @@ struct DeviceServer::Impl {
 		plainDescriptor.reset();
 		encodedProfile.reset();
 		profile.reset();
+		push.reset();
+		pushWorkspace.reset();
 		pending.clear();
 		reply.clear();
 		replyAt = 0;
@@ -245,6 +279,11 @@ struct DeviceServer::Impl {
 			}
 			if (pending.isEmpty())
 				break;
+			// A subscription belongs to the session it is written on: the
+			// profile's, as soon as session.bin binds it, or the first TEQ1
+			// request's without a profile.
+			if (push)
+				push->bind(server->session());
 			const auto result =
 			    server->receive({reinterpret_cast<const std::byte*>(pending.constData()),
 			                     static_cast<std::size_t>(pending.size())});
@@ -272,6 +311,26 @@ struct DeviceServer::Impl {
 			}
 		}
 		pumping = false;
+	}
+
+	// A push goes out between replies: never while one waits to be written or
+	// is held back, and one due while the socket still has bytes to send is
+	// skipped (the next one carries newer values; its sequence shows the gap).
+	void pumpPush()
+	{
+		if (!push || !socket || !server || pumping || holding || !reply.isEmpty() || webSession)
+			return;
+		if (server->closed()) {
+			push->end();
+			return;
+		}
+		push->bind(server->session());
+		const auto frame =
+		    push->pump(static_cast<std::uint32_t>(clock.elapsed()), socket->bytesToWrite() == 0);
+		if (frame.empty())
+			return;
+		socket->write(reinterpret_cast<const char*>(frame.data()), static_cast<qint64>(frame.size()));
+		++pushes;
 	}
 
 	// A successful reply of the model's slow Service is held back; a refusal
@@ -389,6 +448,11 @@ QString DeviceServer::errorString() const
 quint64 DeviceServer::requests() const
 {
 	return d->count;
+}
+
+quint64 DeviceServer::pushes() const
+{
+	return d->pushes;
 }
 
 quint32 DeviceServer::claimWebLease()
