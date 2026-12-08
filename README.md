@@ -87,8 +87,7 @@ device.
   **Show details** reveals its editor. Reopening the current endpoint preserves
   its input. Choosing another endpoint with changed or invalid input asks whether
   to discard it; Cancel keeps the input and selection, and nothing is applied
-  automatically. Watch boxes and file tabs have independent selection. Compare
-  keeps its own editor and confirmation while sharing the same connection.
+  automatically. Watch boxes and file tabs have independent selection.
 - **Types before Read:** Details shows the selected Field's type, access, byte
   size and expandable definition immediately. Selection and definition expansion
   send nothing; **Refresh** reads its value. Boolean editors offer `false (0)` /

@@ -189,7 +189,6 @@ public:
     // Batch record their steps here; the window's UndoRouter takes them back.
     telemetry::ux::UndoHistory& workspaceHistory() { return workspaceHistory_; }
     EndpointSelection& endpointSelection() { return *endpointSelection_; }
-    EndpointSelection& compareEndpointSelection() { return *compareEndpointSelection_; }
     WatchRecording& watchRecording() { return *watchRecording_; }
     RecordedTraces& recordedTraces() { return *recordedTraces_; }
     HistoryReader& historyReader() { return historyReader_; }
@@ -233,10 +232,8 @@ private:
     telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
-    telemetry::ux::DynamicConfiguratorProvider* compare_ = nullptr;
-    // Independent input decisions; both borrow the one existing connection.
+    // The Details panel's input decision; it borrows the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
-    std::unique_ptr<EndpointSelection> compareEndpointSelection_;
     // The one reader of recordings: before its consumers, so it goes after them.
     HistoryReader historyReader_;
     std::unique_ptr<WatchRecording> watchRecording_;

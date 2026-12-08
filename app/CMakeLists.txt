@@ -40,7 +40,6 @@ set(client_module_qml
     qml/TrendDock.qml
     qml/DetailsDock.qml
     qml/BatchDock.qml
-    qml/CompareDock.qml
     qml/OwnPanelDock.qml
     qml/LogDock.qml
     qml/FilesDock.qml
@@ -142,7 +141,6 @@ source_group("QML\\Docks" FILES
     qml/TrendDock.qml
     qml/DetailsDock.qml
     qml/BatchDock.qml
-    qml/CompareDock.qml
     qml/OwnPanelDock.qml
     qml/LogDock.qml
     qml/FilesDock.qml

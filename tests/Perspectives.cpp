@@ -75,7 +75,7 @@ const QStringList& dockNames()
     static const QStringList names{QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"),
         QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
         QStringLiteral("telemetry.viewer"), QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"),
-        QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch"), QStringLiteral("telemetry.compare"),
+        QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch"),
         QStringLiteral("example.own")};
     return names;
 }
@@ -130,7 +130,7 @@ bool insideViewport(QObject* root, QQuickWindow& host)
 bool advancedClosed(QObject* root)
 {
     return !opened(dock(root, QStringLiteral("telemetry.batch"))) &&
-        !opened(dock(root, QStringLiteral("telemetry.compare"))) && !opened(dock(root, QStringLiteral("example.own")));
+        !opened(dock(root, QStringLiteral("example.own")));
 }
 bool measureGeometry(QObject* root)
 {
@@ -365,7 +365,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
     QHash<QString, QObject*> identities;
     for (const auto& name : dockNames()) identities.insert(name, dock(root, name));
     const auto sameObjects = [&] {
-        if (identities.size() != 13) return false;
+        if (identities.size() != dockNames().size()) return false;
         for (auto i = identities.cbegin(); i != identities.cend(); ++i)
             if (!i.value() || dock(root, i.key()) != i.value()) return false;
         return true;
@@ -420,7 +420,7 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
           "closing Details relaxes the required minimum without shrinking the user's current window");
     QMetaObject::invokeMethod(details, "show");
     check(state.resetCurrent() && measureTabs(root) && measureGeometry(root) && sameObjects(),
-          "Reset Measure restores the new topology using all thirteen existing dock objects");
+          "Reset Measure restores the new topology using every existing dock object");
     const auto filesFit = [&](const QSize& requested) {
         window.resize(requested);
         return await([&] { return filesGeometry(root) && insideViewport(root, window); });

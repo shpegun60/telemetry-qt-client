@@ -189,8 +189,8 @@ with mouse and key events.
   real TCP session: draft preservation, explicit discard, busy refusal and stale
   target invalidation, without mutations.
 - `--endpoint-selection-ui-check` drives the actual tree menu and confirmation,
-  including Return/Escape cancellation, focus from floating panels, independent
-  Compare input and suppression of background shortcuts. `--screenshot` captures
+  including Return/Escape cancellation, focus from floating panels and
+  suppression of background shortcuts. `--screenshot` captures
   the real discard dialog.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
@@ -230,6 +230,12 @@ with mouse and key events.
   restoration. The views keep the same session, providers, pending requests,
   unsaved file and Field draft. Failure controls exercise save refusal and
   corrupt layouts; checkmarks must still match the view that remains selected.
+- `run_all.py`'s layout steps prepare a non-default layout, restart and expect
+  it back, and fall back to the default for a damaged or missing file. A layout
+  saved while the Compare dock existed (an open tab beside Batch, or closed)
+  still opens as saved, without that dock and without a warning, and is saved
+  again without it (CD-1); a layout naming a panel that never existed still
+  falls back to the default.
 
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,

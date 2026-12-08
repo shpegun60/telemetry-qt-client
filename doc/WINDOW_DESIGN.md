@@ -58,7 +58,7 @@ window title.
 
 **Menus:** File (Connect, Recent, Disconnect, Exit); View, which
 replaces "Panels" (checkmarks for Device tree, Watch, Trend, Details; an
-**Advanced** submenu with Batch, Compare, Your own panel and Log, all closed by
+**Advanced** submenu with Batch, Your own panel and Log, all closed by
 default; Reset layout); Device (Read all now F5, Start/Stop polling Ctrl+F5, Allow
 changes); Help (Keyboard shortcuts, About).
 
@@ -88,8 +88,9 @@ changes); Help (Keyboard shortcuts, About).
 
 The Watch gets the full height (about 22 rows of 28 px instead of 5); Trend gets
 the width a time axis needs; Details is the property pane for whatever is
-selected in the tree or the Watch; Batch, Compare and Your own panel are
-developer tools under View > Advanced.
+selected in the tree or the Watch; Batch and Your own panel are developer
+tools under View > Advanced. (A Compare dock, a second editor on the same
+connection, was here until CD-1 removed it on 8 December 2026.)
 
 **Empty states.** Disconnected, the only active control is Connect, and every
 other button looks disabled. Watch shows the start card (§4); the tree "Connect to
