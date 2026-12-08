@@ -108,7 +108,9 @@ struct Fixture {
     QString path;
     quint64 writes = 0, commands = 0, services = 0;
 
-    explicit Fixture(const QString& root)
+    // pushes: whether the device may push the Fields (SUB-1). Off by
+    // default: these checks hold polled reads - accepted, drained, stopped.
+    explicit Fixture(const QString& root, bool pushes = false)
     {
         CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
@@ -128,6 +130,7 @@ struct Fixture {
         path = project.filePath(QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token)));
         CHECK(!path.isEmpty());
         writes = device.writes(); commands = device.commands(); services = device.services();
+        provider->setWatchPushAllowed(pushes);
         recording = std::make_unique<WatchRecording>(&project, provider, &session);
     }
     ~Fixture()
@@ -306,6 +309,32 @@ void readOnce(const QString& root)
     const auto requests = f.device.requests();
     QCoreApplication::processEvents();
     CHECK(f.device.requests() == requests && !f.provider->watchActive());
+}
+// The device pushes both Fields (SUB-1): the recording commits the pushed
+// frames as the ReadMany they are. After the list changes, a push that still
+// carries a Field taken out never reaches the new session.
+void pushedRecording(const QString& root)
+{
+    Fixture f(root, true);
+    f.provider->setWatchIntervalMs(50);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.provider->watchPace().value(QStringLiteral("pushed")).toInt() == 2; }));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    CHECK(!f.provider->watchPending());
+    f.provider->clearWatch();
+    CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    const auto split = f.recording->progress().committed;
+    CHECK(await([&] { return f.recording->progress().committed >= split + 3; }));
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }));
+    CHECK(f.recording->error().isEmpty() && !f.recording->hasUnsavedTerminal());
+    checkSessions(f.path, 2);
+    Database db(f.path);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE session=2")).toInt() == 1);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s WHERE NOT EXISTS (SELECT 1 FROM fields f "
+                                   "WHERE f.run=s.run AND f.session=s.session AND f.id=s.field)")).toInt() == 0);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE session=2")).toInt() >= 3);
 }
 void stopAccepted(const QString& root)
 {
@@ -552,6 +581,7 @@ int main(int argc, char** argv)
     members(path("members"));
     changeWhileRecording(path("change-while-recording"));
     clearWhileRecording(path("clear-while-recording"));
+    pushedRecording(path("pushed-recording"));
     stopAccepted(path("stop-accepted"));
     disconnectAccepted(path("disconnect-accepted"));
     fatalRefusal(path("fatal-refusal"));

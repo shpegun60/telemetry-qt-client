@@ -145,6 +145,10 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     }
 
     phase(QStringLiteral("stop-drain"));
+    // These phases hold polled reads: the device's pushes (SUB-1) are off
+    // until the push phase at the end.
+    provider.setWatchPushAllowed(false);
+    REQUIRE(!provider.watchPushAllowed(), "Pushes switched off for the polling phases");
     provider.setWatchIntervalMs(1);
     provider.startWatch();
     REQUIRE(provider.watchPending(), "First polling read accepted");
@@ -203,6 +207,29 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     phase(QStringLiteral("read-many-new-session"));
     provider.refreshWatch();
     REQUIRE(await([&] { return !provider.watchActive(); }) && valuesOk(), "Fresh session publishes only explicit new reads");
+    // The device pushes every scalar Field it can (SUB-1): all 65 here, so
+    // polling sends no read; each row is marked as pushed; Stop ends it.
+    phase(QStringLiteral("push"));
+    provider.setWatchPushAllowed(true);
+    provider.setWatchIntervalMs(50);
+    REQUIRE(provider.watchPushOffered(), "The emulated device pushes");
+    provider.startWatch();
+    REQUIRE(provider.watchActive(), "Polling starts with every row pushed");
+    REQUIRE(await([&] { return provider.watchPace().value(QStringLiteral("pushed")).toInt() == 65; }),
+            "The device pushes all 65 Fields");
+    const auto pushedRows = [&] {
+        auto* model = provider.watchlist();
+        if (!model || model->rowCount() != 65) return false;
+        for (int row = 0; row < 65; ++row)
+            if (model->index(row, 0).data(ux::WatchlistModel::PushedRole).toInt() != 1) return false;
+        return true;
+    };
+    REQUIRE(await([&] { return pushedRows() && valuesOk(); }), "Every row pushed and holding the device's value");
+    REQUIRE(provider.watchPace().value(QStringLiteral("values")).toInt() == 0 && !provider.watchPending(),
+            "Nothing is polled while every row is pushed");
+    provider.stopWatch();
+    REQUIRE(await([&] { return !provider.watchActive(); }), "Stop ends the pushes");
+    REQUIRE(provider.watchPace().value(QStringLiteral("pushed")).toInt() == 0, "No row pushed after Stop");
     phase(QStringLiteral("passed"));
     QTextStream(stdout) << "Watchlist passed: " << checks << " checks; fields=65" << Qt::endl;
     return true;

@@ -25,9 +25,13 @@ Rectangle {
                                         ? chip.provider.watchPace : ({})
             readonly property int ms: chip.provider.watchIntervalMs > 0 && pace.behind === true && pace.polling === true
                                       ? Math.round(pace.achievedPeriodMs) : chip.provider.watchIntervalMs
-            text: ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watchCount)
-                : qsTr("Polling %L1 · every %2").arg(chip.provider.watchCount)
-                      .arg(ms === 60000 ? qsTr("1 min") : ms >= 1000 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%1 ms").arg(ms))
+            // Values the device pushes (SUB-1) are watched, not polled.
+            readonly property int pushed: typeof pace.pushed === "number" && pace.polling === true ? pace.pushed : 0
+            readonly property string every: ms === 60000 ? qsTr("1 min") : ms >= 1000 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%1 ms").arg(ms)
+            text: pushed > 0 ? (ms === 0 ? qsTr("Watching %L1 · %L2 pushed · continuously").arg(chip.provider.watchCount).arg(pushed)
+                                         : qsTr("Watching %L1 · %L2 pushed · every %3").arg(chip.provider.watchCount).arg(pushed).arg(every))
+                : ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watchCount)
+                : qsTr("Polling %L1 · every %2").arg(chip.provider.watchCount).arg(every)
             color: Theme.info
         }
         LinkButton {

@@ -124,6 +124,9 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     auto& provider = app.device();
     auto& recording = app.watchRecording();
     auto& history = app.recordedTraces();
+    // This check holds the order of polled reads against the recording's
+    // metadata: the device's pushes (SUB-1) are off here.
+    provider.setWatchPushAllowed(false);
     REQUIRE(root && !app.project().active() && !app.connection().ready() && !recording.busy(),
         "fresh native window has no implicit project or recording");
     demo::DemoDevice peer;
