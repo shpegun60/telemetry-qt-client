@@ -108,7 +108,6 @@ ApplicationWindow {
             { key: "log", name: qsTr("Log"), menuText: qsTr("&Log"), dock: logDock },
             { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
             { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
-            { key: "compare", name: qsTr("Compare"), menuText: qsTr("&Compare"), dock: compareDock, advanced: true },
             { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true },
             { key: "plot2", name: qsTr("Plot 2"), menuText: qsTr("Plot &2"), dock: plotDock2, advanced: true },
             { key: "plot3", name: qsTr("Plot 3"), menuText: qsTr("Plot &3"), dock: plotDock3, advanced: true },
@@ -193,21 +192,9 @@ ApplicationWindow {
         hostWindow: window
         panelTitle: workspaceViews.titleFor("details")
     }
-    EndpointDiscardDialog {
-        id: compareEndpointDiscard
-        objectName: "compareEndpointDiscardDialog"
-        coordinator: compareEndpointSelection
-        sourcePanel: compareDock.tree
-        hostWindow: window
-        panelTitle: workspaceViews.titleFor("compare")
-    }
     Connections {
         target: endpointSelection
         function onActivated() { window.showDock(endpointDock) }
-    }
-    Connections {
-        target: compareEndpointSelection
-        function onActivated() { window.showDock(compareDock) }
     }
 
     header: ToolBar {
@@ -373,7 +360,6 @@ ApplicationWindow {
         TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
         DetailsDock { id: endpointDock; host: window }
         BatchDock { id: batchDock; host: window }
-        CompareDock { id: compareDock; host: window }
         OwnPanelDock { id: exampleDock; host: window }
         LogDock { id: logDock; host: window }
         FilesDock { id: filesDock; host: window }
@@ -575,7 +561,6 @@ ApplicationWindow {
             for (const extra of window.extraPlots)
                 extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
-            endpointDock.addDockWidgetAsTab(compareDock)
             endpointDock.addDockWidgetAsTab(exampleDock)
             // These are tabs of Watchlist, not a second bottom row. Hidden
             // tabs keep their places for explicit View/status activation.
@@ -584,7 +569,6 @@ ApplicationWindow {
             watchDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
-            compareDock.close()
             exampleDock.close()
             logDock.close()
             transfersDock.close()
@@ -2177,17 +2161,17 @@ ApplicationWindow {
     // Layout checks: a state that differs from the default in every saved
     // aspect, so restoring nothing cannot pass.
     function prepareNonDefaultLayout() {
-        showDock(compareDock)
+        showDock(batchDock)
         treeDock.isFloating = true
         trendDock.isFloating = true
         endpointDock.close()
-        return compareDock.isOpen && treeDock.isOpen && treeDock.isFloating && trendDock.isOpen &&
+        return batchDock.isOpen && treeDock.isOpen && treeDock.isFloating && trendDock.isOpen &&
                trendDock.isFloating && !endpointDock.isOpen
     }
     function layoutState() {
         return {
             restored: restartLayoutRestored,
-            compare: compareDock.isOpen,
+            batch: batchDock.isOpen,
             tree: treeDock.isOpen,
             treeFloating: treeDock.isFloating,
             trend: trendDock.isOpen,

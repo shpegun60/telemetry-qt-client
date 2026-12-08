@@ -139,37 +139,30 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
 #define REQUIRE(condition, message) do { if (!check(bool(condition), message)) return false; } while (false)
     auto* root = app.root();
     auto& provider = app.device();
-    auto* compare = qobject_cast<ux::DynamicConfiguratorProvider*>(
-        app.engine().rootContext()->contextProperty(QStringLiteral("compareDevice")).value<QObject*>());
     auto& selection = app.endpointSelection();
-    auto& comparison = app.compareEndpointSelection();
     auto* dialog = root->findChild<QObject*>(QStringLiteral("endpointDiscardDialog"));
-    auto* compareDialog = root->findChild<QObject*>(QStringLiteral("compareEndpointDiscardDialog"));
     auto* panel = dialog ? dialog->property("sourcePanel").value<QQuickItem*>() : nullptr;
-    auto* comparePanel = compareDialog ? compareDialog->property("sourcePanel").value<QQuickItem*>() : nullptr;
     auto* tree = panel ? panel->findChild<QQuickItem*>(QStringLiteral("endpointTree")) : nullptr;
     auto* menu = panel ? panel->findChild<QObject*>(QStringLiteral("endpointContextMenu")) : nullptr;
     auto* details = dock(root, QStringLiteral("telemetry.endpoint"));
     auto* treeDock = dock(root, QStringLiteral("telemetry.tree"));
-    REQUIRE(compare && dialog && compareDialog && panel && comparePanel && tree && menu && details && treeDock &&
-        await([&] { return app.workspaceState().ready(); }), "two real source panels and one initialized host workspace exist");
+    REQUIRE(dialog && panel && tree && menu && details && treeDock &&
+        await([&] { return app.workspaceState().ready(); }), "the real source panel and one initialized host workspace exist");
     // This journey isolates explicit activation and shortcut dispatch. Visible
     // lazy previews are separately qualified and may legitimately read while
-    // the discard dialog is open. Disable both panels before session admission
-    // so the network baseline below counts only this journey's explicit work.
-    REQUIRE(panel->setProperty("previewValues", false) && comparePanel->setProperty("previewValues", false) &&
-        !panel->property("previewValues").toBool() && !comparePanel->property("previewValues").toBool(),
-        "both navigator previews are disabled before admission to isolate explicit activation I/O");
+    // the discard dialog is open. Disable them before session admission so
+    // the network baseline below counts only this journey's explicit work.
+    REQUIRE(panel->setProperty("previewValues", false) && !panel->property("previewValues").toBool(),
+        "the navigator's previews are disabled before admission to isolate explicit activation I/O");
     demo::DemoDevice peer;
     demo::DemoDevice::Options options; options.paused = true;
     REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
-        await([&] { return app.connection().ready() && provider.connected() && compare->connected() && !app.connection().busy() &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
             app.deviceFiles().available() && !app.deviceFiles().loading() &&
             app.connection().identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }),
-        "one real localhost connection admits both existing providers and finishes ordinary file discovery");
+        "one real localhost connection admits the provider and finishes ordinary file discovery");
     app.binding().setMutationsAllowed(true);
     provider.setAllowMutations(true);
-    compare->setAllowMutations(true);
     const auto config = endpoint(provider, QStringLiteral("Config"));
     const auto command = endpoint(provider, QStringLiteral("SetEnabled"));
     const auto service = endpoint(provider, QStringLiteral("Scale"));
@@ -190,10 +183,9 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
         auto* button = popupItem(popup, QStringLiteral("endpointDiscardCancel"));
         return opened(popup) && button && button->hasActiveFocus();
     };
-    unsigned activated = 0, compareActivated = 0;
+    unsigned activated = 0;
     QObject observers;
     QObject::connect(&selection, &telemetry_client::EndpointSelection::activated, &observers, [&] { ++activated; });
-    QObject::connect(&comparison, &telemetry_client::EndpointSelection::activated, &observers, [&] { ++compareActivated; });
     QJSValue observations = app.engine().newObject();
     observations.setProperty(QStringLiteral("closed"), 0);
     observations.setProperty(QStringLiteral("opened"), 0);
@@ -328,30 +320,8 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
         details->property("isOpen").toBool() && peer.requests() == requests && peer.writes() == 0 && peer.commands() == 0 && peer.services() == 0,
         "one actual Discard click selects and reveals Details once, without executing or replaying a mutation");
 
-    // Two independent panels share transport ownership but never one pending input decision.
-    REQUIRE(prepareDraft(provider, selection, QStringLiteral("4.25")) &&
-        prepareDraft(*compare, comparison, QStringLiteral("3.5")) && show(root, QStringLiteral("compare")),
-        "both existing providers own independent unsaved Field input through one connection");
-    const auto compareCommand = endpoint(*compare, QStringLiteral("SetEnabled"));
-    const auto compareRequests = peer.requests();
-    REQUIRE(!selection.request(command) && selection.pending() && await([&] { return cancelReady(dialog); }) &&
-        !comparison.request(compareCommand) && comparison.pending() && await([&] { return cancelReady(compareDialog); }),
-        "each coordinator owns a separate live confirmation and target");
-    auto* compareCancel = popupItem(compareDialog, QStringLiteral("endpointDiscardCancel"));
-    key(compareCancel ? compareCancel->window() : nullptr, Qt::Key_Return);
-    REQUIRE(await([&] { return !comparison.pending() && !opened(compareDialog); }) && selection.pending() &&
-        draftIs(provider, QStringLiteral("4.25")) && draftIs(*compare, QStringLiteral("3.5")),
-        "Cancel in Compare cannot clear the ordinary panel's pending target or either input buffer");
-    key(cancelItem() ? cancelItem()->window() : nullptr, Qt::Key_Escape);
-    REQUIRE(await([&] { return !selection.pending() && !opened(dialog); }), "the earlier ordinary confirmation remains independently cancelable");
-    QMetaObject::invokeMethod(details, "close");
-    const auto ordinaryBeforeCompare = activated;
-    const auto compareBeforeConfirm = compareActivated;
-    REQUIRE(!comparison.request(compareCommand) && await([&] { return cancelReady(compareDialog); }) && click(confirmItem(compareDialog)) &&
-        await([&] { return !comparison.pending() && !opened(compareDialog); }) && compare->selectedEndpointIndex() == compareCommand &&
-        compareActivated == compareBeforeConfirm + 1 && activated == ordinaryBeforeCompare && draftIs(provider, QStringLiteral("4.25")) &&
-        !details->property("isOpen").toBool() && peer.requests() == compareRequests,
-        "confirmed Compare activation reveals only its own dock and preserves the ordinary draft without I/O");
+    // The next decisions start from a fresh guarded draft.
+    REQUIRE(prepareDraft(provider, selection, QStringLiteral("4.25")), "a fresh guarded Field draft is prepared");
 
     // Busy is a refusal, not a revision. The explicit refresh below intentionally ends the draft.
     REQUIRE(!selection.request(command) && selection.pending() && provider.refresh() && provider.busy() &&

@@ -270,10 +270,10 @@ bool layoutMatches(QObject* root, const QString& expected)
         shown << i.key() + QLatin1Char('=') + (i.value().toBool() ? QStringLiteral("1") : QStringLiteral("0"));
     std::printf("layout %s\n", qPrintable(shown.join(QLatin1Char(' '))));
     if (expected == QStringLiteral("restored"))
-        return s["restored"].toBool() && s["compare"].toBool() && s["tree"].toBool() &&
+        return s["restored"].toBool() && s["batch"].toBool() && s["tree"].toBool() &&
                s["treeFloating"].toBool() && s["trend"].toBool() && s["trendFloating"].toBool() &&
                !s["endpoint"].toBool();
-    return !s["restored"].toBool() && !s["compare"].toBool() && s["tree"].toBool() &&
+    return !s["restored"].toBool() && !s["batch"].toBool() && s["tree"].toBool() &&
            !s["treeFloating"].toBool() && s["trend"].toBool() && !s["trendFloating"].toBool() &&
            s["endpoint"].toBool() && s["watch"].toBool();
 }
@@ -323,7 +323,6 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("transfers"), QStringLiteral("telemetry.transfers")},
         {QStringLiteral("viewer"), QStringLiteral("telemetry.viewer")},
         {QStringLiteral("batch"), QStringLiteral("telemetry.batch")},
-        {QStringLiteral("compare"), QStringLiteral("telemetry.compare")},
         {QStringLiteral("own"), QStringLiteral("example.own")},
         {QStringLiteral("log"), QStringLiteral("telemetry.log")},
         {QStringLiteral("plot2"), QStringLiteral("telemetry.plot.2")},
@@ -531,11 +530,12 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
     // One press, one step (UR-1): Ctrl+Z with the keys on every place of the
     // real window - each control the Tab key reaches and every list - takes
     // exactly one step of the workspace and says it once; a text field keeps
-    // its own typing undo, the Compare dock does nothing, and Details only
-    // says why. The Edit menu acts from Details, since it names its step.
+    // its own typing undo, an inert area (none in this window since the
+    // Compare dock went, CD-1) does nothing, and Details only says why. The
+    // Edit menu acts from Details, since it names its step.
     {
-        for (const auto& key : {QStringLiteral("compare"), QStringLiteral("details"), QStringLiteral("batch"),
-                                QStringLiteral("files"), QStringLiteral("plot")})
+        for (const auto& key : {QStringLiteral("details"), QStringLiteral("batch"), QStringLiteral("files"),
+                                QStringLiteral("plot")})
             call(root, "showPanelByName", key);
         window.requestActivate();
         const bool active = QTest::qWaitForWindowActive(&window);
@@ -616,11 +616,9 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         };
         for (auto* place : std::as_const(places))
             pressAt(place);
-        // Details and the Compare dock are places too, whatever they show
-        // with no device - a click in them gives them the keys - each shown in
-        // turn, since they may share a dock's tabs.
-        for (const auto& [key, name] : {std::pair{QStringLiteral("details"), QStringLiteral("detailsPanel")},
-                                        std::pair{QStringLiteral("compare"), QStringLiteral("compareTreePanel")}}) {
+        // Details is a place too, whatever it shows with no device - a click
+        // in it gives it the keys - shown first, since it shares a dock's tabs.
+        for (const auto& [key, name] : {std::pair{QStringLiteral("details"), QStringLiteral("detailsPanel")}}) {
             call(root, "showPanelByName", key);
             wait(100);
             auto* item = root->findChild<QQuickItem*>(name);
@@ -639,7 +637,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
             std::printf("workspace undo walk wrong at: %s\n", qPrintable(wrong.join(QStringLiteral(" | "))));
         // A text field keeps its typing undo: held in telemetry-ux's
         // undo-keys check; here one shows only when a panel offers it.
-        expect(active && router && wrong.isEmpty() && walked >= 20 && taken >= 10 && refused >= 1 && inert >= 1,
+        expect(active && router && wrong.isEmpty() && walked >= 20 && taken >= 10 && refused >= 1,
                "one Ctrl+Z on any place of the window takes one step, says it once, or does nothing where it should");
         // Ctrl+Y and Ctrl+Shift+Z redo one step each; the menu acts from
         // Details; the toolbar's pair never takes the keys.
@@ -3093,7 +3091,7 @@ int main(int argc, char** argv)
                 QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
                 QStringLiteral("New Pl&ot"), QStringLiteral("&Advanced"),
                 QStringLiteral("&Batch"),
-                QStringLiteral("&Compare"), QStringLiteral("&Your own panel"),
+                QStringLiteral("&Your own panel"),
                 QStringLiteral("Plot &2"), QStringLiteral("Plot &3"), QStringLiteral("Plot &4"), QStringLiteral("Plot &5"),
                 QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
                 QStringLiteral("Command &palette…"),

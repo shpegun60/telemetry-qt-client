@@ -464,20 +464,14 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    // The device's changes are steps of the workspace's history; the Compare
-    // dock's second provider records none (its tree offers no watching).
+    // The device's changes are steps of the workspace's history.
     device_->setHistory(&workspaceHistory_);
-    compare_ = binding_.createProvider();
     // The "+" rows' words name the device ("Nothing on Bench R matches …")
     // instead of "this device", following a rename or another device.
-    const auto nameDevice = [this] {
-        device_->setDeviceName(connection_.deviceName());
-        compare_->setDeviceName(connection_.deviceName());
-    };
+    const auto nameDevice = [this] { device_->setDeviceName(connection_.deviceName()); };
     QObject::connect(&connection_, &telemetry::integration::qt::ConnectionSession::identityChanged, device_, nameDevice);
     nameDevice();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
-    compareEndpointSelection_ = std::make_unique<EndpointSelection>(compare_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
     recordedTraces_ = std::make_unique<RecordedTraces>(&project_, &historyReader_);
     projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
@@ -536,10 +530,8 @@ App::App(const Options& options)
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("device"), device_);
-    context->setContextProperty(QStringLiteral("compareDevice"), compare_);
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
-    context->setContextProperty(QStringLiteral("compareEndpointSelection"), compareEndpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
     context->setContextProperty(QStringLiteral("recordedTraces"), recordedTraces_.get());
     context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
@@ -626,7 +618,7 @@ App::~App()
 
 bool App::load()
 {
-    if (!device_ || !compare_ || (!options_.project.isEmpty() && !project_.active()))
+    if (!device_ || (!options_.project.isEmpty() && !project_.active()))
         return false;
     engine_.loadFromModule(QStringLiteral("TelemetryClient"), QStringLiteral("Main"));
     if (engine_.rootObjects().size() != 1)

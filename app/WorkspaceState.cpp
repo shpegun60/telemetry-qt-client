@@ -22,6 +22,13 @@ std::unique_ptr<QSettings> settings(const QString& file)
 {
     return std::make_unique<QSettings>(file, QSettings::IniFormat);
 }
+// Panels this program had and removed. A layout saved while one existed still
+// opens: the docking library leaves out a panel it does not know, quietly, and
+// the next save no longer names it. CD-1 removed the Compare dock.
+bool retiredDock(const QString& name)
+{
+    return name == QStringLiteral("telemetry.compare");
+}
 } // namespace
 
 WorkspaceState::WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, bool projectStorage,
@@ -111,14 +118,15 @@ bool WorkspaceState::preflight(const QByteArray& bytes, QString& why) const
     const auto object = document.object();
     const auto windows = object.value(QStringLiteral("mainWindows")).toArray();
     const auto docks = object.value(QStringLiteral("allDockWidgets")).toArray();
-    QSet<QString> names;
+    QSet<QString> names, retired;
     for (const auto& dock : docks) {
         const auto name = dock.toObject().value(QStringLiteral("uniqueName")).toString();
-        if (name.isEmpty() || !dockNames_.contains(name) || names.contains(name)) {
+        auto& seen = retiredDock(name) ? retired : names;
+        if (name.isEmpty() || (!dockNames_.contains(name) && !retiredDock(name)) || seen.contains(name)) {
             why = tr("The saved layout names an unknown or repeated panel.");
             return false;
         }
-        names.insert(name);
+        seen.insert(name);
     }
     if (version_ == 0 || object.value(QStringLiteral("serializationVersion")).toInt() != version_ ||
         hostName_.isEmpty() || windows.size() != 1 ||

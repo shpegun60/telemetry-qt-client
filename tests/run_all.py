@@ -82,6 +82,22 @@ def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
             peer.kill()
 
 
+def with_panel(source: Path, target: Path, name: str, open_tab: bool) -> None:
+    """A copy of a saved layout naming one panel more, as a layout saved while
+    that panel existed: an open tab beside Batch, or a closed panel."""
+    data = json.loads(source.read_text(encoding='utf-8'))
+    batch = next(dock for dock in data['allDockWidgets'] if dock['uniqueName'] == 'telemetry.batch')
+    data['allDockWidgets'].append(dict(batch, uniqueName=name))
+    if open_tab:
+        windows = data['mainWindows'] + data.get('floatingWindows', [])
+        frames = [frame for window in windows for frame in window['multiSplitterLayout']['frames'].values()
+                  if 'telemetry.batch' in frame['dockWidgets']]
+        frames[0]['dockWidgets'].append(name)
+    else:
+        data['closedDockWidgets'].append(name)
+    target.write_text(json.dumps(data), encoding='utf-8')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--build', type=Path, required=True, help='The CMake build directory')
@@ -194,6 +210,23 @@ def main() -> int:
     layout.unlink(missing_ok=True)
     results.append(run('Layout: prepare a non-default layout', [checks, '--prepare-layout', '--layout-file', layout]))
     results.append(run('Layout: restored after a restart', [checks, '--expect-layout', 'restored', '--layout-file', layout]))
+    # CD-1: a layout saved while the Compare dock existed still opens, without
+    # it and without a warning, and is saved again without it; a panel that
+    # never existed is still refused.
+    retired = output / 'layout-with-compare.json'
+    for open_tab in (True, False):
+        with_panel(layout, retired, 'telemetry.compare', open_tab)
+        state = 'open beside Batch' if open_tab else 'closed'
+        results.append(run(f'Layout: one saved with the Compare dock {state} still opens',
+                           [checks, '--expect-layout', 'restored', '--layout-file', retired]))
+    with_panel(layout, output / 'layout-unknown-panel.json', 'telemetry.gone', False)
+    results.append(run('Layout: one naming a panel that never existed falls back to the default',
+                       [checks, '--expect-layout', 'default', '--layout-file', output / 'layout-unknown-panel.json']))
+    resaved = run('Layout: the one with the Compare dock saved again',
+                  [checks, '--prepare-layout', '--layout-file', retired])
+    forgotten = resaved and 'telemetry.compare' not in retired.read_text(encoding='utf-8')
+    results.append(forgotten)
+    print(f"{'PASS' if forgotten else 'FAIL':10} Layout: saved again, it no longer names the Compare dock")
     layout.write_text('{ not json', encoding='utf-8')
     results.append(run('Layout: a damaged file falls back to the default', [checks, '--expect-layout', 'default', '--layout-file', layout]))
     layout.unlink()

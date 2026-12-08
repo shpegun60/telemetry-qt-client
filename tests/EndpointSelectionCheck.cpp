@@ -73,28 +73,28 @@ bool runEndpointSelectionCheck()
     ux::QtConnectionBinding binding(&session);
     QObject callbacks;
     auto* provider = binding.createProvider(&callbacks);
-    auto* compare = binding.createProvider(&callbacks);
+    auto* other = binding.createProvider(&callbacks);
     Selection selection(provider, &session);
-    Selection comparison(compare, &session);
-    unsigned activated = 0, compareActivated = 0;
+    Selection otherSelection(other, &session);
+    unsigned activated = 0, otherActivated = 0;
     QObject::connect(&selection, &Selection::activated, &callbacks, [&] { ++activated; });
-    QObject::connect(&comparison, &Selection::activated, &callbacks, [&] { ++compareActivated; });
+    QObject::connect(&otherSelection, &Selection::activated, &callbacks, [&] { ++otherActivated; });
     REQUIRE(!selection.request({}) && !selection.confirm() && !selection.pending(),
             "offline activation and empty confirmation are harmless");
     REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
-            await([&] { return session.ready() && provider->connected() && compare->connected() &&
+            await([&] { return session.ready() && provider->connected() && other->connected() &&
                 !session.busy() && session.identityState() != Session::IdentityState::Reading; }),
             "one session and two presentation panels admitted");
     binding.setMutationsAllowed(true);
     provider->setAllowMutations(true);
-    compare->setAllowMutations(true);
+    other->setAllowMutations(true);
     const auto config = endpoint(*provider, QStringLiteral("Config"));
     const auto command = endpoint(*provider, QStringLiteral("SetEnabled"));
     const auto service = endpoint(*provider, QStringLiteral("Scale"));
     const auto power = endpoint(*provider, QStringLiteral("Power"));
     REQUIRE(config.isValid() && command.isValid() && service.isValid() && power.isValid(), "fixture endpoints exist");
     const auto initialRequests = device.requests();
-    REQUIRE(!selection.request(endpoint(*compare, QStringLiteral("Config"))) &&
+    REQUIRE(!selection.request(endpoint(*other, QStringLiteral("Config"))) &&
             !selection.request(provider->endpoints()->index(0, 0)) && activated == 0 &&
             device.requests() == initialRequests, "foreign-model and group indexes refuse without focus or I/O");
     REQUIRE(selection.request(config) && activated == 1 && selection.request(config) && activated == 2 &&
@@ -153,16 +153,16 @@ bool runEndpointSelectionCheck()
     provider->cancelEdit();
     REQUIRE(!provider->canCallService() && selection.request(service) && provider->canCallService() &&
             device.requests() == readRequests, "same-current cancelled Service is explicitly prepared again, never blindly skipped");
-    REQUIRE(comparison.request(endpoint(*compare, QStringLiteral("Config"))) && compare->refresh() &&
-            await([&] { return !compare->busy(); }) && compare->beginEdit() &&
-            compare->setScalarText(member(*compare, QStringLiteral("Gain")), QStringLiteral("3.5")),
-            "independent Compare draft prepared through the same connection");
-    const auto compareSelection = compare->selectedEndpointIndex();
-    const auto compareRequests = device.requests();
-    REQUIRE(selection.request(power) && comparison.pending() == false && compare->editing() &&
-            compare->selectedEndpointIndex() == compareSelection && compare->selectionRequiresDiscard() &&
-            compareActivated == 1 && device.requests() == compareRequests,
-            "ordinary activation cannot discard or select inside Compare");
+    REQUIRE(otherSelection.request(endpoint(*other, QStringLiteral("Config"))) && other->refresh() &&
+            await([&] { return !other->busy(); }) && other->beginEdit() &&
+            other->setScalarText(member(*other, QStringLiteral("Gain")), QStringLiteral("3.5")),
+            "a second provider's draft prepared through the same connection");
+    const auto otherSelected = other->selectedEndpointIndex();
+    const auto otherRequests = device.requests();
+    REQUIRE(selection.request(power) && otherSelection.pending() == false && other->editing() &&
+            other->selectedEndpointIndex() == otherSelected && other->selectionRequiresDiscard() &&
+            otherActivated == 1 && device.requests() == otherRequests,
+            "one coordinator's activation cannot discard or select in another provider");
     REQUIRE(selection.request(config) && provider->refresh() &&
             await([&] { return !provider->busy(); }) && provider->beginEdit(),
             "clean Field editor opened");

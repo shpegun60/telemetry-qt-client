@@ -17,7 +17,7 @@ bottom stack. Existing saved layouts remain authoritative until an explicit rese
 
 Explicit endpoint activation reveals Details. Changed or invalid input is kept
 until the user confirms Discard; Cancel is the initial/default action. Watch
-membership, file navigation and Compare retain independent presentation state.
+membership and file navigation retain independent presentation state.
 Neither a layout switch nor a Watch checkbox selects an endpoint or applies input.
 
 The measurements and alternative layouts below describe the earlier audit, not
@@ -72,7 +72,7 @@ What fits:
 - **One row per tool window:** its title and its tabs share the row.
 - **A side bar of collapsible sections:** the Device tree and Device files, and
   later P-1's project files.
-- **Edge stripes or auto-hide** for the Log, Transfers, Batch and Compare.
+- **Edge stripes or auto-hide** for the Log, Transfers and Batch.
 - **Saved views on Ctrl+1..3.** S4-G's Measure, Files and Developer views are
   Eclipse's perspectives here: each view keeps the same open files and the same
   Watchlist, and "Reset this view" stands for Reset Perspective.
@@ -105,7 +105,7 @@ File Edit View Device Help | Emulated device v [Connect] *Connected | tools | Re
 |v Device files|                                             +-Details-------+
 |  telemetry/  |      (central group: any dock may go here)  | Voltage f32   |
 +--------------+---------------------------------------------+---------------+
-| > Log  > Transfers  > Batch  > Compare   (auto-hidden bottom stripe)        |
+| > Log  > Transfers  > Batch   (auto-hidden bottom stripe)                   |
 + Emulated device . 65 watched                               errors 0 -------+
 ```
 
@@ -125,7 +125,7 @@ File Edit View Device Help | Emulated device v [Connect] *Connected | tools | Re
 [Measure Ctrl+1] [Files Ctrl+2] [Developer Ctrl+3]
 Measure:   Device tree | Watchlist          | Trend / Details
 Files:     Device files| Viewer (files)     | Details / Transfers
-Developer: Device tree | Batch / Compare    | Log (bottom)
+Developer: Device tree | Batch              | Log (bottom)
 ```
 
 - Each view keeps one layer of tabs.
