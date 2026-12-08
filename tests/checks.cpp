@@ -331,7 +331,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("plot5"), QStringLiteral("telemetry.plot.5")}};
     QVariant keys = call(views, "keys");
     if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
-    expect(keys.toList().size() == names.size(), "the registry exposes the seventeen stable panel keys, Plot 2 to Plot 5 among them");
+    expect(keys.toList().size() == names.size(), "the registry exposes the sixteen stable panel keys, Plot 2 to Plot 5 among them");
     for (auto i = names.cbegin(); i != names.cend(); ++i) {
         auto* panel = dock(root, i.value());
         auto* item = panelMenuItem(root, i.key());
