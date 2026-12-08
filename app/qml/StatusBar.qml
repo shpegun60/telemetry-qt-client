@@ -72,7 +72,13 @@ Rectangle {
                                         ? bar.provider.watchPace : ({})
             readonly property int everyMs: pace.behind === true && pace.polling === true
                                            ? Math.round(pace.achievedPeriodMs) : bar.provider.watchIntervalMs
+            // Values the device pushes (SUB-1) instead of being polled.
+            readonly property int pushed: typeof pace.pushed === "number" && pace.polling === true ? pace.pushed : 0
             text: bar.provider.watchCount === 0 ? ""
+                : bar.provider.watchActive && pushed > 0
+                    ? (bar.provider.watchIntervalMs > 0
+                       ? qsTr("%n watched · %1 pushed · every %2", "", bar.provider.watchCount).arg(pushed).arg(bar.intervalText(everyMs))
+                       : qsTr("%n watched · %1 pushed · continuously", "", bar.provider.watchCount).arg(pushed))
                 : bar.provider.watchActive
                     ? (bar.provider.watchIntervalMs > 0
                        ? qsTr("%n watched · polling every %1", "", bar.provider.watchCount).arg(bar.intervalText(everyMs))
