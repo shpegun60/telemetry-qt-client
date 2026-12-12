@@ -50,6 +50,9 @@ Rectangle {
         id: list
         objectName: "problemsList"
         anchors.fill: parent
+        // The list takes Tab, so it says what the panel says.
+        Accessible.role: Accessible.List
+        Accessible.name: panel.Accessible.name
         clip: true
         model: panel.problems
         activeFocusOnTab: true

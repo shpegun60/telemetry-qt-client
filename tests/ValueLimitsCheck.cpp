@@ -1,0 +1,317 @@
+// VL-1 in the client: the emulated device declares units, ranges and defaults
+// (demo-device/BasicTree.hpp), and Details shows them - the unit beside each
+// value in a slot of its own, the units of one table starting at one x, the
+// range and default in the value's words, Details' header naming a Field's
+// unit or range, and nothing where the device declares nothing. MIT.
+#include "ValueLimitsCheck.hpp"
+#include "App.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QThread>
+#include <QtGui/QGuiApplication>
+#include <QtQml/QJSValue>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+
+namespace {
+void settle(int milliseconds = 40)
+{
+    QElapsedTimer time;
+    time.start();
+    while (time.elapsed() < milliseconds) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+}
+
+bool await(const std::function<bool()>& done, int milliseconds = 15000)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < milliseconds)
+        settle(1);
+    return done();
+}
+
+bool seen(QQuickItem* item)
+{
+    if (!item || !item->isVisible() || item->width() <= 0)
+        return false;
+    for (auto* at = item; at; at = at->parentItem())
+        if (!at->isVisible() || at->opacity() <= 0)
+            return false;
+    return true;
+}
+} // namespace
+
+bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const QString& screenshot)
+{
+    unsigned failed = 0;
+    const auto check = [&](bool ok, const QString& description) {
+        std::printf("value limits %s: %s\n", ok ? "PASS" : "FAIL", qPrintable(description));
+        if (!ok)
+            ++failed;
+        return ok;
+    };
+    auto* root = app.root();
+    auto* controller = root ? root->findChild<QObject*>(QStringLiteral("connectionController")) : nullptr;
+    QMetaObject::invokeMethod(controller, "select", Q_ARG(QVariant, QStringLiteral("emulated")), Q_ARG(QVariant, QVariantMap{}));
+    QMetaObject::invokeMethod(controller, "connectSelected");
+    if (!check(controller && await([&] {
+                   return app.connection().ready() && !app.connection().busy() && !app.deviceFiles().loading();
+               }),
+               QStringLiteral("the emulated device is connected and discovered")))
+        return false;
+    auto* views = root->findChild<QObject*>(QStringLiteral("workspaceViews"));
+    QVariant shown;
+    QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("details")));
+    settle(200);
+
+    auto& device = app.device();
+    auto* endpoints = device.endpoints();
+    const std::function<QModelIndex(const QModelIndex&, const QString&)> find =
+        [&](const QModelIndex& parent, const QString& path) -> QModelIndex {
+        for (int row = 0; endpoints && row < endpoints->rowCount(parent); ++row) {
+            const auto index = endpoints->index(row, 0, parent);
+            if (endpoints->data(index, telemetry::ux::EndpointModel::IsEndpointRole).toBool() &&
+                endpoints->data(index, telemetry::ux::EndpointModel::PathRole).toString() == path)
+                return index;
+            if (const auto child = find(index, path); child.isValid())
+                return child;
+        }
+        return {};
+    };
+    const auto choose = [&](const QString& path) {
+        return device.selectEndpoint(find({}, path)) && device.refresh() && await([&] { return !device.busy(); });
+    };
+    auto* values = device.values();
+    const auto roleOf = [&](const char* name) { return values ? values->roleNames().key(name, -1) : -1; };
+    // A row of the values on show, by its path under the Field ("" the root).
+    const auto row = [&](const QString& path) {
+        QModelIndex index;
+        QMetaObject::invokeMethod(values, "indexOfPath", Q_RETURN_ARG(QModelIndex, index), Q_ARG(QString, path));
+        return index;
+    };
+    const auto text = [&](const QModelIndex& index, const char* role) { return index.data(roleOf(role)).toString(); };
+    const auto header = [&] { return device.selectionInfo().value(QStringLiteral("limits")).toStringList(); };
+
+    // A scalar Field with a unit: the value bare, the unit apart, the header.
+    check(choose(QStringLiteral("measure/Voltage")), QStringLiteral("measure/Voltage is read in Details"));
+    const auto voltage = row(QString());
+    check(text(voltage, "unit") == QStringLiteral("V") && !text(voltage, "value").endsWith(QStringLiteral(" V")),
+          QStringLiteral("Voltage's unit is V, in its own slot, not in the value (\"%1\", unit \"%2\")")
+              .arg(text(voltage, "value"), text(voltage, "unit")));
+    check(header() == QStringList{QStringLiteral("unit V")},
+          QStringLiteral("Details' header says \"unit V\" (%1)").arg(header().join(QStringLiteral(" · "))));
+    check(text(voltage, "limitsHint").isEmpty(), QStringLiteral("a unit alone gives no range line"));
+
+    // Nothing declared: nothing said.
+    check(choose(QStringLiteral("measure/Counter")), QStringLiteral("measure/Counter is read"));
+    const auto counter = row(QString());
+    check(text(counter, "unit").isEmpty() && text(counter, "limitsHint").isEmpty() && header().isEmpty(),
+          QStringLiteral("Counter declares nothing and shows nothing"));
+
+    // A struct's members, each with its own unit, range and default.
+    check(choose(QStringLiteral("device/Config")), QStringLiteral("device/Config is read in Details"));
+    const auto gain = row(QStringLiteral("Gain")), period = row(QStringLiteral("SamplePeriodMs")),
+               enabled = row(QStringLiteral("Enabled"));
+    check(text(gain, "unit") == QStringLiteral("V/V") &&
+              text(gain, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · default 1"),
+          QStringLiteral("Gain: unit V/V, \"%1\"").arg(text(gain, "limitsHint")));
+    check(text(period, "unit") == QStringLiteral("ms") &&
+              text(period, "limitsHint") == QStringLiteral("Range 1 to 60000 ms · default 100"),
+          QStringLiteral("SamplePeriodMs: unit ms, \"%1\"").arg(text(period, "limitsHint")));
+    check(text(enabled, "unit").isEmpty() && text(enabled, "limitsHint") == QStringLiteral("Default true"),
+          QStringLiteral("Enabled: no unit, \"%1\"").arg(text(enabled, "limitsHint")));
+    check(gain.data(roleOf("beyond")).toInt() == 0 && text(gain, "beyondWords").isEmpty(),
+          QStringLiteral("a value inside its range is not marked"));
+
+    // On screen: the units in their slots, starting at one x.
+    settle(300);
+    // Delegates are found through the visual tree: a table's rows have no
+    // QObject parent to find them by.
+    QList<QQuickItem*> units;
+    const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
+        if (!item->isVisible())
+            return;
+        if (item->objectName() == QStringLiteral("valueUnit") && seen(item) &&
+            !item->property("text").toString().isEmpty())
+            units << item;
+        for (auto* child : item->childItems())
+            visit(child);
+    };
+    visit(window.contentItem());
+    QStringList words;
+    for (auto* item : units)
+        words << item->property("text").toString();
+    check(words.contains(QStringLiteral("V/V")) && words.contains(QStringLiteral("ms")),
+          QStringLiteral("Details shows the units beside the values (%1)").arg(words.join(QStringLiteral(", "))));
+    bool aligned = units.size() >= 2;
+    for (auto* item : units)
+        aligned = aligned && std::abs(item->mapToScene(QPointF(0, 0)).x() - units.front()->mapToScene(QPointF(0, 0)).x()) < 0.5;
+    check(aligned, QStringLiteral("the units of one table start at one x"));
+
+    // A value past the range is refused before anything is sent, in the
+    // device's words; Reset to default puts the default into the draft.
+    device.setAllowMutations(true);
+    settle(200);
+    QQuickItem *gainCell = nullptr, *details = nullptr;
+    const std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+        if (!item->isVisible())
+            return;
+        if (item->objectName() == QStringLiteral("detailsPanel"))
+            details = item;
+        if (item->objectName() == QStringLiteral("valueCell") && item->property("name").toString() == QStringLiteral("Gain"))
+            gainCell = item;
+        for (auto* child : item->childItems())
+            look(child);
+    };
+    look(window.contentItem());
+    QVariant refused;
+    if (gainCell) {
+        QMetaObject::invokeMethod(gainCell, "check", Q_ARG(QVariant, QStringLiteral("20")));
+        QMetaObject::invokeMethod(gainCell, "whyInvalid", Q_RETURN_ARG(QVariant, refused));
+    }
+    check(gainCell && gainCell->property("invalid").toBool() &&
+              refused.toString() == QStringLiteral("Enter a number from 0 to 10 V/V.") && !device.editing(),
+          QStringLiteral("20 for Gain is refused before sending: \"%1\", no draft opened").arg(refused.toString()));
+    if (gainCell)
+        QMetaObject::invokeMethod(gainCell, "check", Q_ARG(QVariant, QStringLiteral("2.5")));
+    settle(100);
+    check(gainCell && !gainCell->property("invalid").toBool() && device.editing() &&
+              text(row(QStringLiteral("Gain")), "editorText") == QStringLiteral("2.5"),
+          QStringLiteral("2.5 for Gain is taken into the draft"));
+    QVariant reset;
+    if (details) {
+        // The menu's action, as Shift+F10 or a right click would run it.
+        auto* tree = [&]() -> QQuickItem* {
+            QQuickItem* found = nullptr;
+            const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+                if (!found && item->objectName() == QStringLiteral("valueTree"))
+                    found = item;
+                for (auto* child : item->childItems())
+                    walk(child);
+            };
+            walk(details);
+            return found;
+        }();
+        int gainAt = -1;
+        for (int at = 0; tree && at < 16 && gainAt < 0; ++at) {
+            QQuickItem* cell = nullptr;
+            QMetaObject::invokeMethod(tree, "itemAtCell", Q_RETURN_ARG(QQuickItem*, cell), Q_ARG(QPoint, QPoint(0, at)));
+            if (cell && cell->property("name").toString() == QStringLiteral("Gain"))
+                gainAt = at;
+        }
+        if (tree && gainAt >= 0)
+            QMetaObject::invokeMethod(details, "resetToDefault", Q_RETURN_ARG(QVariant, reset), Q_ARG(QVariant, QVariant::fromValue(tree)),
+                                      Q_ARG(QVariant, gainAt), Q_ARG(QVariant, QStringLiteral("1")));
+    }
+    settle(100);
+    // 1 is also the value read, so the draft holds nothing unsent after it.
+    check(reset.toBool() && text(row(QStringLiteral("Gain")), "editorText") == QStringLiteral("1"),
+          QStringLiteral("Reset to default puts 1 back into Gain (\"%1\", reset %2)")
+              .arg(text(row(QStringLiteral("Gain")), "editorText"))
+              .arg(reset.toString()));
+    device.cancelEdit();
+
+    // The Watchlist: the unit in its slot beside the reading, the range line
+    // in the row's facts, and 20 refused before any write.
+    QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("watch")));
+    const auto added = device.addWatchPaths({QStringLiteral("device/Config.Gain"), QStringLiteral("measure/Voltage"),
+                                             QStringLiteral("measure/Counter")});
+    device.refreshWatch();
+    auto* watch = device.watchlist();
+    const auto watchRoleOf = [&](const char* name) { return watch ? watch->roleNames().key(name, -1) : -1; };
+    int gainWatch = -1, voltageWatch = -1;
+    check(added.value(QStringLiteral("added")).toInt() == 3 && await([&] {
+              if (!watch)
+                  return false;
+              for (int at = 0; at < watch->rowCount(); ++at) {
+                  const auto name = watch->index(at, 0).data(watchRoleOf("name")).toString();
+                  if (name == QStringLiteral("device/Config.Gain"))
+                      gainWatch = at;
+                  if (name == QStringLiteral("measure/Voltage"))
+                      voltageWatch = at;
+              }
+              return gainWatch >= 0 && voltageWatch >= 0 &&
+                     watch->index(gainWatch, 0).data(watchRoleOf("status")).toString() == QStringLiteral("Ok");
+          }),
+          QStringLiteral("Gain, Voltage and Counter are watched and read"));
+    const auto watchText = [&](int at, const char* role) { return watch && at >= 0 ? watch->index(at, 0).data(watchRoleOf(role)).toString() : QString(); };
+    check(watchText(gainWatch, "unit") == QStringLiteral("V/V") &&
+              watchText(gainWatch, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · default 1") &&
+              watchText(voltageWatch, "unit") == QStringLiteral("V") && watchText(gainWatch, "rangeStatus").isEmpty(),
+          QStringLiteral("the Watchlist's rows carry the device's unit and range (\"%1\")").arg(watchText(gainWatch, "limitsHint")));
+    const auto preview = device.watchEditPreview(gainWatch, QStringLiteral("20"));
+    check(preview.value(QStringLiteral("error")).toString() == QStringLiteral("Enter a number from 0 to 10 V/V."),
+          QStringLiteral("20 typed into Gain's row is refused before any write: \"%1\"")
+              .arg(preview.value(QStringLiteral("error")).toString()));
+    check(device.watchEditPreview(gainWatch, QStringLiteral("2.5")).value(QStringLiteral("error")).toString().isEmpty(),
+          QStringLiteral("2.5 typed into Gain's row is taken"));
+    settle(400);
+    QStringList watchUnits;
+    const std::function<void(QQuickItem*)> watchLook = [&](QQuickItem* item) {
+        if (!item->isVisible())
+            return;
+        if (item->objectName() == QStringLiteral("watchValueUnit") && seen(item))
+            watchUnits << item->property("text").toString();
+        for (auto* child : item->childItems())
+            watchLook(child);
+    };
+    watchLook(window.contentItem());
+    check(watchUnits.contains(QStringLiteral("V/V")) && watchUnits.contains(QStringLiteral("V")),
+          QStringLiteral("the Watchlist shows the units beside the readings (%1)").arg(watchUnits.join(QStringLiteral(", "))));
+    if (!screenshot.isEmpty()) {
+        QString list = screenshot;
+        list.insert(list.lastIndexOf(QLatin1Char('.')) < 0 ? list.size() : list.lastIndexOf(QLatin1Char('.')),
+                    QStringLiteral("-watchlist"));
+        window.grabWindow().save(list);
+    }
+
+    // The Plot: a watched value's unit for its chip and Measure row.
+    auto* traces = device.watchTraces();
+    QString voltageUnit;
+    if (traces)
+        QMetaObject::invokeMethod(traces, "unit", Q_RETURN_ARG(QString, voltageUnit), Q_ARG(QString, QStringLiteral("measure/Voltage")));
+    QString counterUnit = QStringLiteral("?");
+    if (traces)
+        QMetaObject::invokeMethod(traces, "unit", Q_RETURN_ARG(QString, counterUnit), Q_ARG(QString, QStringLiteral("measure/Counter")));
+    check(voltageUnit == QStringLiteral("V") && counterUnit.isEmpty(),
+          QStringLiteral("the Plot knows Voltage in V and Counter bare (\"%1\", \"%2\")").arg(voltageUnit, counterUnit));
+
+    // The Device tree: a Field's unit from the device, its range line for
+    // the tooltip.
+    const auto hintOf = [&](const QString& path) {
+        const auto index = find({}, path);
+        return index.isValid() ? endpoints->data(index, endpoints->roleNames().key("limitsHint", -1)).toString() : QStringLiteral("?");
+    };
+    const auto unitOf = [&](const QString& path) {
+        const auto index = find({}, path);
+        return index.isValid() ? endpoints->data(index, endpoints->roleNames().key("unit", -1)).toString() : QStringLiteral("?");
+    };
+    check(unitOf(QStringLiteral("measure/Voltage")) == QStringLiteral("V") &&
+              hintOf(QStringLiteral("measure/Voltage")) == QStringLiteral("Unit V"),
+          QStringLiteral("the Device tree's Voltage: unit V, tooltip line \"%1\"").arg(hintOf(QStringLiteral("measure/Voltage"))));
+    check(hintOf(QStringLiteral("demo/adc/channel1/Gain")) == QStringLiteral("Range 0 to 10 · default 1"),
+          QStringLiteral("the Device tree's demo Gain: \"%1\"").arg(hintOf(QStringLiteral("demo/adc/channel1/Gain"))));
+    check(hintOf(QStringLiteral("measure/Counter")).isEmpty() && unitOf(QStringLiteral("measure/Counter")).isEmpty(),
+          QStringLiteral("the Device tree's Counter says nothing it was not told"));
+    device.clearWatch();
+    device.setAllowMutations(false);
+
+    // Beside the window's own screenshot, which is taken after this returns.
+    if (!screenshot.isEmpty()) {
+        QString details = screenshot;
+        details.insert(details.lastIndexOf(QLatin1Char('.')) < 0 ? details.size() : details.lastIndexOf(QLatin1Char('.')),
+                       QStringLiteral("-details"));
+        window.grabWindow().save(details);
+    }
+    app.connection().disconnect();
+    std::printf("value limits: %u failed\n", failed);
+    return failed == 0;
+}

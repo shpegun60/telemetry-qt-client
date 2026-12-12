@@ -14,6 +14,9 @@ qt_add_executable(telemetry-qt-client-checks
     Perspectives.cpp Perspectives.hpp
     CommandPalette.cpp CommandPalette.hpp
     KeyboardWalk.cpp KeyboardWalk.hpp
+    ScreenContrast.cpp ScreenContrast.hpp
+    KindWords.cpp KindWords.hpp
+    ValueLimitsCheck.cpp ValueLimitsCheck.hpp
     EndpointSelectionUi.cpp EndpointSelectionUi.hpp
     EndpointSelectionCheck.cpp EndpointSelectionCheck.hpp
     RecordingWindowCheck.cpp RecordingWindowCheck.hpp

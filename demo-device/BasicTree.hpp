@@ -5,7 +5,14 @@
 // measure 0, device 1, signals 2, control 3, so control/Reset is 0x30000.
 // demo/adc adds a nested branch with subgroups, scoped type names and
 // handles. The Rich and Large models mount these groups first and their own
-// after them, so no ID here moves. MIT.
+// after them, so no ID here moves.
+//
+// The device declares what it accepts (VL-1), so the client shows a unit
+// beside a value, a range in the editor's hint and a refusal before
+// sending: measure's Voltage, Current and Power in V, A and W, Counter left
+// bare; device/Config's Gain and SamplePeriodMs with the ranges validConfig()
+// keeps and their defaults; demo/adc's rate in Hz with its mode's default.
+// MIT.
 #ifndef TELEMETRY_CLIENT_EMULATOR_BASIC_TREE_HPP
 #define TELEMETRY_CLIENT_EMULATOR_BASIC_TREE_HPP
 #pragma once
@@ -16,6 +23,20 @@
 #include <array>
 #include <cstddef>
 #include <utility>
+
+// What device/Config and demo/adc/Config accept, as validConfig() and
+// writeDemoConfig() check it; their defaults are the members' initialisers.
+template<>
+struct telemetry::reflection::TypeReflection<emulator::Config> {
+    static constexpr auto limits = telemetry::memberLimits(
+        telemetry::range("Gain", 0, 10), telemetry::unit("Gain", "V/V"), telemetry::range("SamplePeriodMs", 1, 60000),
+        telemetry::unit("SamplePeriodMs", "ms"), telemetry::defaults());
+};
+template<>
+struct telemetry::reflection::TypeReflection<emulator::adc::Config> {
+    static constexpr auto limits = telemetry::memberLimits(
+        telemetry::range("RateHz", 1, 50000), telemetry::unit("RateHz", "Hz"), telemetry::defaults("RateHz", "mode"));
+};
 
 namespace emulator::basic {
 // The device these groups publish: one for the process, whichever model serves it.
@@ -38,8 +59,9 @@ constexpr auto makeSignalsGroup(std::index_sequence<Index...>)
 }
 
 inline constexpr auto measureGroup = telemetry::group(
-    "measure", telemetry::field<&Device::readVoltage>("Voltage", state),
-    telemetry::field<&Device::readCurrent>("Current", state), telemetry::field<&Device::readPower>("Power", state),
+    "measure", telemetry::field<&Device::readVoltage>("Voltage", state).unit("V"),
+    telemetry::field<&Device::readCurrent>("Current", state).unit("A"),
+    telemetry::field<&Device::readPower>("Power", state).unit("W"),
     telemetry::field<&Device::readCounter>("Counter", state));
 inline constexpr auto deviceGroup =
     telemetry::group("device", telemetry::field<&Device::readConfig, &Device::writeConfig>("Config", state));
@@ -57,7 +79,9 @@ inline constexpr auto demoGroup = telemetry::group(
     "demo", telemetry::group(
                 "adc",
                 telemetry::group("channel1",
-                                 telemetry::field<&Device::readDemoGain, &Device::writeDemoGain>("Gain", state)),
+                                 telemetry::field<&Device::readDemoGain, &Device::writeDemoGain>("Gain", state)
+                                     .range(0, 10)
+                                     .defaultValue(1.0f)),
                 telemetry::field<&Device::readDemoConfig, &Device::writeDemoConfig>("Config", state),
                 telemetry::command<&Device::resetDemo>("Reset", state)));
 } // namespace emulator::basic
