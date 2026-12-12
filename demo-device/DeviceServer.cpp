@@ -107,6 +107,7 @@ struct DeviceServer::Impl {
 	bool traceEnabled = false;
 	bool batchEnabled = true;
 	bool readManyEnabled = true;
+	std::size_t pushFrameBytes = 0;
 
 	void traceReply(std::span<const std::byte> bytes)
 	{
@@ -135,7 +136,10 @@ struct DeviceServer::Impl {
 	{
 		pushScratch.assign(emulator::workspace().storage().size() + 64, std::byte{0});
 		pushWorkspace.emplace(std::span<std::byte>(pushScratch));
-		push = std::make_unique<PushEndpoint>(emulator::model(), pushBuffer, *pushWorkspace);
+		const auto frame = pushFrameBytes >= 34 && pushFrameBytes < pushBuffer.size()
+		                       ? std::span<std::byte>(pushBuffer).first(pushFrameBytes)
+		                       : std::span<std::byte>(pushBuffer);
+		push = std::make_unique<PushEndpoint>(emulator::model(), frame, *pushWorkspace);
 		if (!readManyEnabled) {
 			plainDescriptor = std::make_unique<resource::BytesFile>(emulator::descriptor());
 			const auto demo = emulator::demoFiles();
@@ -392,6 +396,12 @@ void DeviceServer::setReadManyEnabled(bool enabled)
 {
 	if (!d->listener.isListening() && !d->socket && !d->server)
 		d->readManyEnabled = enabled;
+}
+
+void DeviceServer::setPushFrameBytes(std::size_t bytes)
+{
+	if (!d->listener.isListening() && !d->socket && !d->server)
+		d->pushFrameBytes = bytes;
 }
 
 bool DeviceServer::setIdentity(const QString& id, const QString& name, const QString& model,

@@ -20,6 +20,10 @@ public:
 	// request and binds its session with its first TEQ1 request; no Web
 	// lease. Select before listen().
 	void setReadManyEnabled(bool enabled);
+	// A push frame smaller than the device's own, for the Watchlist's checks:
+	// subscribe.bin still names every Field it can push, but a push holds
+	// only bytes (at least 34); 0 is the whole buffer. Before listening.
+	void setPushFrameBytes(std::size_t bytes);
 	// The unit's identity, served as /telemetry/identity.bin after the
 	// profile's files; false, with nothing changed, when a text is invalid.
 	bool setIdentity(const QString& id, const QString& name, const QString& model, const QString& firmware);

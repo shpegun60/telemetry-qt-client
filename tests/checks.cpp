@@ -992,6 +992,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("cache-buffer"), QStringLiteral("watch-measure: the Watchlist's cacheBuffer for this run instead of its own"), QStringLiteral("px")});
     arguments.addOption({QStringLiteral("stamp-measure"), QStringLiteral("PL-2: how late each reading's time stamp is against the device's clock (16 waves; --interval, --seconds, --no-plot); prints one JSON line")});
     arguments.addOption({QStringLiteral("no-plot"), QStringLiteral("stamp-measure: watch the waves without drawing them in the Plot")});
+    arguments.addOption({QStringLiteral("watch-push-fit-test"), QStringLiteral("Check that the Watchlist asks a device whose push frame holds fewer values than it names for exactly those that fit (--expect-pushed)")});
+    arguments.addOption({QStringLiteral("expect-pushed"), QStringLiteral("Rows the device's frame holds"), QStringLiteral("count"), QStringLiteral("0")});
     arguments.addOption({QStringLiteral("watch-batch-test"), QStringLiteral("Check the Watchlist's struct Fields read in one Batch against the device's --watch-load profile (--expect-no-batch: with --read-many-only)")});
     arguments.addOption({QStringLiteral("batch-test"), QStringLiteral("Check ordered Mixed Batch and independent operation results against a disposable emulator")});
     arguments.addOption({QStringLiteral("expect-no-batch"), QStringLiteral("For batch-test: require a peer without Batch and verify local refusal")});
@@ -1030,9 +1032,11 @@ int main(int argc, char** argv)
     const bool batchLifecycle = arguments.isSet(QStringLiteral("batch-lifecycle-test"));
     const bool lifecycle = arguments.isSet(QStringLiteral("lifecycle-test")) || batchLifecycle;
     const bool watchBatch = arguments.isSet(QStringLiteral("watch-batch-test"));
+    const bool watchPushFit = arguments.isSet(QStringLiteral("watch-push-fit-test"));
     const bool watchMeasure = arguments.isSet(QStringLiteral("watch-measure"));
     const bool stampMeasure = arguments.isSet(QStringLiteral("stamp-measure"));
-    const bool watch = arguments.isSet(QStringLiteral("watch-test")) || watchBatch || watchMeasure || stampMeasure;
+    const bool watch = arguments.isSet(QStringLiteral("watch-test")) || watchBatch || watchPushFit || watchMeasure ||
+                       stampMeasure;
     const bool batch = arguments.isSet(QStringLiteral("batch-test"));
     const bool prepare = arguments.isSet(QStringLiteral("prepare-layout"));
     const QString expected = arguments.value(QStringLiteral("expect-layout"));
@@ -1241,6 +1245,9 @@ int main(int argc, char** argv)
                 return false;
             return runStampMeasure(connection, device, window, root, host, devicePort, measure);
         }
+        if (watchPushFit)
+            return runWatchPushFitCheck(connection, device, host, devicePort,
+                                        arguments.value(QStringLiteral("expect-pushed")).toInt());
         if (watchBatch)
             return runWatchlistBatchCheck(connection, device, host, devicePort,
                                           !arguments.isSet(QStringLiteral("expect-no-batch")));

@@ -43,3 +43,7 @@ bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection,
     unsigned short port, const StampMeasure& measure);
 bool runWatchlistBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     telemetry::ux::DynamicConfiguratorProvider& provider, const QString& host, unsigned short port, bool batch);
+// The device runs with --push-frame-bytes: exactly expected rows pushed, in
+// row order, the rest polled.
+bool runWatchPushFitCheck(telemetry::integration::qt::ConnectionSession& connection,
+    telemetry::ux::DynamicConfiguratorProvider& provider, const QString& host, unsigned short port, int expected);
