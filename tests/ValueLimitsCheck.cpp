@@ -164,8 +164,15 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
               text(row(QStringLiteral("value")), "editorText") == QStringLiteral("0"),
           QStringLiteral("Scale's request starts at factor 1, its default, and value 0 (\"%1\", \"%2\")")
               .arg(text(row(QStringLiteral("factor")), "editorText"), text(row(QStringLiteral("value")), "editorText")));
-    // The Batch takes items while changes are allowed.
+    // The defaults are where the request starts, not a draft: leaving it asks
+    // nothing until a value changes, and nothing again once it is back.
+    check(!device.selectionRequiresDiscard(), QStringLiteral("Scale at its defaults is no draft to discard"));
     device.setAllowMutations(true);
+    check(device.setScalarText(row(QStringLiteral("factor")), QStringLiteral("3")) && device.selectionRequiresDiscard(),
+          QStringLiteral("factor changed to 3 is a draft that leaving would discard"));
+    check(device.setScalarText(row(QStringLiteral("factor")), QStringLiteral("1")) && !device.selectionRequiresDiscard(),
+          QStringLiteral("factor back at its default 1 asks nothing again"));
+    // The Batch takes items while changes are allowed.
     const auto scaled = device.addBatchPaths({QStringLiteral("control/Scale")});
     if (scaled.value(QStringLiteral("items")).toList().isEmpty())
         std::printf("  addBatchPaths: %s\n", qPrintable(scaled.value(QStringLiteral("message")).toString()));
