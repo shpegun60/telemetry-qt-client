@@ -278,13 +278,20 @@ ApplicationWindow {
         writing: window.uploading(window.frontViewer)
         onWriteRequested: deviceWriter.ask(window.frontViewer)
         onRenameRequested: renameDevice.open()
+        onExportModbusRequested: modbusExport.exportTo("")
         onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: workspaceViews.panels
         advancedPanels: workspaceViews.advancedPanels
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
         onMethodWindowRequested: window.showMethodWindow()
-        onDeviceMenuOpening: downloadsExist = window.downloadsExist()
+        onDeviceMenuOpening: {
+            downloadsExist = window.downloadsExist()
+            // Without a connection, the newest map the project keeps (MB-1c).
+            if (!connection.ready)
+                deviceModelCopy.findLatest(project.active ? project.rootPath : "")
+        }
+        keptModbus: deviceModelCopy.map
         onDeviceFolderRequested: window.showDeviceFolder()
         onAboutRequested: about.open()
         onExitRequested: window.close()
@@ -318,6 +325,32 @@ ApplicationWindow {
             const name = folder.substring(folder.lastIndexOf("/") + 1)
             return { name: name, followed: name.length > 0 && name === fileTransfers.deviceFolderName() }
         }
+    }
+
+    // Device > Export Modbus Map…: the whole device's map, into the project's
+    // folder when a project is open; without a connection, the copy the
+    // project keeps.
+    ModbusExportDialog {
+        id: modbusExport
+        objectName: "deviceModbusExport"
+        provider: connection.ready ? device : deviceModelCopy.map
+        folder: project.active ? fileTransfers.urlOfLocalFile(project.rootPath)
+                               : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
+    }
+
+    // MB-1c: with a project open, the connected device's descriptor and Modbus
+    // map are kept in the project's own folder, so the map exports without
+    // the device. Nothing is made or renamed under devices/.
+    function keepDeviceModel() {
+        if (!project.active || !connection.ready)
+            return
+        const named = fileTransfers.deviceFolderName()
+        const label = connectionController.activeFolderName
+        deviceModelCopy.keep(project.rootPath, named.length > 0 ? named : label.length > 0 ? label : qsTr("Unnamed device"))
+    }
+    Connections {
+        target: connection
+        function onModbusMapChanged() { window.keepDeviceModel() }
     }
 
     WriteToDevice {

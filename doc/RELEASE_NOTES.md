@@ -13,6 +13,25 @@
 - **Watchlist marks keep their place.** The pushed and read-back marks sit in a
   fixed slot at the left edge of the Value column, so the digits no longer move
   when a mark appears or goes.
+- **Limits in every view.** The Device tree and the Viewer give a value's unit a
+  slot of its own, right of the digits. A value outside its device's range is
+  refused before it is sent from every place that sends one - the Batch's "+"
+  row, Execute (the whole Batch, naming the item), a Watchlist write. Page Up
+  and Page Down in an editor move ten steps. Details' menu sets a branch back
+  to its defaults, and Alt+Enter shows a value's properties: its path, type,
+  unit, range, step and default.
+- **The device's Modbus map.** A device built with a Modbus map publishes it as
+  `modbus.bin`. Details then says where a Modbus master reads the value on show
+  ("Holding 0x0000 · 40001 · FC 03/16 · f32 · range 0 to 10 V/V"), right-click
+  copies it, and a value's properties say it for each member. Device › Export
+  Modbus Map saves the whole device's map, and a right click in the Device tree
+  saves what is under a group or a Field, as an Excel workbook (a sheet per
+  table) or as CSV, for whoever configures the SCADA. The Viewer opens
+  `modbus.bin` as a table. With a project open, each connection keeps the
+  device's descriptor and map in the project, so the map exports without the
+  device too ("Export Modbus Map of bench-a (kept in the project)…"). The
+  client never speaks Modbus itself. The emulated device publishes the Basic
+  tree's map.
 
 ## 1.0.0 — 12 December 2026
 

@@ -25,6 +25,10 @@ MenuBar {
     signal writeRequested()
     // Device > Rename the device…
     signal renameRequested()
+    // Device > Export Modbus Map… (MB-1c): the connected device's map, or
+    // without a connection the copy the project keeps (a ModbusMapFile).
+    signal exportModbusRequested()
+    property var keptModbus: null
     readonly property var viewerContent: viewer ? viewer.content : null
     readonly property bool viewerReady: !!viewer && viewer.ready
     // Why the file in front is not edited here (a file the connection makes or uses), or empty.
@@ -366,6 +370,20 @@ MenuBar {
             text: qsTr("Re&name the device…")
             enabled: bar.session.renamable && bar.provider.allowMutations
             onTriggered: bar.renameRequested()
+        }
+        // The device's Modbus map, saved for whoever configures the SCADA
+        // (MB-1c); the program itself never speaks Modbus.
+        MenuItem {
+            objectName: "exportModbusItem"
+            readonly property bool live: bar.session.ready
+            readonly property bool known: live ? bar.provider.modbusMapState === "known"
+                                               : !!bar.keptModbus && bar.keptModbus.modbusMapState === "known"
+            text: live && known ? qsTr("Export &Modbus Map…")
+                : known ? qsTr("Export &Modbus Map of %1 (kept in the project)…").arg(bar.keptModbus.deviceName)
+                : live ? qsTr("Export &Modbus Map (the device publishes none)")
+                : qsTr("Export &Modbus Map (none kept in the project)")
+            enabled: known
+            onTriggered: bar.exportModbusRequested()
         }
         MenuSeparator {}
         // Where the devices' files are kept on this computer: the connected

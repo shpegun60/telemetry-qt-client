@@ -347,6 +347,72 @@ void Zoom::set(int percent)
 
 const QString protocolTermsKey = QStringLiteral("view/protocolTerms");
 
+DeviceModelCopy::DeviceModelCopy(telemetry::integration::qt::ConnectionSession* connection, QObject* parent)
+    : QObject(parent), connection_(connection)
+{
+}
+
+QString DeviceModelCopy::modelsFolder(const QString& projectRoot)
+{
+    return projectRoot.isEmpty() ? QString() : QDir(projectRoot).filePath(QStringLiteral(".telemetry/models"));
+}
+
+QString DeviceModelCopy::keep(const QString& projectRoot, const QString& deviceName)
+{
+    using State = telemetry::integration::qt::ConnectionSession::ModbusMapState;
+    const auto storage = connection_ && connection_->ready() ? connection_->storage() : nullptr;
+    if (!storage || storage->descriptor.isEmpty())
+        return tr("no device is connected");
+    auto name = deviceName.trimmed();
+    for (const QChar c : QStringLiteral("<>:\"/\\|?*"))
+        name.replace(c, QLatin1Char('_'));
+    if (projectRoot.isEmpty() || name.isEmpty() || name.startsWith(QLatin1Char('.')))
+        return tr("no project or no device name");
+    const auto folder = QDir(modelsFolder(projectRoot)).filePath(name);
+    const auto state = connection_->modbusMapState();
+    QString error;
+    bool kept = false;
+    if (state == State::Known || state == State::Absent) {
+        kept = telemetry::ux::ModbusMapFile::keep(folder, storage->descriptor,
+                                                  state == State::Known ? connection_->modbusMap() : QByteArray(), error);
+    } else {
+        // The map is still being read, or cannot be: the descriptor alone, an
+        // earlier copy of the map left as it was.
+        const auto where = QDir(folder).filePath(QStringLiteral("telemetry"));
+        const auto old = QDir(where).filePath(QStringLiteral("modbus.bin"));
+        QFile previous(old);
+        const auto map = previous.open(QIODevice::ReadOnly) ? previous.readAll() : QByteArray();
+        previous.close();
+        kept = telemetry::ux::ModbusMapFile::keep(folder, storage->descriptor, map, error);
+    }
+    if (!kept)
+        return error;
+    if (map_.folder() == folder)
+        map_.reload();
+    return {};
+}
+
+void DeviceModelCopy::findLatest(const QString& projectRoot)
+{
+    QString newest;
+    QDateTime when;
+    if (!projectRoot.isEmpty()) {
+        const auto folders = QDir(modelsFolder(projectRoot)).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const auto& folder : folders) {
+            const QFileInfo map(QDir(folder.absoluteFilePath()).filePath(QStringLiteral("telemetry/modbus.bin")));
+            if (map.exists() && (newest.isEmpty() || map.lastModified() > when)) {
+                newest = folder.absoluteFilePath();
+                when = map.lastModified();
+            }
+        }
+    }
+    map_.setDeviceName(newest.isEmpty() ? QString() : QFileInfo(newest).fileName());
+    if (map_.folder() == newest)
+        map_.reload();
+    else
+        map_.setFolder(newest);
+}
+
 ProtocolTerms::ProtocolTerms(const QString& settingsFile, QObject* parent)
     : QObject(parent)
 {
@@ -537,6 +603,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
     context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
     context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
+    context->setContextProperty(QStringLiteral("deviceModelCopy"), &deviceModelCopy_);
     // The Viewer reads the Telemetry formats (the descriptor, values.bin) with
     // their own views: values against the connected device's descriptor or one
     // downloaded into a device's folder, and read live through the connection.

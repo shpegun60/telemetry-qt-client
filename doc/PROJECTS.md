@@ -182,6 +182,10 @@ bench-a/
     layout.json.files      Files arrangement
     layout.json.diagnose   Diagnose arrangement
     ui.ini                 project zoom and selected perspective
+    models/<device>/telemetry/
+                           descriptor.bin and modbus.bin, kept at each
+                           connection (MB-1c): the Modbus map exports
+                           without the device; never in the device's folder
   files/                   space for user files
   imports/                 copies opened from outside the project
   devices/

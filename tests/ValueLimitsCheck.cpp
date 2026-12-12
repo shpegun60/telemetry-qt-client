@@ -8,7 +8,12 @@
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QTemporaryDir>
+#include <QtCore/QUrl>
 #include <QtCore/QThread>
 #include <QtGui/QGuiApplication>
 #include <QtQml/QJSValue>
@@ -17,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <utility>
 
 namespace {
 void settle(int milliseconds = 40)
@@ -379,6 +385,81 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
     device.cancelEdit();
     device.clearWatch();
     device.setAllowMutations(false);
+
+    // MB-1c: the emulated device publishes the Basic tree's Modbus map;
+    // Details says where a master reads a value, and Device > Export Modbus
+    // Map saves the whole device's map, as a workbook and as CSV.
+    check(await([&] { return device.modbusMapState() == QStringLiteral("known"); }),
+          QStringLiteral("Modbus: the emulated device's map is known (%1 %2)")
+              .arg(device.modbusMapState(), device.modbusMapProblem()));
+    const auto gainLine = device.modbusLine(QStringLiteral("device/Config.Gain"));
+    check(gainLine.startsWith(QStringLiteral("Holding 0x")) && gainLine.contains(QStringLiteral(" · FC 03/16 · f32 · range 0 to 10 V/V")),
+          QStringLiteral("Modbus: Gain's line names its holding pair and range (\"%1\")").arg(gainLine));
+    check(device.modbusLine(QStringLiteral("measure/Voltage")).startsWith(QStringLiteral("Input 0x")),
+          QStringLiteral("Modbus: a read-only Field is an input register (\"%1\")").arg(device.modbusLine(QStringLiteral("measure/Voltage"))));
+    auto* exportItem = root->findChild<QObject*>(QStringLiteral("exportModbusItem"));
+    check(exportItem && exportItem->property("enabled").toBool() &&
+              exportItem->property("text").toString() == QStringLiteral("Export &Modbus Map…"),
+          QStringLiteral("Modbus: Device > Export Modbus Map… is offered"));
+    auto* exporter = root->findChild<QObject*>(QStringLiteral("deviceModbusExport"));
+    QTemporaryDir exportDir;
+    const auto served = device.modbusValues(QString());
+    if (check(exporter && exportDir.isValid() && served > 0, QStringLiteral("Modbus: the export dialog is there (%1 values)").arg(served))) {
+        QMetaObject::invokeMethod(exporter, "exportTo", Q_ARG(QVariant, QString()));
+        settle(100);
+        const auto save = [&](const QString& format, const QString& name) {
+            exporter->setProperty("format", format);
+            QVariant result;
+            QMetaObject::invokeMethod(exporter, "save", Q_RETURN_ARG(QVariant, result),
+                                      Q_ARG(QVariant, QUrl::fromLocalFile(exportDir.filePath(name))));
+            QFile file(exportDir.filePath(name));
+            return std::make_pair(result.toMap(), file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+        };
+        const auto [workbook, workbookBytes] = save(QStringLiteral("xlsx"), QStringLiteral("device.xlsx"));
+        check(workbook.value(QStringLiteral("saved")).toBool() && workbook.value(QStringLiteral("values")).toInt() == served &&
+                  workbookBytes.startsWith("PK\x03\x04") && workbookBytes.contains("xl/worksheets/sheet1.xml"),
+              QStringLiteral("Modbus: the whole device saved as an Excel workbook (%1)").arg(workbook.value(QStringLiteral("error")).toString()));
+        const auto [table, tableBytes] = save(QStringLiteral("csv"), QStringLiteral("device.csv"));
+        const auto lines = QString::fromUtf8(tableBytes).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts);
+        check(table.value(QStringLiteral("saved")).toBool() && lines.size() == served + 1 &&
+                  lines.join(QLatin1Char('\n')).contains(QStringLiteral(",device/Config.Gain,Gain,f32,f32,1,2,read and write,V/V,0 to 10 V/V,1 V/V,")),
+              QStringLiteral("Modbus: the whole device saved as CSV, a row per value with Gain's unit, range and default"));
+        QMetaObject::invokeMethod(exporter, "close");
+        settle(100);
+        // Offline: the copy a project keeps - the descriptor and the map in the
+        // device's folder - is what Device > Export Modbus Map exports once
+        // the device is gone, through the same dialog.
+        auto& copy = app.deviceModelCopy();
+        const auto projectRoot = exportDir.path();
+        const auto bench = QDir(telemetry_client::DeviceModelCopy::modelsFolder(projectRoot)).filePath(QStringLiteral("Emulated device"));
+        check(copy.keep(projectRoot, QStringLiteral("Emulated device")).isEmpty() &&
+                  QFileInfo::exists(QDir(bench).filePath(QStringLiteral("telemetry/modbus.bin"))) &&
+                  QFileInfo::exists(QDir(bench).filePath(QStringLiteral("telemetry/descriptor.bin"))) &&
+                  !QFileInfo::exists(QDir(projectRoot).filePath(QStringLiteral("devices"))),
+              QStringLiteral("Modbus offline: the descriptor and the map are kept in the project's own folder, none under devices/"));
+        app.connection().disconnect();
+        check(await([&] { return !app.connection().ready(); }), QStringLiteral("Modbus offline: the device is gone"));
+        copy.findLatest(projectRoot);
+        check(copy.file().modbusMapState() == QStringLiteral("known") && copy.file().modbusValues(QString()) == served &&
+                  copy.file().deviceName() == QStringLiteral("Emulated device"),
+              QStringLiteral("Modbus offline: the kept map reads back, %1 values").arg(copy.file().modbusValues(QString())));
+        check(exportItem && exportItem->property("enabled").toBool() &&
+                  exportItem->property("text").toString() ==
+                      QStringLiteral("Export &Modbus Map of Emulated device (kept in the project)…"),
+              QStringLiteral("Modbus offline: Device > Export names the kept map (\"%1\")")
+                  .arg(exportItem ? exportItem->property("text").toString() : QString()));
+        QMetaObject::invokeMethod(exporter, "exportTo", Q_ARG(QVariant, QString()));
+        settle(100);
+        check(exporter->property("values").toInt() == served,
+              QStringLiteral("Modbus offline: the dialog counts the kept map's values"));
+        const auto [kept, keptBytes] = save(QStringLiteral("csv"), QStringLiteral("offline.csv"));
+        check(kept.value(QStringLiteral("saved")).toBool() &&
+                  QString::fromUtf8(keptBytes).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts).size() == served + 1,
+              QStringLiteral("Modbus offline: the kept map saved as CSV without the device (%1)")
+                  .arg(kept.value(QStringLiteral("error")).toString()));
+        QMetaObject::invokeMethod(exporter, "close");
+        settle(100);
+    }
 
     // Beside the window's own screenshot, which is taken after this returns.
     if (!screenshot.isEmpty()) {
