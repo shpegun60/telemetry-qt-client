@@ -63,6 +63,7 @@ public:
         bool readMany = true;       // off: neither ReadMany nor Batch (Basic model only)
         bool trace = false;         // print Encoded reply summaries to stdout
         bool paused = false;        // the simulated Counter does not advance
+        std::size_t pushFrameBytes = 0; // a push smaller than the device's own (checks); 0: whole
         QString configFile;         // opt-in persistence of device.Config
         QString deviceId;           // empty: one derived from this computer
         QString deviceName = QStringLiteral("Emulated device");

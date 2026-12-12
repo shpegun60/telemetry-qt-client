@@ -33,6 +33,10 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("watch-load"), QStringLiteral(
         "Serve the Watchlist load profile instead of the demo's: 1024 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
     options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
+    options.addOption({QStringLiteral("push-frame-bytes"),
+                       QStringLiteral("Push frames of at most this many bytes (at least 34), though subscribe.bin "
+                                      "still names every Field; for the Watchlist's checks"),
+                       QStringLiteral("bytes"), QStringLiteral("0")});
     options.addOption({QStringLiteral("trace-encoded"), QStringLiteral("Print bounded-test Encoded reply summaries to stdout")});
     options.addOption({QStringLiteral("config-file"), QStringLiteral("Opt in to explicit configuration persistence at this path"), QStringLiteral("path")});
     options.addOption({QStringLiteral("device-id"), QStringLiteral("The id its identity file gives (default: derived from this computer)"), QStringLiteral("id")});
@@ -89,6 +93,7 @@ int main(int argc, char** argv)
     settings.readMany = !noReadMany;
     settings.trace = options.isSet(QStringLiteral("trace-encoded"));
     settings.paused = options.isSet(QStringLiteral("pause"));
+    settings.pushFrameBytes = options.value(QStringLiteral("push-frame-bytes")).toULongLong();
     settings.configFile = options.value(QStringLiteral("config-file"));
     settings.deviceId = options.value(QStringLiteral("device-id"));
     settings.deviceName = options.value(QStringLiteral("device-name"));

@@ -107,6 +107,7 @@ bool DemoDevice::start(const Options& options)
     server->setTraceEnabled(options.trace);
     server->setBatchEnabled(options.batch);
     server->setReadManyEnabled(options.readMany);
+    server->setPushFrameBytes(options.pushFrameBytes);
     const auto id = options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
     const auto firmware = QCoreApplication::applicationVersion();
     if (!server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),
