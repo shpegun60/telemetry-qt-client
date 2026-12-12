@@ -29,6 +29,7 @@
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <Telemetry/UX/UndoScope.hpp>
+#include <Telemetry/UX/ColumnArrangement.hpp>
 #include <Telemetry/UX/Wording.hpp>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
@@ -433,6 +434,29 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
                    QSettings(ini, QSettings::IniFormat).value(QStringLiteral("view/protocolTerms")).toBool(),
                "Protocol terms is kept in the settings and read back");
         reloaded.setOn(false);
+    }
+    // CO-1: the columns the user arranged, kept beside the zoom and read back;
+    // Reset Columns is a step of the window's Undo.
+    {
+        auto* store = telemetry::ux::ColumnStore::instance();
+        const auto before = store->layouts();
+        QTemporaryDir folder;
+        const auto ini = folder.filePath(QStringLiteral("ui.ini"));
+        {
+            telemetry_client::ColumnSettings kept(ini);
+            store->setLayout(QStringLiteral("watchlist.list"),
+                             QVariantMap{{QStringLiteral("version"), 1},
+                                         {QStringLiteral("order"), QStringList{QStringLiteral("name"), QStringLiteral("type"), QStringLiteral("value")}}});
+        }
+        const bool written = QSettings(ini, QSettings::IniFormat).value(QStringLiteral("columns/layouts")).toString()
+                                 .contains(QStringLiteral("watchlist.list"));
+        store->setLayouts({});
+        telemetry_client::ColumnSettings reloaded(ini);
+        expect(written && store->layout(QStringLiteral("watchlist.list")).value(QStringLiteral("order")).toStringList().value(1) ==
+                              QStringLiteral("type") &&
+                   store->history() == &app.workspaceHistory(),
+               "The columns the user arranged are kept in the settings and read back; Reset Columns is the window's Undo");
+        store->setLayouts(before);
     }
     // LP-2: View > New Plot opens Plot 2, empty, beside the Plot; each Plot its
     // own curves on the shared readings; the Watchlist's Ctrl+P goes to the

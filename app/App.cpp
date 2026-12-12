@@ -29,6 +29,7 @@
 #include <QtQml/QQmlContext>
 #include <QtQuick/QQuickItem>
 #include <QtQuickControls2/QQuickStyle>
+#include <Telemetry/UX/ColumnArrangement.hpp>
 #include <Telemetry/UX/Wording.hpp>
 
 #include <algorithm>
@@ -281,6 +282,51 @@ public:
 };
 } // namespace
 
+namespace {
+// The arrangements as one JSON text: a nested map reads back the same from
+// every QSettings format.
+constexpr auto columnsKey = "columns/layouts";
+} // namespace
+
+ColumnSettings::ColumnSettings(const QString& settingsFile, QObject* parent)
+    : QObject(parent)
+{
+    connect(telemetry::ux::ColumnStore::instance(), &telemetry::ux::ColumnStore::layoutsChanged, this,
+            &ColumnSettings::save);
+    setStorage(settingsFile);
+}
+
+ColumnSettings::~ColumnSettings() = default;
+
+void ColumnSettings::setStorage(const QString& settingsFile)
+{
+    store_.reset();
+    if (!settingsFile.isEmpty())
+        store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
+    QVariantMap layouts;
+    if (store_) {
+        const auto document = QJsonDocument::fromJson(store_->value(QLatin1String(columnsKey)).toString().toUtf8());
+        if (document.isObject())
+            layouts = document.object().toVariantMap();
+    }
+    loading_ = true;
+    telemetry::ux::ColumnStore::instance()->setLayouts(layouts);
+    loading_ = false;
+}
+
+void ColumnSettings::save()
+{
+    if (loading_ || !store_)
+        return;
+    const auto layouts = telemetry::ux::ColumnStore::instance()->layouts();
+    if (layouts.isEmpty())
+        store_->remove(QLatin1String(columnsKey));
+    else
+        store_->setValue(QLatin1String(columnsKey),
+                         QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(layouts)).toJson(QJsonDocument::Compact)));
+    store_->sync();
+}
+
 Zoom::Zoom(const QString& settingsFile, QObject* parent)
     : QObject(parent)
 {
@@ -519,7 +565,8 @@ void prepareApplication()
 App::App(const Options& options)
     : options_(options), recent_(options.recentProjectsFile), noProjectLayout_(options.layoutFile),
       noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
-      zoom_(options.settingsFile), protocolTerms_(options.settingsFile), methods_(makeConnectionMethods(connection_))
+      zoom_(options.settingsFile), protocolTerms_(options.settingsFile), columns_(options.settingsFile),
+      methods_(makeConnectionMethods(connection_))
 {
     // Every item starts at the saved zoom; the window binds the rest.
     zoom_.apply();
@@ -530,8 +577,10 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    // The device's changes are steps of the workspace's history.
+    // The device's changes are steps of the workspace's history, and so is
+    // Reset Columns (CO-1).
     device_->setHistory(&workspaceHistory_);
+    telemetry::ux::ColumnStore::instance()->setHistory(&workspaceHistory_);
     // The "+" rows' words name the device ("Nothing on Bench R matches …")
     // instead of "this device", following a rename or another device.
     const auto nameDevice = [this] { device_->setDeviceName(connection_.deviceName()); };
@@ -584,6 +633,7 @@ App::App(const Options& options)
         history_.setStorage({});
         zoom_.setStorage(options_.settingsFile);
         protocolTerms_.setStorage(options_.settingsFile);
+        columns_.setStorage(options_.settingsFile);
     }
     projectPath_ = project_.rootPath();
     projectFiles_.setProjectRoot(projectPath_, project_.file());
@@ -658,6 +708,7 @@ App::App(const Options& options)
         history_.setStorage(project_.active() ? QString() : noProjectSettings_);
         zoom_.setStorage(settings);
         protocolTerms_.setStorage(settings);
+        columns_.setStorage(settings);
         (void)workspace_->setStorage(layout, settings);
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
