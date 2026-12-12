@@ -9,8 +9,9 @@
 //
 // The device declares what it accepts (VL-1), so the client shows a unit
 // beside a value, a range in the editor's hint and a refusal before
-// sending: measure's Voltage, Current and Power in V, A and W, Counter left
-// bare; device/Config's Gain and SamplePeriodMs with the ranges validConfig()
+// sending: measure's Voltage, Current and Power in V, A and W, Current held
+// to 0 to 10 A so a current set above it reads past its range (VL-3), Counter
+// left bare; device/Config's Gain and SamplePeriodMs with the ranges validConfig()
 // keeps and their defaults; demo/adc's rate in Hz with its mode's default.
 // MIT.
 #ifndef TELEMETRY_CLIENT_EMULATOR_BASIC_TREE_HPP
@@ -67,7 +68,7 @@ constexpr auto makeSignalsGroup(std::index_sequence<Index...>)
 
 inline constexpr auto measureGroup = telemetry::group(
     "measure", telemetry::field<&Device::readVoltage>("Voltage", state).unit("V"),
-    telemetry::field<&Device::readCurrent>("Current", state).unit("A"),
+    telemetry::field<&Device::readCurrent>("Current", state).unit("A").range(0, 10),
     telemetry::field<&Device::readPower>("Power", state).unit("W"),
     telemetry::field<&Device::readCounter>("Counter", state));
 inline constexpr auto deviceGroup =

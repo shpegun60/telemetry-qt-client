@@ -734,6 +734,13 @@ ApplicationWindow {
     }
     // The project's watched values waiting for a device and its unavailable
     // documents: each one grouped warning, and what changed when it ends.
+    // Watched values outside their device's range: one grouped warning,
+    // resolved once none has been out for 2 s (VL-3 V1).
+    RangeProblems {
+        id: rangeProblems
+        problems: window.problemsModel
+        provider: device
+    }
     ProjectProblems {
         id: projectProblems
         problems: window.problemsModel
@@ -781,6 +788,10 @@ ApplicationWindow {
             showDock(filesDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
+        } else if (key === rangeProblems.key) {
+            showDock(watchDock)
+            if (rangeProblems.beyond.length > 0)
+                Qt.callLater(function() { watchDock.revealPath(rangeProblems.beyond[0]) })
         }
     }
     function fixProblem(key) {

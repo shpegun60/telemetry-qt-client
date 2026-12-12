@@ -326,6 +326,82 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         window.grabWindow().save(list);
     }
 
+    // VL-3 V1: a reading past the device's own range is one grouped warning
+    // in Problems - raised at once, resolved only when none has been out for
+    // 2 s - and the row says "Above range". The emulator's Current is held
+    // to 0 to 10 A; 12 A is past it.
+    {
+        auto* problems = root->property("problemsModel").value<QObject*>();
+        auto* emulated = app.method(QStringLiteral("emulated"));
+        auto* peer = emulated ? emulated->property("device").value<QObject*>() : nullptr;
+        const auto has = [&] {
+            bool raised = false;
+            if (problems)
+                QMetaObject::invokeMethod(problems, "has", Q_RETURN_ARG(bool, raised), Q_ARG(QString, QStringLiteral("watch.range")));
+            return raised;
+        };
+        const auto problemText = [&] {
+            const auto model = qobject_cast<QAbstractItemModel*>(problems);
+            for (int at = 0; model && at < model->rowCount(); ++at) {
+                const auto index = model->index(at, 0);
+                if (index.data(model->roleNames().key("key", -1)).toString() == QStringLiteral("watch.range"))
+                    return index.data(model->roleNames().key("text", -1)).toString();
+            }
+            return QString();
+        };
+        check(problems && peer && !has(), QStringLiteral("nothing is out of range before Current is raised"));
+        device.addWatchPaths({QStringLiteral("measure/Current")});
+        device.startWatch();
+        int currentWatch = -1;
+        check(await([&] {
+                  for (int at = 0; watch && at < watch->rowCount(); ++at)
+                      if (watch->index(at, 0).data(watchRoleOf("name")).toString() == QStringLiteral("measure/Current"))
+                          currentWatch = at;
+                  return currentWatch >= 0 && watchText(currentWatch, "status") == QStringLiteral("Ok");
+              }),
+              QStringLiteral("measure/Current is watched and read"));
+        if (peer)
+            peer->setProperty("current", 12.0);
+        check(await([&] { return has() && watchText(currentWatch, "rangeStatus") == QStringLiteral("Above range"); }, 5000),
+              QStringLiteral("12 A raises \"watch.range\" and the row says Above range (\"%1\")").arg(problemText()));
+        check(problemText() == QStringLiteral("1 watched value is outside its device's range"),
+              QStringLiteral("the warning says how many in words: \"%1\"").arg(problemText()));
+        // What the row draws, not only what the model says: the Status word.
+        const auto drawn = [&] {
+            QStringList words;
+            const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
+                if (!item->isVisible())
+                    return;
+                if (item->objectName() == QStringLiteral("watchRowStatus") && seen(item))
+                    words << item->property("text").toString();
+                for (auto* child : item->childItems())
+                    walk(child);
+            };
+            walk(window.contentItem());
+            return words;
+        };
+        check(await([&] { return drawn().contains(QStringLiteral("Above range")); }, 3000),
+              QStringLiteral("the Watchlist row draws \"Above range\" (%1)").arg(drawn().join(QStringLiteral(", "))));
+        const auto paths = device.property("watchRangeBeyond").toStringList();
+        check(paths == QStringList{QStringLiteral("measure/Current")},
+              QStringLiteral("the provider names the value past its range (%1)").arg(paths.join(QStringLiteral(", "))));
+        if (!screenshot.isEmpty()) {
+            settle(500);
+            QString shot = screenshot;
+            shot.insert(shot.lastIndexOf(QLatin1Char('.')) < 0 ? shot.size() : shot.lastIndexOf(QLatin1Char('.')),
+                        QStringLiteral("-range-problem"));
+            window.grabWindow().save(shot);
+        }
+        if (peer)
+            peer->setProperty("current", 2.0);
+        check(await([&] { return device.property("watchRangeBeyond").toStringList().isEmpty(); }, 5000),
+              QStringLiteral("back at 2 A, nothing is past its range"));
+        settle(1000);
+        check(has(), QStringLiteral("the warning holds for 2 s after the reading is back"));
+        check(await([&] { return !has(); }, 5000), QStringLiteral("then it resolves"));
+        device.stopWatch();
+    }
+
     // The Plot: a watched value's unit for its chip and Measure row.
     auto* traces = device.watchTraces();
     QString voltageUnit;

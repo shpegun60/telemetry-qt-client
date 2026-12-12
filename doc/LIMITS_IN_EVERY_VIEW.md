@@ -1,7 +1,12 @@
 # VL-3: the device's limits made convenient wherever a value shows
 
-Designer's spec, 12 December 2026. Audit and proposal; nothing here is built
-yet. ROADMAP VL-3. The owner decided every recommendation of §12 the same day.
+Designer's spec, 12 December 2026. ROADMAP VL-3. The owner decided every
+recommendation of §12 the same day, and it was built the same day: VL-3a to
+VL-3g in telemetry-ux #192 and #193; VL-3h, R2 in the Batch pane, Problems'
+grouped warning (Q1) and a number typed with its unit (Q2) in telemetry-ux
+#195 and this repository. Still to come: the Plot's range lines with the
+Watchlist's Limits (§9, Q3) and units on Service responses after the SDK's
+lookup (§5.8, Q7). The audit below describes the state before it was built.
 
 Read from:
 - telemetry-ux at 1a230ff (VL-2, the step), on top of 777438a (UX-8).
