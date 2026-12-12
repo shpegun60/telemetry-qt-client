@@ -121,15 +121,29 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
     const auto gain = row(QStringLiteral("Gain")), period = row(QStringLiteral("SamplePeriodMs")),
                enabled = row(QStringLiteral("Enabled"));
     check(text(gain, "unit") == QStringLiteral("V/V") &&
-              text(gain, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · default 1"),
+              text(gain, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · step 0.5 · default 1"),
           QStringLiteral("Gain: unit V/V, \"%1\"").arg(text(gain, "limitsHint")));
     check(text(period, "unit") == QStringLiteral("ms") &&
-              text(period, "limitsHint") == QStringLiteral("Range 1 to 60000 ms · default 100"),
+              text(period, "limitsHint") == QStringLiteral("Range 1 to 60000 ms · step 10 · default 100"),
           QStringLiteral("SamplePeriodMs: unit ms, \"%1\"").arg(text(period, "limitsHint")));
     check(text(enabled, "unit").isEmpty() && text(enabled, "limitsHint") == QStringLiteral("Default true"),
           QStringLiteral("Enabled: no unit, \"%1\"").arg(text(enabled, "limitsHint")));
     check(gain.data(roleOf("beyond")).toInt() == 0 && text(gain, "beyondWords").isEmpty(),
           QStringLiteral("a value inside its range is not marked"));
+    // VL-2: the editors step by the device's step, held to the range.
+    const auto stepped = [&](const QModelIndex& index, const QString& from, int direction) {
+        QString result;
+        QMetaObject::invokeMethod(values, "limitsStepped", Q_RETURN_ARG(QString, result), Q_ARG(QModelIndex, index),
+                                  Q_ARG(QString, from), Q_ARG(int, direction));
+        return result;
+    };
+    check(stepped(gain, QStringLiteral("1"), 1) == QStringLiteral("1.5") &&
+              stepped(gain, QStringLiteral("9.8"), 1) == QStringLiteral("10") &&
+              stepped(period, QStringLiteral("100"), -1) == QStringLiteral("90") &&
+              stepped(period, QStringLiteral("5"), -1) == QStringLiteral("1") &&
+              stepped(enabled, QStringLiteral("true"), 1).isEmpty(),
+          QStringLiteral("Up and Down step Gain by 0.5 and SamplePeriodMs by 10, never past the range (\"%1\", \"%2\")")
+              .arg(stepped(gain, QStringLiteral("1"), 1), stepped(period, QStringLiteral("100"), -1)));
 
     // On screen: the units in their slots, starting at one x.
     settle(300);
@@ -272,9 +286,14 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
           QStringLiteral("Gain, Voltage and Counter are watched and read"));
     const auto watchText = [&](int at, const char* role) { return watch && at >= 0 ? watch->index(at, 0).data(watchRoleOf(role)).toString() : QString(); };
     check(watchText(gainWatch, "unit") == QStringLiteral("V/V") &&
-              watchText(gainWatch, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · default 1") &&
+              watchText(gainWatch, "limitsHint") == QStringLiteral("Range 0 to 10 V/V · step 0.5 · default 1") &&
               watchText(voltageWatch, "unit") == QStringLiteral("V") && watchText(gainWatch, "rangeStatus").isEmpty(),
           QStringLiteral("the Watchlist's rows carry the device's unit and range (\"%1\")").arg(watchText(gainWatch, "limitsHint")));
+    check(device.watchEditStep(gainWatch, QStringLiteral("2"), 1) == QStringLiteral("2.5") &&
+              device.watchEditStep(gainWatch, QStringLiteral("0.2"), -1) == QStringLiteral("0") &&
+              device.watchEditStep(voltageWatch, QStringLiteral("230"), 1).isEmpty(),
+          QStringLiteral("the Watchlist's editor steps Gain by 0.5 and leaves Voltage, which has no step (\"%1\")")
+              .arg(device.watchEditStep(gainWatch, QStringLiteral("2"), 1)));
     const auto preview = device.watchEditPreview(gainWatch, QStringLiteral("20"));
     check(preview.value(QStringLiteral("error")).toString() == QStringLiteral("Enter a number from 0 to 10 V/V."),
           QStringLiteral("20 typed into Gain's row is refused before any write: \"%1\"")
