@@ -1,5 +1,15 @@
 # Release notes
 
+## Unreleased
+
+- **Requests start at the device's defaults.** A Command's or Service's
+  arguments start at the defaults the device declares, and at zero where it
+  declares none, in Details and in the Batch. A request still at those values
+  is not an unsaved change: choosing another endpoint asks nothing.
+- **Watchlist marks keep their place.** The pushed and read-back marks sit in a
+  fixed slot at the left edge of the Value column, so the digits no longer move
+  when a mark appears or goes.
+
 ## 1.0.0 — 12 December 2026
 
 The first release of Telemetry Client: a desktop program for any device that

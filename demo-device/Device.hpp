@@ -19,7 +19,8 @@ struct Config {
     bool Enabled = true;
     std::uint32_t SamplePeriodMs = 100;
 };
-struct ScaleRequest { float value, factor; };
+// factor starts at 1: the default the device declares for it (BasicTree.hpp).
+struct ScaleRequest { float value = 0, factor = 1; };
 struct ScaleReply { float result; };
 struct EnableRequest { bool enabled; };
 // The nested demo branch, demo/adc (descriptor v3.1's group tree): an ADC
