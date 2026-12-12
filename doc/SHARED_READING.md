@@ -19,10 +19,21 @@ Two windows read the device on their own, through two seams in UX:
 | The Device tree's values (`EndpointPreviews`, Values: on) | `EndpointPreviewSource` | the rows on screen, by ReadMany or a Batch | while Values is on |
 
 The Plot draws the Watchlist's readings (`WatchTraces`), the Trend the recorded
-ones, Details reads once on Read. So a Field on screen in both the Watchlist
-and the Device tree is read twice, and a value the Plot should draw has to be a
+ones, Details reads once on Read. A value the Plot should draw has to be a
 Watchlist row first. The device keeps one push subscription per session, so a
 second window asking for its own would replace the first's.
+
+Some sharing is there already (found on 13 December 2026, after this design
+was written): the Device tree's previews skip a Field the Watchlist holds
+whole and show the Watchlist's readings of it (`EndpointPreviewSource.watched`,
+filled from the Watchlist's whole-Field keys in `QtConnectionBinding`, and
+`EndpointPreviews::ingest`). So the device is not asked twice for a Field
+both windows show whole. What is still read twice is a struct or array Field
+the Watchlist holds some values of - the Watchlist reads those values, the
+Device tree the whole Field - and the Device tree's previews then keep their
+own pace. This makes RD-1b smaller than §6 says, and leaves RD-1c - the Plot's
+own curves - as the part a user sees; the slices are to be weighed again
+before RD-1a is built.
 
 ## 2. The decision
 
