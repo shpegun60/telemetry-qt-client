@@ -74,7 +74,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 70 if mode == 'mixed' else 4
+        expected_checks = 72 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -88,10 +88,11 @@ def journey(emulator, client, output, mode):
         trace = [record for record in peer.records if record.get('encoded')]
         if mode == 'mixed':
             # The first Batch runs twice: again after its Service item's factor
-            # was set on the item (BA-4a). BA-5 adds a refused write and its
-            # resumed one, and the resumed run's Command; the stopped run's
-            # Command was never sent.
-            demand(native['writes'] == 5 and native['commands'] == 5 and native['services'] == 4,
+            # was set on the item (BA-4a). The second's write goes once its
+            # out-of-range Gain is brought in (VL-3b refuses the run before
+            # sending). BA-5 adds a refused Service and its resumed call, and
+            # the resumed run's Command; the stopped run's Command was never sent.
+            demand(native['writes'] == 3 and native['commands'] == 5 and native['services'] == 6,
                    'Unexpected mutation count or automatic replay')
             batches = [record for record in trace if record['operation'] == 6]
             demand(len(batches) == 11, 'Only the explicit Batch transfers may execute')
@@ -103,18 +104,18 @@ def journey(emulator, client, output, mode):
                    all((row['operation'], row['endpoint']) == (4, 2) and row['dispatch'] == row['endpointStatus'] == 0
                        for rows in seventy for row in rows),
                    'Seventy reads did not run as transfers of 32, 32 and 6')
-            # A write refused as item 40 (the eighth of transfer 2): the device
+            # A Service refused as item 40 (the eighth of transfer 2): the device
             # went on within the transfer, and transfer 3 was never sent.
             stopped = decoded[8:10]
             demand([len(rows) for rows in stopped] == [32, 32] and
-                   (stopped[1][7]['operation'], stopped[1][7]['endpoint']) == (1, 65536) and
+                   (stopped[1][7]['operation'], stopped[1][7]['endpoint']) == (3, 196608) and
                    stopped[1][7]['endpointStatus'] != 0 and
                    all(row['endpointStatus'] == 0 for index, row in enumerate(stopped[1]) if index != 7),
                    'The refused transfer did not stop the run before transfer 3')
-            # "Execute from item 40": items 40-70 in one fresh transfer, the write
-            # now taken and the Command of transfer 3 run.
+            # "Execute from item 40": items 40-70 in one fresh transfer, the
+            # Service now taken and the Command of transfer 3 run.
             resumed = decoded[10]
-            demand(len(resumed) == 31 and (resumed[0]['operation'], resumed[0]['endpoint']) == (1, 65536) and
+            demand(len(resumed) == 31 and (resumed[0]['operation'], resumed[0]['endpoint']) == (3, 196608) and
                    (resumed[26]['operation'], resumed[26]['endpoint']) == (2, 196609) and
                    all(row['dispatch'] == row['endpointStatus'] == 0 for row in resumed),
                    'Execute from item 40 did not run items 40-70 in order')
@@ -151,12 +152,12 @@ def journey(emulator, client, output, mode):
             demand([(row['operation'], row['endpoint']) for row in second] ==
                    [(1, 65536), (2, 196609), (3, 196608), (4, 2), (4, 65536)], 'Second Batch order changed')
             demand(all(row['dispatch'] == 0 for row in second) and
-                   [bool(row['endpointStatus']) for row in second] == [True, False, True, False, False],
+                   [bool(row['endpointStatus']) for row in second] == [False, False, True, False, False],
                    'Endpoint refusals must be independent from following successful steps')
             demand(second[0]['payload'] == second[1]['payload'] == second[2]['payload'] == b'' and
                    struct.unpack('<f', second[3]['payload'])[0] == 1150 and
                    struct.unpack('<f?I', second[4]['payload']) == (2.5, True, 100),
-                   'Refused Write modified Config or following operations were skipped')
+                   'The in-range Write did not hold Config, or following operations were skipped')
             singles = [record for record in trace if record['operation'] == 4]
             demand(len(singles) == 3 and all(record['endpoint'] == 65536 for record in singles),
                    'Only explicit Config reads may supplement Batch')

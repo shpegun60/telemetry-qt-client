@@ -162,17 +162,24 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.clearBatch() && readConfig(), "Next list starts from an explicit actual read");
     REQUIRE(member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "The item's Gain2.5 reached the device, not Details' draft3.5");
     REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
-            put("SamplePeriodMs", "100"), "Endpoint-refused Write set on its item");
+            put("SamplePeriodMs", "100"), "Out-of-range Write set on its item");
     REQUIRE(add("SetEnabled") && put("enabled", "true"), "Following Command added");
     REQUIRE(add("Scale") && put("value", "3.4028234663852886e38") && put("factor", "2"), "Endpoint-refused Service set on its item");
     REQUIRE(add("Power") && add("device/Config"), "Following scalar and Struct reads added");
+    // A value outside the range its device declares refuses the whole run
+    // before anything is sent, naming the item (VL-3b X1, the owner's answer
+    // of 12 December 2026): nothing executes, nothing is half done.
+    REQUIRE(!provider.executeBatch() && !provider.batchPending() && completions == 2 &&
+                provider.batchStatus().contains(QStringLiteral("item 1, Gain = 11")),
+            "An out-of-range item refuses the whole Batch before sending");
+    REQUIRE(provider.selectBatch(0) && put("Gain", "2.5"), "The item's Gain brought into its range");
     REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }), "Second Batch completes once");
-    REQUIRE(!facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
+    REQUIRE(facts(0).value("succeeded").toBool() && facts(1).value("executed").toBool() &&
             !facts(2).value("succeeded").toBool() && facts(3).value("succeeded").toBool() &&
             facts(4).value("succeeded").toBool(), "Endpoint refusal does not skip following steps");
-    REQUIRE(provider.selectBatch(3) && chosen->values()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "1150", "Read observes retained Config and following successful Command");
+    REQUIRE(provider.selectBatch(3) && chosen->values()->index(0, 0).data(ux::ValueModel::ValueRole).toString() == "1150", "Read observes the written Config and following successful Command");
     REQUIRE(provider.selectBatch(4) &&
-            member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Refused Write made no partial Config change");
+            member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "The in-range Write is what Config holds");
     // Preserve final results through a genuine transport retirement and new admission.
     connection.disconnect();
     REQUIRE(!provider.connected() && chosen->values()->rowCount() == 0 && chosen->responses()->rowCount() == 0 &&
@@ -286,13 +293,16 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 provider.batchStatus().contains(QStringLiteral(" · 70 of 70 done")),
             "Every item read, each transfer done with its time to the ms");
     shoot("batch-70-transfers");
-    // A refused write in transfer 2 (item 40) stops the run before transfer
-    // 3, whose items - a Command among them - are not sent; "Execute from
-    // item 40" goes on from the refused item in transfers made afresh.
+    // An item the device refuses in transfer 2 (item 40) stops the run before
+    // transfer 3, whose items - a Command among them - are not sent;
+    // "Execute from item 40" goes on from the refused item in transfers made
+    // afresh. A Service whose result overflows: a written value outside its
+    // declared range never leaves the client since VL-3b, so the device's own
+    // refusal is the one a range cannot say.
     REQUIRE(provider.clearBatch() && addReads(39) == 39,
-            "Thirty-nine reads before the write");
-    REQUIRE(add("device/Config") && chosen->setOperation(QStringLiteral("write")) && put("Gain", "11") && put("Enabled", "true") &&
-                put("SamplePeriodMs", "100"), "Item 40, a write the device refuses");
+            "Thirty-nine reads before the refused item");
+    REQUIRE(add("Scale") && put("value", "3.4028234663852886e38") && put("factor", "2"),
+            "Item 40, a Service the device refuses");
     REQUIRE(addReads(25) == 25 &&
                 add("SetEnabled") && put("enabled", "true") &&
                 addReads(4) == 4 &&
@@ -307,10 +317,10 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 await([&] { return provider.batchSelection() == 39; }),
             "Item 40 refused, the rest of transfer 2 ran, transfer 3 not sent, the refused item current");
     REQUIRE(provider.batchStatus() == QStringLiteral(
-                "Stopped after transfer 2 of 3: item 40, device/Config, refused its value · items 65-70 not sent"),
+                "Stopped after transfer 2 of 3: item 40, control/Scale, refused its request values · items 65-70 not sent"),
             "The status line says where it stopped and what was not sent");
     shoot("batch-refusal-transfer-2");
-    REQUIRE(provider.selectBatch(39) && put("Gain", "2.5"), "Item 40 set to a value the device takes");
+    REQUIRE(provider.selectBatch(39) && put("value", "2"), "Item 40 set to a request the device takes");
     REQUIRE(provider.executeBatchFrom(provider.batchResumeFrom() - 1) &&
                 await([&] { return completions == 8 && !provider.batchPending(); }),
             "Execute from item 40 runs items 40-70");
