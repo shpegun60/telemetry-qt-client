@@ -9,6 +9,10 @@ import com.kdab.dockwidgets 2.0 as KDDW
 KDDW.DockWidget {
     id: dock
     required property var host
+    // Problems' Go to (VL-3 V1): the watched value at path made current.
+    function revealPath(path) {
+        return watchPanel.revealPath(path)
+    }
     uniqueName: "telemetry.watch"
     title: dock.host.views.titleFor("watch")
     Rectangle {
@@ -16,6 +20,7 @@ KDDW.DockWidget {
         anchors.fill: parent
         color: Theme.surfaceWindow
         WatchlistPanel {
+            id: watchPanel
             visible: !connection.filesOnly
             anchors.fill: parent
             provider: device

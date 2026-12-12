@@ -68,6 +68,7 @@ set(client_module_qml
     qml/StatusProblems.qml
     qml/LogPanel.qml
     qml/ProjectProblems.qml
+    qml/RangeProblems.qml
     qml/ProblemsPanel.qml
     qml/PollingChip.qml
     qml/WriteToDevice.qml
@@ -174,6 +175,7 @@ source_group("QML\\Diagnostics" FILES
     qml/StatusProblems.qml
     qml/LogPanel.qml
     qml/ProjectProblems.qml
+    qml/RangeProblems.qml
     qml/ProblemsPanel.qml)
 source_group("QML\\Connection" FILES
     qml/connection/ConnectionController.qml
