@@ -404,7 +404,8 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(device.start(options) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()),
             "a device whose Descriptor changed is connected explicitly");
     REQUIRE(await([&] { return session.ready() && provider->watchCount() == 4 && bound(0) && bound(1) &&
-                session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }) &&
+                session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading &&
+                session.modbusMapState() != telemetry::integration::qt::ConnectionSession::ModbusMapState::Reading; }) &&
             !bound(2) && !bound(3) && held(state.capture()) == held(remembered) && state.unresolved().size() == 1,
             "changed schema rebinds available names and keeps the missing Signals row without numeric fallback");
     REQUIRE(provider->watchIndividual() && !provider->watchActive(),

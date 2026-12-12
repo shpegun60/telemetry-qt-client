@@ -24,7 +24,8 @@ target_link_libraries(telemetry_demo_device PUBLIC
     Qt6::Network
     Telemetry::core
     Telemetry::tcp_encoded_profile
-    Telemetry::resource_adapter)
+    Telemetry::resource_adapter
+    Telemetry::modbus_server)
 target_compile_definitions(telemetry_demo_device PRIVATE QT_NO_KEYWORDS)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device PRIVATE -Wall -Wextra -Wpedantic)

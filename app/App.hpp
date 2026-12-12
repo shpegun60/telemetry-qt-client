@@ -8,6 +8,7 @@
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/EventLog.hpp>
 #include <Telemetry/UX/FileContent.hpp>
+#include <Telemetry/UX/ModbusMapFile.hpp>
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
@@ -142,6 +143,36 @@ private:
     std::unique_ptr<QSettings> store_;
 };
 
+// The project's copy of what a connection read about the device (MB-1c): its
+// descriptor and its Modbus map, kept in the project's own folder as
+// .telemetry/models/<device>/telemetry/descriptor.bin and modbus.bin, so
+// Device > Export Modbus Map works without the device. Never in the device's
+// folder under devices/: a file there is the user's copy, with its own state
+// and marks. map is that copy read back, answering as the provider does for
+// ModbusExportDialog.
+class DeviceModelCopy final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QObject* map READ map CONSTANT)
+public:
+    explicit DeviceModelCopy(telemetry::integration::qt::ConnectionSession* connection, QObject* parent = nullptr);
+    QObject* map() { return &map_; }
+    telemetry::ux::ModbusMapFile& file() { return map_; }
+    // Writes the connected device's descriptor under the project at
+    // projectRoot, in the copy named deviceName, and its Modbus map when the
+    // connection has read it (an old copy removed when the device publishes
+    // none; left alone while the map is being read or cannot be). Empty when
+    // kept; otherwise why not.
+    Q_INVOKABLE QString keep(const QString& projectRoot, const QString& deviceName);
+    // Points map at the newest kept map under the project at projectRoot;
+    // none, or no project, leaves it empty.
+    Q_INVOKABLE void findLatest(const QString& projectRoot);
+    // Where the copies are kept under a project.
+    static QString modelsFolder(const QString& projectRoot);
+private:
+    telemetry::integration::qt::ConnectionSession* connection_;
+    telemetry::ux::ModbusMapFile map_;
+};
+
 struct Options {
     // A connection to select at start instead of the last one: a method id and
     // its settings. Selecting never connects; connectAtStart does.
@@ -206,6 +237,7 @@ public:
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
+    DeviceModelCopy& deviceModelCopy() { return deviceModelCopy_; }
     telemetry::ux::LogModel& eventLog() { return log_; }
     telemetry::ux::ProblemsModel& problems() { return problems_; }
     // The method with this id, or null when the build has none.
@@ -245,6 +277,8 @@ private:
     telemetry::ux::DeviceFileTransfers transfers_{&connection_};
     // The files open in the Viewer, each with its content.
     telemetry::ux::OpenFiles openFiles_;
+    // The project's copy of the device's descriptor and Modbus map (MB-1c).
+    DeviceModelCopy deviceModelCopy_{&connection_};
     std::unique_ptr<ProjectPresentation> projectPresentation_;
     // The Log - every event, newest first - as the Log dock shows it, and
     // Problems - what is wrong now - which tells the Log of each new one.

@@ -140,7 +140,7 @@ def main() -> int:
             [checks, '--keyboard-walk-check']),
         run('Kinds: every kind glyph in every window sits on a row that says its kind - group, Command, Service, Field',
             [checks, '--kind-words-check']),
-        run('Value limits: the device\'s units, ranges and defaults in Details - the unit slot, the range line, the header',
+        run('Value limits and the Modbus map: the device\'s units, ranges and defaults in Details - the unit slot, the range line, the header; where a master reads each value, exported',
             [checks, '--value-limits-check', '--screenshot', output / 'value-limits.png']),
         run('Endpoint selection: real TCP, independent input ownership and refusal',
             [checks, '--endpoint-selection-check']),

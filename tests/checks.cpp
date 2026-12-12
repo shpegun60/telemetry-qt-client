@@ -3111,6 +3111,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Device"),
                 QStringLiteral("&Read all now"), QStringLiteral("&Start polling"),
                 QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
+                QStringLiteral("Export &Modbus Map (none kept in the project)"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
                 QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
             if (menus != expectedMenus)

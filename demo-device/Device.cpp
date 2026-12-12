@@ -5,6 +5,7 @@
 #include <integration/telemetry/v3/ValuesFile.hpp>
 #include <telemetry/Telemetry.hpp>
 #include <telemetry/descriptor/Descriptor.hpp>
+#include <integration/modbus/Server.hpp>
 #include <integration/tcp/Server.hpp>
 #include <resource/BytesFile.hpp>
 #include <resource/FileSystem.hpp>
@@ -290,6 +291,25 @@ resource::FileEntry valuesFile()
         return profile->values;
     return state.configStore ? resource::file("/telemetry/values.bin", persistentExtendedValues)
                              : resource::file("/telemetry/values.bin", extendedValues);
+}
+// The Basic tree's Modbus map (MB-1c), laid out automatically from its Model,
+// as a device built with one serves it; Rich and Large publish none, and an
+// empty file is no map. Telemetry never speaks Modbus: the client shows and
+// exports the map.
+namespace {
+constexpr auto extendedMap = telemetry::modbus::map<extendedModel>();
+constexpr auto persistentExtendedMap = telemetry::modbus::map<persistentExtendedModel>();
+telemetry::modbus::Server<extendedMap> extendedModbus;
+telemetry::modbus::Server<persistentExtendedMap> persistentExtendedModbus;
+const std::array<std::byte, 0> noMap{};
+const resource::BytesFile emptyModbus{noMap};
+} // namespace
+resource::FileEntry modbusFile()
+{
+    if (served())
+        return resource::file("/telemetry/modbus.bin", emptyModbus);
+    return state.configStore ? resource::file("/telemetry/modbus.bin", persistentExtendedModbus.file())
+                             : resource::file("/telemetry/modbus.bin", extendedModbus.file());
 }
 Device& device() noexcept { return state; }
 void setProfileOverride(const ProfileOverride* profile) noexcept { standIn = profile; }
