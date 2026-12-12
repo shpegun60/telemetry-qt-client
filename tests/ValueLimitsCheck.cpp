@@ -348,6 +348,35 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
           QStringLiteral("the Device tree's demo Gain: \"%1\"").arg(hintOf(QStringLiteral("demo/adc/channel1/Gain"))));
     check(hintOf(QStringLiteral("measure/Counter")).isEmpty() && unitOf(QStringLiteral("measure/Counter")).isEmpty(),
           QStringLiteral("the Device tree's Counter says nothing it was not told"));
+
+    // VL-3 (the designer's spec, doc/LIMITS_IN_EVERY_VIEW.md): every path that
+    // sends a value holds it to the device's range; a value's properties; a
+    // branch reset to its defaults.
+    device.setAllowMutations(true);
+    const auto refusedAdd = device.addBatchPaths({QStringLiteral("device/Config Gain=20")});
+    check(refusedAdd.value(QStringLiteral("added")).toInt() == 0 && device.batchCount() == 0 &&
+              refusedAdd.value(QStringLiteral("message")).toString().contains(QStringLiteral("Gain takes 0 to 10 V/V, not 20.")),
+          QStringLiteral("the Batch's \"+\" row refuses Gain=20 in the range's words, nothing added (\"%1\")")
+              .arg(refusedAdd.value(QStringLiteral("message")).toString()));
+    check(!device.writeWatch(gainWatch, QStringLiteral("20")) &&
+              device.watchWriteOutcome().contains(QStringLiteral("Not written: device/Config.Gain = 20. Enter a number from 0 to 10 V/V.")),
+          QStringLiteral("the Watchlist's write of 20 to Gain is refused before anything is sent (\"%1\")").arg(device.watchWriteOutcome()));
+    const auto properties = device.valueProperties(QStringLiteral("device/Config.Gain"));
+    check(properties.value(QStringLiteral("range")).toString() == QStringLiteral("0 to 10 V/V") &&
+              properties.value(QStringLiteral("step")).toString() == QStringLiteral("0.5 V/V") &&
+              properties.value(QStringLiteral("defaultWords")).toString() == QStringLiteral("1 V/V"),
+          QStringLiteral("Gain's properties: range, step and default as the device declares them"));
+    check(choose(QStringLiteral("device/Config")), QStringLiteral("device/Config is read for the branch reset"));
+    const auto before = device.defaultsUnder(QString());
+    check(before.value(QStringLiteral("declared")).toInt() == 3,
+          QStringLiteral("Config's root declares 3 defaults (%1)").arg(before.value(QStringLiteral("declared")).toInt()));
+    check(device.setScalarText(row(QStringLiteral("Gain")), QStringLiteral("2")) &&
+              device.defaultsUnder(QString()).value(QStringLiteral("differing")).toInt() == before.value(QStringLiteral("differing")).toInt() + 1,
+          QStringLiteral("Gain set to 2 in the draft differs from its default"));
+    check(device.resetDefaultsUnder(QString()) >= 1 && text(row(QStringLiteral("Gain")), "editorText") == QStringLiteral("1") &&
+              device.defaultsUnder(QString()).value(QStringLiteral("differing")).toInt() == 0,
+          QStringLiteral("\"Reset values to their defaults\" puts Gain back to 1 in the draft"));
+    device.cancelEdit();
     device.clearWatch();
     device.setAllowMutations(false);
 
