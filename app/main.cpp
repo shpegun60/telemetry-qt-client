@@ -12,7 +12,7 @@ int main(int argc, char** argv)
     QGuiApplication application(argc, argv);
     application.setOrganizationName(QStringLiteral("Telemetry"));
     application.setApplicationName(QStringLiteral("Telemetry Client"));
-    application.setApplicationVersion(QStringLiteral("1.0"));
+    application.setApplicationVersion(QStringLiteral(TELEMETRY_CLIENT_VERSION));
     QCommandLineParser arguments;
     arguments.setApplicationDescription(QStringLiteral("Connect to a Telemetry device and watch, read and change its values"));
     arguments.addHelpOption();
