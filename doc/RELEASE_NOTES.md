@@ -6,6 +6,10 @@
   arguments start at the defaults the device declares, and at zero where it
   declares none, in Details and in the Batch. A request still at those values
   is not an unsaved change: choosing another endpoint asks nothing.
+- **A device's step.** A value whose device declares a step shows it in its
+  range line ("Range 0 to 10 V/V · step 0.5 · default 1"). Up, Down and the
+  wheel in an open editor move the value by that step, held to the range;
+  nothing is sent until the value is kept.
 - **Watchlist marks keep their place.** The pushed and read-back marks sit in a
   fixed slot at the left edge of the Value column, so the digits no longer move
   when a mark appears or goes.
