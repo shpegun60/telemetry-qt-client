@@ -3,8 +3,9 @@
 Designer's spec, 12 December 2026. ROADMAP CO-1. The owner, the same day, on a
 screenshot of the Watchlist whose Value, Type and rw columns sit together right
 of a wide Name: "maybe make it everywhere so the columns can be moved?" - and,
-later that day, "do everything but the dashboard for now". Not built yet; the
-slices are in §9.
+later that day, "do everything but the dashboard for now". CO-1a (the model,
+the header, the Watchlist) is built in telemetry-ux; CO-1b and CO-1c follow
+(§9). Where building changed this spec, the text says so ("built:").
 
 Read from:
 - telemetry-ux at f14125a (SUB-1 push fit) with dt1/grid (DT-1, the value grid).
@@ -84,7 +85,9 @@ remove) and a leading swatch or number (Plot › Measure's swatch, the Batch lis
 not the project's data: a colleague opening the project keeps their own. One
 layout per panel kind - the Watchlist's List and Tree each have their own, the
 Viewer one per codec. Recorded as **Q2** because the ROADMAP asked; the default
-stands unless the owner says otherwise.
+stands unless the owner says otherwise. Built: kept beside the zoom, in the
+project's `.telemetry/ui.ini` (this computer's state, never the `.tproj`
+document) or, without a project, in the client's own settings.
 
 ## 3. The gestures [qt-ui-design §1 affordance, Jakob's law]
 
@@ -92,7 +95,7 @@ They are the gestures of every desktop table, so nothing needs teaching.
 
 | Gesture | What happens |
 | --- | --- |
-| Point at the gap between two titles | the cursor becomes the horizontal resize cursor; a 1 px divider shows the full height of the header (`Theme.borderStrong`) |
+| Point at the gap between two titles | the cursor becomes the horizontal resize cursor; a 1 px divider shows the full height of the header (`Theme.outline`) |
 | Drag that gap | the column on its left takes the width; a 1 px guide (`Theme.accent`) runs down through the rows while dragging, so the edge shows against the content |
 | Double-click that gap | the column on its left goes back to automatic: it fits what it shows, as before |
 | Drag a title more than 6 px sideways | the title lifts (raised surface, 1 px border) and follows the pointer along the header; a 2 px `Theme.accent` caret marks the gap it will drop into |
@@ -120,9 +123,11 @@ They are the gestures of every desktop table, so nothing needs teaching.
   column (Status as a glyph, rw) cannot be resized.
 - **A panel narrower than its columns.** Automatic columns give way first, by
   today's rules (Name to its floor, Type to its short form, Status to its glyph,
-  rw goes). Columns the user sized keep their width. If that is still too wide,
-  the table scrolls sideways and a horizontal scroll bar shows; nothing is
-  squeezed under its least width.
+  rw goes). Columns the user sized keep their width. Built: no sideways
+  scrolling; instead a column the user sized never takes more than 60 % of the
+  panel, so a dock made narrower keeps room for its names, and a width given to
+  Name is its cap - Name still gives way first. Nothing is squeezed under its
+  least width.
 - **Hidden.** A column the user hid is gone at every width; one the user showed
   from the menu stays at every width (the table scrolls when it must). A column
   nobody chose keeps today's automatic coming and going.
@@ -173,16 +178,17 @@ title:
   it; Alt+Left or Right resizes it; Shift+F10 for more."
 - After a move or a resize from the keyboard: `Accessible.announce("Type moved to
   column 2")`, "Type 11 characters wide", "Columns reset".
-- The divider's tooltip on a first hover of the session: "Drag to resize.
-  Double-click to fit." It does not come back.
+- The divider's tooltip after the usual delay: "Drag to resize. Double-click to
+  fit." (Built so; the once-a-session variant was not worth a stored flag.)
 - Colour is never the only cue: the caret is also a gap the titles open around
   (4 px), and the focused title has its ring.
 
 ## 8. The model [D2]
 
-In telemetry-ux, beside the panels:
+In telemetry-ux, beside the panels (built under these names in CO-1a):
 
-- **`ColumnLayout`** (C++, `QML_ELEMENT`): one per panel.
+- **`ColumnArrangement`** (C++, `QML_ELEMENT`; `ColumnLayout` would clash with
+  Qt Quick Layouts' type of that name): one per panel.
   - The panel declares its columns: `id`, `title`, `kind` (`name`, `text`,
     `number`, `glyph`, `action`), `anchored`, `optional`, `shownByDefault`.
   - The user's state: `order` (ids), `widths` (id to ems; absent means automatic),
@@ -191,9 +197,10 @@ In telemetry-ux, beside the panels:
     `reset()`; `widthOf(id)` (pixels, or -1 for automatic), `visibleOrder()`.
   - `state()` and `restore(map)` as a QVariantMap with a `version`; an id the
     panel no longer has is dropped, a new one takes its default place.
-- **`ColumnHeader.qml`**: draws a header row from the layout and the x and width
-  the panel resolved for each column; takes every gesture of §3, the menu of §5
-  and the keys of §6.
+- **`ColumnHeader.qml`**: the gestures of §3, the menu of §5 and the keys of §6,
+  laid over the titles the panel draws itself (they carry a panel's own
+  sorting and tooltips), from the x and width the panel resolved for each
+  column.
 - **`ColumnStore`**: the host hands UX a place to keep a layout by key
   (`watchlist.list`, `watchlist.tree`, `deviceTree`, `details`, `batch.item`,
   `batch.list`, `viewer.<codec>`, `files`, `plot.measure`). The client keeps it
