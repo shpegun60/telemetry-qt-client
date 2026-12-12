@@ -1,0 +1,88 @@
+# Release notes
+
+## 1.0.0 — 12 December 2026
+
+The first release of Telemetry Client: a desktop program for any device that
+speaks the Telemetry protocol. It needs nothing generated for the device:
+everything it shows comes from the descriptor the device serves at connection.
+
+### What it does
+
+- **Connect.** You can use a TCP device, a serial device (on the same
+  `session.bin` profile as TCP), or the built-in emulated device, which needs no
+  hardware. The start card offers the last projects and connections.
+- **Find.** The Device tree shows the device's groups, Fields, Commands and
+  Services, with a kind glyph and kind word on every row, find by name, path or
+  type, and live values on request. Details shows any endpoint, with its ID,
+  path and a copy of its request.
+- **Watch.** The Watchlist holds up to 8192 values. They are polled in portions
+  or pushed by the device. The Watchlist has List and Tree views,
+  Original/Dec/Hex forms, user limits, saved parameter sets, and Min, Max,
+  Mean, Age, Range and Default columns.
+- **Plot and record.** The Plot draws watched values live and can measure
+  them, and up to five Plots can be open at once. While a project is open,
+  every watched value is recorded into it, and the Trend reads those
+  recordings back without a device.
+- **Change.** You can write a Field from Details or the Watchlist, run a
+  Command or call a Service. A Batch runs many operations, using Mixed Batch
+  where the device supports it. Undo and Redo cover the edits that are not yet
+  sent. Changes are off until you allow them.
+- **Files.** You can browse, download, upload and view the device's own files.
+  The Viewer reads `descriptor.bin`, `values.bin`, JSON and text files, and
+  shows any other file in hex.
+- **Projects.** A project is one `.tproj` file. It keeps its connections,
+  layout, Watchlist, Plots, recordings and the device files you took.
+- **The window.** Panes dock, tab, float and come back. There are
+  perspectives, a command palette, zoom from 80 to 200 %, and compact density.
+
+### New since the last internal build
+
+- **The device's units, ranges and defaults (VL-1).**
+  - Details, the Batch and the Watchlist show a unit beside each value.
+  - While you type a value, the range and default show under it.
+  - A number outside the device's range is refused before anything is sent.
+  - Reset to default is in Details and the Batch. Write the default is in the
+    Watchlist.
+  - A reading the device reports outside its own range is marked in the
+    warning colour, with a glyph and words.
+  - The Device tree, the Viewer and the Plot carry the units too.
+- **Contrast and keyboard (S4-E).**
+  - Every text the window draws meets WCAG 2.2 contrast in every state, and the
+    checks measure this on screen.
+  - The keyboard walk now also runs with every pane open.
+  - Keyboard focus on a flat button shows the focus ring.
+  - The Problems list and Details' tables now have names a screen reader says.
+- **Kinds in words (NT-1).** Every row that shows a kind glyph also says its
+  kind (group, Command, Service, Field, member, element), in Details, the
+  Watchlist, the Batch, the Device tree and the Viewer.
+
+### Build
+
+- Qt 6.12 desktop with MinGW 15.1.0 64-bit (or a matching compiler), CMake and
+  Ninja; see the [README](../README.md).
+- The libraries are git submodules at fixed revisions: telemetry-sdk and
+  telemetry-ux in `third-party/`. CMake builds them with the program.
+- `tests/run_all.py` is the release gate. It drives the real window against
+  the emulated device and against real TCP and serial peers.
+
+### Left for later
+
+Each of these items has a row in [ROADMAP.md](ROADMAP.md):
+
+- **A screen reader on the real desktop (S4-E).** Checking with NVDA or Narrator
+  is the owner's own check. The keyboard walk and the contrast are automated.
+- **Data that stopped arriving while builds ran (NF-1).** This was seen once and
+  is still being observed.
+- **A Command's confirmation, time and decimals from the descriptor (S4-D).**
+  This waits for a descriptor convention.
+- **The UART device server on the NUCLEO board (SDK #90).** This needs the
+  board connected.
+- **Units in recordings, and requests starting at the declared defaults
+  (VL-1).** The Plot's shared axis title also waits.
+- **"Live, not committed" with Commit and Revert (S6-B, S6-C), and opening a
+  `.tproj` by a double-click (PF-1e).** Both were moved out of 1.0 on
+  12 December 2026.
+- **The Modbus map (MB-1).** It is decided but not built. The client will only
+  read the device's `modbus.bin` and export it, and will never speak Modbus
+  itself.
+- **Light and dark theme packs (TH-1).** These are deferred.

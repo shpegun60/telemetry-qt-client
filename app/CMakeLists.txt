@@ -199,5 +199,7 @@ endif()
 
 qt_add_executable(telemetry-qt-client main.cpp)
 set_target_properties(telemetry-qt-client PROPERTIES FOLDER "Application")
+# The one place the version is written: --version and About show it.
+target_compile_definitions(telemetry-qt-client PRIVATE TELEMETRY_CLIENT_VERSION="${PROJECT_VERSION}")
 target_link_libraries(telemetry-qt-client PRIVATE telemetry_qt_client_app)
 qt_import_qml_plugins(telemetry-qt-client)

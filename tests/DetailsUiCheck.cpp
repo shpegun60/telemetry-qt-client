@@ -334,7 +334,8 @@ int main(int argc, char** argv)
                 window->resize(width, 480); QTest::qWait(70);
                 auto* endpointTree = item(treePanel, QStringLiteral("endpointTree"));
                 const auto voltage = item(endpointTree, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
-                CHECK(voltage && voltage->property("shownValue").toString() == QStringLiteral("230"),
+                // With the unit the device declares for it (VL-1).
+                CHECK(voltage && voltage->property("shownValue").toString() == QStringLiteral("230 V"),
                       "Actual cached Field value is retained across Device table widths");
                 CHECK(peer.commands() == 0 && peer.services() == 0, "Device previews never execute Command or Service");
                 // Columns give way instead of scrolling: Access first, then Type.

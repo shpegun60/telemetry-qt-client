@@ -281,10 +281,14 @@ int main(int argc, char** argv)
     QCoreApplication::processEvents();
     check(history.capture() == savedState, "Closing the window leaves the Trend's state intact");
     RecordedTraces reopened(&project);
+    // The restore is asynchronous and its parts land in turn: waited for as
+    // a whole, not compared once the curves are back (it failed 1 run in 6).
     check(reopened.restore(savedState) &&
-              checks::waitHistory([&] { return !reopened.busy() && !reopened.loading() && reopened.watchTraces().plotted().size() == 3; }) &&
-              reopened.capture() == savedState && reopened.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 &&
-              !reopened.fromStart(),
+              checks::waitHistory([&] {
+                  return !reopened.busy() && !reopened.loading() && reopened.watchTraces().plotted().size() == 3 &&
+                         reopened.capture() == savedState &&
+                         reopened.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 && !reopened.fromStart();
+              }),
           "The saved Trend restores from the recording after the window closes");
     check(warnings.count() == 0, "No Qt, QML or SQL warning");
     QFile receipt(prefix + QStringLiteral(".json"));
