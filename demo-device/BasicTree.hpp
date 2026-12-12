@@ -32,6 +32,12 @@ struct telemetry::reflection::TypeReflection<emulator::Config> {
         telemetry::range("Gain", 0, 10), telemetry::unit("Gain", "V/V"), telemetry::range("SamplePeriodMs", 1, 60000),
         telemetry::unit("SamplePeriodMs", "ms"), telemetry::defaults());
 };
+// control/Scale's request: factor defaults to 1, so a call made at once
+// scales by nothing rather than to zero.
+template<>
+struct telemetry::reflection::TypeReflection<emulator::ScaleRequest> {
+    static constexpr auto limits = telemetry::memberLimits(telemetry::defaults("factor"));
+};
 template<>
 struct telemetry::reflection::TypeReflection<emulator::adc::Config> {
     static constexpr auto limits = telemetry::memberLimits(

@@ -156,6 +156,27 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         aligned = aligned && std::abs(item->mapToScene(QPointF(0, 0)).x() - units.front()->mapToScene(QPointF(0, 0)).x()) < 0.5;
     check(aligned, QStringLiteral("the units of one table start at one x"));
 
+    // A request starts at the device's defaults, zero elsewhere (UX-8).
+    // A Service is selected, not read: its request is what Details shows.
+    check(device.selectEndpoint(find({}, QStringLiteral("control/Scale"))), QStringLiteral("control/Scale is selected in Details"));
+    settle(200);
+    check(text(row(QStringLiteral("factor")), "editorText") == QStringLiteral("1") &&
+              text(row(QStringLiteral("value")), "editorText") == QStringLiteral("0"),
+          QStringLiteral("Scale's request starts at factor 1, its default, and value 0 (\"%1\", \"%2\")")
+              .arg(text(row(QStringLiteral("factor")), "editorText"), text(row(QStringLiteral("value")), "editorText")));
+    // The Batch takes items while changes are allowed.
+    device.setAllowMutations(true);
+    const auto scaled = device.addBatchPaths({QStringLiteral("control/Scale")});
+    if (scaled.value(QStringLiteral("items")).toList().isEmpty())
+        std::printf("  addBatchPaths: %s\n", qPrintable(scaled.value(QStringLiteral("message")).toString()));
+    const auto items = scaled.value(QStringLiteral("items")).toList();
+    const auto what = items.isEmpty() ? QString() : items.front().toMap().value(QStringLiteral("what")).toString();
+    check(what == QStringLiteral("control/Scale, with value 0 and factor 1"),
+          QStringLiteral("the Batch's Scale item starts at the defaults too (\"%1\")").arg(what));
+    device.clearBatch();
+    device.setAllowMutations(false);
+    check(choose(QStringLiteral("device/Config")), QStringLiteral("device/Config is read in Details again"));
+
     // A value past the range is refused before anything is sent, in the
     // device's words; Reset to default puts the default into the draft.
     device.setAllowMutations(true);
