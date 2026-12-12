@@ -112,6 +112,28 @@ A window holds one interest and changes it as it changes:
 
 A dashboard (DB-1) becomes one more interest when the owner settles it.
 
+### 6a. The slices weighed again (13 December 2026)
+
+With the sharing of §1 in place, moving the planner out of `DynamicWatchlist`
+(RD-1a as written) changes nothing a user or the device sees, and it is the
+riskiest step: the Watchlist's reads, pushes and pace are some 1,500 lines
+of one class. The order becomes:
+
+1. **RD-1a (was RD-1c): the Plot's own curves.** The provider gets a second
+   `DynamicWatchlist` over the same `WatchlistSource`, its rows the plotted
+   values the Watchlist does not hold, with push off (the device's one push
+   subscription stays the Watchlist's) and polling at the Watchlist's interval
+   while the Plot is shown. Its frames feed the Plot's traces as the
+   Watchlist's do. A value added to the Watchlist leaves the Plot's own rows,
+   one taken out of the Watchlist but still plotted joins them, so no value is
+   read by both. The Plot's "+ Value" and a drop on the Plot then plot without
+   adding Watchlist rows; Add to Watchlist stays one step away.
+2. **RD-1b: a struct's values read once.** The Device tree's preview of a
+   struct or array Field the Watchlist holds values of is built from those
+   values when they cover the Field, else read as now.
+3. **RD-1c: one planner**, the original RD-1a, only if a third reader (the
+   dashboard) needs it.
+
 ## 7. Open, for the owner
 
 None blocks RD-1a. Two points only matter from RD-1b:
