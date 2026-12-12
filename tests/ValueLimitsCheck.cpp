@@ -473,6 +473,16 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
           QStringLiteral("Modbus: Gain's line names its holding pair and range (\"%1\")").arg(gainLine));
     check(device.modbusLine(QStringLiteral("measure/Voltage")).startsWith(QStringLiteral("Input 0x")),
           QStringLiteral("Modbus: a read-only Field is an input register (\"%1\")").arg(device.modbusLine(QStringLiteral("measure/Voltage"))));
+    // MB-1d: a Command and a Service where a master calls them - their
+    // holding registers with the call number, then their input registers
+    // with the status.
+    const auto enableLine = device.modbusLine(QStringLiteral("control/SetEnabled"));
+    check(enableLine.startsWith(QStringLiteral("Holding 0x")) && enableLine.contains(QStringLiteral("call number")) &&
+              enableLine.contains(QStringLiteral("; Input 0x")) && enableLine.contains(QStringLiteral("status")),
+          QStringLiteral("Modbus: a Command's line names its call number and its status (\"%1\")").arg(enableLine));
+    const auto scaleLine = device.modbusLine(QStringLiteral("control/Scale"));
+    check(scaleLine.contains(QStringLiteral("FC 03/16 · call number 0x")) && scaleLine.contains(QStringLiteral("FC 04 · status 0x")),
+          QStringLiteral("Modbus: a Service's line names its call number and its status (\"%1\")").arg(scaleLine));
     auto* exportItem = root->findChild<QObject*>(QStringLiteral("exportModbusItem"));
     check(exportItem && exportItem->property("enabled").toBool() &&
               exportItem->property("text").toString() == QStringLiteral("Export &Modbus Map…"),
@@ -500,6 +510,11 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         check(table.value(QStringLiteral("saved")).toBool() && lines.size() == served + 1 &&
                   lines.join(QLatin1Char('\n')).contains(QStringLiteral(",device/Config.Gain,Gain,f32,f32,1,2,read and write,V/V,0 to 10 V/V,1 V/V,")),
               QStringLiteral("Modbus: the whole device saved as CSV, a row per value with Gain's unit, range and default"));
+        const auto csvText = lines.join(QLatin1Char('\n'));
+        check(csvText.contains(QStringLiteral(",control/Scale#call,call number,u16,u16,1,1,read and write,")) &&
+                  csvText.contains(QStringLiteral(",control/Scale#request.factor,factor,f32,f32,1,2,read and write,,,1,automatic,")) &&
+                  csvText.contains(QStringLiteral(",control/SetEnabled#request.enabled,enabled,bool,")),
+              QStringLiteral("Modbus: the CSV has a row per part of each call, a request member with its default"));
         QMetaObject::invokeMethod(exporter, "close");
         settle(100);
         // Offline: the copy a project keeps - the descriptor and the map in the

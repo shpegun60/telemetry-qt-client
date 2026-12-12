@@ -252,6 +252,40 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.selectBatch(2) &&
                 member(*chosen->responses(), QStringLiteral("result")).data(ux::ValueModel::ValueRole).toString() == "7.5",
             "The typed 2.5 and 3 reached the Service");
+    // DT-1's fold memory in the Batch pane: what the user folds in one item's
+    // values stays folded when another item is shown and this one comes
+    // back, and the other item keeps its own folds. Two reads of the same
+    // Config, so the rows match and only the item tells them apart.
+    {
+        const auto configPath = config.value(QStringLiteral("path")).toString();
+        REQUIRE(provider.clearBatch() && provider.addBatchPaths({configPath}).value(QStringLiteral("added")).toInt() == 1 &&
+                    provider.addBatchPaths({configPath}).value(QStringLiteral("added")).toInt() == 1 &&
+                    provider.executeBatch() && await([&] { return completions == 6 && !provider.batchPending(); }),
+                "Two reads of Config run");
+        auto* toggle = item(window.contentItem(), QStringLiteral("batchToggle"));
+        const bool wasShown = toggle && toggle->property("checked").toBool();
+        if (toggle) toggle->setProperty("checked", true);
+        auto* pane = item(window.contentItem(), QStringLiteral("batchItemPane"));
+        REQUIRE(pane, "The Batch pane shows its item");
+        const auto tree = [&] { return item(pane, QStringLiteral("valueTree")); };
+        const auto rootOpen = [&](bool open) {
+            return await([&] {
+                auto* view = tree();
+                if (!view || !view->isVisible() || view->property("rows").toInt() < 1) return false;
+                bool expanded = false;
+                QMetaObject::invokeMethod(view, "isExpanded", Q_RETURN_ARG(bool, expanded), Q_ARG(int, 0));
+                return expanded == open && view->property("rows").toInt() == (open ? 4 : 1);
+            });
+        };
+        REQUIRE(provider.selectBatch(0) && rootOpen(true), "Item 1 shows Config open, the default");
+        REQUIRE(QMetaObject::invokeMethod(tree(), "collapse", Q_ARG(int, 0)) && rootOpen(false), "Config folded in item 1");
+        REQUIRE(provider.selectBatch(1) && rootOpen(true), "Item 2 keeps its own folds: Config open");
+        REQUIRE(provider.selectBatch(0) && rootOpen(false), "Back on item 1, Config is still folded");
+        REQUIRE(provider.moveBatch(0, 1) && provider.selectBatch(1) && rootOpen(false) && provider.selectBatch(0) &&
+                    rootOpen(true),
+                "The folds follow the item when it moves, not its place in the list");
+        if (toggle) toggle->setProperty("checked", wasShown);
+    }
     // BA-5: a Batch longer than one transfer. The emulator takes 32 items and
     // 4,096 request and reply bytes in one transfer, so 70 reads run as the
     // transfers 1-32, 33-64 and 65-70, one after another, each with its own
@@ -281,7 +315,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 transfer(1).value("first").toInt() == 33 && transfer(2).value("last").toInt() == 70 &&
                 transfer(0).value("state").toString() == QStringLiteral("draft"),
             "The device's limits split them into transfers of 32, 32 and 6");
-    REQUIRE(provider.executeBatch() && await([&] { return completions == 6 && !provider.batchPending(); }),
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 7 && !provider.batchPending(); }),
             "Seventy items run as three transfers, one completion");
     bool allRead = true;
     for (int at = 0; at < 70; ++at)
@@ -308,7 +342,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 addReads(4) == 4 &&
                 provider.batchCount() == 70,
             "Item 66, a Command in transfer 3");
-    REQUIRE(provider.executeBatch() && await([&] { return completions == 7 && !provider.batchPending(); }),
+    REQUIRE(provider.executeBatch() && await([&] { return completions == 8 && !provider.batchPending(); }),
             "The run stops once, after transfer 2");
     REQUIRE(role(39, "failed").toBool() && facts(40).value("succeeded").toBool() && role(64, "notSent").toBool() &&
                 role(65, "notSent").toBool() && facts(65).isEmpty() && provider.batchAttention() &&
@@ -322,7 +356,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     shoot("batch-refusal-transfer-2");
     REQUIRE(provider.selectBatch(39) && put("value", "2"), "Item 40 set to a request the device takes");
     REQUIRE(provider.executeBatchFrom(provider.batchResumeFrom() - 1) &&
-                await([&] { return completions == 8 && !provider.batchPending(); }),
+                await([&] { return completions == 9 && !provider.batchPending(); }),
             "Execute from item 40 runs items 40-70");
     REQUIRE(facts(39).value("succeeded").toBool() && facts(65).value("executed").toBool() && facts(0).value("succeeded").toBool() &&
                 provider.batchTransfers().size() == 3 && transfer(1).value("last").toInt() == 39 &&

@@ -641,6 +641,68 @@ int main(int argc, char** argv)
             }
             window->close(); engine.reset(); connection.disconnect(); peer.stop();
         }
+        // DT-1 in the client's own window: an array of scalars as grid rows on
+        // the Rich device - power/metrology/Spectrum.Bins, 64 floats, eight
+        // grid rows - at 900, 600 and 320 px; nothing sent by looking. (Its
+        // scale/Big, 6 KiB, is past the device's reply buffer: ST-1.)
+        {
+            demo::DemoDevice rich;
+            demo::DemoDevice::Options options; options.paused = true; options.profile = emulator::Profile::Rich;
+            CHECK(rich.start(options), "The Rich device starts");
+            host::ConnectionSession connection;
+            ux::QtConnectionBinding binding{&connection};
+            auto* provider = binding.createProvider();
+            binding.setMutationsAllowed(true);
+            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), rich.server()->port()), "A Session to the Rich device connects");
+            CHECK(await([&] { return connection.ready() && provider->connected() && !connection.busy() &&
+                connection.identityState() != host::ConnectionSession::IdentityState::Reading; }),
+                "The Rich device is admitted");
+            provider->setAllowMutations(true);
+            auto engine = std::make_unique<QQmlApplicationEngine>(); engine->addImportPath(QStringLiteral("qrc:/"));
+            engine->setInitialProperties({{"deviceProvider", QVariant::fromValue(provider)}});
+            engine->load(QUrl(QStringLiteral("qrc:/DetailsWindowFixture.qml")));
+            CHECK(!engine->rootObjects().isEmpty(), "Details loads for the Rich device");
+            auto* window = qobject_cast<QQuickWindow*>(engine->rootObjects().first());
+            CHECK(window && await([&] { return window->isExposed(); }), "The window is exposed");
+            auto* panel = item(window->contentItem(), QStringLiteral("detailsPanel")); CHECK(panel, "Details panel exists");
+            const auto openFirstGrid = [&](const QString& arrayName) {
+                auto* values = provider->values();
+                QModelIndex array;
+                QMetaObject::invokeMethod(values, "indexOfPath", Q_RETURN_ARG(QModelIndex, array), Q_ARG(QString, arrayName));
+                CHECK(array.isValid(), "The array is found by its path");
+                if (values->canFetchMore(array)) values->fetchMore(array);
+                auto first = values->index(0, 0, array);
+                // Past 1024 the first row is a range of 1024: open it too.
+                if (!values->data(first, ux::ValueModel::GridRole).toBool()) {
+                    if (values->canFetchMore(first)) values->fetchMore(first);
+                    first = values->index(0, 0, first);
+                }
+                CHECK(values->data(first, ux::ValueModel::GridRole).toBool(), "The array's rows are grid rows");
+                auto* tree = item(panel, QStringLiteral("valueTree"));
+                CHECK(tree && QMetaObject::invokeMethod(tree, "expandToIndex", Q_ARG(QModelIndex, first)), "The grid rows show");
+                CHECK(await([&] { return item(panel, QStringLiteral("gridCells")) != nullptr; }), "Grid cells are drawn");
+            };
+            const auto spectrum = endpoint(provider->endpoints(), QStringLiteral("Spectrum"));
+            CHECK(spectrum.isValid() && provider->selectEndpoint(spectrum) && provider->refresh(), "Spectrum is read");
+            CHECK(await([&] { return !provider->busy() && provider->values()->rowCount() == 1; }), "Spectrum's values arrive");
+            const auto requests = rich.requests();
+            const auto writes = rich.writes(), commands = rich.commands(), services = rich.services();
+            for (const int width : {900, 600, 320}) {
+                window->resize(width, 480); QTest::qWait(70);
+                openFirstGrid(QStringLiteral("Bins"));
+                auto* grid = item(panel, QStringLiteral("gridCells"));
+                CHECK(grid->property("count").toInt() == 8, "A grid row holds eight of the 64 bins");
+                CHECK(grid->property("cellWidth").toReal() + .5 >= grid->property("widest").toReal(),
+                      "Every bin is shown whole");
+                CHECK(item(panel, QStringLiteral("gridOffsets")), "The open array carries the offsets");
+                observations.append(QJsonObject{{"width", width}, {"gridPerLine", grid->property("perLine").toInt()}});
+                save(*window, output, QStringLiteral("grid-spectrum-%1.png").arg(width));
+            }
+            CHECK(rich.writes() == writes && rich.commands() == commands && rich.services() == services &&
+                      rich.requests() >= requests,
+                  "Looking at arrays changes nothing on the device");
+            window->close(); engine.reset(); connection.disconnect(); rich.stop();
+        }
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); QTest::qWait(20);
         CHECK(warnings.count() == 0, "Zero QML/native warnings including component teardown");
         passed = true;

@@ -74,7 +74,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 72 if mode == 'mixed' else 4
+        expected_checks = 79 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -95,18 +95,23 @@ def journey(emulator, client, output, mode):
             demand(native['writes'] == 3 and native['commands'] == 5 and native['services'] == 6,
                    'Unexpected mutation count or automatic replay')
             batches = [record for record in trace if record['operation'] == 6]
-            demand(len(batches) == 11, 'Only the explicit Batch transfers may execute')
+            demand(len(batches) == 12, 'Only the explicit Batch transfers may execute')
             decoded = [decode_batch(bytes.fromhex(record['replyHex'])) for record in batches]
-            first, edited, second, by_path, typed = decoded[:5]
+            first, edited, second, by_path, typed, folds = decoded[:6]
+            # DT-1's fold memory: two reads of Config, so the Batch pane has
+            # two items with the same rows to fold one and not the other.
+            demand([(row['operation'], row['endpoint']) for row in folds] == [(4, 65536), (4, 65536)] and
+                   all(row['dispatch'] == row['endpointStatus'] == 0 for row in folds),
+                   'The fold-memory Batch read something else')
             # BA-5: seventy reads as three transfers of 32, 32 and 6, in order.
-            seventy = decoded[5:8]
+            seventy = decoded[6:9]
             demand([len(rows) for rows in seventy] == [32, 32, 6] and
                    all((row['operation'], row['endpoint']) == (4, 2) and row['dispatch'] == row['endpointStatus'] == 0
                        for rows in seventy for row in rows),
                    'Seventy reads did not run as transfers of 32, 32 and 6')
             # A Service refused as item 40 (the eighth of transfer 2): the device
             # went on within the transfer, and transfer 3 was never sent.
-            stopped = decoded[8:10]
+            stopped = decoded[9:11]
             demand([len(rows) for rows in stopped] == [32, 32] and
                    (stopped[1][7]['operation'], stopped[1][7]['endpoint']) == (3, 196608) and
                    stopped[1][7]['endpointStatus'] != 0 and
@@ -114,7 +119,7 @@ def journey(emulator, client, output, mode):
                    'The refused transfer did not stop the run before transfer 3')
             # "Execute from item 40": items 40-70 in one fresh transfer, the
             # Service now taken and the Command of transfer 3 run.
-            resumed = decoded[10]
+            resumed = decoded[11]
             demand(len(resumed) == 31 and (resumed[0]['operation'], resumed[0]['endpoint']) == (3, 196608) and
                    (resumed[26]['operation'], resumed[26]['endpoint']) == (2, 196609) and
                    all(row['dispatch'] == row['endpointStatus'] == 0 for row in resumed),
@@ -167,7 +172,7 @@ def journey(emulator, client, output, mode):
                    all(record['session'] == sessions[1] for record in batches[3:]),
                    'Reconnect replayed Batch or reused admission')
             result.update(portions=[len(first), len(second), len(by_path), len(typed)],
-                          transfers=[len(rows) for rows in decoded[5:]], sessions=sessions,
+                          transfers=[len(rows) for rows in decoded[6:]], sessions=sessions,
                           endpointStatuses=[[row['endpointStatus'] for row in values]
                                             for values in (first, second, by_path, typed)])
         else:
