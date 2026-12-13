@@ -201,6 +201,40 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
     check(what == QStringLiteral("control/Scale, with value 0 and factor 1"),
           QStringLiteral("the Batch's Scale item starts at the defaults too (\"%1\")").arg(what));
     device.clearBatch();
+
+    // VL-3 (7): the answer has its own unit and range, before a call and after
+    // one; past the range it is marked as any reading is.
+    {
+        auto* answers = device.responses();
+        const auto answer = [&] {
+            QModelIndex index;
+            QMetaObject::invokeMethod(answers, "indexOfPath", Q_RETURN_ARG(QModelIndex, index), Q_ARG(QString, QStringLiteral("result")));
+            return index;
+        };
+        check(text(answer(), "unit") == QStringLiteral("V") && text(answer(), "limitsHint") == QStringLiteral("Range 0 to 300 V") &&
+                  text(answer(), "value") == QStringLiteral("\u2013"),
+              QStringLiteral("Scale's answer is in V, \"%1\", before any call").arg(text(answer(), "limitsHint")));
+        const auto call = [&](const QString& value, const QString& factor) {
+            return device.setScalarText(row(QStringLiteral("value")), value) &&
+                   device.setScalarText(row(QStringLiteral("factor")), factor) && device.callService() &&
+                   await([&] { return !device.busy(); });
+        };
+        const bool scaled = call(QStringLiteral("230"), QStringLiteral("1.5"));
+        check(scaled && text(answer(), "value") == QStringLiteral("345") &&
+                  text(answer(), "unit") == QStringLiteral("V") && answer().data(roleOf("beyond")).toInt() == 1 &&
+                  text(answer(), "beyondWords") == QStringLiteral("Above the device's range, 0 to 300 V"),
+              QStringLiteral("230 V by 1.5 answers %1 %2: \"%3\"")
+                  .arg(text(answer(), "value"), text(answer(), "unit"), text(answer(), "beyondWords")));
+        settle(300);
+        if (!screenshot.isEmpty()) {
+            QString shot = screenshot;
+            shot.insert(shot.lastIndexOf(QLatin1Char('.')) < 0 ? shot.size() : shot.lastIndexOf(QLatin1Char('.')),
+                        QStringLiteral("-answer"));
+            window.grabWindow().save(shot);
+        }
+        check(call(QStringLiteral("230"), QStringLiteral("1")) && answer().data(roleOf("beyond")).toInt() == 0,
+              QStringLiteral("230 V by 1 is inside the range: no mark"));
+    }
     device.setAllowMutations(false);
     check(choose(QStringLiteral("device/Config")), QStringLiteral("device/Config is read in Details again"));
 
@@ -578,9 +612,10 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
               QStringLiteral("Modbus: the whole device saved as CSV, a row per value with Gain's unit, range and default"));
         const auto csvText = lines.join(QLatin1Char('\n'));
         check(csvText.contains(QStringLiteral(",control/Scale#call,call number,u16,u16,1,1,read and write,")) &&
-                  csvText.contains(QStringLiteral(",control/Scale#request.factor,factor,f32,f32,1,2,read and write,,,1,automatic,")) &&
+                  csvText.contains(QStringLiteral(",control/Scale#request.factor,factor,f32,f32,1,2,read and write,V/V,,1 V/V,automatic,")) &&
+                  csvText.contains(QStringLiteral(",control/Scale#response.result,result,f32,f32,1,2,read only,V,0 to 300 V,,automatic,")) &&
                   csvText.contains(QStringLiteral(",control/SetEnabled#request.enabled,enabled,bool,")),
-              QStringLiteral("Modbus: the CSV has a row per part of each call, a request member with its default"));
+              QStringLiteral("Modbus: the CSV has a row per part of each call, a request member with its unit and default, an answer with its unit and range"));
         QMetaObject::invokeMethod(exporter, "close");
         settle(100);
         // Offline: the copy a project keeps - the descriptor and the map in the

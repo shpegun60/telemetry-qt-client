@@ -34,11 +34,17 @@ struct telemetry::reflection::TypeReflection<emulator::Config> {
         telemetry::range("SamplePeriodMs", 1, 60000), telemetry::unit("SamplePeriodMs", "ms"),
         telemetry::step("SamplePeriodMs", 10u), telemetry::defaults());
 };
-// control/Scale's request: factor defaults to 1, so a call made at once
-// scales by nothing rather than to zero.
+// control/Scale: a voltage, what it is multiplied by - 1 by default, so a call
+// made at once scales by nothing rather than to zero - and the voltage it
+// gives. An answer past 300 V is served and shown as past its range.
 template<>
 struct telemetry::reflection::TypeReflection<emulator::ScaleRequest> {
-    static constexpr auto limits = telemetry::memberLimits(telemetry::defaults("factor"));
+    static constexpr auto limits =
+        telemetry::memberLimits(telemetry::unit("value", "V"), telemetry::unit("factor", "V/V"), telemetry::defaults("factor"));
+};
+template<>
+struct telemetry::reflection::TypeReflection<emulator::ScaleReply> {
+    static constexpr auto limits = telemetry::memberLimits(telemetry::unit("result", "V"), telemetry::range("result", 0, 300));
 };
 template<>
 struct telemetry::reflection::TypeReflection<emulator::adc::Config> {

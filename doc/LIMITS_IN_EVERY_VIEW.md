@@ -5,9 +5,9 @@ recommendation of §12 the same day, and it was built the same day: VL-3a to
 VL-3g in telemetry-ux #192 and #193; VL-3h, R2 in the Batch pane, Problems'
 grouped warning (Q1) and a number typed with its unit (Q2) in telemetry-ux
 #195 and this repository; the Plot's limit lines with the Watchlist's Limits
-(§9, Q3) on 13 December in telemetry-ux #207. Still to come: units on Service
-responses after the SDK's lookup (§5.8, Q7). The audit below describes the
-state before it was built.
+(§9, Q3) on 13 December in telemetry-ux #207; units on Service responses
+(§5.8, Q7) the same day, over telemetry-sdk #115, in telemetry-ux #208. The
+audit below describes the state before it was built.
 
 Read from:
 - telemetry-ux at 1a230ff (VL-2, the step), on top of 777438a (UX-8).
@@ -409,7 +409,7 @@ Alt+Enter on Gain (Details, 420 px)
    **should**
 6. **Header order** for a scalar Field: "Field · u32 · read and write · range 100 to 10000 Hz · step 100 · default 1000 · 4 bytes · ID 1:0 (0x00010000)". The byte size moves after the limits, so it and the ID elide first. The whole line stays in line 2's tooltip. **should**
 7. **U5 in notes.** "Not applied · device holds 1.5 V/V" (the model's note role uses A1). **could**
-8. **Responses.** Units, ranges and the beyond mark on response rows once the SDK can answer a response member's limits (Q7). Until then nothing, honestly. **should, blocked**
+8. **Responses.** Units, ranges and the beyond mark on response rows once the SDK can answer a response member's limits (Q7). Until then nothing, honestly. **should, blocked** - built 13 December 2026 (telemetry-sdk #115, telemetry-ux #208): the rows read by the reply's type; its default and step are not shown, for a reply is never written. The emulated device's control/Scale answers in V, 0 to 300.
 9. **§3.7 Alt+Enter.** **should**
 
 ```
@@ -713,7 +713,7 @@ Measure, 280-320 px (3 figures): Name, Unit, Newest, Min, Max.
 4. **A Batch item outside its range at Execute.** Recommended: refuse the whole run before anything is sent and make the item current. Skipping the item would change the order's meaning; a Batch is a sequence.
 5. **Stepping without a declared step.** Recommended: none, not even 1 for integers: the keys mean "the device's step" everywhere, and a float has no natural step. Page Up and Page Down as ten steps, the spin-box convention, is the designer's call and is in §3.5.
 6. **Alt+Enter for value properties** (§3.7). Recommended: yes. It is the app's existing Properties key (the Files panel), and it gives keyboard users the declarations without a pointer.
-7. **Units and ranges on Service responses.** This needs the SDK to answer a response member's limits: no path names a response today (`DynamicConfiguratorProvider.cpp:1282-1286`). Recommended: yes, an SDK lookup by type and member path, built before the client shows them; until then responses show none. Whether the descriptor already carries them for a reply struct is not established.
+7. **Units and ranges on Service responses.** This needs the SDK to answer a response member's limits: no path names a response today (`DynamicConfiguratorProvider.cpp:1282-1286`). Recommended: yes, an SDK lookup by type and member path, built before the client shows them; until then responses show none. Whether the descriptor already carries them for a reply struct is not established. *Established 13 December 2026: it does, with the reply's struct, so only the lookup was missing (telemetry-sdk #115).*
 8. **Confirm VL-1's recommendations that were built without your explicit answer:**
    - Q1: no UR-1 undo of a Watchlist write;
    - Q4: no override to send out of range;

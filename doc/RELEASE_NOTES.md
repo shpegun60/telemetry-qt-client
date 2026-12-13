@@ -8,6 +8,11 @@
   the Plot, for the focused curve, and in each lane when the numbers are
   stacked. The values still fit the readings alone; right-click the graph for
   "Fit values to limits" (Shift+A), and for "Show limit lines" to turn them off.
+- **Units on a Service's response.** The answer's values show the unit and the
+  range its device declares, in Details and in the Batch's pane, before a call
+  too; a value past the range is marked as any reading is. Alt+Enter on it shows
+  its type, unit and range (it showed the Service's own path before). The Modbus
+  map's rows of an answer, and its exports, have the unit and the range too.
 - **The same keys in every tree of values.** Details, the Watchlist's Tree and
   the Viewer's values, descriptor and JSON trees take the Device tree's keys:
   Home and End, Right to open and step in, Left to fold and step out, `*` and

@@ -111,7 +111,7 @@ is served meanwhile.
 | device/Config | Read/write Field | 65536 | `emulator::Config`: Gain F32, Enabled Bool, SamplePeriodMs U32 |
 | control/Reset | Command | 196608 | Void |
 | control/SetEnabled | Command | 196609 | `emulator::EnableRequest`: enabled Bool |
-| control/Scale | Service | 196608 | `emulator::ScaleRequest`: value F32, factor F32 -> `emulator::ScaleReply`: result F32 |
+| control/Scale | Service | 196608 | `emulator::ScaleRequest`: value F32 (V), factor F32 (V/V) -> `emulator::ScaleReply`: result F32 (V, 0..300) |
 | demo/adc/channel1/Gain | Read/write Field | 393216 | F32, finite, 0..10 |
 | demo/adc/Config | Read/write Field | 327680 | `adc::Config`: RateHz U16 (1..50000), mode `adc::Mode` (Idle, Sampling, Hold), Averaging Bool |
 | demo/adc/Reset | Command | 327680 | Void: Gain back to 1, Config to its defaults |
