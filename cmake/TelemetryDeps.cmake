@@ -9,16 +9,16 @@ include("${CMAKE_CURRENT_LIST_DIR}/ThirdParty.cmake")
 
 # What the client needs from each library. Defaults only: a value already in the
 # cache (set by the user) is kept.
-set(TELEMETRY_COMPONENTS "qt_connection;tcp_encoded_profile;resource_adapter;modbus_server" CACHE STRING
-    "telemetry-sdk components: the Qt session, the TCP profile the emulated device serves, its files, its Modbus map")
+set(TELEMETRY_COMPONENTS "qt_connection;qt_device_server;resource_adapter;modbus_server" CACHE STRING
+    "telemetry-sdk components: the Qt session, the TCP port and profile the emulated device is served through, its files, its Modbus map")
 # A build directory configured before the emulated device served its identity
 # file has the shorter list cached: add what the program itself needs, once,
 # keeping whatever else the user listed.
-foreach(_needed qt_connection tcp_encoded_profile resource_adapter modbus_server)
+foreach(_needed qt_connection qt_device_server resource_adapter modbus_server)
     if(NOT _needed IN_LIST TELEMETRY_COMPONENTS)
         list(APPEND TELEMETRY_COMPONENTS ${_needed})
         set(TELEMETRY_COMPONENTS "${TELEMETRY_COMPONENTS}" CACHE STRING
-            "telemetry-sdk components: the Qt session, the TCP profile the emulated device serves, its files, its Modbus map" FORCE)
+            "telemetry-sdk components: the Qt session, the TCP port and profile the emulated device is served through, its files, its Modbus map" FORCE)
     endif()
 endforeach()
 set(TELEMETRY_UX_BUILD_INSPECTOR OFF CACHE BOOL "telemetry-ux: the Inspector example")

@@ -168,8 +168,12 @@ no profile: its file list is the Descriptor and its own files, with no
 `session.bin`, `read-many.bin` or `batch.bin`. A connection's session is the one
 its first TEQ1 request names, and a client reads one Field per FieldRead. It is
 the device a client meets when the firmware leaves the profile out, and
-`check_tcp.py --no-read-many` holds its boundaries. The Web lease, which binds
-through `session.bin`, is not offered.
+`check_tcp.py --no-read-many` holds its boundaries.
+
+**The port** is the SDK's `qt::DeviceListener` (S1-A): one client at a time, a
+second turned away, each new one starting over. `DeviceServer` here is what is
+this device's own - its profiles, files, pushes, the slow Service and the trace -
+behind the six calls the listener asks a device.
 
 **Demo files:** every model also lists files for the Device
 files dock, after the Descriptor, which stays file 0: `/logs/events.csv` (240 made-up
