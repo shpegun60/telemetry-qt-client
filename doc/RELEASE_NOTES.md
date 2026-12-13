@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Values the device sends on its own.** A push no subscription of this
+  connection asked for - another program's, or values a device sends unasked -
+  is no longer dropped. While the Watchlist polls, its values show on the
+  watched rows they belong to, marked with an arrow into a corner and "Sent by
+  the device without a subscription", and on the Plot's curves; Problems counts
+  such pushes until the connection closes.
 - **The Plot reads its own curves.** A value dropped on the Plot or ticked in
   its + Value is drawn without becoming a Watchlist row: the Plot reads it
   itself, with the Watchlist's Start, Stop and interval, and leaves it to the
