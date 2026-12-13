@@ -116,18 +116,20 @@ become empty when it goes. The owner changes branch protection in slice B4.
 | A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); ReadMany's and Batch's `get<I>()` shapes and the closed-session confirmations wait for A5 |
 | A3 | Done ([SDK #107](https://github.com/shpegun60/telemetry-sdk/pull/107)): G7 closed |
 | A6, A7, A8 | Done ([SDK #109](https://github.com/shpegun60/telemetry-sdk/pull/109)): D1 (already there), D2, D3, D4, D5 |
-| A2 | Waits for a rule for G1-G3, the owner's to choose |
-| A5 | Waits for one re-admission rule (G4), the owner's to choose |
-| A4 | Waits for a microcontroller client that needs portable discovery (G6); the Qt hosts discover through `DescriptorBootstrap` |
+| A2 | C++ done ([SDK #110](https://github.com/shpegun60/telemetry-sdk/pull/110)): G1, G2 and G3 by the rule below; the JS and TS clients and the conformance suite's failure paths are next |
+| A5 | Rule chosen (below); not started |
+| A4 | Under way in the SDK: `files::DescriptorDiscovery`, the discovery without Qt or heap, with `DescriptorBootstrap` its Qt face (G6). The owner, 13 December 2026: there is a microcontroller client |
 
-For A2 the choices are, for each of G1-G3, the Static client's form or the
-Dynamic one's: a decode failure as `CodecError` on the operation (Static) or as
-an operation that succeeded with `InvalidPayload` on its value (Dynamic, which
-keeps "the device did it" apart from "the reply could not be read"); a wrong
-wire operation as `InvalidPayload` or `TypeMismatch`; a malformed ReadMany
-reply with each item's id and status (Static) or with none (Dynamic). For A5:
-quiescence evidence before every re-admission and a rising session (Dynamic),
-or only after a recovery with the generation left to the backend (Static).
+The owner chose the rules on 13 December 2026. **A2**, the Dynamic form
+throughout: a reply that cannot be decoded, or one for another operation, is an
+operation that succeeded with `InvalidPayload` on its value - the Static
+`Result<T>` carries `valueStatus` beside `status`, so "the device did it" stays
+apart from "the reply could not be read" (G1); a wrong wire operation is
+`InvalidPayload`, and `TypeMismatch` stays for a schema contract that does not
+match (G2); a malformed ReadMany reply publishes no items, neither ids nor
+statuses (G3). **A5**: every re-admission needs confirmed quiescence and a new
+session generation, and the local monotonic generation is kept apart from the
+session ID on the wire (G4).
 
 ## Slices, one pull request each
 
