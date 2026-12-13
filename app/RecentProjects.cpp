@@ -11,7 +11,7 @@
 
 namespace telemetry_client {
 namespace {
-const QString listKey = QStringLiteral("projects/recent");
+constexpr QLatin1StringView listKey{"projects/recent"};
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else

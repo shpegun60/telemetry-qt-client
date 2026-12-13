@@ -8,6 +8,7 @@
 #include <QtCore/QSet>
 #include <QtCore/QUuid>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <deque>
 #include <limits>
@@ -21,11 +22,11 @@ constexpr int pagePoints = 4096;
 constexpr qint64 farFuture = std::numeric_limits<qint64>::max();
 // The live Plot's palette (TracePlot.curveColors), so a saved colour of the
 // old Trend that is its palette place's stays "the palette's".
-const QStringList palette = {
-    QStringLiteral("#58a6ff"), QStringLiteral("#f3b562"), QStringLiteral("#56c8a0"), QStringLiteral("#d49bff"),
-    QStringLiteral("#ff7e8f"), QStringLiteral("#62d4e6"), QStringLiteral("#d8ce67"), QStringLiteral("#a3b8cc"),
-    QStringLiteral("#9cc3ff"), QStringLiteral("#e98b55"), QStringLiteral("#a5d98c"), QStringLiteral("#ed9fce"),
-    QStringLiteral("#b6a0ef"), QStringLiteral("#7ac7c4"), QStringLiteral("#cfaa85"), QStringLiteral("#c7cdd5")};
+constexpr std::array<QLatin1StringView, 16> palette{{
+    QLatin1StringView{"#58a6ff"}, QLatin1StringView{"#f3b562"}, QLatin1StringView{"#56c8a0"}, QLatin1StringView{"#d49bff"},
+    QLatin1StringView{"#ff7e8f"}, QLatin1StringView{"#62d4e6"}, QLatin1StringView{"#d8ce67"}, QLatin1StringView{"#a3b8cc"},
+    QLatin1StringView{"#9cc3ff"}, QLatin1StringView{"#e98b55"}, QLatin1StringView{"#a5d98c"}, QLatin1StringView{"#ed9fce"},
+    QLatin1StringView{"#b6a0ef"}, QLatin1StringView{"#7ac7c4"}, QLatin1StringView{"#cfaa85"}, QLatin1StringView{"#c7cdd5"}}};
 
 quint32 laneOf(int slot, int kind)
 {
@@ -238,7 +239,7 @@ void RecordedTraces::clear()
         reader_->cancel(this);
     ++generation_;
     switching_ = true;
-    for (const auto& path : traces_.plotted())
+    for (const auto paths = traces_.plotted(); const auto& path : paths)
         traces_.unplot(path);
     for (const auto& [key, overlay] : overlays_)
         traces_.setRecordedAnchor(key, {});
@@ -421,7 +422,6 @@ void RecordedTraces::rebuildRuns()
     QHash<QString, int> sessions;
     QHash<QString, std::pair<qint64, qint64>> extents;
     for (const auto& series : std::as_const(catalog_)) {
-        const auto key = series.runId + u'/' + QString::number(series.session);
         if (series.hasSamples) {
             auto& extent = extents[series.runId];
             extent.first = extent.first ? std::min(extent.first, series.firstSampleNs) : series.firstSampleNs;
@@ -901,7 +901,7 @@ void RecordedTraces::applyPending()
     const auto saved = std::move(*pending_);
     pending_.reset();
     switching_ = true;
-    for (const auto& path : traces_.plotted())
+    for (const auto paths = traces_.plotted(); const auto& path : paths)
         traces_.unplot(path);
     if (!saved.fields.empty()) {
         // The old Trend: series by Field id, visible ones plotted in order,
@@ -915,7 +915,7 @@ void RecordedTraces::applyPending()
                 if (!traces_.plot(path).isEmpty())
                     break;
                 const int place = traces_.colorIndex(path);
-                const auto color = place >= 0 && place < palette.size() && palette[place] == old.color ? QString() : old.color;
+                const auto color = place >= 0 && place < int(palette.size()) && palette[place] == old.color ? QString() : old.color;
                 traces_.setAppearance(path, color, old.multiplier, old.offset);
                 break;
             }
@@ -1414,7 +1414,7 @@ std::pair<qint64, qint64> RecordedTraces::viewNs() const
     const qint64 right = row->originNs + qint64((rightUtc - double(row->runUtcMs)) * 1e6);
     if (view_->property("showAll").toBool()) {
         qint64 oldest = 0;
-        for (const auto& path : traces_.plotted()) {
+        for (const auto paths = traces_.plotted(); const auto& path : paths) {
             const auto* readings = traces_.readings(path);
             if (readings && !readings->empty())
                 oldest = oldest ? std::min(oldest, readings->front().ns) : readings->front().ns;
@@ -1515,7 +1515,7 @@ void RecordedTraces::updateEmptyView()
     const auto [left, right] = viewNs();
     if (right > left && !curves_.empty() && !loading()) {
         empty = true;
-        for (const auto& path : traces_.plotted()) {
+        for (const auto paths = traces_.plotted(); const auto& path : paths) {
             const auto* readings = traces_.readings(path);
             if (!readings || readings->empty())
                 continue;
@@ -1607,7 +1607,7 @@ QString RecordedTraces::addFromRun(int runIndex, const QString& path)
         return add(path);
     const auto& row = runs_[std::size_t(runIndex)];
     bool recorded = false;
-    for (const auto& series : catalog_)
+    for (const auto& series : std::as_const(catalog_))
         recorded = recorded || (series.runId == row.runId && series.session == row.session && pathOf(series) == path);
     if (!recorded)
         return tr("%1 was not recorded in that run.").arg(path);
@@ -1651,7 +1651,7 @@ QVariantMap RecordedTraces::capture() const
     // Values of other runs are not kept with the project.
     const auto looks = traces_.capture();
     QStringList kept;
-    for (const auto& path : looks.value(QStringLiteral("plotted")).toStringList())
+    for (const auto paths = looks.value(QStringLiteral("plotted")).toStringList(); const auto& path : paths)
         if (!overlays_.count(path))
             kept << path;
     auto curves = looks.value(QStringLiteral("curves")).toMap();
@@ -1747,7 +1747,7 @@ bool RecordedTraces::restore(const QVariantMap& value)
              plotted.metaType().id() != QMetaType::QStringList) ||
             plotted.toList().size() > limit)
             return refuse(malformed);
-        for (const auto& path : plotted.toList()) {
+        for (const auto paths = plotted.toList(); const auto& path : paths) {
             if (path.metaType().id() != QMetaType::QString || path.toString().isEmpty() || path.toString().size() > 1024)
                 return refuse(malformed);
             pending.paths << path.toString();

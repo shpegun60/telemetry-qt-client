@@ -95,7 +95,7 @@ QString checkedPath(const HistoryRequest& request)
     return path;
 }
 // The code a recording of the older form fails with (HistoryResult::oldPaths).
-const auto oldPathsCode = QStringLiteral("old-paths");
+constexpr QLatin1StringView oldPathsCode{"old-paths"};
 int schema(QSqlDatabase& db)
 {
     const int version = scalar(db, QStringLiteral("PRAGMA user_version")).toInt();
@@ -523,7 +523,7 @@ void toColumns(HistoryResult& result)
     columns.monotonicNs.reserve(count);
     columns.values.reserve(count);
     columns.flags.reserve(count);
-    for (const auto& point : result.points) {
+    for (const auto& point : std::as_const(result.points)) {
         columns.monotonicNs.push_back(point.key.monotonicNs);
         columns.values.push_back(point.plot ? *point.plot : std::numeric_limits<double>::quiet_NaN());
         columns.flags.push_back(quint8((point.breakBefore ? HistoryColumns::BreakBefore : 0) |

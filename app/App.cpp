@@ -145,8 +145,8 @@ private:
 } // namespace
 
 namespace {
-const QString recentKey = QStringLiteral("connections/recent");
-const QString lastKey = QStringLiteral("connections/last");
+constexpr QLatin1StringView recentKey{"connections/recent"};
+constexpr QLatin1StringView lastKey{"connections/last"};
 
 // The same target again: the method and its label (each method folds the case
 // its targets ignore).
@@ -186,14 +186,14 @@ void ConnectionHistory::setStorage(const QString& settingsFile)
     store_ = std::make_unique<QSettings>(settingsFile, QSettings::IniFormat);
     const auto recent = QJsonDocument::fromJson(store_->value(recentKey).toByteArray());
     if (recent.isArray()) {
-        for (const auto& entry : recent.array())
+        for (const auto entries = recent.array(); const auto& entry : entries)
             if (entry.isObject() && entry[QStringLiteral("method")].isString() &&
                 entry[QStringLiteral("settings")].isObject())
                 recent_.append(entry.toObject().toVariantMap());
     } else {
         // Before connection methods the list held "host:port" texts: TCP
         // entries, the newest also the last connection.
-        for (const auto& address : store_->value(QStringLiteral("recentConnections")).toStringList()) {
+        for (const auto addresses = store_->value(QStringLiteral("recentConnections")).toStringList(); const auto& address : addresses) {
             const auto colon = address.lastIndexOf(QLatin1Char(':'));
             const auto port = colon < 0 ? 0u : address.mid(colon + 1).toUInt();
             if (colon > 0 && port > 0 && port <= 65535)
@@ -262,7 +262,7 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
                                     {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
         trim();
         QJsonArray stored;
-        for (const auto& entry : recent_)
+        for (const auto& entry : std::as_const(recent_))
             stored.append(QJsonObject::fromVariantMap(entry.toMap()));
         if (store_) store_->setValue(recentKey, compact(QJsonDocument(stored)));
     }
@@ -271,7 +271,7 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
 }
 
 namespace {
-const QString zoomKey = QStringLiteral("view/zoom");
+constexpr QLatin1StringView zoomKey{"view/zoom"};
 
 // KDDockWidgets' views, with the title bar and the tab bar replaced by the
 // program's own, which follow the zoom (DockTitleBar.qml, DockTabBar.qml).
@@ -391,7 +391,7 @@ void Zoom::set(int percent)
     Q_EMIT changed();
 }
 
-const QString protocolTermsKey = QStringLiteral("view/protocolTerms");
+constexpr QLatin1StringView protocolTermsKey{"view/protocolTerms"};
 
 DeviceModelCopy::DeviceModelCopy(telemetry::integration::qt::ConnectionSession* connection, QObject* parent)
     : QObject(parent), connection_(connection)
@@ -410,7 +410,7 @@ QString DeviceModelCopy::keep(const QString& projectRoot, const QString& deviceN
     if (!storage || storage->descriptor.isEmpty())
         return tr("no device is connected");
     auto name = deviceName.trimmed();
-    for (const QChar c : QStringLiteral("<>:\"/\\|?*"))
+    for (const auto refused = QStringLiteral("<>:\"/\\|?*"); const QChar c : refused)
         name.replace(c, QLatin1Char('_'));
     if (projectRoot.isEmpty() || name.isEmpty() || name.startsWith(QLatin1Char('.')))
         return tr("no project or no device name");

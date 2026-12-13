@@ -201,6 +201,40 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
     check(what == QStringLiteral("control/Scale, with value 0 and factor 1"),
           QStringLiteral("the Batch's Scale item starts at the defaults too (\"%1\")").arg(what));
     device.clearBatch();
+
+    // VL-3 (7): the answer has its own unit and range, before a call and after
+    // one; past the range it is marked as any reading is.
+    {
+        auto* answers = device.responses();
+        const auto answer = [&] {
+            QModelIndex index;
+            QMetaObject::invokeMethod(answers, "indexOfPath", Q_RETURN_ARG(QModelIndex, index), Q_ARG(QString, QStringLiteral("result")));
+            return index;
+        };
+        check(text(answer(), "unit") == QStringLiteral("V") && text(answer(), "limitsHint") == QStringLiteral("Range 0 to 300 V") &&
+                  text(answer(), "value") == QStringLiteral("\u2013"),
+              QStringLiteral("Scale's answer is in V, \"%1\", before any call").arg(text(answer(), "limitsHint")));
+        const auto call = [&](const QString& value, const QString& factor) {
+            return device.setScalarText(row(QStringLiteral("value")), value) &&
+                   device.setScalarText(row(QStringLiteral("factor")), factor) && device.callService() &&
+                   await([&] { return !device.busy(); });
+        };
+        const bool scaled = call(QStringLiteral("230"), QStringLiteral("1.5"));
+        check(scaled && text(answer(), "value") == QStringLiteral("345") &&
+                  text(answer(), "unit") == QStringLiteral("V") && answer().data(roleOf("beyond")).toInt() == 1 &&
+                  text(answer(), "beyondWords") == QStringLiteral("Above the device's range, 0 to 300 V"),
+              QStringLiteral("230 V by 1.5 answers %1 %2: \"%3\"")
+                  .arg(text(answer(), "value"), text(answer(), "unit"), text(answer(), "beyondWords")));
+        settle(300);
+        if (!screenshot.isEmpty()) {
+            QString shot = screenshot;
+            shot.insert(shot.lastIndexOf(QLatin1Char('.')) < 0 ? shot.size() : shot.lastIndexOf(QLatin1Char('.')),
+                        QStringLiteral("-answer"));
+            window.grabWindow().save(shot);
+        }
+        check(call(QStringLiteral("230"), QStringLiteral("1")) && answer().data(roleOf("beyond")).toInt() == 0,
+              QStringLiteral("230 V by 1 is inside the range: no mark"));
+    }
     device.setAllowMutations(false);
     check(choose(QStringLiteral("device/Config")), QStringLiteral("device/Config is read in Details again"));
 
@@ -399,7 +433,73 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         settle(1000);
         check(has(), QStringLiteral("the warning holds for 2 s after the reading is back"));
         check(await([&] { return !has(); }, 5000), QStringLiteral("then it resolves"));
+
+        // The Plot's limit lines: the range the device declares for Current,
+        // and the limits set on its Watchlist row, taken in by "Fit values to
+        // limits"; the Plot's own switch, which a project keeps.
+        auto* curves = device.watchTraces();
+        QString refusal = QStringLiteral("?");
+        if (curves)
+            QMetaObject::invokeMethod(curves, "plot", Q_RETURN_ARG(QString, refusal), Q_ARG(QString, QStringLiteral("measure/Current")));
+        const auto limited = device.setWatchLimits({currentWatch}, 1.0, 5.0);
+        check(refusal.isEmpty() && limited.value(QStringLiteral("status")).toString() == QStringLiteral("ok"),
+              QStringLiteral("Current is plotted, with limits 1 to 5 on its Watchlist row (%1%2)")
+                  .arg(refusal, limited.value(QStringLiteral("message")).toString()));
+        QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("plot")));
+        QQuickItem* plot = nullptr;
+        const std::function<void(QQuickItem*)> findPlot = [&](QQuickItem* item) {
+            if (!item->isVisible())
+                return;
+            if (!plot && item->objectName() == QStringLiteral("plotView") && seen(item))
+                plot = item;
+            for (auto* child : item->childItems())
+                findPlot(child);
+        };
+        await([&] { findPlot(window.contentItem()); return plot != nullptr; }, 5000);
+        const auto lines = [&] {
+            QStringList words;
+            for (const auto& line : plot ? plot->property("limitLines").toList() : QVariantList())
+                words << line.toMap().value(QStringLiteral("words")).toString();
+            return words;
+        };
+        if (peer)
+            for (const double amperes : {3.0, 6.5, 4.0, 2.0}) {
+                peer->setProperty("current", amperes);
+                settle(1100);
+            }
+        check(plot && plot->property("limitsKnown").toBool() && plot->property("valueAuto").toBool(),
+              QStringLiteral("the Plot shows Current and knows its bounds; Auto still fits the readings"));
+        if (plot)
+            QMetaObject::invokeMethod(plot, "fitLimits");
+        const QStringList wanted{QStringLiteral("max 10 A"), QStringLiteral("high limit 5 A"), QStringLiteral("low limit 1 A"),
+                                 QStringLiteral("min 0 A")};
+        check(await([&] { return lines() == wanted; }, 3000),
+              QStringLiteral("Fit values to limits shows the device's range and the limits (%1)").arg(lines().join(QStringLiteral(", "))));
+        if (!screenshot.isEmpty()) {
+            settle(300);
+            QString shot = screenshot;
+            shot.insert(shot.lastIndexOf(QLatin1Char('.')) < 0 ? shot.size() : shot.lastIndexOf(QLatin1Char('.')),
+                        QStringLiteral("-plot-limits"));
+            window.grabWindow().save(shot);
+        }
+        // What the workspace keeps of the live Plot is this map, whole.
+        const auto kept = [&] {
+            QVariantMap state;
+            if (curves)
+                QMetaObject::invokeMethod(curves, "capture", Q_RETURN_ARG(QVariantMap, state));
+            return state;
+        };
+        check(curves && curves->setProperty("showLimits", false) && await([&] { return lines().isEmpty(); }, 3000) &&
+                  kept().value(QStringLiteral("showLimits")) == QVariant(false),
+              QStringLiteral("Show limit lines off: none is drawn, and the project keeps the choice"));
+        if (curves) {
+            curves->setProperty("showLimits", true);
+            QMetaObject::invokeMethod(curves, "unplot", Q_ARG(QString, QStringLiteral("measure/Current")));
+        }
+        device.setWatchLimits({currentWatch}, QVariant(), QVariant());
         device.stopWatch();
+        QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("details")));
+        settle(200);
     }
 
     // The Plot: a watched value's unit for its chip and Measure row.
@@ -512,9 +612,10 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
               QStringLiteral("Modbus: the whole device saved as CSV, a row per value with Gain's unit, range and default"));
         const auto csvText = lines.join(QLatin1Char('\n'));
         check(csvText.contains(QStringLiteral(",control/Scale#call,call number,u16,u16,1,1,read and write,")) &&
-                  csvText.contains(QStringLiteral(",control/Scale#request.factor,factor,f32,f32,1,2,read and write,,,1,automatic,")) &&
+                  csvText.contains(QStringLiteral(",control/Scale#request.factor,factor,f32,f32,1,2,read and write,V/V,,1 V/V,automatic,")) &&
+                  csvText.contains(QStringLiteral(",control/Scale#response.result,result,f32,f32,1,2,read only,V,0 to 300 V,,automatic,")) &&
                   csvText.contains(QStringLiteral(",control/SetEnabled#request.enabled,enabled,bool,")),
-              QStringLiteral("Modbus: the CSV has a row per part of each call, a request member with its default"));
+              QStringLiteral("Modbus: the CSV has a row per part of each call, a request member with its unit and default, an answer with its unit and range"));
         QMetaObject::invokeMethod(exporter, "close");
         settle(100);
         // Offline: the copy a project keeps - the descriptor and the map in the
