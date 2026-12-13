@@ -7,6 +7,17 @@
   Home and End, Right to open and step in, Left to fold and step out, `*` and
   `-` to open and fold everything under the row, Enter to fold a branch. In
   Details, Ctrl+C copies the row's path.
+- **One menu on every row.** The right-click menu has one order in the Device
+  tree, Details, the Watchlist, the Batch, Files and the Viewer: what the row
+  does, Copy, export or remove, expand and collapse, Properties last. It shows
+  only what the row can have, and opens at the row from the Menu key or
+  Shift+F10. Properties is now in the Device tree's and the Watchlist's menus,
+  expanding and collapsing in the Watchlist's Tree and the Viewer. The
+  Watchlist's menu no longer offers the default of a value shown on that row
+  before List and Tree were switched.
+- **The Viewer's trees look like the others.** The same icons, indents and
+  guides as in the Device tree and the Watchlist. The Modbus map's function
+  codes are headed "FC".
 - **Panel tabs that do not fit.** When a group has more tabs than it is wide, the
   tabs scroll inside their bar; they no longer show over the panel beside it,
   and each close cross stands on the tab it closes. Before, the cross of the

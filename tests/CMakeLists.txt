@@ -16,6 +16,7 @@ qt_add_executable(telemetry-qt-client-checks
     KeyboardWalk.cpp KeyboardWalk.hpp
     ScreenContrast.cpp ScreenContrast.hpp
     KindWords.cpp KindWords.hpp
+    RowMenus.cpp RowMenus.hpp
     ValueLimitsCheck.cpp ValueLimitsCheck.hpp
     EndpointSelectionUi.cpp EndpointSelectionUi.hpp
     EndpointSelectionCheck.cpp EndpointSelectionCheck.hpp
