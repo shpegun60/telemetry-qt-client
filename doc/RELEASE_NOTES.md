@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Limits on the Plot.** A curve's limits are drawn as dashed lines: the range
+  its device declares in long dashes ("max 10 A"), the limits you set in the
+  Watchlist in short ones ("high limit 5 A"). They show for the only number on
+  the Plot, for the focused curve, and in each lane when the numbers are
+  stacked. The values still fit the readings alone; right-click the graph for
+  "Fit values to limits" (Shift+A), and for "Show limit lines" to turn them off.
 - **The same keys in every tree of values.** Details, the Watchlist's Tree and
   the Viewer's values, descriptor and JSON trees take the Device tree's keys:
   Home and End, Right to open and step in, Left to fold and step out, `*` and

@@ -399,7 +399,73 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         settle(1000);
         check(has(), QStringLiteral("the warning holds for 2 s after the reading is back"));
         check(await([&] { return !has(); }, 5000), QStringLiteral("then it resolves"));
+
+        // The Plot's limit lines: the range the device declares for Current,
+        // and the limits set on its Watchlist row, taken in by "Fit values to
+        // limits"; the Plot's own switch, which a project keeps.
+        auto* curves = device.watchTraces();
+        QString refusal = QStringLiteral("?");
+        if (curves)
+            QMetaObject::invokeMethod(curves, "plot", Q_RETURN_ARG(QString, refusal), Q_ARG(QString, QStringLiteral("measure/Current")));
+        const auto limited = device.setWatchLimits({currentWatch}, 1.0, 5.0);
+        check(refusal.isEmpty() && limited.value(QStringLiteral("status")).toString() == QStringLiteral("ok"),
+              QStringLiteral("Current is plotted, with limits 1 to 5 on its Watchlist row (%1%2)")
+                  .arg(refusal, limited.value(QStringLiteral("message")).toString()));
+        QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("plot")));
+        QQuickItem* plot = nullptr;
+        const std::function<void(QQuickItem*)> findPlot = [&](QQuickItem* item) {
+            if (!item->isVisible())
+                return;
+            if (!plot && item->objectName() == QStringLiteral("plotView") && seen(item))
+                plot = item;
+            for (auto* child : item->childItems())
+                findPlot(child);
+        };
+        await([&] { findPlot(window.contentItem()); return plot != nullptr; }, 5000);
+        const auto lines = [&] {
+            QStringList words;
+            for (const auto& line : plot ? plot->property("limitLines").toList() : QVariantList())
+                words << line.toMap().value(QStringLiteral("words")).toString();
+            return words;
+        };
+        if (peer)
+            for (const double amperes : {3.0, 6.5, 4.0, 2.0}) {
+                peer->setProperty("current", amperes);
+                settle(1100);
+            }
+        check(plot && plot->property("limitsKnown").toBool() && plot->property("valueAuto").toBool(),
+              QStringLiteral("the Plot shows Current and knows its bounds; Auto still fits the readings"));
+        if (plot)
+            QMetaObject::invokeMethod(plot, "fitLimits");
+        const QStringList wanted{QStringLiteral("max 10 A"), QStringLiteral("high limit 5 A"), QStringLiteral("low limit 1 A"),
+                                 QStringLiteral("min 0 A")};
+        check(await([&] { return lines() == wanted; }, 3000),
+              QStringLiteral("Fit values to limits shows the device's range and the limits (%1)").arg(lines().join(QStringLiteral(", "))));
+        if (!screenshot.isEmpty()) {
+            settle(300);
+            QString shot = screenshot;
+            shot.insert(shot.lastIndexOf(QLatin1Char('.')) < 0 ? shot.size() : shot.lastIndexOf(QLatin1Char('.')),
+                        QStringLiteral("-plot-limits"));
+            window.grabWindow().save(shot);
+        }
+        // What the workspace keeps of the live Plot is this map, whole.
+        const auto kept = [&] {
+            QVariantMap state;
+            if (curves)
+                QMetaObject::invokeMethod(curves, "capture", Q_RETURN_ARG(QVariantMap, state));
+            return state;
+        };
+        check(curves && curves->setProperty("showLimits", false) && await([&] { return lines().isEmpty(); }, 3000) &&
+                  kept().value(QStringLiteral("showLimits")) == QVariant(false),
+              QStringLiteral("Show limit lines off: none is drawn, and the project keeps the choice"));
+        if (curves) {
+            curves->setProperty("showLimits", true);
+            QMetaObject::invokeMethod(curves, "unplot", Q_ARG(QString, QStringLiteral("measure/Current")));
+        }
+        device.setWatchLimits({currentWatch}, QVariant(), QVariant());
         device.stopWatch();
+        QMetaObject::invokeMethod(views, "show", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("details")));
+        settle(200);
     }
 
     // The Plot: a watched value's unit for its chip and Measure row.

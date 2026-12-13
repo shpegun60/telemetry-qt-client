@@ -4,9 +4,10 @@ Designer's spec, 12 December 2026. ROADMAP VL-3. The owner decided every
 recommendation of §12 the same day, and it was built the same day: VL-3a to
 VL-3g in telemetry-ux #192 and #193; VL-3h, R2 in the Batch pane, Problems'
 grouped warning (Q1) and a number typed with its unit (Q2) in telemetry-ux
-#195 and this repository. Still to come: the Plot's range lines with the
-Watchlist's Limits (§9, Q3) and units on Service responses after the SDK's
-lookup (§5.8, Q7). The audit below describes the state before it was built.
+#195 and this repository; the Plot's limit lines with the Watchlist's Limits
+(§9, Q3) on 13 December in telemetry-ux #207. Still to come: units on Service
+responses after the SDK's lookup (§5.8, Q7). The audit below describes the
+state before it was built.
 
 Read from:
 - telemetry-ux at 1a230ff (VL-2, the step), on top of 777438a (UX-8).
@@ -622,7 +623,7 @@ or with the leaf when the values hide; the tooltip carries the words.
 5. **Chips.**
    - The unit in `textSecondary` after the number (dataviz text tokens, two inks in one chip). **could**
    - A reading past its device's range: the value in warning ink with the warning glyph at the left of the chip's fixed value slot, and the O words in the chip's tooltip and accessible description. **should**
-6. **Range guides on the graph: not now** (Q3). When built, together with S4-H's Limits, they correct VL-1's deferred sketch to dataviz's reference-line spec:
+6. **Range guides on the graph** (Q3): built 13 December 2026 with S4-H's Limits ([UX #207](https://github.com/shpegun60/telemetry-ux/pull/207)). They correct VL-1's deferred sketch to dataviz's reference-line spec:
    - 1.5 px dashed (6 on, 4 off) in `textSecondary`, never the curve's colour;
    - over bars and under data lines;
    - ending in name and number at the right edge ("max 300 V");
@@ -630,6 +631,13 @@ or with the leaf when the values hide; the tooltip carries the words.
    - ignored by Auto.
 
    VL-1's "two 1 px dashed lines in the curve's colour" breaks dataviz's "never a series colour" rule.
+
+   As built, where this left a choice open:
+   - the only number on the shared axis has its lines too: they can be nobody else's;
+   - the device's bounds are "max" and "min", the user's "high limit" and "low limit"; the user's lines have shorter dashes (2 on, 3 off), so whose a line is shows before its words are read;
+   - two bounds on one number are one line with both names, and words never lie over words;
+   - ignored by Auto, they would often never be seen: "Fit values to limits" (Shift+A) takes them in, with room for the words;
+   - "Show limit lines" turns them off for a Plot, with Undo, kept by the project (the owner, 13 December 2026).
 7. **Trend.** Units only as the recording kept them (CL-3); an older run shows none and never borrows a live descriptor's. The chip tooltip of a run without units says T2 "This recording keeps no units." **could, after CL-3**
 
 No new hue, so there is no palette to validate. Warning is a status colour and always comes with the glyph and words [dataviz: status colours reserved].
