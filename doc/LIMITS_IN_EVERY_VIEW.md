@@ -600,7 +600,7 @@ or with the leaf when the values hide; the tooltip carries the words.
 - Stacked lane names: no unit (`TraceView.cpp:2677-2695`; `trace-plot-stacked-760.png`).
 - CSV and copy header: the path only (`TraceView.cpp:1016-1040`).
 - A beyond reading is not marked on its chip.
-- Trend: no units (CL-3 not built).
+- Trend: no units (CL-3 not built; built 13 December 2026).
 
 **Proposal**
 1. **One unit per axis, lane or row** [dataviz: label selectively; text tokens].
@@ -638,7 +638,7 @@ or with the leaf when the values hide; the tooltip carries the words.
    - two bounds on one number are one line with both names, and words never lie over words;
    - ignored by Auto, they would often never be seen: "Fit values to limits" (Shift+A) takes them in, with room for the words;
    - "Show limit lines" turns them off for a Plot, with Undo, kept by the project (the owner, 13 December 2026).
-7. **Trend.** Units only as the recording kept them (CL-3); an older run shows none and never borrows a live descriptor's. The chip tooltip of a run without units says T2 "This recording keeps no units." **could, after CL-3**
+7. **Trend.** Units only as the recording kept them (CL-3); an older run shows none and never borrows a live descriptor's. The chip tooltip of a run without units says T2 "This recording keeps no units." **could, after CL-3** - CL-3 built 13 December 2026: the chips, Measure, the axis, the copies and the CSV have the unit, a recorded value past its range is marked, and the device's range lines are drawn with the Plot's own menu. With every run on one axis a value shows what its runs agree on. T2 was left out: a recording from before and a device that declares nothing cannot be told apart.
 
 No new hue, so there is no palette to validate. Warning is a status colour and always comes with the glyph and words [dataviz: status colours reserved].
 

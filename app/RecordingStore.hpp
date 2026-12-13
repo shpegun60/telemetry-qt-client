@@ -49,6 +49,11 @@ struct RecordedField {
     QVector<RecordedEnumLabel> labels{}; // frozen at admission, at most 256
     bool labelsComplete = false; // false for a bounded dictionary
     quint32 endpoint = 0; // a whole Field's may stay 0: it is its id
+    // What the device declared for the value when it was recorded (CL-3): its
+    // unit ("V"), and its range as two little-endian values of its scalar's
+    // width; empty for none. An enum or a bool has neither.
+    QString unit{};
+    QByteArray low{}, high{};
 };
 struct RecordedSession {
     qint64 key = 0;

@@ -273,6 +273,8 @@ private:
     const RunRow* chosen() const;
     const HistorySeries* seriesOf(const QString& path) const;
     void reconcile();
+    // The unit and the range of a plotted number, as its recording kept them.
+    void declare(const QString& path);
     void startCurve(const QString& path);
     void stopCurve(const QString& path);
     void loadWhole(const QString& path);

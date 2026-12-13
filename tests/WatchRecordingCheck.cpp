@@ -236,6 +236,15 @@ void members(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='device/Config.Gain'")).toString() == QStringLiteral("0000803F"));
     CHECK(db.scalar(QStringLiteral("SELECT hex(s.raw) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path='device/Config.Enabled'")).toString() == QStringLiteral("01"));
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE operation=1 AND (SELECT count(*) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)=2 AND (SELECT min(field) FROM samples s WHERE s.run=batches.run AND s.sequence=batches.sequence)>4294967295")).toInt() == 1);
+    // CL-3: the unit and the range the device declares, with the value; a
+    // bool has neither and no row.
+    const auto declared = [&db](const char* column, const char* path) {
+        return db.scalar(QStringLiteral("SELECT %1 FROM field_limits l JOIN fields f ON f.run=l.run AND f.session=l.session AND f.id=l.field "
+                                        "WHERE f.path='%2'").arg(QLatin1String(column), QLatin1String(path))).toString();
+    };
+    CHECK(declared("l.unit||' '||hex(l.low)||' '||hex(l.high)", "device/Config.Gain") == QStringLiteral("V/V 00000000 00002041"));
+    CHECK(declared("l.unit||' '||(l.low IS NULL)", "measure/Voltage") == QStringLiteral("V 1"));
+    CHECK(declared("count(*)", "device/Config.Enabled") == QStringLiteral("0"));
     CHECK(db.scalar(QStringLiteral("PRAGMA integrity_check")).toString() == QStringLiteral("ok"));
 }
 // Fix 8: the Watchlist changes while it is recorded. Each read goes to the

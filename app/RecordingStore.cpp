@@ -64,6 +64,8 @@ qint64 cost(const RecordedSession& session)
         !add(std::max(session.fields.size(), session.fields.capacity()), sizeof(RecordedField))) return maxMetadata + 1;
     for (const auto& field : session.fields) {
         if (!add(std::max(field.path.size(), field.path.capacity()), 2) ||
+            !add(std::max(field.unit.size(), field.unit.capacity()), 2) ||
+            !add(std::max(field.low.size(), field.low.capacity()), 1) || !add(std::max(field.high.size(), field.high.capacity()), 1) ||
             !add(std::max(field.labels.size(), field.labels.capacity()), sizeof(RecordedEnumLabel))) return maxMetadata + 1;
         for (const auto& label : field.labels)
             if (!add(std::max(label.name.size(), label.name.capacity()), 2) ||
@@ -98,6 +100,12 @@ bool valid(const RecordedSession& session)
                 field.scalar == RecordedScalar::F32 || field.scalar == RecordedScalar::F64)))
             return false;
         if (field.labels.size() > 256 || (!field.enumeration && (!field.labels.isEmpty() || field.labelsComplete)))
+            return false;
+        // A unit of the descriptor's, at most 32 bytes; both bounds or none.
+        const bool bounded = !field.low.isEmpty() || !field.high.isEmpty();
+        if (field.unit.size() > 32 ||
+            (bounded && (field.low.size() != width(field.scalar) || field.high.size() != width(field.scalar))) ||
+            ((bounded || !field.unit.isEmpty()) && (field.enumeration || field.scalar == RecordedScalar::Boolean)))
             return false;
         QSet<QByteArray> codes;
         for (const auto& label : field.labels) {
@@ -156,6 +164,9 @@ void freeze(RecordedSession& session)
         copy.endpoint = field.id > 0xffffffffu ? field.endpoint : quint32(field.id);
         for (const auto& label : field.labels)
             copy.labels.push_back({QByteArray(label.raw.constData(), label.raw.size()), owned(label.name)});
+        copy.unit = owned(field.unit);
+        copy.low = QByteArray(field.low.constData(), field.low.size());
+        copy.high = QByteArray(field.high.constData(), field.high.size());
         fields.push_back(std::move(copy));
     }
     session.fields = std::move(fields);
@@ -249,6 +260,11 @@ void insertSession(Sql& sql, const QString& run, const RecordedSession& session,
             {run, session.key, id, field.path, int(field.enumeration), int(field.scalar), width(field.scalar),
                 qint64(field.endpoint)});
         widths.insert({qint64(session.key), id}, width(field.scalar));
+        if (!field.unit.isEmpty() || !field.low.isEmpty())
+            sql.query(QStringLiteral("INSERT INTO field_limits VALUES(?,?,?,?,?,?)"),
+                {run, session.key, id, field.unit.isNull() ? QString(QLatin1StringView("")) : field.unit,
+                    field.low.isEmpty() ? QVariant(QMetaType(QMetaType::QByteArray)) : QVariant(field.low),
+                    field.high.isEmpty() ? QVariant(QMetaType(QMetaType::QByteArray)) : QVariant(field.high)});
         if (field.enumeration) {
             sql.query(QStringLiteral("INSERT INTO enum_metadata VALUES(?,?,?,?)"),
                 {run, session.key, id, int(field.labelsComplete)});
@@ -538,13 +554,20 @@ void RecordingStore::worker(const std::shared_ptr<Shared>& state, RecordingConte
                 sql.query(QStringLiteral("PRAGMA user_version=%1").arg(recordingVersion));
                 sql.commit();
             }
-            // Indexes, made on every open and never a new version: a Client
-            // of any version still reads the file. The gap events a plot
+            // Made on every open and never a new version: a Client of any
+            // version still reads the file. Indexes first: the gap events a plot
             // marks, found without a scan of every event, and a session's
             // batches in time order.
             sql.begin();
             sql.query(QStringLiteral("CREATE INDEX IF NOT EXISTS events_gap ON events(run,sequence) WHERE kind='gap'"));
             sql.query(QStringLiteral("CREATE INDEX IF NOT EXISTS batch_end ON batches(run,session,end_ns)"));
+            // And what the device declared for each value (CL-3): a table of
+            // its own, so a file from before it only lacks the rows, and a
+            // Client from before it reads the file as it did.
+            sql.query(QStringLiteral(
+                "CREATE TABLE IF NOT EXISTS field_limits(run TEXT NOT NULL,session INTEGER NOT NULL,field INTEGER NOT NULL,"
+                "unit TEXT NOT NULL,low BLOB,high BLOB,CHECK((low IS NULL)=(high IS NULL)),"
+                "PRIMARY KEY(run,session,field),FOREIGN KEY(run,session,field) REFERENCES fields(run,session,id))"));
             sql.commit();
             sql.begin();
             sql.query(QStringLiteral("UPDATE runs SET state='unclean',reason='previous writer did not stop cleanly' WHERE state='open'"));

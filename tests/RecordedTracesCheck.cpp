@@ -277,6 +277,18 @@ int main(int argc, char** argv)
         const auto* three = ring(traces, QStringLiteral("measure/Signal 03"));
         CHECK(one && one->size() == 6 && one->front().ns == multi.context.monotonicOriginNs + 1'000'000'000 &&
               one->front().value == 11 && one->back().value == 16);
+        // Its unit and range as the recording kept them (CL-3), in the words
+        // of the live Plot; a U64's bound in full; nothing where the device
+        // declared nothing.
+        auto& drawn = traces.watchTraces();
+        const auto signal = [](int n) { return QStringLiteral("measure/Signal %1").arg(n, 2, 10, QLatin1Char('0')); };
+        CHECK(drawn.unit(signal(1)) == QStringLiteral("V") && drawn.unit(signal(2)) == QStringLiteral("A") &&
+              drawn.unit(signal(3)).isEmpty());
+        CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 300 V") &&
+              drawn.boundsWords(signal(3)) == QStringLiteral("Device's range 0 to 18446744073709551615"));
+        CHECK(drawn.beyondWords(signal(2), 28.0) == QStringLiteral("Above the device's range, 0 to 25 A") &&
+              drawn.beyondWords(signal(2), 23.0).isEmpty());
+        CHECK(drawn.unit(signal(4)).isEmpty() && drawn.bounds(signal(4)).isEmpty());
         // A failed read is a NaN reading: the line breaks there.
         CHECK(two && two->size() == 6 && std::isnan((*two)[2].value) && (*two)[3].value == 26);
         // A U64 past what a double holds exactly is no number.
@@ -294,6 +306,13 @@ int main(int argc, char** argv)
         CHECK(traces.selectRun(indexOf(traces, multi.otherRun, 1)) && settled(traces));
         CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
               ring(traces, QStringLiteral("measure/Signal 01"))->size() == 1);
+        // That run's own range; with every run on one axis, only what the runs
+        // agree on: the unit, not the range.
+        CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 400 V"));
+        CHECK(traces.selectAllRuns() && settled(traces));
+        CHECK(drawn.unit(signal(1)) == QStringLiteral("V") && drawn.bounds(signal(1)).isEmpty());
+        CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
+        CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 300 V"));
         traces.closeDatabase();
         CHECK(!traces.hasDatabase() && traces.runs().isEmpty() && traces.watchTraces().plotted().isEmpty());
     }

@@ -67,6 +67,11 @@ struct HistorySeries {
     QVector<RecordedEnumLabel> labels{};
     bool labelsComplete = false;
     int width = 0;
+    // What the device declared for the value when it was recorded
+    // (RecordedField): the Catalog's series carry it. All empty in a
+    // recording from before it was kept, and where nothing was declared.
+    QString unit{};
+    QByteArray low{}, high{};
 };
 struct HistoryPoint {
     enum class Gap { None, Status, Drained, NonPlottable, Event };

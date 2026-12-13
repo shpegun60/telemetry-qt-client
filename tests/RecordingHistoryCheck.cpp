@@ -302,6 +302,53 @@ void live(const QString& root)
     auto committed=read(reader,query);CHECK(committed.error.isEmpty() && committed.points.size()==1 && committed.points[0].plot==12);
     CHECK(store.stop() && waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
 }
+// CL-3: the unit and the range a device declared, kept with the value's series.
+void declared(const QString& root)
+{
+    auto c=context(root,QStringLiteral("devices/source_1/recordings/declared.sqlite"));
+    auto& fields=c.initialSession.fields;
+    fields[0].unit=QStringLiteral("V");fields[0].low=QByteArray(8,'\0');fields[0].high=QByteArray::fromHex("0000000000c07240");
+    fields[2].unit=QString::fromUtf8("\u00b0C");
+    fields[3].low=QByteArray(8,'\xff');fields[3].high=QByteArray(8,'\0');
+    // Refused whole: one bound, a bound of another width, a unit past 32
+    // characters, a unit on an enum.
+    for(int wrong=0;wrong<4;++wrong) {
+        auto bad=c;auto& field=bad.initialSession.fields[wrong==3?4:0];
+        if(wrong==0)field.low.clear();else if(wrong==1)field.high.chop(4);else field.unit=QString(wrong==2?33:1,u'x');
+        RecordingStore refused;CHECK(!refused.start(bad));
+    }
+    const auto write=[](const RecordingContext& run) {
+        RecordingStore store;CHECK(store.start(run));CHECK(waitFor([&]{return store.progress().state==RecordingStore::State::Recording;}));
+        CHECK(store.submit(frame(1,5))==RecordingStore::Submission::Queued);
+        CHECK(store.stop()&&waitFor([&]{return store.progress().state==RecordingStore::State::Finished;}));
+    };
+    write(c);
+    RecordingHistory reader;auto q=request(c);q.mode=HistoryRequest::Mode::Catalog;
+    const auto find=[](const HistoryResult& catalog,const QString& run,qint64 field) {
+        for(const auto& series:catalog.seriesList) if(series.runId==run&&series.field==field) return series;
+        return HistorySeries{};
+    };
+    auto catalog=read(reader,q);CHECK(catalog.error.isEmpty()&&catalog.seriesList.size()==6);
+    auto volts=find(catalog,c.runId,1);
+    CHECK(volts.unit==u"V"&&volts.low==fields[0].low&&volts.high==fields[0].high);
+    CHECK(find(catalog,c.runId,3).unit==QString::fromUtf8("\u00b0C")&&find(catalog,c.runId,3).low.isEmpty());
+    CHECK(find(catalog,c.runId,4).unit.isEmpty()&&find(catalog,c.runId,4).high==fields[3].high);
+    CHECK(find(catalog,c.runId,2).unit.isEmpty()&&find(catalog,c.runId,2).low.isEmpty());
+    // A file from before units were kept: read as it was, without them, and
+    // left as it was; a run added to it keeps its own.
+    const auto path=QDir(root).filePath(c.relativeDatabase);
+    {Db db(path);db.exec("DROP TABLE field_limits");}
+    const auto before=digest(path);
+    catalog=read(reader,q);volts=find(catalog,c.runId,1);
+    CHECK(catalog.error.isEmpty()&&catalog.seriesList.size()==6&&volts.field==1&&volts.unit.isEmpty()&&volts.low.isEmpty());
+    CHECK(digest(path)==before);
+    auto next=c;next.runId=QUuid::createUuid().toString(QUuid::WithoutBraces);next.startedUtcMs+=1000;write(next);
+    catalog=read(reader,q);
+    CHECK(catalog.error.isEmpty()&&catalog.seriesList.size()==12&&find(catalog,next.runId,1).unit==u"V"&&find(catalog,c.runId,1).unit.isEmpty());
+    // A bound of the wrong width is no range: the catalogue says so.
+    {Db db(path);db.exec("UPDATE field_limits SET high=x'00' WHERE field=1");}
+    catalog=read(reader,q);CHECK(!catalog.error.isEmpty());
+}
 void categorical(const QString& root)
 {
     auto c=context(root,QStringLiteral("devices/source_1/recordings/categorical.sqlite"));
@@ -873,7 +920,7 @@ int main(int argc,char** argv)
     if(!root.isValid())return 1;
     const auto parameters=context(root.path());fixture(parameters);
     const auto databasePath=QDir(parameters.projectRoot).filePath(parameters.relativeDatabase);const auto before=digest(databasePath);
-    ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());categorical(root.path());categoricalBoundaries(root.path());
+    ranges(parameters);catalogue(parameters);cursor(parameters);refusals(parameters);CHECK(digest(databasePath)==before);live(root.path());declared(root.path());categorical(root.path());categoricalBoundaries(root.path());
     memberCatalogue(root.path());legacyFile(root.path());deepProject(root.path());
     reuse(parameters);superseding(root.path());columns(parameters,root.path());releasing(parameters);CHECK(digest(databasePath)==before);
     QCoreApplication::processEvents();CHECK(warnings==0);

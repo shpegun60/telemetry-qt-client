@@ -1,6 +1,7 @@
 // The Trend's recorded runs, drawn by the live Plot's TracePlot (TR-2). MIT.
 #include "RecordedTraces.hpp"
 #include "ProjectState.hpp"
+#include <Telemetry/UX/ValueLimitsWords.hpp>
 #include <QtCore/QDateTime>
 #include <QtCore/QFileInfo>
 #include <QtCore/QHash>
@@ -97,6 +98,24 @@ qint64 codeOf(RecordedScalar scalar, const QByteArray& raw)
     if (isSigned && raw.size() > 0 && raw.size() < 8 && (bits & (quint64{1} << (raw.size() * 8 - 1))))
         bits |= ~quint64{0} << (raw.size() * 8);
     return qint64(bits);
+}
+// What a recording kept of a number's declaration, as the live Plot takes it.
+ux::value_limits::Facts factsOf(const HistorySeries& series)
+{
+    namespace limits = ux::value_limits;
+    using Code = telemetry::ScalarCode;
+    constexpr std::array codes{Code::Bool, Code::U8, Code::S8, Code::U16, Code::S16, Code::U32,
+                               Code::S32, Code::U64, Code::S64, Code::F32, Code::F64}; // RecordedScalar's order, from 1
+    const auto bits = [](const QByteArray& raw) {
+        return limits::littleEndian({reinterpret_cast<const std::byte*>(raw.constData()), std::size_t(raw.size())});
+    };
+    limits::Facts facts;
+    facts.unit = series.unit;
+    facts.range = !series.low.isEmpty() && !series.high.isEmpty();
+    facts.number = codes[std::size_t(series.scalar) - 1];
+    facts.low = bits(series.low);
+    facts.high = bits(series.high);
+    return facts;
 }
 // A state's words by code: a bool's "false" and "true", an enum's names.
 QHash<qint64, QString> namesOf(const HistorySeries& series)
@@ -977,6 +996,9 @@ void RecordedTraces::reconcile()
         else if (!curves_.count(path))
             startCurve(path);
     }
+    for (const auto& path : plotted)
+        if (!missing.contains(path))
+            declare(path);
     if (!missing.isEmpty() && chosen()) {
         // Not recorded in this run: not on its Trend.
         switching_ = true;
@@ -986,6 +1008,43 @@ void RecordedTraces::reconcile()
     }
     updateEmptyView();
     notify();
+}
+
+void RecordedTraces::declare(const QString& path)
+{
+    // Only what the recording kept: the device connected now may have another
+    // firmware, and its unit is not borrowed for an older run.
+    std::vector<const HistorySeries*> series;
+    if (allRuns_ && !overlays_.count(path))
+        series = partsOf(path);
+    else if (const auto* one = seriesOf(path))
+        series = {one};
+    // Every run shown: what the runs that kept it agree on.
+    const HistorySeries *unit = nullptr, *range = nullptr;
+    bool units = true, ranges = true;
+    for (const auto* part : series) {
+        if (states(*part))
+            return;
+        if (!part->unit.isEmpty()) {
+            units = units && (!unit || unit->unit == part->unit);
+            unit = part;
+        }
+        if (!part->low.isEmpty()) {
+            ranges = ranges && (!range || (range->scalar == part->scalar && range->low == part->low && range->high == part->high &&
+                                           range->unit == part->unit));
+            range = part;
+        }
+    }
+    traces_.setUnit(path, unit && units ? unit->unit : QString());
+    if (!range || !ranges || !units) {
+        traces_.clearRange(path);
+        return;
+    }
+    using ux::value_limits::Beyond;
+    const auto facts = factsOf(*range);
+    traces_.setRange(path, ux::value_limits::numberOf(facts.low, facts.number), ux::value_limits::numberOf(facts.high, facts.number),
+                     ux::value_limits::beyondWords(facts, Beyond::Above), ux::value_limits::beyondWords(facts, Beyond::Below),
+                     ux::value_limits::beyondWords(facts, Beyond::Outside), facts.lowText(), facts.highText());
 }
 
 void RecordedTraces::startCurve(const QString& path)
