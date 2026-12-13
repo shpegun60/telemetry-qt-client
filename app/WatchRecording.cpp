@@ -147,7 +147,7 @@ bool WatchRecording::prepare(RecordingContext& context)
     sessionKey_ = 1;
     splitUtcMs_ = 0;
     sessionKeys_.clear();
-    for (const auto& field : admission.fields) sessionKeys_.insert(field.id);
+    for (const auto& field : std::as_const(admission.fields)) sessionKeys_.insert(field.id);
     return current();
 }
 
@@ -248,7 +248,7 @@ qint64 WatchRecording::sessionFor(quint64 membership)
     auto described = std::move(*waiting);
     pending_.erase(waiting);
     QSet<quint64> keys;
-    for (const auto& field : described.fields) keys.insert(field.id);
+    for (const auto& field : std::as_const(described.fields)) keys.insert(field.id);
     // A change undone before the next read leaves the same series: no split.
     if (keys == sessionKeys_) {
         sessionOf_.insert(membership, sessionKey_);

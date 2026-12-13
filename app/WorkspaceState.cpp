@@ -102,7 +102,7 @@ QByteArray WorkspaceState::capture(QString& why)
         }
         version_ = object.value(QStringLiteral("serializationVersion")).toInt();
         hostName_ = windows.first().toObject().value(QStringLiteral("uniqueName")).toString();
-        for (const auto& dock : object.value(QStringLiteral("allDockWidgets")).toArray())
+        for (const auto docks = object.value(QStringLiteral("allDockWidgets")).toArray(); const auto& dock : docks)
             dockNames_.insert(dock.toObject().value(QStringLiteral("uniqueName")).toString());
     }
     return preflight(bytes, why) ? bytes : QByteArray();

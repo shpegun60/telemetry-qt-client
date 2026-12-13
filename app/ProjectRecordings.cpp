@@ -121,7 +121,7 @@ QVariantMap ProjectRecordings::survey() const
 {
     const auto root = project_ && project_->active() ? project_->rootPath() : QString();
     qint64 runs = 0, bytes = 0, recordings = 0, others = 0;
-    for (const auto& path : databases(root)) {
+    for (const auto paths = databases(root); const auto& path : paths) {
         const auto inspection = inspect(path);
         if (!inspection.recording) { ++others; continue; }
         ++recordings;
@@ -178,7 +178,7 @@ void ProjectRecordings::finish(const QString& root)
     qint64 runs = 0, bytes = 0, removed = 0;
     bool lastRemoved = false;
     QStringList kept;
-    for (const auto& path : databases(root)) {
+    for (const auto paths = databases(root); const auto& path : paths) {
         const auto inspection = inspect(path);
         if (!inspection.recording) continue; // not a recording: it stays, as the question said
         const auto shown = QDir::toNativeSeparators(project.relativeFilePath(path));

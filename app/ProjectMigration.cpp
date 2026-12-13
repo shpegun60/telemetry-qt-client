@@ -12,7 +12,7 @@
 namespace telemetry_client::migration {
 namespace {
 constexpr qint64 maxManifestBytes = 1024 * 1024;
-const QString manifest = QStringLiteral(".telemetry/project.json");
+constexpr QLatin1StringView manifest{".telemetry/project.json"};
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else

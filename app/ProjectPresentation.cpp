@@ -17,9 +17,9 @@
 namespace telemetry_client {
 namespace {
 namespace ux = telemetry::ux;
-const QString fieldsKey = QStringLiteral("fields");
-const QString intervalKey = QStringLiteral("intervalMs");
-const QString modeKey = QStringLiteral("mode");
+constexpr QLatin1StringView fieldsKey{"fields"};
+constexpr QLatin1StringView intervalKey{"intervalMs"};
+constexpr QLatin1StringView modeKey{"mode"};
 
 bool string(const QVariant& value) { return value.metaType().id() == QMetaType::QString; }
 bool map(const QVariant& value) { return value.metaType().id() == QMetaType::QVariantMap; }
@@ -34,28 +34,28 @@ QVariantMap defaults(int interval = 1000, bool individual = false)
     return {{QStringLiteral("version"), 1}, {fieldsKey, QVariantList{}}, {intervalKey, interval},
             {modeKey, individual ? QStringLiteral("individual") : QStringLiteral("readMany")}};
 }
-const QString memberKey = QStringLiteral("member");
+constexpr QLatin1StringView memberKey{"member"};
 // How the Watchlist is shown, the view's only: {tree, folded, sorted,
 // format, rowFormats}. An extra key, so an older Client still opens the
 // project and shows a list; a key newer than this Client is ignored.
-const QString viewKey = QStringLiteral("view");
-const QString treeKey = QStringLiteral("tree");
-const QString foldedKey = QStringLiteral("folded");
+constexpr QLatin1StringView viewKey{"view"};
+constexpr QLatin1StringView treeKey{"tree"};
+constexpr QLatin1StringView foldedKey{"folded"};
 // The list by name A-Z (WL-2c); absent is the order added.
-const QString sortedKey = QStringLiteral("sorted");
+constexpr QLatin1StringView sortedKey{"sorted"};
 // The optional columns after Value (S4-H): "minimum", "maximum", "mean",
 // "age"; absent is none. A name this Client does not know is left out.
-const QString columnsKey = QStringLiteral("columns");
+constexpr QLatin1StringView columnsKey{"columns"};
 constexpr int columnsLimit = 16;
 // A value's limits (S4-H), by path: {"device/Config.Gain": {"low": 0,
 // "high": 50}}; absent is none.
-const QString limitsKey = QStringLiteral("limits");
+constexpr QLatin1StringView limitsKey{"limits"};
 constexpr int limitsLimit = 4096;
 constexpr int foldLimit = 4096;
 // How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
 // by path, {"device/Config.Gain": "hex"}.
-const QString formatKey = QStringLiteral("format");
-const QString rowFormatsKey = QStringLiteral("rowFormats");
+constexpr QLatin1StringView formatKey{"format"};
+constexpr QLatin1StringView rowFormatsKey{"rowFormats"};
 bool validFormat(const QVariant& value)
 {
     return value.metaType().id() == QMetaType::QString &&
@@ -215,7 +215,7 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
         if (relative.isEmpty()) continue;
         QString mode;
         if (viewModes.contains(relative)) mode = viewModes.value(relative).toString();
-        else for (const auto& previous : documents_)
+        else for (const auto& previous : std::as_const(documents_))
             if (previous.toMap().value(QStringLiteral("path")) == relative) {
                 mode = previous.toMap().value(QStringLiteral("viewMode")).toString();
                 break;
@@ -225,7 +225,7 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
             {QStringLiteral("devicePath"), files_->data(index, ux::OpenFiles::DevicePathRole)},
             {QStringLiteral("viewMode"), mode}});
     }
-    for (const auto& missing : missingDocuments_) {
+    for (const auto& missing : std::as_const(missingDocuments_)) {
         bool found = false;
         for (const auto& document : documents)
             found |= document.toMap().value(QStringLiteral("path")) == missing.toMap().value(QStringLiteral("path"));
@@ -262,7 +262,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             !list(watch.value(fieldsKey)) || watch.value(fieldsKey).toList().size() > provider_->watchLimit())
             return fail(tr("The saved Watchlist has an invalid version, interval, mode or field count."));
         QVariantList seen;
-        for (const auto& entry : watch.value(fieldsKey).toList()) {
+        for (const auto entries = watch.value(fieldsKey).toList(); const auto& entry : entries) {
             const auto binding = entry.toMap();
             const bool member = version.toDouble() == 2 && binding.size() == 3 && string(binding.value(memberKey)) &&
                                 !binding.value(memberKey).toString().isEmpty();
@@ -277,7 +277,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             bool valid = map(view) && QJsonValue::fromVariant(view.toMap().value(treeKey)).isBool() &&
                          (list(folded) || folded.metaType().id() == QMetaType::QStringList) &&
                          folded.toList().size() <= foldLimit;
-            for (const auto& path : folded.toList())
+            for (const auto paths = folded.toList(); const auto& path : paths)
                 valid = valid && string(path);
             // The number formats are newer than the view: absent is Original.
             const auto format = view.toMap().value(formatKey);
@@ -293,7 +293,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             // The optional columns are newer again: absent is none.
             const auto columns = view.toMap().value(columnsKey);
             valid = valid && (!columns.isValid() || (list(columns) && columns.toList().size() <= columnsLimit));
-            for (const auto& column : columns.toList())
+            for (const auto keys = columns.toList(); const auto& column : keys)
                 valid = valid && string(column);
             // Limits: by path, each a low, a high or both, low below high.
             const auto limits = view.toMap().value(limitsKey);
@@ -316,7 +316,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     QSet<QString> paths;
     if (saved.contains(QStringLiteral("openFiles"))) {
         if (!list(saved.value(QStringLiteral("openFiles")))) return fail(tr("openFiles must be an array."));
-        for (const auto& value : saved.value(QStringLiteral("openFiles")).toList()) {
+        for (const auto files = saved.value(QStringLiteral("openFiles")).toList(); const auto& value : files) {
             const auto entry = value.toMap();
             const auto relative = entry.value(QStringLiteral("path"));
             const auto device = entry.value(QStringLiteral("devicePath"), QString{});
@@ -409,8 +409,7 @@ bool ProjectPresentation::forgetUnresolved()
     const QPointer<ProjectPresentation> alive(this);
     changing_ = true;
     auto release = qScopeGuard([alive] { if (alive) alive->changing_ = false; });
-    const auto held = watch_.value(fieldsKey).toList();
-    for (const auto& missing : missingDocuments_) documents_.removeAll(missing);
+    for (const auto& missing : std::as_const(missingDocuments_)) documents_.removeAll(missing);
     missingDocuments_.clear();
     unresolved_.clear();
     waiting_.clear();
@@ -444,7 +443,7 @@ bool ProjectPresentation::applyWatch()
     // has, and the paths it lacks, which the Watchlist keeps as rows (WL-4c).
     if (!waiting_.isEmpty()) {
         QStringList missing;
-        for (const auto& at : restored.value(QStringLiteral("missing")).toList())
+        for (const auto indices = restored.value(QStringLiteral("missing")).toList(); const auto& at : indices)
             if (const auto index = at.toInt(); index >= 0 && index < saved.size())
                 missing.push_back(label(saved.at(index).toMap()));
         const auto total = int(saved.size());
@@ -456,7 +455,7 @@ bool ProjectPresentation::applyWatch()
         if (!alive || !usable() || generation_ != generation) return false;
     }
     unresolved_.clear();
-    for (const auto& entry : missingDocuments_)
+    for (const auto& entry : std::as_const(missingDocuments_))
         unresolved_.push_back(tr("%1: local document is unavailable").arg(entry.toMap().value(QStringLiteral("path")).toString()));
     auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
     membership_ = watched ? watched->membership() : 0;
@@ -493,7 +492,7 @@ void ProjectPresentation::setWaiting(bool waiting)
 {
     waiting_.clear();
     if (!waiting) return;
-    for (const auto& entry : watch_.value(fieldsKey).toList()) {
+    for (const auto entries = watch_.value(fieldsKey).toList(); const auto& entry : entries) {
         waiting_.push_back(label(entry.toMap()));
         unresolved_.push_back(tr("%1: waiting for a device").arg(waiting_.back()));
     }

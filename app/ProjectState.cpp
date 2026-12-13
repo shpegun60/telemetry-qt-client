@@ -18,7 +18,7 @@ namespace telemetry_client {
 namespace {
 constexpr qint64 maxFileBytes = 1024 * 1024;
 constexpr int maxNameLength = 120;
-const QString stateFolder = QStringLiteral(".telemetry");
+constexpr QLatin1StringView stateFolder{".telemetry"};
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else
@@ -117,8 +117,9 @@ QStringList ProjectState::projectFiles(const QString& folder)
     if (folder.isEmpty())
         return {};
     QStringList files;
-    for (const auto& name : QDir(folder).entryList({QStringLiteral("*.") + QLatin1String(suffix)},
-                                                   QDir::Files | QDir::Hidden | QDir::System, QDir::Name)) {
+    const auto names = QDir(folder).entryList({QStringLiteral("*.") + QLatin1String(suffix)},
+                                              QDir::Files | QDir::Hidden | QDir::System, QDir::Name);
+    for (const auto& name : names) {
         if (isProjectFile(name))
             files.append(name);
     }
@@ -235,7 +236,8 @@ bool ProjectState::validState(const QString& root, const QVariantMap& state, QSt
             error = tr("openFiles must be an array.");
             return false;
         }
-        for (const auto value : files.toArray()) {
+        const auto list = files.toArray();
+        for (const auto value : list) {
             const auto entry = value.toObject();
             const auto path = entry.value(QStringLiteral("path"));
             if (!value.isObject() || !path.isString() || checkedPath(root, path.toString()).isEmpty()) {

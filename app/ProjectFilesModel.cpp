@@ -150,7 +150,7 @@ QString ProjectFilesModel::safePath(const QString& path) const
     // The device's bytes as read are the program's record, not a file to
     // open: hidden wherever a device's folder keeps them.
     const auto records = telemetry::ux::DeviceBytes::folderName();
-    for (const auto& part : relative.split(QLatin1Char('/'), Qt::SkipEmptyParts))
+    for (const auto parts = relative.split(QLatin1Char('/'), Qt::SkipEmptyParts); const auto& part : parts)
         if (part.compare(records, pathCase) == 0)
             return {};
     return canonical;
@@ -246,7 +246,7 @@ void ProjectFilesModel::refreshDeviceState(const QString& localFile)
         if (!inside(path, root_))
             return;
         auto at = rootIndex();
-        for (const auto& part : QDir(root_).relativeFilePath(path).split(QLatin1Char('/'), Qt::SkipEmptyParts)) {
+        for (const auto parts = QDir(root_).relativeFilePath(path).split(QLatin1Char('/'), Qt::SkipEmptyParts); const auto& part : parts) {
             if (canFetchMore(at))
                 return;
             QModelIndex found;

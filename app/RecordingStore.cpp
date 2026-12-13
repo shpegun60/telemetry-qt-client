@@ -150,7 +150,7 @@ void freeze(RecordedSession& session)
     session.fingerprint = QByteArray(session.fingerprint.constData(), session.fingerprint.size());
     QVector<RecordedField> fields;
     fields.reserve(session.fields.size());
-    for (const auto& field : session.fields) {
+    for (const auto& field : std::as_const(session.fields)) {
         RecordedField copy{field.id, owned(field.path), field.scalar, field.enumeration};
         copy.labelsComplete = field.labelsComplete;
         copy.endpoint = field.id > 0xffffffffu ? field.endpoint : quint32(field.id);
