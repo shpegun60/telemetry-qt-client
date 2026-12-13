@@ -8,7 +8,11 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 set_property(GLOBAL PROPERTY AUTOGEN_TARGETS_FOLDER "Generated")
 
 # Check the complete desktop kit before downloading/building dependencies.
+# CanvasPainter is the UX library's, which draws the Plot with it: found in the
+# library's own directory alone, the program's target does not see it, and Qt
+# warns that the linking might be incomplete.
 find_package(Qt6 6.12 REQUIRED COMPONENTS
+    CanvasPainter
     Core
     Concurrent
     Gui

@@ -115,6 +115,8 @@ QString windowOf(QQuickItem* item)
             found = QStringLiteral("Viewer");
         else if (at->objectName() == QStringLiteral("logPanel"))
             found = QStringLiteral("Log");
+        else if (is("DeviceFilesPanel"))
+            found = QStringLiteral("Files");
     }
     return found;
 }
@@ -267,7 +269,7 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     std::map<QString, int> glyphs, tips;
     std::map<QString, QSet<QString>> kinds;
     QSet<QString> reported;
-    int rowTexts = 0, tabCrosses = 0, scrolledBars = 0;
+    int rowTexts = 0, fileTexts = 0, tabCrosses = 0, scrolledBars = 0;
     const auto scan = [&](const QString& moment) {
         int all = 0, shown = 0;
         // Every tab drawn inside its bar, every close cross on its own tab.
@@ -312,6 +314,8 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
             if (item->inherits("QQuickText") && !item->property("text").toString().isEmpty() && seen(item)) {
                 if (auto* row = rowOf(item)) {
                     ++rowTexts;
+                    if (windowOf(item) == QStringLiteral("Files"))
+                        ++fileTexts;
                     const qreal outside = outsideRow(item, row);
                     const QString key = typeOf(row) + item->objectName();
                     if (outside > 1.5 && !reported.contains(key)) {
@@ -371,8 +375,17 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         visit(window.contentItem());
         std::printf("  %s: %d kind glyphs made, %d on screen\n", qPrintable(moment), all, shown);
     };
+    // Files' sections open and fold with the layout's memory: open here, or the
+    // walk may see no file's row at all.
+    const std::function<void(QQuickItem*)> unfold = [&](QQuickItem* item) {
+        if (typeOf(item).startsWith(QStringLiteral("ExplorerSection_QML")))
+            item->setProperty("expanded", true);
+        for (auto* child : item->childItems())
+            unfold(child);
+    };
     for (const auto& name : qml(views, "keys").toStringList()) {
         qml(views, "show", name);
+        unfold(window.contentItem());
         settle(250);
         scan(QStringLiteral("%1 in front").arg(name));
     }
@@ -427,7 +440,8 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     if (!screenshot.isEmpty())
         window.grabWindow().save(screenshot);
 
-    check(rowTexts > 100, QStringLiteral("every text in a list's or a tree's row stays inside the row (%1 seen)").arg(rowTexts));
+    check(rowTexts > 100 && fileTexts > 20,
+          QStringLiteral("every text in a list's or a tree's row stays inside the row (%1 seen, %2 of them in Files)").arg(rowTexts).arg(fileTexts));
     check(tabCrosses > 0 && scrolledBars > 0,
           QStringLiteral("a dock's tabs stay in their bar, each cross on its tab (%1 crosses, %2 bars scrolled)").arg(tabCrosses).arg(scrolledBars));
     for (const auto& [where, count] : glyphs)
