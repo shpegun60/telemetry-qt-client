@@ -188,26 +188,32 @@ title:
 In telemetry-ux, beside the panels (built under these names in CO-1a):
 
 - **`ColumnArrangement`** (C++, `QML_ELEMENT`; `ColumnLayout` would clash with
-  Qt Quick Layouts' type of that name): one per panel.
-  - The panel declares its columns: `id`, `title`, `kind` (`name`, `text`,
-    `number`, `glyph`, `action`), `anchored`, `optional`, `shownByDefault`.
-  - The user's state: `order` (ids), `widths` (id to ems; absent means automatic),
-    `shown` (ids the user showed), `hidden` (ids the user hid).
-  - `move(id, index)`, `setWidth(id, ems)`, `fit(id)`, `setShown(id, bool)`,
-    `reset()`; `widthOf(id)` (pixels, or -1 for automatic), `visibleOrder()`.
+  Qt Quick Layouts' type of that name): one per panel, found by its `key`.
+  - The panel declares its `columns`: `id`, `title`, `kind` (`name`, `text`,
+    `number`, `glyph`, `action`), `anchor` (`start`, `end` or none), `optional`,
+    `shown` (by default).
+  - The user's state: `order` (ids), widths (id to ems in quarter steps; absent
+    means automatic), the ids the user showed and the ids the user hid.
+  - `move(id, index)`, `moveBy(id, step)`, `setWidthEms(id, ems)`, `fit(id)`,
+    `setShown(id, bool)`, `reset()`; `widthEms(id)` (-1 for automatic),
+    `shownWhen(id, automatic)`, `optionalColumns()`, `canMove(id)`.
   - `state()` and `restore(map)` as a QVariantMap with a `version`; an id the
     panel no longer has is dropped, a new one takes its default place.
+  - `reset()` is the one step it records in the central Undo (kind `columns`,
+    "Reset Columns"); moves and widths are taken back by moving them again.
 - **`ColumnHeader.qml`**: the gestures of §3, the menu of §5 and the keys of §6,
   laid over the titles the panel draws itself (they carry a panel's own
   sorting and tooltips), from the x and width the panel resolved for each
-  column.
-- **`ColumnStore`**: the host hands UX a place to keep a layout by key
-  (`watchlist.list`, `watchlist.tree`, `deviceTree`, `details`, `batch.item`,
-  `batch.list`, `viewer.<codec>`, `files`, `plot.measure`). The client keeps it
-  in its workspace settings; UX stays storage-agnostic.
+  column; `fromRight` for a panel whose columns hang from its right edge.
+- **`ColumnStore`** (a QML singleton): the layouts by key (`watchlist.list`,
+  `watchlist.tree`, `deviceTree`, `details`, `batch.item`, later `batch.list`,
+  `viewer.<codec>`, `files`, `plot.measure`) and the history Reset records
+  into. The client keeps the layouts in its workspace settings beside the zoom
+  (the project's `.telemetry/ui.ini`, or the program's settings with no project
+  open) and gives it the window's Undo; UX stays storage-agnostic.
 
 Each panel's width code changes in one way: before its automatic rule for a
-column it asks `widthOf(id)`, and it lays the columns out in `visibleOrder()`.
+column it asks `widthEms(id)`, and it lays the columns out in `order`.
 
 ## 9. Slices
 

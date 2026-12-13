@@ -143,6 +143,23 @@ private:
     std::unique_ptr<QSettings> store_;
 };
 
+// The columns the user arranged in every panel (CO-1, doc/COLUMNS_IN_EVERY_VIEW.md),
+// kept beside the zoom: in the project's .telemetry/ui.ini - this computer's
+// state, never the .tproj - or in the program's own settings without a
+// project. It hands telemetry::ux::ColumnStore what was kept and keeps what
+// changes; an empty file keeps them in memory only.
+class ColumnSettings final : public QObject {
+    Q_OBJECT
+public:
+    explicit ColumnSettings(const QString& settingsFile = {}, QObject* parent = nullptr);
+    ~ColumnSettings() override;
+    void setStorage(const QString& settingsFile);
+private:
+    void save();
+    std::unique_ptr<QSettings> store_;
+    bool loading_ = false;
+};
+
 // The project's copy of what a connection read about the device (MB-1c): its
 // descriptor and its Modbus map, kept in the project's own folder as
 // .telemetry/models/<device>/telemetry/descriptor.bin and modbus.bin, so
@@ -290,6 +307,7 @@ private:
     ConnectionHistory history_;
     Zoom zoom_;
     ProtocolTerms protocolTerms_;
+    ColumnSettings columns_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;
     unsigned warnings_ = 0;

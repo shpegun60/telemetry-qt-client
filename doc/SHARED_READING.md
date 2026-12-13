@@ -19,10 +19,21 @@ Two windows read the device on their own, through two seams in UX:
 | The Device tree's values (`EndpointPreviews`, Values: on) | `EndpointPreviewSource` | the rows on screen, by ReadMany or a Batch | while Values is on |
 
 The Plot draws the Watchlist's readings (`WatchTraces`), the Trend the recorded
-ones, Details reads once on Read. So a Field on screen in both the Watchlist
-and the Device tree is read twice, and a value the Plot should draw has to be a
+ones, Details reads once on Read. A value the Plot should draw has to be a
 Watchlist row first. The device keeps one push subscription per session, so a
 second window asking for its own would replace the first's.
+
+Some sharing is there already (found on 13 December 2026, after this design
+was written): the Device tree's previews skip a Field the Watchlist holds
+whole and show the Watchlist's readings of it (`EndpointPreviewSource.watched`,
+filled from the Watchlist's whole-Field keys in `QtConnectionBinding`, and
+`EndpointPreviews::ingest`). So the device is not asked twice for a Field
+both windows show whole. What is still read twice is a struct or array Field
+the Watchlist holds some values of - the Watchlist reads those values, the
+Device tree the whole Field - and the Device tree's previews then keep their
+own pace. This makes RD-1b smaller than §6 says, and leaves RD-1c - the Plot's
+own curves - as the part a user sees; the slices are to be weighed again
+before RD-1a is built.
 
 ## 2. The decision
 
@@ -100,6 +111,28 @@ A window holds one interest and changes it as it changes:
    added to the Watchlist to be drawn.
 
 A dashboard (DB-1) becomes one more interest when the owner settles it.
+
+### 6a. The slices weighed again (13 December 2026)
+
+With the sharing of §1 in place, moving the planner out of `DynamicWatchlist`
+(RD-1a as written) changes nothing a user or the device sees, and it is the
+riskiest step: the Watchlist's reads, pushes and pace are some 1,500 lines
+of one class. The order becomes:
+
+1. **RD-1a (was RD-1c): the Plot's own curves.** The provider gets a second
+   `DynamicWatchlist` over the same `WatchlistSource`, its rows the plotted
+   values the Watchlist does not hold, with push off (the device's one push
+   subscription stays the Watchlist's) and polling at the Watchlist's interval
+   while the Plot is shown. Its frames feed the Plot's traces as the
+   Watchlist's do. A value added to the Watchlist leaves the Plot's own rows,
+   one taken out of the Watchlist but still plotted joins them, so no value is
+   read by both. The Plot's "+ Value" and a drop on the Plot then plot without
+   adding Watchlist rows; Add to Watchlist stays one step away.
+2. **RD-1b: a struct's values read once.** The Device tree's preview of a
+   struct or array Field the Watchlist holds values of is built from those
+   values when they cover the Field, else read as now.
+3. **RD-1c: one planner**, the original RD-1a, only if a third reader (the
+   dashboard) needs it.
 
 ## 7. Open, for the owner
 
