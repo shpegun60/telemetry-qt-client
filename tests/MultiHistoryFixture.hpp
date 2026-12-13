@@ -110,6 +110,21 @@ struct MultiHistoryFixture {
                              field == 3 ? RecordedScalar::U64 : field == 4 ? RecordedScalar::S64
                                                                          : RecordedScalar::F64,
                              false});
+    // What the device declared (CL-3): volts 0 to 300, amperes 0 to 25 - which
+    // its readings pass - and a bound no double holds; the rest declare nothing.
+    const auto number = [](double value) {
+      QByteArray raw(8, Qt::Uninitialized);
+      std::memcpy(raw.data(), &value, sizeof(value));
+      return raw;
+    };
+    session.fields[0].unit = QStringLiteral("V");
+    session.fields[0].low = number(0);
+    session.fields[0].high = number(300);
+    session.fields[1].unit = QStringLiteral("A");
+    session.fields[1].low = number(0);
+    session.fields[1].high = number(25);
+    session.fields[2].low = QByteArray(8, '\0');
+    session.fields[2].high = QByteArray(8, '\xff');
     session.fields.append({readyField, QStringLiteral("measure/Ready"), RecordedScalar::Boolean, false});
     RecordedField states{modeField, QStringLiteral("measure/Mode"), RecordedScalar::U8, true};
     states.labels = {{QByteArray(1, '\0'), QStringLiteral("Idle")}, {QByteArray(1, '\1'), QStringLiteral("Running")},
@@ -139,6 +154,8 @@ struct MultiHistoryFixture {
     other.runId = otherRun = QUuid::createUuid().toString(QUuid::WithoutBraces);
     other.startedUtcMs += 20000;
     other.initialSession.fields.resize(1);
+    // The same unit, another range: another firmware.
+    other.initialSession.fields[0].high = number(400);
     sequence = 0;
     RecordingStore store;
     if (!store.start(other) || !ready(store) || !append(store, 1, 1, {1}) || !finish(store)) return false;

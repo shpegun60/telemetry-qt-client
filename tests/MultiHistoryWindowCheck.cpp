@@ -196,7 +196,7 @@ int main(int argc, char** argv)
     check(checks::waitHistory([&] { return view->property("endShown").toBool(); }), "Shift and a click pin the end");
     check(checks::waitHistory([&] {
               auto* delta = chipPart(window, QStringLiteral("measure/Signal 01"), QStringLiteral("plotChipDelta"));
-              return delta && delta->property("text").toString() == QStringLiteral("Δ +3");
+              return delta && delta->property("text").toString() == QStringLiteral("Δ +3 V");
           }),
           "The chip gives the difference from the reference");
     view->forceActiveFocus();
@@ -218,9 +218,9 @@ int main(int argc, char** argv)
     view->forceActiveFocus();
     QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::ShiftModifier);
     const auto copied = QGuiApplication::clipboard()->text().split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    check(copied.size() == 5 && copied.first() == QStringLiteral("Time of day\tSeconds from start\tmeasure/Signal 01\tmeasure/Signal 02\t"
+    check(copied.size() == 5 && copied.first() == QStringLiteral("Time of day\tSeconds from start\tmeasure/Signal 01 (V)\tmeasure/Signal 02 (A)\t"
                                                                  "measure/Ready\tmeasure/Mode"),
-          "Copy values: the range's readings, a row per time, with tabs");
+          "Copy values: the range's readings, a row per time, with tabs, each number's recorded unit in its heading");
     check(copied.size() == 5 && copied[1].endsWith(QStringLiteral("\tfalse\tFault")) && copied[2].contains(QStringLiteral("\t23\t")),
           "States in words, numbers as read");
     const auto csv = QDir(folder.path()).filePath(QStringLiteral("trend.csv"));
@@ -228,7 +228,7 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(plot, "saveValuesTo", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, QUrl::fromLocalFile(csv)));
     QFile written(csv);
     check(saved.toBool() && written.open(QIODevice::ReadOnly) &&
-              written.readAll().startsWith("Time of day,Seconds from start,measure/Signal 01,measure/Signal 02"),
+              written.readAll().startsWith("Time of day,Seconds from start,measure/Signal 01 (V),measure/Signal 02 (A)"),
           "Save values as CSV writes the range");
     QTest::keyClick(window, Qt::Key_M);
     QTest::keyClick(window, Qt::Key_Escape);

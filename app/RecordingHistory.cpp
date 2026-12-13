@@ -148,14 +148,18 @@ int width(RecordedScalar value)
     }
     return 0;
 }
-QString seriesSql()
+// limits: with the value's declared unit and range, columns 20 to 22.
+QString seriesSql(bool limits = false)
 {
-    return QStringLiteral(
+    const auto text = QStringLiteral(
         "SELECT f.run,f.session,f.id,r.source,r.confidence,s.native,s.admission,s.fingerprint,f.path,f.enumeration,f.scalar,f.width,r.origin_ns,"
         "(SELECT min(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),"
         "(SELECT max(v.mono_ns) FROM samples v WHERE v.run=f.run AND v.session=f.session AND v.field=f.id),f.endpoint,"
-        "r.utc,r.state,s.utc,s.mono_ns "
-        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run ");
+        "r.utc,r.state,s.utc,s.mono_ns%1 "
+        "FROM fields f JOIN sessions s ON s.run=f.run AND s.key=f.session JOIN runs r ON r.id=f.run %2");
+    return limits ? text.arg(QStringLiteral(",l.unit,l.low,l.high"),
+                             QStringLiteral("LEFT JOIN field_limits l ON l.run=f.run AND l.session=f.session AND l.field=f.id "))
+                  : text.arg(QString(), QString());
 }
 HistorySeries series(QSqlQuery& query)
 {
@@ -199,6 +203,29 @@ HistorySeries series(QSqlQuery& query)
         (result.enumeration && (result.scalar == RecordedScalar::Boolean || result.scalar == RecordedScalar::F32 || result.scalar == RecordedScalar::F64)))
         fail(QStringLiteral("Invalid recording field metadata."));
     return result;
+}
+// The unit and the range of a Catalog row (seriesSql(true)).
+void limitsOf(const QSqlQuery& query, HistorySeries& result)
+{
+    if (query.value(20).isNull()) return;
+    result.unit = query.value(20).toString();
+    result.low = query.value(21).toByteArray();
+    result.high = query.value(22).toByteArray();
+    const bool bounded = !result.low.isEmpty() || !result.high.isEmpty();
+    if (result.unit.size() > 32 || (bounded && (result.low.size() != result.width || result.high.size() != result.width)) ||
+        result.enumeration || result.scalar == RecordedScalar::Boolean)
+        fail(QStringLiteral("Invalid recorded unit or range."));
+}
+// Whether the file keeps units and ranges: one from before CL-3 does not.
+bool keepsLimits(QSqlDatabase& db)
+{
+    if (!scalar(db, QStringLiteral("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='field_limits'")).toInt())
+        return false;
+    QStringList columns;
+    auto info = sql(db, QStringLiteral("PRAGMA table_info(field_limits)"));
+    while (info.next()) columns.push_back(info.value(1).toString());
+    if (columns.join(u',') != u"run,session,field,unit,low,high") fail(QStringLiteral("The recorded units do not match version 6."));
+    return true;
 }
 HistorySeries series(QSqlDatabase& db, const HistoryRequest& request)
 {
@@ -352,10 +379,12 @@ FileIdentity identify(const QString& path)
 void readHistory(QSqlDatabase& db, HistoryRequest request, const std::atomic_bool& cancelled, HistoryResult& result)
 {
     if (request.mode == HistoryRequest::Mode::Catalog) {
-        auto rows = sql(db, seriesSql() + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.path,f.id LIMIT ?"), {request.maximumSeries + 1});
+        const bool limits = keepsLimits(db);
+        auto rows = sql(db, seriesSql(limits) + QStringLiteral("ORDER BY r.utc DESC,f.run,f.session DESC,f.path,f.id LIMIT ?"), {request.maximumSeries + 1});
         while (rows.next() && !cancelled.load(std::memory_order_relaxed)) {
             if (result.seriesList.size() == request.maximumSeries) { result.truncated = true; break; }
             result.seriesList.push_back(series(rows));
+            if (limits) limitsOf(rows, result.seriesList.back());
         }
     } else {
     result.series = series(db, request);

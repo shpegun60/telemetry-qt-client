@@ -194,6 +194,22 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
         if (path.isEmpty()) return std::nullopt;
         out.fields.push_back({key, path, *code, enumeration});
         out.fields.back().endpoint = id;
+        // The device's unit and range, as it declares them now (CL-3).
+        if (!enumeration && *code != RecordedScalar::Boolean) {
+            auto& recorded = out.fields.back();
+            const auto name = path.toUtf8();
+            if (const auto declared = storage->schema.limits(std::string_view(name.constData(), std::size_t(name.size())))) {
+                const auto bytes = [](std::span<const std::byte> from) {
+                    return QByteArray(reinterpret_cast<const char*>(from.data()), qsizetype(from.size()));
+                };
+                recorded.unit = text(declared.value.unit);
+                if (declared.value.hasRange() && declared.value.low.size() == type->wireBytes &&
+                    declared.value.high.size() == type->wireBytes) {
+                    recorded.low = bytes(declared.value.low);
+                    recorded.high = bytes(declared.value.high);
+                }
+            }
+        }
         if (enumeration) {
             auto& recorded = out.fields.back();
             const auto entries = storage->schema.enumEntries(type->id);

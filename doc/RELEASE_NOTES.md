@@ -8,6 +8,11 @@
   the Plot, for the focused curve, and in each lane when the numbers are
   stacked. The values still fit the readings alone; right-click the graph for
   "Fit values to limits" (Shift+A), and for "Show limit lines" to turn them off.
+- **Units and limits on the Trend.** A recording now keeps the unit and the range
+  the device declares for each number, and the Trend shows them as the Plot does:
+  units on the chips, in Measure, on the axis and in the copies, the device's
+  range as lines ("Show limit lines", "Fit values to limits"), a value past its
+  range marked. Recordings made before this stay readable and show no units.
 - **Units on a Service's response.** The answer's values show the unit and the
   range its device declares, in Details and in the Batch's pane, before a call
   too; a value past the range is marked as any reading is. Alt+Enter on it shows

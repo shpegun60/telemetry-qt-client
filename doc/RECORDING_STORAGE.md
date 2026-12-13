@@ -55,6 +55,20 @@ the first open builds them before recording starts.
 The writer takes each field's width from its admission in memory rather than
 asking the database for every sample.
 
+**Units and ranges (CL-3, 13 December 2026).** The same open makes the table
+`field_limits(run, session, field, unit, low, high)` if it is missing: for each
+number the device declares a unit or a range for, the unit's text and the bounds
+as two BLOBs of the field's width, little-endian like a sample, so a U64's bound
+keeps every digit. It is no new version either: a Client from before it reads
+and writes the file as it did, and a file from before it only has no rows. They
+are what the device declared when the session began; a device that changes them
+makes another descriptor, so another session. A boolean or an enum has none. The
+reader's Catalog carries them with each series, never a read of one series, and
+refuses a bound of another width. The Trend shows only these, never the unit of
+the device connected now. A run without them shows none, and the Trend says
+nothing about it: a recording from before and a device that declares nothing
+look alike.
+
 Keep the project on a local disk: the WAL and the lock files are not reliable in
 a network folder ([PROJECTS.md](PROJECTS.md#format-and-ownership)).
 
