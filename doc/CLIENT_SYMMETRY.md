@@ -107,6 +107,28 @@ packaging, tests, CI steps and documents go; the generated C++/JS/TS,
 "Installed codegen (windows-2022)" run only the SDK's UX codegen extension and
 become empty when it goes. The owner changes branch protection in slice B4.
 
+## Status (13 December 2026)
+
+| Slice | State |
+| --- | --- |
+| B1-B4 | Done with R4 in UX (30 November 2026): the Static GUI, the generated QML and `telemetry-ux-codegen` out |
+| B5 | Done ([SDK #108](https://github.com/shpegun60/telemetry-sdk/pull/108)): the generator emits C++, JS and TS only |
+| A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); ReadMany's and Batch's `get<I>()` shapes and the closed-session confirmations wait for A5 |
+| A3 | Done ([SDK #107](https://github.com/shpegun60/telemetry-sdk/pull/107)): G7 closed |
+| A6, A7, A8 | Done ([SDK #109](https://github.com/shpegun60/telemetry-sdk/pull/109)): D1 (already there), D2, D3, D4, D5 |
+| A2 | Waits for a rule for G1-G3, the owner's to choose |
+| A5 | Waits for one re-admission rule (G4), the owner's to choose |
+| A4 | Waits for a microcontroller client that needs portable discovery (G6); the Qt hosts discover through `DescriptorBootstrap` |
+
+For A2 the choices are, for each of G1-G3, the Static client's form or the
+Dynamic one's: a decode failure as `CodecError` on the operation (Static) or as
+an operation that succeeded with `InvalidPayload` on its value (Dynamic, which
+keeps "the device did it" apart from "the reply could not be read"); a wrong
+wire operation as `InvalidPayload` or `TypeMismatch`; a malformed ReadMany
+reply with each item's id and status (Static) or with none (Dynamic). For A5:
+quiescence evidence before every re-admission and a rising session (Dynamic),
+or only after a recovery with the generation left to the backend (Static).
+
 ## Slices, one pull request each
 
 UX first; SDK CI pins a UX revision, so it keeps working while they land, and B5
