@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The Plot reads its own curves.** A value dropped on the Plot or ticked in
+  its + Value is drawn without becoming a Watchlist row: the Plot reads it
+  itself, with the Watchlist's Start, Stop and interval, and leaves it to the
+  Watchlist once the Watchlist holds it. A curve's menu has Add to the
+  Watchlist.
 - **Columns you arrange.** Every panel with a header row - the Watchlist (List
   and Tree), the Device tree, Details, the Batch, Files, the Viewer's table,
   Modbus map and Values views, and Plot › Measure - lets you drag a column

@@ -131,6 +131,11 @@ bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection, 
         QStringLiteral("waves/NoisySine"), QStringLiteral("waves/Burst"),     QStringLiteral("waves/Drift"),
         QStringLiteral("waves/Hold100ms"), QStringLiteral("waves/Hold1s"),    QStringLiteral("waves/SineAliased"),
         QStringLiteral("waves/Counter")};
+    // The waves are Watchlist rows either way: the Plot reads what it plots
+    // itself only when the Watchlist does not hold it (RD-1a), and this run
+    // measures the Watchlist's stamps, with the Plot drawing them or not.
+    if (provider.addWatchPaths(paths).value(QStringLiteral("status")).toString() != QStringLiteral("ok"))
+        return fail("rows not added");
     if (measure.plot) {
         QVariant shown;
         QMetaObject::invokeMethod(root, "showPanelByName", Q_RETURN_ARG(QVariant, shown), Q_ARG(QVariant, QStringLiteral("plot")));
@@ -138,8 +143,6 @@ bool runStampMeasure(telemetry::integration::qt::ConnectionSession& connection, 
             return fail("no Plot panel");
         if (provider.plotPaths(paths).value(QStringLiteral("status")).toString() == QStringLiteral("refused"))
             return fail("curves not plotted");
-    } else if (provider.addWatchPaths(paths).value(QStringLiteral("status")).toString() != QStringLiteral("ok")) {
-        return fail("rows not added");
     }
     if (!settled([&] { return provider.watchCount() == int(paths.size()); }, 3000))
         return fail("rows not watched");

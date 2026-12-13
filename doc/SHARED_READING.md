@@ -128,6 +128,10 @@ of one class. The order becomes:
    one taken out of the Watchlist but still plotted joins them, so no value is
    read by both. The Plot's "+ Value" and a drop on the Plot then plot without
    adding Watchlist rows; Add to Watchlist stays one step away.
+   *Built 13 December 2026 (UX #202).* As built, the Plot's rows read
+   whenever the Watchlist does - Read once, Start, Stop, its interval and its
+   Individual choice - whether the Plot is shown or not; stopping a hidden
+   Plot's reads waits for Q2.
 2. **RD-1b: a struct's values read once.** The Device tree's preview of a
    struct or array Field the Watchlist holds values of is built from those
    values when they cover the Field, else read as now.
