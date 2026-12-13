@@ -109,6 +109,18 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(device.start(options), "real localhost device listens");
     telemetry::integration::qt::ConnectionSession session;
     ux::QtConnectionBinding presentation(&session);
+    // The device serves in this process, so a request already sent is served
+    // only when the loop runs - under load, during the next step. The requests
+    // a step sends are counted from nothing in flight: the session's queue
+    // empty and its identity and Modbus map read.
+    const auto quiet = [&] {
+        using State = telemetry::integration::qt::ConnectionSession;
+        await([&] {
+            return !session.busy() && session.identityState() != State::IdentityState::Reading &&
+                   session.modbusMapState() != State::ModbusMapState::Reading;
+        });
+        settle();
+    };
     QObject callbacks;
     auto* provider = presentation.createProvider(&callbacks);
     ux::OpenFiles files;
@@ -155,7 +167,7 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(provider->watchlist()->data(provider->watchlist()->index(0, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure/Voltage") &&
             provider->watchlist()->data(provider->watchlist()->index(1, 0), ux::WatchlistModel::NameRole) == QStringLiteral("measure/Current"),
             "saved order preserved across metadata resolution");
-    settle();
+    quiet();
     const auto requests = device.requests();
     const auto first = state.capture();
     settle();
@@ -326,11 +338,7 @@ bool runProjectPresentationCheck(const QString& folder)
     auto* content = files.contentFor(notes);
     content->setEditing(true);
     REQUIRE(content->overwrite(0, QByteArray("X")) && content->modified(), "unsaved local bytes prepared");
-    // The device serves in this process: a request already sent - the local
-    // document's, a file request - is served only when the loop runs, and
-    // under load that was during the restore. Count from nothing in flight.
-    await([&] { return !session.busy(); });
-    settle();
+    quiet();
     const auto beforeRestore = device.requests();
     REQUIRE(state.restore(first) && provider->editing() && selected == provider->selectedEndpointIndex() &&
             provider->values()->data(gain(*provider), ux::ValueModel::EditorTextRole) == QStringLiteral("4.25") &&
@@ -419,6 +427,7 @@ bool runProjectPresentationCheck(const QString& folder)
     QFile later(project.filePath(QStringLiteral("files/later.txt")));
     REQUIRE(later.open(QIODevice::WriteOnly) && later.write("later") == 5, "missing local file becomes available");
     later.close();
+    quiet();
     const auto beforeRecovery = device.requests();
     REQUIRE(state.restore(remembered) && files.count() == 2 && state.unresolved().isEmpty() && provider->watchCount() == 4,
             "explicit restore opens recovered local document and resolves its missing-file warning"); 

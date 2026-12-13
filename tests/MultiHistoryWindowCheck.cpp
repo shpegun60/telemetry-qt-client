@@ -153,6 +153,10 @@ int main(int argc, char** argv)
         for (int attempt = 0; listed && !plotted && attempt < 3; ++attempt) {
             QQuickItem* value = nullptr;
             checks::waitHistory([&] {
+                // A ListView makes its delegates when it is polished, with a
+                // frame: lay it out now, and ask for the frame.
+                QMetaObject::invokeMethod(list, "forceLayout");
+                window->requestUpdate();
                 value = item(window, QStringLiteral("trendValue_0"));
                 return value && value->width() > 0 && value->height() > 0;
             }, 5000);
@@ -160,9 +164,18 @@ int main(int argc, char** argv)
                 QTest::qWaitForWindowExposed(value->window(), 3000);
             plotted = click(window, value) && checks::waitHistory([&] { return history.watchTraces().isPlotted(path); }, 2000);
         }
-        if (!plotted)
-            std::fprintf(stderr, "+ Value %s: listed=%d row=%d\n", qPrintable(path), int(listed),
-                         int(item(window, QStringLiteral("trendValue_0")) != nullptr));
+        if (!plotted) {
+            QStringList children;
+            if (list)
+                if (auto* content = list->property("contentItem").value<QQuickItem*>())
+                    for (auto* child : content->childItems())
+                        children << child->objectName() + (child->isVisible() ? QString() : QStringLiteral("(hidden)"));
+            std::fprintf(stderr, "+ Value %s: listed=%d row=%d exposed=%d list=%.0fx%.0f content=%.0f count=%d children=[%s]\n",
+                         qPrintable(path), int(listed), int(item(window, QStringLiteral("trendValue_0")) != nullptr),
+                         int(window->isExposed()), list ? list->width() : -1.0, list ? list->height() : -1.0,
+                         list ? list->property("contentHeight").toDouble() : -1.0,
+                         list ? list->property("count").toInt() : -1, qPrintable(children.join(QLatin1Char(','))));
+        }
         check(listed && plotted, "A tick in + Value plots the value");
         QTest::keyClick(window, Qt::Key_Escape);
         checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) == nullptr; });
