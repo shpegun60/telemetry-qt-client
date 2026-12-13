@@ -144,37 +144,28 @@ int main(int argc, char** argv)
             filter->setProperty("text", path.section(QLatin1Char('/'), 1));
         auto* list = item(window, QStringLiteral("trendValues"));
         const bool listed = list && checks::waitHistory([&] { return list->property("count").toInt() == 1; });
-        // The list is a window of its own (TelemetryDark's Popup.Window): the
-        // first time it opens, its count is 1 before the row's delegate is
-        // made - the window is not drawn yet - and a click then hits nothing;
-        // in the full suite only. The tick waits for the row and its window,
-        // and goes again if it did not land.
-        bool plotted = false;
-        for (int attempt = 0; listed && !plotted && attempt < 3; ++attempt) {
-            QQuickItem* value = nullptr;
-            checks::waitHistory([&] {
-                // A ListView makes its delegates when it is polished, with a
-                // frame: lay it out now, and ask for the frame.
-                QMetaObject::invokeMethod(list, "forceLayout");
-                window->requestUpdate();
-                value = item(window, QStringLiteral("trendValue_0"));
-                return value && value->width() > 0 && value->height() > 0;
-            }, 5000);
-            if (value && value->window() && value->window() != window)
-                QTest::qWaitForWindowExposed(value->window(), 3000);
-            plotted = click(window, value) && checks::waitHistory([&] { return history.watchTraces().isPlotted(path); }, 2000);
-        }
+        // Tick the row only once it lies inside the list as laid out. The
+        // list's height follows its rows a layout pass later: when the run's
+        // values reach the list after the popup opened (seen in the full
+        // suite, after a check heavy on the disk), the row is there while the
+        // list is still 0 high, and a click at the row lands on "From another
+        // run..." below it - the popup then shows the other runs instead.
+        QQuickItem* value = nullptr;
+        const bool shown = listed && checks::waitHistory([&] {
+            value = item(window, QStringLiteral("trendValue_0"));
+            if (!value || value->width() <= 0 || value->height() <= 0)
+                return false;
+            const auto centre = value->mapToItem(list, QPointF(value->width() / 2, value->height() / 2));
+            return centre.x() > 0 && centre.x() < list->width() && centre.y() > 0 && centre.y() < list->height();
+        });
+        const bool plotted =
+            shown && click(window, value) && checks::waitHistory([&] { return history.watchTraces().isPlotted(path); });
         if (!plotted) {
-            QStringList children;
-            if (list)
-                if (auto* content = list->property("contentItem").value<QQuickItem*>())
-                    for (auto* child : content->childItems())
-                        children << child->objectName() + (child->isVisible() ? QString() : QStringLiteral("(hidden)"));
-            std::fprintf(stderr, "+ Value %s: listed=%d row=%d exposed=%d list=%.0fx%.0f content=%.0f count=%d children=[%s]\n",
-                         qPrintable(path), int(listed), int(item(window, QStringLiteral("trendValue_0")) != nullptr),
-                         int(window->isExposed()), list ? list->width() : -1.0, list ? list->height() : -1.0,
-                         list ? list->property("contentHeight").toDouble() : -1.0,
-                         list ? list->property("count").toInt() : -1, qPrintable(children.join(QLatin1Char(','))));
+            auto* addButton = item(window, QStringLiteral("trendAddValue"));
+            std::fprintf(stderr, "+ Value %s: listed=%d shown=%d list=%.0fx%.0f count=%d stage=%d\n", qPrintable(path),
+                         int(listed), int(shown), list ? list->width() : -1.0, list ? list->height() : -1.0,
+                         list ? list->property("count").toInt() : -1,
+                         addButton ? addButton->property("stage").toInt() : -1);
         }
         check(listed && plotted, "A tick in + Value plots the value");
         QTest::keyClick(window, Qt::Key_Escape);
