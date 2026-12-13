@@ -113,12 +113,12 @@ become empty when it goes. The owner changes branch protection in slice B4.
 | --- | --- |
 | B1-B4 | Done with R4 in UX (30 November 2026): the Static GUI, the generated QML and `telemetry-ux-codegen` out |
 | B5 | Done ([SDK #108](https://github.com/shpegun60/telemetry-sdk/pull/108)): the generator emits C++, JS and TS only |
-| A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); ReadMany's and Batch's `get<I>()` shapes and the closed-session confirmations wait for A5 |
+| A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); the closed-session confirmations are A5's `confirmQuiescence` ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)). Left: ReadMany's `get<I>()` returns an item, Batch's an optional item - one shape, without breaking either, is next |
 | A3 | Done ([SDK #107](https://github.com/shpegun60/telemetry-sdk/pull/107)): G7 closed |
 | A6, A7, A8 | Done ([SDK #109](https://github.com/shpegun60/telemetry-sdk/pull/109)): D1 (already there), D2, D3, D4, D5 |
-| A2 | C++ done ([SDK #110](https://github.com/shpegun60/telemetry-sdk/pull/110)): G1, G2 and G3 by the rule below; the JS and TS clients and the conformance suite's failure paths are next |
-| A5 | Rule chosen (below); not started |
-| A4 | Under way in the SDK: `files::DescriptorDiscovery`, the discovery without Qt or heap, with `DescriptorBootstrap` its Qt face (G6). The owner, 13 December 2026: there is a microcontroller client |
+| A2 | Done: C++ ([SDK #110](https://github.com/shpegun60/telemetry-sdk/pull/110)), JS and TS with the four-surface conformance on a corrupted and a lost reply ([SDK #112](https://github.com/shpegun60/telemetry-sdk/pull/112)), and the C++ Dynamic Batch keeping its items' outcomes ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)): G1, G2 and G3 closed |
+| A5 | Done ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)): G4 closed by the rule below |
+| A4 | Done ([SDK #111](https://github.com/shpegun60/telemetry-sdk/pull/111)): `files::DescriptorDiscovery`, the discovery without Qt or heap, with `DescriptorBootstrap` its Qt face; on a Cortex-M7 3.4 KB of code and a 200-byte frame, no allocation (G6 closed) |
 
 The owner chose the rules on 13 December 2026. **A2**, the Dynamic form
 throughout: a reply that cannot be decoded, or one for another operation, is an
