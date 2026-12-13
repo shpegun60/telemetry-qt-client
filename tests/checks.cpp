@@ -1036,7 +1036,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("value-limits-check"), QStringLiteral("Details shows the device's units, ranges and defaults")});
-    arguments.addOption({QStringLiteral("kind-words-check"), QStringLiteral("Every kind glyph in every window sits on a row that says its kind in words")});
+    arguments.addOption({QStringLiteral("kind-words-check"), QStringLiteral("Every kind glyph in every window sits on a row that says its kind in words, and every row's text stays inside its row")});
     arguments.addOption({QStringLiteral("keyboard-walk-check"), QStringLiteral("Walk every perspective of the main window with Tab and Shift+Tab: named, visible, enabled stops in one cycle")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
     arguments.addOption({QStringLiteral("endpoint-selection-check"), QStringLiteral("Check endpoint selection and discard ownership through one real TCP session and two providers")});

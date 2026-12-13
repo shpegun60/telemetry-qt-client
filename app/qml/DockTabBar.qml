@@ -2,7 +2,8 @@
 // factory (App.cpp): each tab as wide as its title (TelemetryDark TabButton),
 // left-aligned on the title-bar colour, so a group's tab row reads as a
 // lone dock's title bar does. A tab group has no title bar, so each tab carries
-// its own close cross. getTabAtIndex and getTabIndexAtPosition are what
+// its own close cross. More tabs than the group is wide scroll inside the bar,
+// the current one in view, each cross with its tab. getTabAtIndex and getTabIndexAtPosition are what
 // KDDockWidgets asks of a tab bar while a tab is dragged. MIT.
 import QtQuick
 import QtQuick.Controls
@@ -21,6 +22,9 @@ KDDW.TabBarBase {
         return tabs.itemAt(index)
     }
     function getTabIndexAtPosition(globalPoint) {
+        // A tab scrolled out of the bar is not under the pointer.
+        if (!tabBar.contains(tabBar.mapFromGlobal(globalPoint.x, globalPoint.y)))
+            return tabBar.currentIndex
         for (let i = 0; i < tabs.count; ++i) {
             const tab = tabs.itemAt(i)
             if (tab && tab.contains(tab.mapFromGlobal(globalPoint.x, globalPoint.y)))
@@ -42,6 +46,7 @@ KDDW.TabBarBase {
     TabBar {
         id: tabBar
         width: parent.width
+        clip: true
         position: root.groupCpp && root.groupCpp.tabsAtBottom ? TabBar.Footer : TabBar.Header
         onCurrentIndexChanged: root.currentTabIndex = currentIndex
         Repeater {
@@ -62,6 +67,7 @@ KDDW.TabBarBase {
     // end; the tabs stay under it, so a tab still drags.
     Item {
         anchors.fill: parent
+        clip: true
         z: root.mouseAreaZ + 1
         Repeater {
             model: tabs.count
@@ -73,7 +79,8 @@ KDDW.TabBarBase {
                 visible: !!tab && (index === tabBar.currentIndex || index === root.hoveredTab || hovered)
                 width: root.crossSize
                 height: root.crossSize
-                x: tab ? tabBar.x + tab.x + tab.width - width - Type.tight : 0
+                // The bar's list scrolls when its tabs do not fit.
+                x: tab ? tabBar.x + tab.x - tabBar.contentItem.contentX + tab.width - width - Type.tight : 0
                 y: Math.round((root.height - height) / 2)
                 hoverEnabled: true
                 focusPolicy: Qt.NoFocus

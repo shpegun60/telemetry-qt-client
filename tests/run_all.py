@@ -138,7 +138,7 @@ def main() -> int:
             [checks, '--command-palette-check']),
         run('Keyboard and contrast: Tab and Shift+Tab walk every perspective and every pane open - named, visible, enabled stops, no trap; every text drawn meets WCAG contrast',
             [checks, '--keyboard-walk-check']),
-        run('Kinds: every kind glyph in every window sits on a row that says its kind - group, Command, Service, Field',
+        run('Kinds: every kind glyph in every window sits on a row that says its kind - group, Command, Service, Field; every row\'s text inside its row',
             [checks, '--kind-words-check']),
         run('Value limits and the Modbus map: the device\'s units, ranges and defaults in Details - the unit slot, the range line, the header; where a master reads each value, exported',
             [checks, '--value-limits-check', '--screenshot', output / 'value-limits.png']),

@@ -113,7 +113,7 @@ become empty when it goes. The owner changes branch protection in slice B4.
 | --- | --- |
 | B1-B4 | Done with R4 in UX (30 November 2026): the Static GUI, the generated QML and `telemetry-ux-codegen` out |
 | B5 | Done ([SDK #108](https://github.com/shpegun60/telemetry-sdk/pull/108)): the generator emits C++, JS and TS only |
-| A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); the closed-session confirmations are A5's `confirmQuiescence` ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)). Left: ReadMany's `get<I>()` returns an item, Batch's an optional item - one shape, without breaking either, is next |
+| A1 | Done ([SDK #105](https://github.com/shpegun60/telemetry-sdk/pull/105)); the closed-session confirmations are A5's `confirmQuiescence` ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)). One `get<I>()` shape for a ReadMany and a Batch item, used directly or as an optional ([SDK #114](https://github.com/shpegun60/telemetry-sdk/pull/114)): S1 closed |
 | A3 | Done ([SDK #107](https://github.com/shpegun60/telemetry-sdk/pull/107)): G7 closed |
 | A6, A7, A8 | Done ([SDK #109](https://github.com/shpegun60/telemetry-sdk/pull/109)): D1 (already there), D2, D3, D4, D5 |
 | A2 | Done: C++ ([SDK #110](https://github.com/shpegun60/telemetry-sdk/pull/110)), JS and TS with the four-surface conformance on a corrupted and a lost reply ([SDK #112](https://github.com/shpegun60/telemetry-sdk/pull/112)), and the C++ Dynamic Batch keeping its items' outcomes ([SDK #113](https://github.com/shpegun60/telemetry-sdk/pull/113)): G1, G2 and G3 closed |

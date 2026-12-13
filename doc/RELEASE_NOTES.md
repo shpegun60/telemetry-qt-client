@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The same keys in every tree of values.** Details, the Watchlist's Tree and
+  the Viewer's values, descriptor and JSON trees take the Device tree's keys:
+  Home and End, Right to open and step in, Left to fold and step out, `*` and
+  `-` to open and fold everything under the row, Enter to fold a branch. In
+  Details, Ctrl+C copies the row's path.
+- **Panel tabs that do not fit.** When a group has more tabs than it is wide, the
+  tabs scroll inside their bar; they no longer show over the panel beside it,
+  and each close cross stands on the tab it closes. Before, the cross of the
+  current tab could stand on its neighbour.
 - **Values the device sends on its own.** A push no subscription of this
   connection asked for - another program's, or values a device sends unasked -
   is no longer dropped. While the Watchlist polls, its values show on the
