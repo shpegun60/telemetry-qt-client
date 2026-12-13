@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The Plot reads its own curves.** A value dropped on the Plot or ticked in
+  its + Value is drawn without becoming a Watchlist row: the Plot reads it
+  itself, with the Watchlist's Start, Stop and interval, and leaves it to the
+  Watchlist once the Watchlist holds it. A curve's menu has Add to the
+  Watchlist.
+- **Columns you arrange.** Every panel with a header row - the Watchlist (List
+  and Tree), the Device tree, Details, the Batch, Files, the Viewer's table,
+  Modbus map and Values views, and Plot › Measure - lets you drag a column
+  heading to move it, drag a divider to resize it, and double-click a divider
+  to fit it. The right-click menu on a heading shows or hides the optional
+  columns. Until you change a column it keeps the automatic layout. Your
+  layout is kept per panel in your workspace, sized in step with the zoom, and
+  Reset Columns puts it back, undoably.
 - **Requests start at the device's defaults.** A Command's or Service's
   arguments start at the defaults the device declares, and at zero where it
   declares none, in Details and in the Batch. A request still at those values
