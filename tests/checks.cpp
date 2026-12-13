@@ -68,6 +68,7 @@
 #include <QtQml/QQmlIncubator>
 #include <QtQml/QJSValue>
 #include <QtQml/private/qqmlengine_p.h>
+#include <QtCore/private/qabstractanimation_p.h>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <cstdio>
@@ -3340,6 +3341,19 @@ int main(int argc, char** argv)
         const bool passed = inputReady && check();
         QCoreApplication::processEvents();
         const bool captured = capture();
+        // Let animations end, and deliver what their end queued, while the
+        // loop still runs: Qt stops its animation driver through a queued call
+        // once the last animation ends, and delivered in the drain below, after
+        // exec() has returned, that call warned "QUnifiedTimer::
+        // stopAnimationDriver: driver is not running" (the endpoint activation
+        // check, 1 to 3 runs in 30 before this flush, none in 40 after).
+        QElapsedTimer settle;
+        settle.start();
+        do {
+            QCoreApplication::processEvents();
+            QThread::msleep(1);
+        } while (QUnifiedTimer::instance()->runningAnimationCount() > 0 && settle.elapsed() < 2000);
+        QCoreApplication::sendPostedEvents();
         connection.disconnect();
         std::printf("QML warnings: %u\n", app.warnings());
         for (const auto& error : app.errors())
