@@ -326,6 +326,11 @@ bool runProjectPresentationCheck(const QString& folder)
     auto* content = files.contentFor(notes);
     content->setEditing(true);
     REQUIRE(content->overwrite(0, QByteArray("X")) && content->modified(), "unsaved local bytes prepared");
+    // The device serves in this process: a request already sent - the local
+    // document's, a file request - is served only when the loop runs, and
+    // under load that was during the restore. Count from nothing in flight.
+    await([&] { return !session.busy(); });
+    settle();
     const auto beforeRestore = device.requests();
     REQUIRE(state.restore(first) && provider->editing() && selected == provider->selectedEndpointIndex() &&
             provider->values()->data(gain(*provider), ux::ValueModel::EditorTextRole) == QStringLiteral("4.25") &&
