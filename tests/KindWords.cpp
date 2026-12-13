@@ -3,13 +3,20 @@
 // Log, connected to the emulated device with a Field, a Command and a Service
 // in them - must sit on a row whose words say the same kind: "group",
 // "Command", "Service", or for a value "Field", "member" or "element", in the
-// name a screen reader says and in the row's tooltip where it has one. MIT.
+// name a screen reader says and in the row's tooltip where it has one.
+// The same walk, with Files and every kind of file in the Viewer, holds each
+// row's text inside its row: on 13 December 2026 Files, the values and the
+// JSON trees drew their names half a row too low, cut by the next row, while
+// every check of their columns passed. And a dock's tabs stay in their
+// bar when they do not fit it, each close cross on the tab it closes. MIT.
 #include "KindWords.hpp"
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QRegularExpression>
 #include <QtCore/QSet>
@@ -58,18 +65,25 @@ QVariant qml(QObject* object, const char* method, const QVariant& value = {})
     return result;
 }
 
-bool seen(QQuickItem* item)
+// What of item is drawn, in the window: its box within every clip above it;
+// empty when it is hidden.
+QRectF drawn(QQuickItem* item)
 {
     if (!item || item->width() <= 0 || item->height() <= 0)
-        return false;
+        return {};
     QRectF box = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
     for (auto* at = item; at; at = at->parentItem()) {
         if (!at->isVisible() || at->opacity() <= 0)
-            return false;
+            return {};
         if (at != item && at->clip())
             box &= at->mapRectToScene(QRectF(0, 0, at->width(), at->height()));
     }
-    return box.intersects(QRectF(0, 0, item->window()->width(), item->window()->height())) && !box.isEmpty();
+    return box & QRectF(0, 0, item->window()->width(), item->window()->height());
+}
+
+bool seen(QQuickItem* item)
+{
+    return !drawn(item).isEmpty();
 }
 
 QString typeOf(const QQuickItem* item)
@@ -103,6 +117,30 @@ QString windowOf(QQuickItem* item)
             found = QStringLiteral("Log");
     }
     return found;
+}
+
+// The row of a list or a tree that item is in: the nearest item above it that
+// stands directly in a flickable view's content; null outside one.
+QQuickItem* rowOf(QQuickItem* item)
+{
+    for (auto* at = item; at && at->parentItem(); at = at->parentItem()) {
+        auto* view = at->parentItem()->parentItem();
+        if (view && (view->inherits("QQuickItemView") || view->inherits("QQuickTableView")))
+            return at;
+    }
+    return nullptr;
+}
+
+// How far a text's lines reach above or below its row, in pixels; 0 inside.
+qreal outsideRow(QQuickItem* text, QQuickItem* row)
+{
+    const qreal lines = text->property("contentHeight").toReal();
+    const qreal top = text->property("topPadding").toReal(), bottom = text->property("bottomPadding").toReal();
+    const qreal room = text->height() - top - bottom;
+    const int align = text->property("verticalAlignment").toInt();
+    const qreal from = align == Qt::AlignVCenter ? top + (room - lines) / 2 : align == Qt::AlignBottom ? top + room - lines : top;
+    const QRectF box = text->mapRectToItem(row, QRectF(0, from, text->width(), lines));
+    return std::max({qreal(0), -box.top(), box.bottom() - row->height()});
 }
 
 // The words a kind may be said in.
@@ -229,8 +267,73 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     std::map<QString, int> glyphs, tips;
     std::map<QString, QSet<QString>> kinds;
     QSet<QString> reported;
+    int rowTexts = 0, tabCrosses = 0, scrolledBars = 0;
     const auto scan = [&](const QString& moment) {
         int all = 0, shown = 0;
+        // Every tab drawn inside its bar, every close cross on its own tab.
+        const auto holdTabs = [&](QQuickItem* bar) {
+            const QRectF room = bar->mapRectToScene(QRectF(0, 0, bar->width(), bar->height())).adjusted(-1, -1, 1, 1);
+            bool scrolled = false;
+            const std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
+                if (!item->isVisible())
+                    return;
+                const QRectF box = drawn(item);
+                if (item->inherits("QQuickTabButton")) {
+                    const QRectF whole = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                    scrolled = scrolled || !room.contains(whole);
+                    const QString name = item->property("text").toString();
+                    const QString key = QStringLiteral("tab ") + name;
+                    if (!box.isEmpty() && !room.contains(box) && !reported.contains(key)) {
+                        reported.insert(key);
+                        check(false, QStringLiteral("%1: the tab \"%2\" is drawn outside its bar").arg(moment, name));
+                    }
+                }
+                if (item->objectName() == QStringLiteral("dockTabClose") && !box.isEmpty()) {
+                    ++tabCrosses;
+                    auto* tab = item->property("tab").value<QQuickItem*>();
+                    const QPointF middle = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+                    const QString key = QStringLiteral("cross ") + item->property("text").toString();
+                    if ((!tab || !tab->contains(tab->mapFromScene(middle))) && !reported.contains(key)) {
+                        reported.insert(key);
+                        check(false, QStringLiteral("%1: the cross \"%2\" stands on another tab")
+                                         .arg(moment, item->property("text").toString()));
+                    }
+                }
+                for (auto* child : item->childItems())
+                    look(child);
+            };
+            look(bar);
+            scrolledBars += scrolled;
+        };
+        // Every row's text inside its row.
+        const std::function<void(QQuickItem*)> hold = [&](QQuickItem* item) {
+            if (!item->isVisible())
+                return;
+            if (item->inherits("QQuickText") && !item->property("text").toString().isEmpty() && seen(item)) {
+                if (auto* row = rowOf(item)) {
+                    ++rowTexts;
+                    const qreal outside = outsideRow(item, row);
+                    const QString key = typeOf(row) + item->objectName();
+                    if (outside > 1.5 && !reported.contains(key)) {
+                        reported.insert(key);
+                        check(false, QStringLiteral("%1 (%2): \"%3\" reaches %4 px out of its row (%5)")
+                                         .arg(windowOf(item), moment, item->property("text").toString().left(60))
+                                         .arg(outside, 0, 'f', 1).arg(typeOf(row)));
+                    }
+                }
+            }
+            if (typeOf(item).startsWith(QStringLiteral("DockTabBar_QML")))
+                holdTabs(item);
+            for (auto* child : item->childItems())
+                hold(child);
+        };
+        hold(window.contentItem());
+        if (!screenshot.isEmpty()) {
+            const QFileInfo file(screenshot);
+            QString name = moment;
+            name.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9]+")), QStringLiteral("-"));
+            window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QLatin1Char('-') + name + QStringLiteral(".png")));
+        }
         const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
             const bool isGlyph = item->objectName() == QStringLiteral("kindIcon") ||
                                  typeOf(item).startsWith(QStringLiteral("KindIcon_QML"));
@@ -268,8 +371,7 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         visit(window.contentItem());
         std::printf("  %s: %d kind glyphs made, %d on screen\n", qPrintable(moment), all, shown);
     };
-    for (const auto& name : {QStringLiteral("tree"), QStringLiteral("watch"), QStringLiteral("batch"),
-                             QStringLiteral("details"), QStringLiteral("log")}) {
+    for (const auto& name : qml(views, "keys").toStringList()) {
         qml(views, "show", name);
         settle(250);
         scan(QStringLiteral("%1 in front").arg(name));
@@ -293,17 +395,30 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     for (auto* tree : root->findChildren<QQuickItem*>(QStringLiteral("endpointTree")))
         sweep(tree, QStringLiteral("the Device tree"));
     auto& files = app.deviceFiles();
-    for (const auto& path : {QStringLiteral("/telemetry/descriptor.bin"), QStringLiteral("/telemetry/values.bin")}) {
+    for (const auto& path : {QStringLiteral("/telemetry/descriptor.bin"), QStringLiteral("/telemetry/values.bin"),
+                             QStringLiteral("/telemetry/modbus.bin"), QStringLiteral("/config/settings.csv"),
+                             QStringLiteral("/logs/events.csv"), QStringLiteral("/telemetry/identity.bin")}) {
         QMetaObject::invokeMethod(root, "openDeviceFile", Q_ARG(QVariant, QVariant(files.fileAt(files.indexOfPath(path)))));
         qml(views, "show", QStringLiteral("viewer"));
         settle(800);
         // Its trees opened, so Fields, Commands, Services and members show.
+        // The Viewer loads its views, so they are found through the items, not
+        // the objects' children.
         QList<QQuickItem*> trees;
-        for (auto* item : root->findChildren<QQuickItem*>())
+        const std::function<void(QQuickItem*)> gather = [&](QQuickItem* item) {
             if (item->inherits("QQuickTreeView") && windowOf(item) == QStringLiteral("Viewer") && seen(item))
                 trees << item;
+            for (auto* child : item->childItems())
+                gather(child);
+        };
+        gather(window.contentItem());
+        // Their rows are made when a branch is opened, so each is opened as
+        // it appears; expandRecursively() asks for none.
         for (auto* tree : trees)
-            QMetaObject::invokeMethod(tree, "expandRecursively", Q_ARG(int, -1), Q_ARG(int, -1));
+            for (int row = 0; row < tree->property("rows").toInt() && row < 400; ++row) {
+                QMetaObject::invokeMethod(tree, "expand", Q_ARG(int, row));
+                QMetaObject::invokeMethod(tree, "forceLayout");
+            }
         settle(300);
         scan(path);
         for (auto* tree : trees)
@@ -312,9 +427,14 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     if (!screenshot.isEmpty())
         window.grabWindow().save(screenshot);
 
+    check(rowTexts > 100, QStringLiteral("every text in a list's or a tree's row stays inside the row (%1 seen)").arg(rowTexts));
+    check(tabCrosses > 0 && scrolledBars > 0,
+          QStringLiteral("a dock's tabs stay in their bar, each cross on its tab (%1 crosses, %2 bars scrolled)").arg(tabCrosses).arg(scrolledBars));
     for (const auto& [where, count] : glyphs)
         std::printf("  %-12s %4d glyphs, %d with a tooltip, kinds: %s\n", qPrintable(where), count, tips[where],
                     qPrintable(QStringList(kinds[where].values()).join(QStringLiteral(", "))));
+    check(kinds[QStringLiteral("Viewer")].size() > 1,
+          QStringLiteral("the Viewer's trees are open: its glyphs say %1").arg(QStringList(kinds[QStringLiteral("Viewer")].values()).join(QStringLiteral(", "))));
     for (const auto& where : {QStringLiteral("Device tree"), QStringLiteral("Watchlist"), QStringLiteral("Batch"),
                               QStringLiteral("Details"), QStringLiteral("Viewer")})
         check(glyphs[where] > 0, QStringLiteral("%1 shows kind glyphs (%2), every one said in words").arg(where).arg(glyphs[where]));
