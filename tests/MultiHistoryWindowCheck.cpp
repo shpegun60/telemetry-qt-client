@@ -143,10 +143,27 @@ int main(int argc, char** argv)
         if (filter)
             filter->setProperty("text", path.section(QLatin1Char('/'), 1));
         auto* list = item(window, QStringLiteral("trendValues"));
-        check(list && checks::waitHistory([&] { return list->property("count").toInt() == 1; }) &&
-                  click(window, item(window, QStringLiteral("trendValue_0"))) &&
-                  checks::waitHistory([&] { return history.watchTraces().isPlotted(path); }),
-              "A tick in + Value plots the value");
+        const bool listed = list && checks::waitHistory([&] { return list->property("count").toInt() == 1; });
+        // The list is a window of its own (TelemetryDark's Popup.Window): the
+        // first time it opens, its count is 1 before the row's delegate is
+        // made - the window is not drawn yet - and a click then hits nothing;
+        // in the full suite only. The tick waits for the row and its window,
+        // and goes again if it did not land.
+        bool plotted = false;
+        for (int attempt = 0; listed && !plotted && attempt < 3; ++attempt) {
+            QQuickItem* value = nullptr;
+            checks::waitHistory([&] {
+                value = item(window, QStringLiteral("trendValue_0"));
+                return value && value->width() > 0 && value->height() > 0;
+            }, 5000);
+            if (value && value->window() && value->window() != window)
+                QTest::qWaitForWindowExposed(value->window(), 3000);
+            plotted = click(window, value) && checks::waitHistory([&] { return history.watchTraces().isPlotted(path); }, 2000);
+        }
+        if (!plotted)
+            std::fprintf(stderr, "+ Value %s: listed=%d row=%d\n", qPrintable(path), int(listed),
+                         int(item(window, QStringLiteral("trendValue_0")) != nullptr));
+        check(listed && plotted, "A tick in + Value plots the value");
         QTest::keyClick(window, Qt::Key_Escape);
         checks::waitHistory([&] { return item(window, QStringLiteral("trendValueFilter")) == nullptr; });
     }
