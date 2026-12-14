@@ -9,9 +9,12 @@ the client is their largest user, not their owner.
 
 It is settled as a whole before any of it is frozen (S2-B, API-2): one name per
 idea, one way to say a refusal, one reader behind all of them.
+Not before [AC-1](CONSOLIDATION.md) is done.
 
-Built since: Commands and Services (§3.1, DQ-1a), the reader (§3.2, DQ-1b) and the
-plot (§3.3, DQ-1c), 14 December 2026. Where a section was settled otherwise while
+Built since, 14 December 2026: Commands and Services (§3.1), the reader (§3.2), the
+plot (§3.3), arrays (§3.4), recording and history (§3.5) and the style's controls. The
+elements as they are: telemetry-ux
+[doc/QmlElements.md](https://github.com/shpegun60/telemetry-ux/blob/main/doc/QmlElements.md). Where a section was settled otherwise while
 it was built, it says what is.
 
 ## 1. What there is
@@ -142,7 +145,8 @@ TelemetryArrayPlot { array: wave; step: 1 / 31250; stepUnit: "s" }
 
 `TelemetryArray` is a whole array Field read at once: `values`, `count`, `unit`,
 `available`. `TelemetryArrayPlot` draws it against its index, or `first + i * step`:
-`form` `Line` or `Bars`, so a spectrum the device computed is drawn as one.
+`form` `TelemetryArrayPlot.Line` or `TelemetryArrayPlot.Bars`, so a spectrum the device
+computed is drawn as one.
 
 - One reading of it is one request, so its samples are what the device's getter gave
   in one call. That they belong together is the firmware's to ensure; the page says how.
@@ -171,24 +175,25 @@ The answer to the owner's question: **in the library, beside the plot and not in
 it.** A plot never knows how readings are stored; a recorder works with no plot open.
 Left in the client alone, every program would write its own.
 
-- **A target of its own**, `TelemetryUX::recording`, with a QML module of its own: a
-  program without it links no `Qt6::Sql`. One target, not two: a split between
-  "recording" and "SQLite" is made when there is a second store to put behind it. CSV
-  stays what it is, an export.
-- **The engine is moved, not written again**: `RecordingStore` and `RecordingHistory`
-  (some 1,600 lines) with their checks. They know neither the client's classes nor its
-  windows, but they take a file only as `devices/<source>/recordings/<name>.sqlite` in a
-  project: that rule becomes the client's, the library takes a file. `WatchRecording` and
-  `RecordedTraces` know `ProjectState` and are split: what reads and writes moves, what
-  knows projects stays.
+- **Targets of their own**: `TelemetryUX::recording`, the engine, which needs no QML, and
+  `TelemetryUX::qml_recording`, the elements over it. A program without them links no
+  `Qt6::Sql`. A split between "recording" and "SQLite" is made when there is a second
+  store to put behind it. CSV stays what it is, an export.
+- **The engine is moved, not written again**: `RecordingStore`, `RecordingHistory` and
+  `RecordedTraces`, some 3,500 lines with the first two's checks. They took a file only
+  as `devices/<source>/recordings/<name>.sqlite` in a project: they take a folder and a
+  name in it now, and that layout is the client's to check (`projectRecording()`). Left
+  here: `ProjectTraces`, the traces over the open project, `WatchRecording`, the
+  Watchlist's recording, and `ProjectRecordings`.
 - **The same file format**, version 6: exact values, units and ranges with them. The
   client opens what any program recorded.
 - **`active` is a wish, not an event.** It records while there is a device; the
   connection back, it goes on as a new session of the same run, and the time between
-  stays a gap. (The client's own recording ends at a disconnect, as the owner asked of
+  stays a gap. Another device at the address is another run. Each value is kept at the
+  recorder's own interval, however often others have it read. (The client's own recording ends at a disconnect, as the owner asked of
   the window; a program that runs alone for a week needs the other.)
 - **A disk that does not keep up, or is full, stops it with `problem`**; nothing is
-  dropped without a word. `keepDays` and `maxBytes` come with R-1.
+  dropped without a word, and it is tried again after ten seconds. `keepDays` and `maxBytes` come with R-1.
 - `file` without a directory is in the program's own data folder, never in whatever
   directory it was started from.
 
@@ -218,14 +223,14 @@ the starter as its first user.
 
 | | | Needs |
 | --- | --- | --- |
-| DQ-1a | `TelemetryCommand`, `TelemetryService`; the starter gets its Restart button. *Built, [UX #213](https://github.com/shpegun60/telemetry-ux/pull/213)* | S1-C |
-| DQ-1b | One reader with interests and lanes; `TelemetryField` moved onto it; the device's count of reads. *Built with DQ-1c* | DQ-1a |
-| DQ-1c | `TelemetryPlot`, `TelemetryCurve`, `TelemetryTraces`. *Built* | DQ-1b |
-| DQ-1d | `TelemetryArray`, `TelemetryArrayPlot` (line and bars) | DQ-1b |
-| DQ-1e | The recording engine moved to telemetry-ux as `TelemetryUX::recording`; the client uses it and nothing a person sees changes | - |
-| DQ-1f | `TelemetryRecorder`, `TelemetryHistory`, `TelemetryHistoryPlot` | DQ-1b, DQ-1c, DQ-1e |
-| DQ-1g | The controls `TelemetryDark` lacks and a program of one's own takes first: Switch, RadioButton, ProgressBar, Dial, RangeSlider, TextArea, GroupBox | S1-D |
-| DQ-1h | The family read through as a whole by its names, refusals and pages, then frozen with S2-B | all |
+| DQ-1a | `TelemetryCommand`, `TelemetryService`; the starter gets its Restart button. *Built ([UX #213](https://github.com/shpegun60/telemetry-ux/pull/213))* | S1-C |
+| DQ-1b | One reader with interests and lanes; `TelemetryField` moved onto it; the device's count of reads. *Built ([UX #214](https://github.com/shpegun60/telemetry-ux/pull/214))* | DQ-1a |
+| DQ-1c | `TelemetryPlot`, `TelemetryCurve`, `TelemetryTraces`. *Built ([UX #214](https://github.com/shpegun60/telemetry-ux/pull/214))* | DQ-1b |
+| DQ-1d | `TelemetryArray`, `TelemetryArrayPlot` (line and bars). *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219))* | DQ-1b |
+| DQ-1e | The recording engine moved to telemetry-ux as `TelemetryUX::recording`; the client uses it and nothing a person sees changes. *Built ([UX #215](https://github.com/shpegun60/telemetry-ux/pull/215) and here)* | - |
+| DQ-1f | `TelemetryRecorder`, `TelemetryHistory`, `TelemetryHistoryPlot`; `RecordedTraces` moved with them. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219) and here)* | DQ-1b, DQ-1c, DQ-1e |
+| DQ-1g | The controls `TelemetryDark` lacks and a program of one's own takes first: Switch, RadioButton, ProgressBar, Dial, RangeSlider, TextArea, GroupBox. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219))* | S1-D |
+| DQ-1h | The family read through as a whole by its names, refusals and pages. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219)): `error` and `history` renamed to what they are elsewhere, `reconnectInterval` for a program nobody watches, one page held to the installed types.* Frozen with S2-B | all |
 
 Noted and not planned: a spectrum computed here, the push for a lane, a QML element
 for a device's files. And two ideas of 14 December 2026, for when the family stands:

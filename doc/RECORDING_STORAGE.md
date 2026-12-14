@@ -1,7 +1,13 @@
 # Project recording storage
 
-The client owns `WatchRecording`, `RecordingStore`, `RecordingHistory` and
-`RecordedTraces`; the portable SDK and UX have no SQL dependency. The window's
+The store and the reader, `RecordingStore` and `RecordingHistory`, are telemetry-ux's
+optional component `TelemetryUX::recording` since DQ-1e (December 2026), so a program
+of one's own can record too; a program without it links no SQL, and the SDK has
+none. `RecordedTraces`, what the Trend draws of a run, and `RecordedValues`, what is
+kept of a value, followed with DQ-1f (`TelemetryUX::qml_recording`). They take a folder
+and a name inside it. The client owns what knows projects: `WatchRecording`,
+`ProjectTraces` (the traces over the open project), `ProjectRecordings`, and the layout
+below (`projectRecording()`, `app/Recording.hpp`). The window's
 Watch Start and read-once actions use these components. The low-level storage
 component itself never sends a device request. See [Watch history](HISTORY.md)
 for the window workflow.
@@ -78,7 +84,7 @@ a URI that selects SQLite's `win32-longpath` VFS, and name the ownership lock th
 same way; a plain path stops working once the database or a sidecar passes 260
 characters, and QLockFile then leaves its lock behind. The project's own lock,
 `.telemetry/project.lock`, is named the same way. Both spellings come from one
-place, `app/LocalPath.cpp`, with the one check for linked path components. The
+place, telemetry-ux's `Telemetry/Recording/LocalPath.hpp`, with the one check for linked path components. The
 user still sees the plain path. RecordingHistoryCheck records twice into a
 project whose root alone is past 260 characters and reads both runs back.
 
@@ -345,13 +351,13 @@ readings in the traces; both include the event that hands them to the view.
 
 ## Checks
 
-`telemetry-recording-store-checks` is a maintained headless Core/Sql target,
-included by `tests/run_all.py`. It covers exact values, equal consecutive values,
+telemetry-ux's `tests/recording` holds the store and the reader, in its CI with both
+compilers and the sanitizers. The store's check covers exact values, equal consecutive values,
 separate item/value statuses, two admissions, borrowed backing overwritten after
 submission, bounded backpressure, SQL lock/refusal, transaction rollback,
 reopening an unclean run, path/schema refusal and owner destruction.
 
-`telemetry-recording-history-checks` covers raw ranges, extrema, gaps, exact
+The reader's check covers raw ranges, extrema, gaps, exact
 cursor values, bounded continuation, WAL visibility, cancelled and obsolete
 results, missing/schema refusals and owner destruction. For the persistent
 reader it also checks: one thread and one connection across 60 queries, with

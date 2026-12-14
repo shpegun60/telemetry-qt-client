@@ -24,6 +24,7 @@ endforeach()
 set(TELEMETRY_UX_BUILD_INSPECTOR OFF CACHE BOOL "telemetry-ux: the Inspector example")
 set(TELEMETRY_UX_BUILD_CONFIGURATOR ON CACHE BOOL "telemetry-ux: the panels")
 set(TELEMETRY_UX_BUILD_QT_CONNECTION ON CACHE BOOL "telemetry-ux: the session binding")
+set(TELEMETRY_UX_BUILD_RECORDING ON CACHE BOOL "telemetry-ux: recordings")
 
 # Serial is optional. TCP builds do not initialize or compile COBS. An explicit
 # COBS_ROOT retains precedence over the client's qualified submodule.

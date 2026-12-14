@@ -1,7 +1,7 @@
 // Save project as: a whole project copied off the GUI thread, what it leaves
 // out, Cancel and a failed read leaving nothing, and a real recording copied
 // past MAX_PATH that the copy opens again. MIT.
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include "MultiHistoryFixture.hpp"
 #include "ProjectCopy.hpp"
 #include "ProjectState.hpp"
@@ -229,10 +229,10 @@ int main(int argc, char** argv)
         ProjectState opened;
         check(opened.open(deepFile), "the deep copy opens");
         telemetry_client::HistoryReader reader;
-        telemetry_client::RecordedTraces view(&opened, &reader);
+        telemetry_client::ProjectTraces view(&opened, &reader);
         check(view.open(opened.filePath(database)) &&
                   telemetry_client::checks::waitHistory([&] { return !view.busy() && !view.loading(); }) &&
-                  !view.runs().isEmpty() && view.error().isEmpty(),
+                  !view.runs().isEmpty() && view.problem().isEmpty(),
               "and reads its recording again");
     }
     std::printf("ProjectCopy: %u checks, %u failures\n", checks, failures);

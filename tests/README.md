@@ -24,9 +24,10 @@ configuration for an already configured command-line toolchain.
 The README's table lists what each check covers. This page gives the detail of the
 device's own checks.
 
-`telemetry-recording-store-checks` uses Qt Core/Sql without a window or device.
-It checks exact raw values, independent numeric statuses, transaction failures,
-bounded backpressure and project-owned paths. See
+The recording store and its reader are telemetry-ux's since DQ-1e, and so are
+their checks ([tests/recording](https://github.com/shpegun60/telemetry-ux/blob/main/tests/recording/README.md)).
+Here is what knows projects: `telemetry-watch-recording-checks` and
+`telemetry-recorded-traces-checks`. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
 
 ## Projects

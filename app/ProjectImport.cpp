@@ -1,6 +1,6 @@
 // The worker owns its file handles; only queued progress reaches the GUI. MIT.
 #include "ProjectImport.hpp"
-#include "LocalPath.hpp"
+#include "Recording.hpp"
 #include "ProjectCopy.hpp"
 #include "ProjectState.hpp"
 

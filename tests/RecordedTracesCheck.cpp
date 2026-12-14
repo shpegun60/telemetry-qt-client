@@ -6,8 +6,8 @@
 // and the old one's. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "ProjectState.hpp"
-#include "RecordedTraces.hpp"
-#include "RecordingStore.hpp"
+#include "ProjectTraces.hpp"
+#include "Recording.hpp"
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
@@ -51,7 +51,7 @@ bool waitFor(const std::function<bool()>& done, int timeout = 20000)
 }
 bool settled(RecordedTraces& traces)
 {
-    return waitFor([&] { return !traces.busy() && !traces.loading(); }) && traces.error().isEmpty();
+    return waitFor([&] { return !traces.busy() && !traces.loading(); }) && traces.problem().isEmpty();
 }
 int indexOf(const RecordedTraces& traces, const QString& run, qint64 session)
 {
@@ -99,8 +99,8 @@ struct Long {
     static constexpr qint64 periodNs = 1'000'000;
     bool start(ProjectState& project, const QString& name)
     {
-        context.projectRoot = project.rootPath();
-        context.relativeDatabase = QStringLiteral("devices/long/recordings/%1.sqlite").arg(name);
+        context.folder = project.rootPath();
+        context.file = QStringLiteral("devices/long/recordings/%1.sqlite").arg(name);
         context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         context.sourceId = QStringLiteral("long");
         context.sourceConfidence = QStringLiteral("connection-local");
@@ -178,8 +178,8 @@ struct Mini {
                       QString& database)
     {
         RecordingContext context;
-        context.projectRoot = project.rootPath();
-        context.relativeDatabase = relative;
+        context.folder = project.rootPath();
+        context.file = relative;
         context.runId = runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         context.sourceId = QStringLiteral("pair");
         context.sourceConfidence = QStringLiteral("connection-local");
@@ -241,8 +241,8 @@ int main(int argc, char** argv)
     // The runs, newest first, each session its own; the preferred run's newest
     // session chosen; its words.
     {
-        RecordedTraces traces(&project, &reader);
-        CHECK(!traces.open(folder.path() + QStringLiteral("/elsewhere.sqlite")) && !traces.error().isEmpty());
+        ProjectTraces traces(&project, &reader);
+        CHECK(!traces.open(folder.path() + QStringLiteral("/elsewhere.sqlite")) && !traces.problem().isEmpty());
         CHECK(traces.open(multi.database, multi.context.runId));
         CHECK(settled(traces));
         CHECK(traces.runs().size() == 3);
@@ -319,7 +319,7 @@ int main(int argc, char** argv)
 
     // The saved Trend: this version's round trip, and the old ones read.
     {
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.context.runId) && settled(traces));
         CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)));
         CHECK(traces.add(QStringLiteral("measure/Signal 02")).isEmpty() && traces.add(QStringLiteral("measure/Signal 01")).isEmpty());
@@ -331,7 +331,7 @@ int main(int argc, char** argv)
               saved.value(QStringLiteral("plotted")).toStringList() ==
                   (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}) &&
               !saved.value(QStringLiteral("fromStart")).toBool());
-        RecordedTraces again(&project, &reader);
+        ProjectTraces again(&project, &reader);
         CHECK(again.restore(saved) && settled(again));
         CHECK(again.capture() == saved && again.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 &&
               again.watchTraces().color(QStringLiteral("measure/Signal 01")) == QStringLiteral("#123456") && !again.fromStart());
@@ -350,7 +350,7 @@ int main(int argc, char** argv)
                               {QStringLiteral("traces"), QVariantList{entry(2, QStringLiteral("#58a6ff"), true, QStringLiteral("1"), QStringLiteral("0")),
                                                                       entry(1, QStringLiteral("#ABCDEF"), true, QStringLiteral("0.5"), QStringLiteral("3")),
                                                                       entry(4, QStringLiteral("#f3b562"), false, QStringLiteral("1"), QStringLiteral("0"))}}};
-        RecordedTraces migrated(&project, &reader);
+        ProjectTraces migrated(&project, &reader);
         CHECK(migrated.restore(old) && settled(migrated));
         CHECK(migrated.runIndex() == indexOf(migrated, multi.context.runId, 1));
         CHECK(migrated.watchTraces().plotted() == (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}));
@@ -360,7 +360,7 @@ int main(int argc, char** argv)
               migrated.watchTraces().offset(QStringLiteral("measure/Signal 01")) == 3);
         CHECK(migrated.capture().value(QStringLiteral("version")).toInt() == 4);
         // Version 1: one series.
-        RecordedTraces first(&project, &reader);
+        ProjectTraces first(&project, &reader);
         CHECK(first.restore({{QStringLiteral("version"), 1}, {QStringLiteral("database"), relative},
                              {QStringLiteral("runId"), multi.otherRun}, {QStringLiteral("session"), QStringLiteral("1")},
                              {QStringLiteral("field"), QStringLiteral("1")}}) &&
@@ -368,11 +368,11 @@ int main(int argc, char** argv)
         CHECK(first.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
               first.run().value(QStringLiteral("runId")).toString() == multi.otherRun);
         // Refused: an unknown key, a version past this one, a file not there.
-        RecordedTraces refused(&project, &reader);
+        ProjectTraces refused(&project, &reader);
         CHECK(!refused.restore({{QStringLiteral("version"), 4}, {QStringLiteral("database"), relative}, {QStringLiteral("extra"), 1}}));
         CHECK(!refused.restore({{QStringLiteral("version"), 5}, {QStringLiteral("database"), relative}}));
         CHECK(!refused.restore({{QStringLiteral("version"), 4}, {QStringLiteral("database"), QStringLiteral("devices/multi/recordings/gone.sqlite")}}) &&
-              refused.error().contains(QStringLiteral("gone.sqlite")));
+              refused.problem().contains(QStringLiteral("gone.sqlite")));
         CHECK(refused.restore({}) && !refused.hasDatabase());
     }
 
@@ -383,7 +383,7 @@ int main(int argc, char** argv)
     constexpr qint64 frames = 100'000;
     CHECK(run.append(frames));
     {
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         View view;
         traces.setView(&view);
         CHECK(traces.open(run.database) && settled(traces));
@@ -461,7 +461,7 @@ int main(int argc, char** argv)
         Long mid;
         constexpr qint64 count = 10'000;
         CHECK(mid.start(project, QStringLiteral("mid")) && mid.append(count) && mid.finish());
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         CHECK(traces.open(mid.database) && settled(traces) && traces.add(QStringLiteral("big/Wave")).isEmpty());
         CHECK(waitFor([&] {
             const auto* wave = ring(traces, QStringLiteral("big/Wave"));
@@ -476,7 +476,7 @@ int main(int argc, char** argv)
 
     // A short value is read whole at once: one page, every reading.
     {
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.otherRun) && settled(traces));
         traces.setPreferredPaths({QStringLiteral("measure/Signal 01"), QStringLiteral("measure/Missing")});
         CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
@@ -494,7 +494,7 @@ int main(int argc, char** argv)
         QString olderRun, newerRun, database;
         CHECK(Mini::write(project, relative, olderOrigin, olderUtc, 100, olderRun, database));
         CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         CHECK(traces.open(database, newerRun) && settled(traces));
         const int newer = indexOf(traces, newerRun, 1), older = indexOf(traces, olderRun, 1);
         CHECK(newer == 0 && older == 1 && traces.runIndex() == newer);
@@ -560,7 +560,7 @@ int main(int argc, char** argv)
         QString olderRun, newerRun, database;
         CHECK(Mini::write(project, relative, olderOrigin, olderUtc, 100, olderRun, database));
         CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
-        RecordedTraces traces(&project, &reader);
+        ProjectTraces traces(&project, &reader);
         CHECK(traces.open(database, newerRun) && settled(traces));
         const int older = indexOf(traces, olderRun, 1);
         CHECK(!traces.allRuns() && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 2 &&
@@ -614,13 +614,13 @@ int main(int argc, char** argv)
               traces.runIndex() == indexOf(traces, olderRun, 1));
         CHECK(waitFor([&] { return ring(traces, wavePath) && ring(traces, wavePath)->size() == 10 && ring(traces, wavePath)->front().value == 101; }));
         // Restored from the project: every run again.
-        RecordedTraces again(&project, &reader);
+        ProjectTraces again(&project, &reader);
         CHECK(again.restore(saved) && settled(again) && again.allRuns() && joinedOnce(again) && again.watchTraces().pauses().size() == 1);
         // A saved allRuns that is not true or false is not read.
         auto broken = saved;
         broken.insert(QStringLiteral("allRuns"), QStringLiteral("yes"));
-        RecordedTraces refused(&project, &reader);
-        CHECK(!refused.restore(broken) && !refused.error().isEmpty());
+        ProjectTraces refused(&project, &reader);
+        CHECK(!refused.restore(broken) && !refused.problem().isEmpty());
     }
 
     CHECK(waitFor([&] { return reader.statistics().queries > 0; }));

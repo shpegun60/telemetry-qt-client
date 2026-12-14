@@ -6,7 +6,7 @@
 // after the window closes. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include "WatchRecording.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
@@ -105,9 +105,9 @@ int main(int argc, char** argv)
     if (!check(folder.isValid() && project.create(folder.path() + "/project/project.tproj") && fixture.create(project, QStringLiteral("native-multi")),
                "Real independent SQLite fixture is committed"))
         return 2;
-    RecordedTraces history(&project);
+    ProjectTraces history(&project);
     WatchRecording recorder(&project, nullptr, nullptr);
-    const auto settled = [&] { return checks::waitHistory([&] { return !history.busy() && !history.loading(); }) && history.error().isEmpty(); };
+    const auto settled = [&] { return checks::waitHistory([&] { return !history.busy() && !history.loading(); }) && history.problem().isEmpty(); };
     if (!check(history.open(fixture.database, fixture.context.runId) && settled(), "The recording's runs are read"))
         return 2;
     int first = -1;
@@ -301,7 +301,7 @@ int main(int argc, char** argv)
     engine.reset();
     QCoreApplication::processEvents();
     check(history.capture() == savedState, "Closing the window leaves the Trend's state intact");
-    RecordedTraces reopened(&project);
+    ProjectTraces reopened(&project);
     // The restore is asynchronous and its parts land in turn: waited for as
     // a whole, not compared once the curves are back (it failed 1 run in 6).
     check(reopened.restore(savedState) &&
