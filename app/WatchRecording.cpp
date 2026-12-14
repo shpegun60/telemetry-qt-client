@@ -2,8 +2,8 @@
 #include "WatchRecording.hpp"
 #include <QtCore/QSet>
 #include "ProjectState.hpp"
+#include <Telemetry/Recording/RecordedValues.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
-#include <Telemetry/UX/WatchLeaves.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCryptographicHash>
@@ -20,25 +20,6 @@ namespace telemetry_client {
 namespace {
 namespace ux = telemetry::ux;
 using Session = telemetry::integration::qt::ConnectionSession;
-QString text(std::string_view value) { return QString::fromUtf8(value.data(), qsizetype(value.size())); }
-std::optional<RecordedScalar> scalar(telemetry::ScalarCode value)
-{
-    using Code = telemetry::ScalarCode;
-    switch (value) {
-    case Code::Bool: return RecordedScalar::Boolean;
-    case Code::U8: return RecordedScalar::U8;
-    case Code::S8: return RecordedScalar::S8;
-    case Code::U16: return RecordedScalar::U16;
-    case Code::S16: return RecordedScalar::S16;
-    case Code::U32: return RecordedScalar::U32;
-    case Code::S32: return RecordedScalar::S32;
-    case Code::U64: return RecordedScalar::U64;
-    case Code::S64: return RecordedScalar::S64;
-    case Code::F32: return RecordedScalar::F32;
-    case Code::F64: return RecordedScalar::F64;
-    }
-    return {};
-}
 bool terminal(RecordingStore::State state)
 {
     return state == RecordingStore::State::Finished || state == RecordingStore::State::Failed;
@@ -120,13 +101,13 @@ bool WatchRecording::prepare(RecordingContext& context)
     membership_ = watched->membership();
     source_ = {storage->inspector.session(), storage->schema.fingerprint(), storage->schema.generation()};
     const auto now = ux::WatchTimestamp::now();
-    context.projectRoot = projectRoot_;
+    context.folder = projectRoot_;
     context.runId = runId_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const bool known = session_->identityState() == Session::IdentityState::Known;
     context.sourceId = known ? session_->deviceId() : QStringLiteral("connection-%1").arg(context.runId);
     context.sourceConfidence = known ? QStringLiteral("device") : QStringLiteral("connection-local");
     const auto token = QCryptographicHash::hash(context.sourceId.toUtf8(), QCryptographicHash::Sha256).toHex().left(24);
-    context.relativeDatabase = QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token));
+    context.file = QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token));
     context.startedUtcMs = now.utcMs;
     context.monotonicOriginNs = now.monotonicNs;
     auto& admission = context.initialSession;
@@ -158,77 +139,18 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
     if (!storage || !storage->schema.valid() || !watched) return std::nullopt;
     Described out;
-    qsizetype enumBudget = 512 * 1024; // bounded optional labels across the admission
-    // A value inside a struct or array Field records its own type, found by
-    // its leaf ordinal in the Field's type.
-    ux::WatchLeaves leaves;
-    leaves.reset(storage->schema);
+    ux::RecordedValues values(*storage);
     for (int row = 0; row < watched->count(); ++row) {
         const auto key = watched->key(row);
         // A row whose path no device holds now is never read, so never
         // recorded (WL-4c); the others record as before.
         if (ux::watch_key::isUnresolved(key)) continue;
-        const quint32 id = ux::watch_key::field(key);
-        const auto binding = storage->inspector.bindField(id);
-        const auto* type = binding ? storage->schema.type(binding.endpoint.responseType()) : nullptr;
-        if (type && !ux::watch_key::isWhole(key)) {
-            const auto leaf = leaves.locate(type->id, ux::watch_key::ordinal(key));
-            type = leaf ? storage->schema.type(leaf->type) : nullptr;
-        }
-        const auto endpoint = std::find_if(storage->schema.endpoints(telemetry::descriptor::Category::Field).begin(),
-            storage->schema.endpoints(telemetry::descriptor::Category::Field).end(), [id](const auto& item) { return item.id == id; });
-        if (!type || endpoint == storage->schema.endpoints(telemetry::descriptor::Category::Field).end() ||
-            (type->kind != telemetry::TypeKind::Scalar && type->kind != telemetry::TypeKind::Enum)) return std::nullopt;
-        const bool enumeration = type->kind == telemetry::TypeKind::Enum;
-        const auto* base = enumeration ? storage->schema.type(type->relatedTypeId) : type;
-        const auto code = base && base->kind == telemetry::TypeKind::Scalar ? scalar(base->scalarCode) : std::nullopt;
-        if (!code) return std::nullopt;
-        // Explicit persistence mapping above; WatchScalar's declared format uses
-        // the same named scalar vocabulary, never SDK enum ordinals.
-        ux::WatchValueType value{type->id, ux::WatchScalar(quint8(*code)), quint8(type->wireBytes), enumeration};
-        if (!value.valid()) return std::nullopt;
-        out.types.insert(key, value);
         // Named as the Watchlist names the row, which is the live Plot's
         // key too: every group, the endpoint, the member ("device/Config.Gain").
-        const auto path = watched->index(row, 0).data(ux::WatchlistModel::NameRole).toString();
-        if (path.isEmpty()) return std::nullopt;
-        out.fields.push_back({key, path, *code, enumeration});
-        out.fields.back().endpoint = id;
-        // The device's unit and range, as it declares them now (CL-3).
-        if (!enumeration && *code != RecordedScalar::Boolean) {
-            auto& recorded = out.fields.back();
-            const auto name = path.toUtf8();
-            if (const auto declared = storage->schema.limits(std::string_view(name.constData(), std::size_t(name.size())))) {
-                const auto bytes = [](std::span<const std::byte> from) {
-                    return QByteArray(reinterpret_cast<const char*>(from.data()), qsizetype(from.size()));
-                };
-                recorded.unit = text(declared.value.unit);
-                if (declared.value.hasRange() && declared.value.low.size() == type->wireBytes &&
-                    declared.value.high.size() == type->wireBytes) {
-                    recorded.low = bytes(declared.value.low);
-                    recorded.high = bytes(declared.value.high);
-                }
-            }
-        }
-        if (enumeration) {
-            auto& recorded = out.fields.back();
-            const auto entries = storage->schema.enumEntries(type->id);
-            recorded.labelsComplete = entries.size() <= 256;
-            QSet<QByteArray> seen;
-            for (const auto& entry : entries.first(std::min<std::size_t>(entries.size(), 256))) {
-                if (entry.name.size() > 1024) { recorded.labelsComplete = false; continue; }
-                const auto name = text(entry.name);
-                if (name.isEmpty() || name.size() > 256) { recorded.labelsComplete = false; continue; }
-                QByteArray raw(int(type->wireBytes), Qt::Uninitialized);
-                for (int byte = 0; byte < raw.size(); ++byte) raw[byte] = char(entry.codeBits >> (8 * byte));
-                if (seen.contains(raw)) continue; // aliases retain the first declared name
-                const auto cost = qsizetype(2 * (sizeof(RecordedEnumLabel) + raw.size() + name.size() * sizeof(QChar)));
-                if (cost > enumBudget) { recorded.labelsComplete = false; continue; }
-                enumBudget -= cost;
-                seen.insert(raw);
-                recorded.labels.push_back({raw, name});
-            }
-        }
+        const auto value = values.describe(key, watched->index(row, 0).data(ux::WatchlistModel::NameRole).toString());
+        if (!value) return std::nullopt;
+        out.types.insert(key, value->type);
+        out.fields.push_back(value->field);
     }
     return out;
 }
@@ -378,29 +300,13 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         return;
     }
     binding_ = frame.sourceBinding;
-    RecordedFrame out;
-    out.sequence = frame.sequence; out.session = session; out.cycle = frame.cycle; out.portion = frame.portion;
-    out.startedNs = frame.startedNs; out.completedNs = frame.completed.monotonicNs; out.utcMs = frame.completed.utcMs;
-    out.status = frame.native.client; out.dispatch = frame.native.dispatch; out.endpointStatus = frame.native.endpoint;
-    out.codec = frame.native.codec; out.valueStatus = frame.native.value;
-    out.operation = frame.operation == ux::WatchOperation::FieldRead ? RecordedOperation::FieldRead
-                  : frame.operation == ux::WatchOperation::Batch   ? RecordedOperation::Batch
-                                                                   : RecordedOperation::ReadMany;
-    out.disposition = frame.phase == ux::WatchCompletionPhase::Current ? FrameDisposition::Applied :
-        frame.phase == ux::WatchCompletionPhase::Drained ? FrameDisposition::Drained : FrameDisposition::Failed;
-    out.count = quint8(frame.count);
+    const auto out = ux::recordedFrame(frame, session);
     bool typed = frame.exact;
     for (int i = 0; i < frame.count; ++i) {
-        const auto& row = frame.rows[size_t(i)];
-        const auto series = quint64(row.id) | quint64(row.leaf) << 32;
-        const auto type = fields_.constFind(series);
-        typed = typed && type != fields_.cend() && row.value.type.typeId == type->typeId &&
-            row.value.type.scalar == type->scalar && row.value.type.width == type->width &&
-            row.value.type.enumeration == type->enumeration;
-        auto& target = out.rows[size_t(i)];
-        target.field = series; target.status = row.itemStatus; target.valueStatus = row.valueStatus;
-        target.width = row.value.size;
-        for (size_t b = 0; b < target.raw.size(); ++b) target.raw[b] = std::to_integer<quint8>(row.value.bytes[b]);
+        const auto& given = frame.rows[size_t(i)].value.type;
+        const auto type = fields_.constFind(out.rows[size_t(i)].field);
+        typed = typed && type != fields_.cend() && given.typeId == type->typeId && given.scalar == type->scalar &&
+            given.width == type->width && given.enumeration == type->enumeration;
     }
     QPointer<WatchRecording> alive(this);
     const auto accepted = typed ? store_.submit(out) : RecordingStore::Submission::Refused;

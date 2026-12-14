@@ -347,7 +347,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | The project file in its folder, New's refusals, rename, one writer; conversion of earlier projects; Save as (exclusions, Cancel, a failed read, a deep target); asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-migration-checks`, `telemetry-project-copy-checks`, `telemetry-project-import-checks` |
-| Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-recording-store-checks`, `telemetry-recording-history-checks`, `telemetry-history-view-checks` |
+| Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-watch-recording-checks`, `telemetry-recorded-traces-checks`, and telemetry-ux's `tests/recording` |
 | Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |

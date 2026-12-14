@@ -344,7 +344,7 @@ A project may lie at any depth. Past Windows' MAX_PATH (260 characters) the
 project lock, like each recording and its lock, is handed to Windows by its
 extended-length name (`\\?\C:\...`): QLockFile deletes its file only under that
 name, so with the plain one a closed project would stay locked to the window
-that made it. `app/LocalPath.cpp` holds that spelling and the one check for
+that made it. telemetry-ux's `Telemetry/Recording/LocalPath.hpp` holds that spelling and the one check for
 linked path components every project, import and recording path passes.
 
 Keep a project on a local disk. Two things the Client relies on do not hold in a

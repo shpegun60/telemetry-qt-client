@@ -3,7 +3,7 @@
 #define TELEMETRY_CLIENT_MULTI_HISTORY_FIXTURE_HPP
 #pragma once
 #include "ProjectState.hpp"
-#include "RecordingStore.hpp"
+#include "Recording.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSqlDatabase>
@@ -91,8 +91,8 @@ struct MultiHistoryFixture {
     return store.submit(frame) == RecordingStore::Submission::Queued;
   }
   bool create(ProjectState &project, const QString &name) {
-    context.projectRoot = project.rootPath();
-    context.relativeDatabase = QStringLiteral("devices/multi/recordings/%1.sqlite").arg(name);
+    context.folder = project.rootPath();
+    context.file = QStringLiteral("devices/multi/recordings/%1.sqlite").arg(name);
     context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     context.sourceId = QStringLiteral("multi");
     context.sourceConfidence = QStringLiteral("connection-local");

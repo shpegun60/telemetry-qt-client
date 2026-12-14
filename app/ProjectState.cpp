@@ -1,6 +1,6 @@
 // The project is the only implicit storage location; importing is explicit. MIT.
 #include "ProjectState.hpp"
-#include "LocalPath.hpp"
+#include "Recording.hpp"
 #include "ProjectMigration.hpp"
 
 #include <QtCore/QDir>

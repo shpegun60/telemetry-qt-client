@@ -15,7 +15,6 @@ endif()
 
 set(client_app_sources
     App.cpp App.hpp
-    LocalPath.cpp LocalPath.hpp
     WorkspaceState.cpp WorkspaceState.hpp
     ProjectState.cpp ProjectState.hpp
     ProjectMigration.cpp ProjectMigration.hpp
@@ -25,10 +24,9 @@ set(client_app_sources
     ProjectPresentation.cpp ProjectPresentation.hpp
     RecentProjects.cpp RecentProjects.hpp
     EndpointSelection.cpp EndpointSelection.hpp
-    RecordingStore.cpp RecordingStore.hpp
+    Recording.hpp
     WatchRecording.cpp WatchRecording.hpp
-    RecordingHistory.cpp RecordingHistory.hpp
-    RecordedTraces.cpp RecordedTraces.hpp
+    ProjectTraces.cpp ProjectTraces.hpp
     ProjectRecordings.cpp ProjectRecordings.hpp
     ${client_methods_sources})
 set(client_module_qml
@@ -106,7 +104,7 @@ qt_add_qml_module(telemetry_qt_client_app
 set_target_properties(telemetry_qt_client_app PROPERTIES FOLDER "Application/Window")
 # Root groups only claim composition files; a broad TREE here would shadow
 # the responsibility groups below in CMake's IDE model.
-source_group("C++" FILES App.cpp App.hpp LocalPath.cpp LocalPath.hpp)
+source_group("C++" FILES App.cpp App.hpp)
 source_group("QML" FILES qml/Main.qml)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "QML/Connection methods"
     FILES ${client_methods_qml})
@@ -121,10 +119,9 @@ source_group("C++\\Project and files" FILES
     ProjectPresentation.cpp ProjectPresentation.hpp
     RecentProjects.cpp RecentProjects.hpp)
 source_group("C++\\History and recording" FILES
-    RecordingStore.cpp RecordingStore.hpp
+    Recording.hpp
     WatchRecording.cpp WatchRecording.hpp
-    RecordingHistory.cpp RecordingHistory.hpp
-    RecordedTraces.cpp RecordedTraces.hpp
+    ProjectTraces.cpp ProjectTraces.hpp
     ProjectRecordings.cpp ProjectRecordings.hpp)
 source_group("C++\\Device selection" FILES EndpointSelection.cpp EndpointSelection.hpp)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/methods" PREFIX "C++/Connection methods"
@@ -193,7 +190,7 @@ target_link_libraries(telemetry_qt_client_app PUBLIC
     Qt6::Concurrent
     Qt6::Quick
     Qt6::QuickControls2
-    Qt6::Sql)
+    TelemetryUX::qml_recording)
 if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     target_link_libraries(telemetry_qt_client_app PUBLIC telemetry_demo_device)
     target_compile_definitions(telemetry_qt_client_app PUBLIC TELEMETRY_CLIENT_EMULATED_DEVICE=1)

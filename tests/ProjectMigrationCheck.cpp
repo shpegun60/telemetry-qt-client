@@ -1,6 +1,6 @@
 // Projects from before the project file: one conversion, safe to repeat or
 // interrupt, that moves no data, a real recording past MAX_PATH included. MIT.
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include "MultiHistoryFixture.hpp"
 #include "ProjectState.hpp"
 
@@ -225,10 +225,10 @@ int main(int argc, char** argv)
         check(!before.isEmpty() && digests(deep + QStringLiteral("/devices")) == before,
               "the recording's bytes are the same after the conversion");
         telemetry_client::HistoryReader reader;
-        telemetry_client::RecordedTraces view(&project, &reader);
+        telemetry_client::ProjectTraces view(&project, &reader);
         check(view.open(database) &&
                   telemetry_client::checks::waitHistory([&] { return !view.busy() && !view.loading(); }) &&
-                  !view.runs().isEmpty() && view.error().isEmpty(),
+                  !view.runs().isEmpty() && view.problem().isEmpty(),
               "and the converted project opens it again");
     }
     std::printf("ProjectMigration: %u checks, %u failures\n", checks, failures);

@@ -1,9 +1,9 @@
 // Real localhost Watch -> owned completion -> project SQLite, no GUI. MIT.
 #include "WatchRecording.hpp"
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include "ProjectRecordings.hpp"
 #include "ProjectState.hpp"
-#include "RecordingHistory.hpp"
+#include "Recording.hpp"
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
@@ -445,8 +445,8 @@ struct OtherWriter {
     explicit OtherWriter(const QString& projectRoot)
     {
         RecordingContext context;
-        context.projectRoot = QFileInfo(projectRoot).canonicalFilePath();
-        context.relativeDatabase = QStringLiteral("devices/source_other/recordings/history.sqlite");
+        context.folder = QFileInfo(projectRoot).canonicalFilePath();
+        context.file = QStringLiteral("devices/source_other/recordings/history.sqlite");
         context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         context.sourceId = QStringLiteral("other");
         context.sourceConfidence = QStringLiteral("connection-local");
@@ -473,7 +473,7 @@ void clearRecordings(const QString& root)
 {
     Fixture f(root);
     HistoryReader reader;
-    RecordedTraces history(&f.project, &reader);
+    ProjectTraces history(&f.project, &reader);
     ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
     auto survey = recordings.survey();
     CHECK(number(survey, "recordings") == 0 && number(survey, "runs") == 0 &&
@@ -548,7 +548,7 @@ void clearDeep(const QString& root)
     Fixture f(deep);
     CHECK(f.path.size() > 260);
     HistoryReader reader;
-    RecordedTraces history(&f.project, &reader);
+    ProjectTraces history(&f.project, &reader);
     ProjectRecordings recordings(&f.project, f.recording.get(), &history, &reader);
     f.once();
     CHECK(history.open(f.path) && await([&] { return !history.busy() && !history.runs().isEmpty(); }) &&

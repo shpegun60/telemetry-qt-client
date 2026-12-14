@@ -3,7 +3,7 @@
 #define TELEMETRY_CLIENT_WATCH_RECORDING_HPP
 #pragma once
 
-#include "RecordingStore.hpp"
+#include "Recording.hpp"
 #include <Telemetry/UX/WatchFrame.hpp>
 #include <QtCore/QHash>
 #include <QtCore/QSet>

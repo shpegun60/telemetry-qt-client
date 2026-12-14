@@ -9,9 +9,11 @@
 #include <QtCore/QStringList>
 #include <QtCore/QVariantMap>
 
+namespace telemetry::recording { class HistoryReader; }
+namespace telemetry::ux { class RecordedTraces; }
 namespace telemetry_client {
-class HistoryReader;
-class RecordedTraces;
+using telemetry::recording::HistoryReader;
+using telemetry::ux::RecordedTraces;
 class ProjectState;
 class WatchRecording;
 

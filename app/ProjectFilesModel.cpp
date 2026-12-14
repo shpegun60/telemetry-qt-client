@@ -1,6 +1,6 @@
 // Project-root filtering over Qt's existing lazy, read-only filesystem model. MIT.
 #include "ProjectFilesModel.hpp"
-#include "LocalPath.hpp"
+#include "Recording.hpp"
 
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <QtCore/QDir>

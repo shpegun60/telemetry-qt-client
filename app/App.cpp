@@ -588,7 +588,7 @@ App::App(const Options& options)
     nameDevice();
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
-    recordedTraces_ = std::make_unique<RecordedTraces>(&project_, &historyReader_);
+    recordedTraces_ = std::make_unique<ProjectTraces>(&project_, &historyReader_);
     projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
     QObject::connect(watchRecording_.get(), &WatchRecording::opened, recordedTraces_.get(),
         [this](const QString& path, const QString& run) {

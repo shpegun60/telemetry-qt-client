@@ -1182,7 +1182,7 @@ ApplicationWindow {
         filesDock.explorer.restoreState(state.filesExplorer)
         restoreDevicePreviews(state.devicePreviews)
         if (!recordedTraces.restore(state.recordingView || ({})))
-            projectProblem(recordedTraces.error)
+            projectProblem(recordedTraces.problem)
         if (keepCurrentWatch === true) {
             // A new project adopts the Fields already chosen by its user. It
             // must not clear them in the middle of Start -> Choose project.
@@ -2122,7 +2122,7 @@ ApplicationWindow {
         }
         if (localFile.toLowerCase().endsWith(".sqlite")) {
             if (recordedTraces.open(localFile)) workspaceViews.show("trend")
-            else projectProblem(recordedTraces.error)
+            else projectProblem(recordedTraces.problem)
             return -1
         }
         // Activating a file already open must focus its existing draft, never

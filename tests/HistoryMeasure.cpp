@@ -12,11 +12,10 @@
 //
 //   telemetry-history-measure <output dir> [--seconds 20] [--curves 16]
 //       [--rate 100] [--backlog 600] [--span 0] [--headless] [--digest]
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include "ProjectState.hpp"
-#include "RecordingHistory.hpp"
-#include "RecordingStore.hpp"
+#include "Recording.hpp"
 #include "WatchRecording.hpp"
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QCryptographicHash>
@@ -114,8 +113,8 @@ struct Recording {
     int curves = 16;
     bool start(ProjectState& project, const QString& name, const QString& runId)
     {
-        context.projectRoot = project.rootPath();
-        context.relativeDatabase = QStringLiteral("devices/measure/recordings/%1.sqlite").arg(name);
+        context.folder = project.rootPath();
+        context.file = QStringLiteral("devices/measure/recordings/%1.sqlite").arg(name);
         context.runId = runId;
         context.sourceId = QStringLiteral("measure");
         context.sourceConfidence = QStringLiteral("connection-local");
@@ -259,8 +258,8 @@ QString digest(ProjectState& project, int& queries)
         if (result) hashResult(hash, *result);
     };
     HistoryRequest base;
-    base.projectRoot = fixed.context.projectRoot;
-    base.relativeDatabase = fixed.context.relativeDatabase;
+    base.folder = fixed.context.folder;
+    base.file = fixed.context.file;
     base.runId = fixed.context.runId;
     base.session = 1;
     const qint64 origin = fixed.context.monotonicOriginNs, end = origin + 1501 * fixed.periodNs;
@@ -356,12 +355,12 @@ int main(int argc, char** argv)
     std::fflush(stdout);
 
     HistoryReader reader;
-    RecordedTraces view(&project, &reader);
+    ProjectTraces view(&project, &reader);
     WatchRecording recorder(&project, nullptr, nullptr);
     const auto idle = [&] {
-        return settle([&] { return !view.busy() && !view.loading(); }, 1800000) && view.error().isEmpty();
+        return settle([&] { return !view.busy() && !view.loading(); }, 1800000) && view.problem().isEmpty();
     };
-    if (!view.open(live.database, live.context.runId) || !idle()) { std::fprintf(stderr, "open: %s\n", qPrintable(view.error())); return 4; }
+    if (!view.open(live.database, live.context.runId) || !idle()) { std::fprintf(stderr, "open: %s\n", qPrintable(view.problem())); return 4; }
     // Every curve read whole: the buckets of the run, or every reading of it.
     QElapsedTimer whole;
     whole.start();
@@ -369,7 +368,7 @@ int main(int argc, char** argv)
         const auto why = view.add(QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0')));
         if (!why.isEmpty()) { std::fprintf(stderr, "series %d: %s\n", field, qPrintable(why)); return 4; }
     }
-    if (!idle()) { std::fprintf(stderr, "whole: %s\n", qPrintable(view.error())); return 4; }
+    if (!idle()) { std::fprintf(stderr, "whole: %s\n", qPrintable(view.problem())); return 4; }
     const double wholeMs = double(whole.elapsed());
     std::printf("whole run: %d curves of %lld frames read in %.0f ms\n", curves, live.sequence, wholeMs);
     std::fflush(stdout);

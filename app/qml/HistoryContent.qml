@@ -70,7 +70,7 @@ Pane {
         waitingText: content.history.loading ? qsTr("Reading the recording…")
                    : content.history.allRuns ? qsTr("No readings of these values in any run.")
                    : qsTr("No readings of these values in this run.")
-        message: content.history.error.length > 0 ? content.history.error
+        message: content.history.problem.length > 0 ? content.history.problem
                : content.history.emptyView ? (content.history.allRuns ? qsTr("No readings here. Press All to see every run.")
                                                                       : qsTr("No readings here. Press All to see the whole run.")) : ""
         leading: [
@@ -189,7 +189,7 @@ Pane {
             wrapMode: Text.Wrap
             color: Theme.textSecondary
             text: !content.projectOpen ? qsTr("Open a project to see its recordings.")
-                : content.history.error.length > 0 ? content.history.error
+                : content.history.problem.length > 0 ? content.history.problem
                 : content.history.busy ? qsTr("Reading the recording…")
                 : qsTr("Nothing recorded yet. Polling the Watchlist records its values.")
         }
@@ -197,7 +197,7 @@ Pane {
         Button {
             objectName: "historyOpenWatchlist"
             Layout.alignment: Qt.AlignHCenter
-            visible: content.projectOpen && !content.history.busy && content.history.error.length === 0 && !content.watchlistShown
+            visible: content.projectOpen && !content.history.busy && content.history.problem.length === 0 && !content.watchlistShown
             text: qsTr("Open Watchlist")
             onClicked: content.showWatchlistRequested()
         }

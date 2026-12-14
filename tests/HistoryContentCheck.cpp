@@ -4,7 +4,7 @@
 // states, a run switched, and the share of the dock the graph gets. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
-#include "RecordedTraces.hpp"
+#include "ProjectTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QDateTime>
@@ -125,7 +125,7 @@ int main(int argc, char** argv)
                    fixture.create(project, QStringLiteral("content")),
                "A real recording of two runs is committed"))
         return 2;
-    RecordedTraces history(&project);
+    ProjectTraces history(&project);
     check(history.open(fixture.database, fixture.context.runId) &&
               await([&] { return !history.busy() && history.runIndex() >= 0; }),
           "RecordedTraces opens the recording at the run asked for");
