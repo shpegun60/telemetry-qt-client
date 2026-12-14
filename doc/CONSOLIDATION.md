@@ -11,13 +11,13 @@ once for everyone it concerns, not in the place it was seen.
 ## 1. What was found, and is true
 
 Two reviews of the night's work named these; each was looked up in the code or made to
-fail before it was believed.
+fail before it was believed, and what did not fail is said so.
 
 | | Found | Shown by |
 | --- | --- | --- |
 | 1 | An element whose handler destroys it goes on using itself. Each of the six had a guard of its own, some none | `tests/qml_life`, a segmentation fault 2 of 2; AddressSanitizer names `TelemetryTraces::setSession` |
 | 2 | A field whose session was destroyed still says it is available | the same check |
-| 3 | After a write the value goes back to the old one for up to one interval: the write was confirmed by one reading and an older one, the panels' Watchlist's, is shown | `tests/qml_session`, 4 of 4 |
+| 3 | A reading is taken by its row alone; which connection and which list it came from, which a frame says, is not looked at | the code only. This row said first that a value went back to the old one after a write, "4 of 4": that was wrong, the check wrote a 7, which its device refuses on purpose. Put right, hearing every change of 24 writes beside a slow Watchlist, it passes on the library as it was and as it is |
 | 4 | The reading behind every element stands on the panels' own classes: a whole hidden `DynamicConfiguratorProvider`, 6,700 lines, for each interval, its values taken from a table's roles and texts | the code |
 | 5 | The package's configuration is made in the QML directory: recordings alone (`BUILD_CONFIGURATOR=OFF`, `BUILD_RECORDING=ON`) build and cannot be found | the code |
 | 6 | Two `TelemetryHistoryPlot`s over one `TelemetryHistory` share its curves, zoom and run, and fight over them | the code |
