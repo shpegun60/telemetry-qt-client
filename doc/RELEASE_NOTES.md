@@ -18,6 +18,10 @@
   too; a value past the range is marked as any reading is. Alt+Enter on it shows
   its type, unit and range (it showed the Service's own path before). The Modbus
   map's rows of an answer, and its exports, have the unit and the range too.
+- **Writing what the device holds already.** A value written from the Watchlist
+  that the device held by then - another program had written it - was reported as
+  "not written: refused 14". Nothing is sent, and the row says the value is there
+  already.
 - **The same keys in every tree of values.** Details, the Watchlist's Tree and
   the Viewer's values, descriptor and JSON trees take the Device tree's keys:
   Home and End, Right to open and step in, Left to fold and step out, `*` and
