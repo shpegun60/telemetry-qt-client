@@ -46,6 +46,9 @@ connection     the SDK
   SDK's TypeScript client, in the same repository, and share none of it.
 - What a program writes does not change: `import Telemetry`, one target to link.
 
+- A panel that shows a picture of its own, a plot of a history, has its own state. What it
+  is a picture of - a session, a file - has none of it.
+
 ## 3. Steps
 
 One pull request each, each with its check.
@@ -53,12 +56,47 @@ One pull request each, each with its check.
 | | | |
 | --- | --- | --- |
 | AC-1a | One life for every element: `SessionElement`, the contract written down, every signal of every element and of the session heard by handlers that destroy, move and close | [UX #220](https://github.com/shpegun60/telemetry-ux/pull/220) |
-| AC-1b | Typed readings: one cache of the newest reading of each value, by when its read began, from whoever read it; a frame of another connection is nobody's; writes of their own; no provider hidden behind an element | |
-| AC-1c | The layers as targets, and the package made at the top: every configuration that can be chosen is built, installed and found by a program in CI | |
-| AC-1d | A recording opened once, each plot with its own curves, zoom and run; its signals under AC-1a's contract | |
-| AC-1e | Reasons a program can compare, beside the words: of a value, a write, a recorder; the same names everywhere | |
-| AC-1f | A serial connection declared as a TCP one is | |
-| AC-1g | The public API read through once more, the client and the starter on it, then frozen with S2-B | |
+| AC-1b | Typed readings: one cache of the newest reading of each value, by when its read began, from whoever read it; a frame of another connection is nobody's; writes of their own; no provider hidden behind an element | [UX #222](https://github.com/shpegun60/telemetry-ux/pull/222) |
+| AC-1c | The layers as targets ([Layers.md](https://github.com/shpegun60/telemetry-ux/blob/main/doc/Layers.md)), and the package made at the top: every configuration that can be chosen is built, installed and found by a program in CI | UX #222 |
+| AC-1d | A recording opened once, each plot with its own curves, zoom and run; its signals under AC-1a's contract | UX #222 |
+| AC-1e | Reasons a program can compare, beside the words: `status` of every element and the session, `writeOutcome`, one set of names (`Telemetry.NoDevice`) | [UX #223](https://github.com/shpegun60/telemetry-ux/pull/223) |
+| AC-1f | A Batch's memory (BM-1): what holds gigabytes found by measuring, then repaired. Not the Undo: the Batch's list said at every add that all of it had changed, and each view made all its rows again. The same fill, 9,224 MB and 150 s before, 407 MB and 44 s after | [UX #224](https://github.com/shpegun60/telemetry-ux/pull/224) |
+| AC-1g | A serial connection, declared (section 4): the SDK's session takes a transport it is given, `SerialLink` in QML over it | shape settled |
+| AC-1h | All three repositories read through as one: modules and what depends on what, the same thing named and behaving alike in the Static and Dynamic clients and in QML, what is written twice, memory and time, documents against the code. Its aim is **less code for the same abilities**: what it finds is removed or joined, not added to | |
+| AC-1i | Everything qualified once more, the client and the starter on it, then the API frozen with S2-B | |
 
-For after it: a Batch's memory (BM-1), steps in a row as a Promise, a catalogue of ready
-parts.
+Nothing new is begun before AC-1i: steps in a row as a Promise, a catalogue of ready
+parts, a dashboard, themes, more for the browser, Fields larger than one transfer.
+
+## 4. A serial connection, declared
+
+`host` and `port` stay: the short way to what most programs have. Any other way to a
+device is a link, declared beside the session in a module of its own:
+
+```qml
+import Telemetry
+import Telemetry.Serial
+
+TelemetrySession { id: dev; link: SerialLink { portName: "COM6"; baudRate: 115200 } }
+```
+
+- `link` null, as it is by default, is TCP at `host` and `port`. A link is settings, not a
+  connection: a change is for the next `open()`, as an address' is. `open()`, `close()`,
+  `autoConnect`, `reconnectInterval`, `status` and `problem` do not know which it is.
+- `SerialLink.ports` lists what this computer has; `problem` says what is missing before
+  anything is opened ("COM6 is not there").
+- `TelemetryUX::qml_serial`, a component of its own: a program without it links no Qt
+  SerialPort and needs no COBS.
+- It needs one thing of the SDK: `ConnectionSession` takes a transport it is given,
+  where today it makes its own TCP one ([CONNECTION_METHODS.md](CONNECTION_METHODS.md),
+  step 3). Nothing in the QML API changes with it but the new property.
+
+## 5. Found on the way
+
+- The first version of AC-1b read a descriptor that was freed with its connection: the
+  Plot had kept the numbering of its values. CI's AddressSanitizer found it; the panels'
+  suites run under the sanitizers before a push now, not only in CI.
+- The package's QML directory was Qt's own where Qt had not been looked for before: a
+  package's prefix is replaced by the next one looked for.
+- A write that waited behind another when the connection ended said the device had not
+  confirmed it. It was never sent, and says that.

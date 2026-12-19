@@ -447,7 +447,8 @@ int main(int argc, char** argv)
             const auto* now = ring(traces, QStringLiteral("big/Wave"));
             return now && now->back().ns == run.ns(frames + 3000);
         }));
-        CHECK(refreshes > 0 && inRange(*ring(traces, QStringLiteral("big/Wave")), run.ns(frames + 1), run.ns(frames + 3000)) == 3000);
+        // Told from a turn of the event loop of its own, as every signal of it.
+        CHECK(waitFor([&] { return refreshes > 0; }) && inRange(*ring(traces, QStringLiteral("big/Wave")), run.ns(frames + 1), run.ns(frames + 3000)) == 3000);
         CHECK(waitFor([&] { return ring(traces, QStringLiteral("big/Running"))->back().ns == run.ns(frames + 3000); }));
         // Ended: one last read, and the run is no longer written.
         CHECK(run.append(10) && run.finish());
@@ -573,7 +574,7 @@ int main(int argc, char** argv)
         traces.setFromStart(true);
         int runChanges = 0;
         QObject::connect(&traces, &RecordedTraces::runChanged, &traces, [&] { ++runChanges; });
-        CHECK(traces.selectAllRuns() && traces.allRuns() && runChanges == 1 && !traces.fromStart());
+        CHECK(traces.selectAllRuns() && traces.allRuns() && !traces.fromStart() && waitFor([&] { return runChanges == 1; }));
         CHECK(!traces.isOverlay(overlay) && traces.watchTraces().plotted() == QStringList{wavePath});
         CHECK(traces.run().value(QStringLiteral("label")).toString() == QStringLiteral("All runs") && traces.values().size() == 1);
         CHECK(!traces.addFromRun(older, wavePath).isEmpty() && traces.watchTraces().plotted() == QStringList{wavePath});

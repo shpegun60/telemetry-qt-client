@@ -60,8 +60,16 @@ QQuickItem* item(QQuickWindow* window, const QString& name)
     };
     return window ? find(window->contentItem()) : nullptr;
 }
+// A frame begun after the change: what just appeared has been placed by its layout.
+void settle(QQuickWindow* w)
+{
+    QSignalSpy polished(w, &QQuickWindow::afterAnimating);
+    w->update();
+    polished.wait(1000);
+}
 bool click(QQuickWindow* w, QQuickItem* target, Qt::KeyboardModifiers modifiers = Qt::NoModifier)
 {
+    settle(w);
     if (!target || !target->isVisible() || !target->isEnabled() || target->width() <= 0 || target->height() <= 0)
         return false;
     QTest::mouseClick(w, Qt::LeftButton, modifiers, target->mapToScene(QPointF(target->width() / 2, target->height() / 2)).toPoint());
@@ -286,7 +294,9 @@ int main(int argc, char** argv)
     {
         int runsSignals = 0;
         const auto link = QObject::connect(&history, &RecordedTraces::runsChanged, [&] { ++runsSignals; });
-        check(history.selectRun(first) && runsSignals > 0 && history.runIndex() == first, "Choosing a run announces the run and its index");
+        // The index at once, the signal from a turn of the event loop of its own.
+        check(history.selectRun(first) && history.runIndex() == first && await([&] { return runsSignals > 0; }),
+              "Choosing a run announces the run and its index");
         const auto drawn = history.runs()[first].toMap().value("runId").toString();
         history.refresh();
         await([&] { return !history.busy() && !history.loading(); });
