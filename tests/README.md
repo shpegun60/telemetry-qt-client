@@ -71,6 +71,20 @@ through `RecordedTraces`. `--project-start-check` holds a project, starts
 the program on it and requires no main window and the refusal in its own window.
 These use temporary folders only; they never open a project of the user's.
 
+`--project-data-check` holds the data a project keeps: a project whose Watchlist
+this program cannot read is opened, changed and saved, and its file's Watchlist,
+open documents and Plot are still as written; Close project leaves no undo step;
+a New project made without a device keeps its Watchlist at the first connection;
+a row removed offline is removed from the saved project; opening a project offline
+does not show the earlier project's rows; Save project as leaves the original's
+Trend view; a saved layout without a newer panel is kept and the panel stays
+closed; device names Windows refuses are kept under a name it accepts; and a
+project file that cannot be written asks "Close without saving" instead of only
+refusing the close. `--close-during-write-check` starts a write to the device and
+closes the window: it asks, its default is to wait, and the window closes only when
+the write has ended. `--project-presentation-check` also holds the same contract
+for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
+
 ## The Trend (TR-2)
 
 `telemetry-recorded-traces-checks` reads real recordings through

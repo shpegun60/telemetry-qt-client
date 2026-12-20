@@ -557,6 +557,12 @@ bool ProjectState::open(const QString& path)
     QVariantMap state;
     if (!readFile(target.folder, target.file, state, why))
         return finish(false, why);
+    // Under the lock, so no import of this project is running: a staging copy
+    // left by a program that was killed mid-import is never used again.
+    const auto leftOver = checkedPath(target.folder, stateFolder);
+    if (!leftOver.isEmpty())
+        for (const auto& name : QDir(leftOver).entryList({QStringLiteral("import-*.part")}, QDir::Files))
+            QFile::remove(QDir(leftOver).filePath(name));
     for (const auto* child : {"files", "devices", "imports"}) {
         const auto folder = checkedPath(target.folder, QLatin1String(child));
         if (folder.isEmpty() || !QDir().mkpath(folder))

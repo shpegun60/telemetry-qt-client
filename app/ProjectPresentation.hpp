@@ -44,6 +44,8 @@ public:
     // A saved Watchlist path this device lacks is a row of the Watchlist
     // itself (WL-4c), so only documents are counted here.
     int unavailableCount() const { return int(missingDocuments_.size()); }
+    // A project whose restore failed (or has not run) returns only
+    // {"unrestored": true}: its file's watchlist and openFiles must stand.
     // viewModes is {project-relative-path: "decoded"/"table"/"text"/"hex"}.
     // Unknown bindings and missing local documents remain in the returned state.
     Q_INVOKABLE QVariantMap capture(const QVariantMap& viewModes = {});
@@ -92,6 +94,11 @@ private:
     // admission changes nothing: the Watchlist keeps its rows across a
     // disconnect and finds them again on the next device itself (WL-4c).
     bool applyPending_ = true;
+    // The saved state has been put into the window (or adopted from it), so
+    // what capture() returns is the window's. Until then the project's file
+    // is not written over: capture() says "unrestored" and the caller keeps
+    // the file's own keys.
+    bool restored_ = false;
 };
 } // namespace telemetry_client
 #endif

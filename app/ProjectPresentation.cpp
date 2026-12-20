@@ -127,6 +127,9 @@ void ProjectPresentation::projectChanged()
     interval_ = -1;
     membership_ = 0;
     applyPending_ = true;
+    // Nothing of this project is restored yet: what the file holds is not
+    // written over until a restore has put it into the window.
+    restored_ = false;
     const bool wasNotFound = !notFound_.isEmpty();
     notFound_.clear();
     const QPointer<ProjectPresentation> alive(this);
@@ -137,10 +140,15 @@ void ProjectPresentation::projectChanged()
 void ProjectPresentation::rememberWatch()
 {
     if (changing_) return;
-    if (waitingAdmission_) { scheduleAdmission(); return; }
-    if (!usable() || !session_->ready() || !provider_->connected()) return;
+    // A restored Watchlist not yet on a device, or one that could not be
+    // restored, is what the project saves: the rows in the window are not.
+    if (applyPending_) { if (waitingAdmission_) scheduleAdmission(); return; }
+    if (!usable()) return;
     auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
-    if (!watched || !provider_->endpoints()->rowCount()) return;
+    // Without a device the Watchlist keeps its rows by their paths (WL-4c)
+    // and can be edited: what it holds is what the project saves.
+    const bool live = session_->ready() && provider_->connected();
+    if (!watched || (live && !provider_->endpoints()->rowCount())) return;
     const auto interval = provider_->watchIntervalMs();
     const auto individual = provider_->watchIndividual();
     if (membership_ == watched->membership() && interval_ == interval && individual_ == individual) return;
@@ -168,7 +176,9 @@ bool ProjectPresentation::fail(const QString& error)
 
 bool ProjectPresentation::adoptCurrentWatch()
 {
-    if (changing_ || !usable() || !session_->ready() || !provider_->connected() ||
+    // Connected or not: a project made without a device keeps the Watchlist
+    // its user chose, and puts nothing on a device at its first admission.
+    if (changing_ || !usable() ||
         provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
         return fail(tr("Finish the current operation before adopting the chosen Watchlist."));
     // A previous admission while no project was open may still be waiting to
@@ -180,6 +190,7 @@ bool ProjectPresentation::adoptCurrentWatch()
     waiting_.clear();
     interval_ = -1;
     membership_ = 0;
+    restored_ = true;
     rememberWatch();
     const QPointer<ProjectPresentation> alive(this);
     changing_ = true;
@@ -191,6 +202,9 @@ bool ProjectPresentation::adoptCurrentWatch()
 QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
 {
     if (changing_ || !usable()) return {};
+    // Not restored: the project's file is the only record of its Watchlist
+    // and open documents, and stays as it is.
+    if (!restored_) return {{QStringLiteral("unrestored"), true}};
     rememberWatch();
     if (const auto* rows = provider_->watchRows()) {
         QVariantMap view{{treeKey, rows->property("tree").toBool()},
@@ -338,6 +352,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         }
     }
     watch_ = watch;
+    restored_ = true;
     // The view at once, connected or not: folds are kept by path.
     if (auto* rows = provider_->watchRows()) {
         const auto view = watch_.value(viewKey).toMap();
@@ -468,7 +483,7 @@ void ProjectPresentation::admitted()
 {
     ++generation_;
     restoreQueued_ = false;
-    if (!applyPending_) {
+    if (!applyPending_ || !restored_) {
         // Nothing to put on the device: the Watchlist kept its rows and finds
         // them again itself. What it holds now is what the project saves.
         waitingAdmission_ = false;
@@ -527,7 +542,7 @@ void ProjectPresentation::checkNotFound(bool force)
 
 void ProjectPresentation::scheduleAdmission()
 {
-    if (changing_ || restoreQueued_ || !waitingAdmission_ || !applyPending_ || !usable() || !session_->ready() ||
+    if (changing_ || restoreQueued_ || !waitingAdmission_ || !applyPending_ || !restored_ || !usable() || !session_->ready() ||
         !provider_->connected() || provider_->busy() || provider_->watchActive() ||
         provider_->watchWriting() || provider_->batchPending()) return;
     const auto generation = generation_;

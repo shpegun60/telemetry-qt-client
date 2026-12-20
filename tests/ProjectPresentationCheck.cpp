@@ -443,6 +443,41 @@ bool runProjectPresentationCheck(const QString& folder)
     QPointer<ProjectPresentation> atChanged = new ProjectPresentation(&project, provider, &files, &session);
     QObject::connect(atChanged, &ProjectPresentation::changed, &callbacks, [&] { delete atChanged.data(); });
     REQUIRE(atChanged->restore(first) && !atChanged, "owner deletion from final changed signal is safe");
+    // A project whose restore did not happen is never written over: its file's own Watchlist and
+    // documents stand. Said by capture(), which offers neither.
+    REQUIRE(project.create(QDir(folder).filePath(QStringLiteral("presentation-unrestored/p.tproj"))),
+            "a second project is made");
+    REQUIRE(state.capture().value(QStringLiteral("unrestored")).toBool() && !state.capture().contains(QStringLiteral("watchlist")) &&
+            !state.capture().contains(QStringLiteral("openFiles")), "a project not restored yet offers nothing to save");
+    auto newer = first;
+    auto newerWatch = newer.value(QStringLiteral("watchlist")).toMap();
+    newerWatch[QStringLiteral("version")] = 3;
+    newer[QStringLiteral("watchlist")] = newerWatch;
+    REQUIRE(!state.restore(newer) && !state.error().isEmpty() && state.capture().value(QStringLiteral("unrestored")).toBool(),
+            "a Watchlist this program cannot read is refused, and the project still offers nothing to save");
+    provider->clearWatch();
+    settle();
+    REQUIRE(state.capture().value(QStringLiteral("unrestored")).toBool(),
+            "a later change of the Watchlist does not become the project's saved one");
+    REQUIRE(state.restore(first) && !state.capture().contains(QStringLiteral("unrestored")) && held(state.capture()) == held(first),
+            "a restore that succeeds puts the project's state back in the window, and it is saved from then on");
+    // A New project made while disconnected keeps the Watchlist chosen before it.
+    session.disconnect();
+    REQUIRE(await([&] { return !session.ready(); }) && provider->watchCount() == 4, "the device goes away; the rows stay");
+    REQUIRE(project.create(QDir(folder).filePath(QStringLiteral("presentation-offline-new/p.tproj"))) && state.adoptCurrentWatch() &&
+            held(state.capture()).size() == 4, "a project made without a device adopts the Watchlist as it is");
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+            await([&] { return session.ready() && provider->watchCount() == 4; }), "the device returns");
+    settle();
+    quiet();
+    REQUIRE(provider->watchCount() == 4 && held(state.capture()).size() == 4,
+            "its first admission does not empty the Watchlist");
+    // The Watchlist edited without a device is what the project saves.
+    session.disconnect();
+    REQUIRE(await([&] { return !session.ready(); }) && held(state.capture()).size() == 4, "disconnected again");
+    provider->clearWatch();
+    REQUIRE(provider->watchCount() == 0 && held(state.capture()).isEmpty(),
+            "rows removed while disconnected are removed from what the project saves");
     session.disconnect();
     device.stop();
     std::printf("Project presentation passed: %u checks; real TCP, names/settings/local files, no implicit polling or mutations\n", checks);

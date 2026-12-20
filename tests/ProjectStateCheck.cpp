@@ -156,6 +156,11 @@ int main(int argc, char** argv)
           "new project switches only on success");
     check(second.open(a) && second.file() == canonical(aFile) && second.state() == goodState,
           "switch releases previous project lock; a folder opens its one .tproj");
+    // A staging copy that a killed import left is removed when the project opens, and nothing else is.
+    const auto stale = a + QStringLiteral("/.telemetry/import-00000000.part");
+    const auto kept = a + QStringLiteral("/files/import-00000000.part");
+    check(write(stale, "half a copy") && write(kept, "the user's own") && second.close() && second.open(a) &&
+          !QFileInfo::exists(stale) && QFileInfo::exists(kept), "a staging copy left by a killed import is removed when the project opens");
 
     // What a folder holds: one .tproj, or a refusal naming them.
     const auto two = home + QStringLiteral("/two");
