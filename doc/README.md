@@ -9,6 +9,8 @@
 | [SHARED_READING.md](SHARED_READING.md) | One reader per connection for every window that shows values (RD-1): what is shared, what waits |
 | [DECLARATIVE_API.md](DECLARATIVE_API.md) | A device's program declared in QML (DQ-1): the rules of every element, Commands, Services, plots, arrays, recording and history, and their order |
 | [CONSOLIDATION.md](CONSOLIDATION.md) | The libraries put in order before any API is frozen (AC-1): what was found and by which check, the layers, the steps |
+| [AC1H_DECISIONS.md](AC1H_DECISIONS.md) | The owner's decisions on the three libraries' read-through (AC-1h, 2026-12-20): what is done, with which conditions, and what is not |
+| [AC1H_API_DESIGN.md](AC1H_API_DESIGN.md) | The API shape before the freeze: one client API, names, typed panel contracts with their signatures, one way to open a transport |
 | [CONNECTION_METHODS.md](CONNECTION_METHODS.md) | How the program reaches a device, and how a new way of reaching one is added |
 | [PROJECTS.md](PROJECTS.md) | New/Open, project storage, local and device files, saved Watchlist names, document restoration and display-name settings |
 | [DEVICE_FILES.md](DEVICE_FILES.md) | Device file navigation and viewers: downloads, formats, editing and ownership |
