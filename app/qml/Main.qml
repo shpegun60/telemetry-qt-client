@@ -2005,8 +2005,8 @@ ApplicationWindow {
         title: qsTr("The project could not be saved")
         contentItem: Label {
             objectName: "closeWithoutSavingText"
-            text: closeWithoutSaving.why + "\n\n" +
-                  qsTr("Close without saving, or cancel and try again once the problem is cleared.")
+            text: qsTr("%1\n\nClose without saving, or cancel and try again once the problem is cleared.")
+                      .arg(closeWithoutSaving.why)
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
