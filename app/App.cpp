@@ -1,5 +1,6 @@
 // The Telemetry Client program: one connection, the reusable UX panels in docks. MIT.
 #include "App.hpp"
+#include <QtCore/QRegularExpression>
 
 #include <kddockwidgets/Config.h>
 #include <kddockwidgets/qtquick/Platform.h>
@@ -412,6 +413,17 @@ QString DeviceModelCopy::keep(const QString& projectRoot, const QString& deviceN
     auto name = deviceName.trimmed();
     for (const auto refused = QStringLiteral("<>:\"/\\|?*"); const QChar c : refused)
         name.replace(c, QLatin1Char('_'));
+    // What Windows also refuses in a folder name: control characters, a name
+    // ending in a dot or a space, and its device names (COM3, NUL, ...).
+    for (QChar& c : name)
+        if (c.unicode() < 0x20) c = QLatin1Char('_');
+    while (name.endsWith(QLatin1Char('.')) || name.endsWith(QLatin1Char(' ')))
+        name.chop(1);
+    {
+        static const QRegularExpression deviceName(QStringLiteral("^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\\..*)?$"),
+                                                   QRegularExpression::CaseInsensitiveOption);
+        if (deviceName.match(name).hasMatch()) name.prepend(QLatin1Char('_'));
+    }
     if (projectRoot.isEmpty() || name.isEmpty() || name.startsWith(QLatin1Char('.')))
         return tr("no project or no device name");
     const auto folder = QDir(modelsFolder(projectRoot)).filePath(name);

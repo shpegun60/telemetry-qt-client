@@ -970,6 +970,10 @@ ApplicationWindow {
             // The steps were the other project's: they go, said only when
             // there were any (UR-1).
             const lost = workspaceHistory.count > 0
+            // Without a device the other project's rows would stay under this
+            // one while its own values wait for a device: they go with it.
+            if (!creating && !connection.ready)
+                device.clearWatch()
             workspaceHistory.clear()
             if (lost)
                 statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
@@ -991,7 +995,9 @@ ApplicationWindow {
     }
     // afterMissing: what to do once the project is closed without saving, when
     // its file turns out to be gone (the window close, a switch).
-    function saveProjectThen(afterMissing) {
+    // closing: the window is closing, so a write that fails asks whether to
+    // close without saving instead of only refusing, every time.
+    function saveProjectThen(afterMissing, closing) {
         if (!project.active) return true
         if (projectChanging || projectImport.active) return false
         if (project.fileMissing()) {
@@ -1002,17 +1008,26 @@ ApplicationWindow {
         if (!state)
             return false
         if (!workspaceState.save()) {
-            projectProblem(workspaceState.error)
+            window.writeFailed(workspaceState.error, closing === true)
             return false
         }
         if (!project.saveState(state)) {
-            projectProblem(project.error)
+            window.writeFailed(project.error, closing === true)
             return false
         }
         return true
     }
+    // A write that failed: the Problem dialog, or when the window is closing
+    // the question that lets the user close without it.
+    function writeFailed(why, closing) {
+        if (closing) closeWithoutSaving.ask(why)
+        else projectProblem(why)
+    }
     // The open project's state as the window shows it, for Save and Save as;
     // null, with the problem shown, when it cannot be taken.
+    // The Plots of the open project were not put back from its file: its
+    // livePlot and livePlots stand as the file holds them.
+    property bool plotsUnrestored: false
     function captureProjectState() {
         const state = Object.assign({}, project.state)
         const viewModes = ({})
@@ -1024,17 +1039,23 @@ ApplicationWindow {
                 viewModes[relative] = view.mode
         }
         const presentation = projectPresentation.capture(viewModes)
-        if (!presentation.watchlist || !presentation.openFiles) {
-            projectProblem(projectPresentation.error)
-            return null
+        // A project that was not restored keeps its file's own Watchlist and
+        // open documents: only what was restored is written.
+        if (presentation.unrestored !== true) {
+            if (!presentation.watchlist || !presentation.openFiles) {
+                projectProblem(projectPresentation.error)
+                return null
+            }
+            Object.assign(state, presentation)
         }
-        Object.assign(state, presentation)
         state.recordingView = recordedTraces.capture()
-        // The live Plot (LP-1f): the curves chosen, in order, and their looks.
-        state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
-        // Plot 2 to Plot 5 (LP-2), each its own curves; where each is, the layout keeps.
-        state.livePlots = device.watchTraces ? extraPlots.map(dock => ({ number: dock.number,
-            plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
+        if (!window.plotsUnrestored) {
+            // The live Plot (LP-1f): the curves chosen, in order, and their looks.
+            state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
+            // Plot 2 to Plot 5 (LP-2), each its own curves; where each is, the layout keeps.
+            state.livePlots = device.watchTraces ? extraPlots.map(dock => ({ number: dock.number,
+                plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
+        }
         state.filesExplorer = filesDock.explorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewIntervalMs }
@@ -1095,6 +1116,10 @@ ApplicationWindow {
             const folder = window.nativePath(window.parentFolder(String(window.copyTarget).replace(/\\/g, "/")))
             // Made: the window works in the copy now, unless it is closing.
             if (file.length > 0 && !window.closingAfterCopy) {
+                // The Trend's database was closed for the copy: the project
+                // it stays in shows it again before that project is saved.
+                if (project.active && !project.fileMissing())
+                    recordedTraces.restore(project.state.recordingView || ({}))
                 const open = function() { window.activateProject(file, false) }
                 if (project.fileMissing()) window.closeProject(true, open)
                 else open()
@@ -1183,18 +1208,27 @@ ApplicationWindow {
         restoreDevicePreviews(state.devicePreviews)
         if (!recordedTraces.restore(state.recordingView || ({})))
             projectProblem(recordedTraces.problem)
+        plotsUnrestored = false
         if (keepCurrentWatch === true) {
-            // A new project adopts the Fields already chosen by its user. It
-            // must not clear them in the middle of Start -> Choose project.
-            if (connection.ready && !projectPresentation.adoptCurrentWatch()) {
+            // A new project adopts the Fields already chosen by its user,
+            // connected or not. It must not clear them in the middle of
+            // Start -> Choose project.
+            if (!projectPresentation.adoptCurrentWatch()) {
                 afterProjectOpened = null
                 projectProblem(projectPresentation.error)
             }
-        } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true)))
-            projectProblem(projectPresentation.error)
-        else if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean))
-            projectProblem(qsTr("Some curves of the saved Plot could not be restored."))
-        else if (Array.isArray(state.openFiles)) {
+        } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true))) {
+            // Said once, and the file is left as it is: its Watchlist, open
+            // documents and Plots are written back only when they were restored.
+            plotsUnrestored = true
+            restoreLivePlot(({}))
+            restoreExtraPlots([])
+            projectProblem(projectPresentation.error + " " +
+                           qsTr("The project file keeps its saved Watchlist, open documents and Plots as they are."))
+        } else if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean)) {
+            plotsUnrestored = true
+            projectProblem(qsTr("Some curves of the saved Plot could not be restored. The project file keeps its saved Plots as they are."))
+        } else if (Array.isArray(state.openFiles)) {
             for (const document of state.openFiles) {
                 const local = project.filePath(document.path)
                 if (local.length === 0) continue
@@ -1217,8 +1251,9 @@ ApplicationWindow {
     function withChosenWatch(state, chosen) {
         if (!chosen || !connection.ready)
             return state
-        const live = projectPresentation.capture(({}))
-        return live.watchlist ? Object.assign({}, state, { watchlist: live.watchlist }) : state
+        // Not capture(): the project is not restored yet, and the user's choice wins.
+        const live = projectPresentation.chosenWatch()
+        return live.fields ? Object.assign({}, state, { watchlist: live }) : state
     }
     // The connection last made with the open project: {method, settings,
     // label}, saved with it and selected when it opens; nothing connects.
@@ -1276,6 +1311,9 @@ ApplicationWindow {
             restoreDevicePreviews(({}))
             filesDock.explorer.restoreState(({}))
             window.projectConnection = null
+            // The steps were the closed project's: a new history starts, as
+            // when the project changes (ProjectState's generation).
+            workspaceHistory.clear()
             window.projectChanging = false
             if (typeof after === "function") Qt.callLater(after)
         }
@@ -1858,11 +1896,35 @@ ApplicationWindow {
     // Refusing a close must leave every dock and unsaved editor in place.
     property bool closeDecisionPending: false
     property bool closingAfterRecording: false
+    // The user chose to close without the project and layout written.
+    property bool abandonSave: false
+    // The user chose to wait for a write to the device to end, then close.
+    property bool closingAfterWrite: false
+    // The user chose to close now, cutting the write.
+    property bool writeCutAccepted: false
+    // Whether a file is being written to the device (an upload, running or
+    // waiting): closing now would cut it part way.
+    function writingToDevice() {
+        if (fileTransfers.activeCount <= 0) return false
+        for (let row = 0; row < fileTransfers.rowCount(); ++row)
+            if (fileTransfers.uploading(fileTransfers.localFileAt(row))) return true
+        return false
+    }
+    Connections {
+        target: fileTransfers
+        function onSummaryChanged() {
+            if (window.closingAfterWrite && !window.writingToDevice()) {
+                window.closingAfterWrite = false
+                Qt.callLater(window.close)
+            }
+        }
+    }
     function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()
         if (window.quitting)
             return true
-        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording || closingAfterCopy) return false
+        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording || closingAfterCopy ||
+                closingAfterWrite) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
             return false
@@ -1872,6 +1934,14 @@ ApplicationWindow {
             projectImport.cancel()
             return false
         }
+        // A write to the device is cut part way by closing: asked first.
+        // "Close now" approves this one close attempt, and is used up by it.
+        const cutApproved = window.writeCutAccepted
+        window.writeCutAccepted = false
+        if (!cutApproved && window.writingToDevice()) {
+            closeDuringWrite.open()
+            return false
+        }
         // A copy being saved stops first, and leaves nothing.
         if (projectCopy.active) {
             window.closingAfterCopy = true
@@ -1879,8 +1949,11 @@ ApplicationWindow {
             return false
         }
         const persist = function() {
-            return project.active ? window.saveProjectThen(function() { window.close() })
-                                  : !shouldSaveLayout || workspaceState.save()
+            if (window.abandonSave) return true
+            if (project.active) return window.saveProjectThen(function() { window.close() }, true)
+            if (!shouldSaveLayout || workspaceState.save()) return true
+            window.writeFailed(workspaceState.error, true)
+            return false
         }
         const finishRecording = function() {
             if (!watchRecording.busy) return true
@@ -1914,6 +1987,94 @@ ApplicationWindow {
     UnsavedChangesDialog {
         id: unsavedChanges
         onRejected: window.closeDecisionPending = false
+    }
+    // The project or its layout could not be written while the window closes:
+    // the reason in words, and the way out the missing-file case also has.
+    Dialog {
+        id: closeWithoutSaving
+        objectName: "closeWithoutSavingDialog"
+        property string why: ""
+        function ask(text) {
+            why = text
+            open()
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(window.width - 2 * Type.groupSpacing, 560)
+        modal: true
+        title: qsTr("The project could not be saved")
+        contentItem: Label {
+            objectName: "closeWithoutSavingText"
+            text: qsTr("%1\n\nClose without saving, or cancel and try again once the problem is cleared.")
+                      .arg(closeWithoutSaving.why)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                objectName: "closeWithoutSavingClose"
+                text: qsTr("Close without saving")
+                onClicked: {
+                    closeWithoutSaving.close()
+                    window.abandonSave = true
+                    Qt.callLater(window.close)
+                }
+            }
+            Button {
+                objectName: "closeWithoutSavingCancel"
+                text: qsTr("Cancel")
+                primary: true
+                onClicked: closeWithoutSaving.reject()
+            }
+        }
+    }
+    // A write to the device is running as the window closes. Waiting for it
+    // to end is the default; closing now cuts it, and only when chosen.
+    Dialog {
+        id: closeDuringWrite
+        objectName: "closeDuringWriteDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(window.width - 2 * Type.groupSpacing, 560)
+        modal: true
+        title: qsTr("Writing to the device")
+        onOpened: waitForWrite.forceActiveFocus()
+        contentItem: Label {
+            text: qsTr("A file is being written to the device. Closing now stops it part way, and the device's file may be left part old and part new.")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            Button {
+                id: waitForWrite
+                objectName: "closeDuringWriteWait"
+                text: qsTr("Wait for it to end")
+                primary: true
+                onClicked: {
+                    closeDuringWrite.close()
+                    window.closingAfterWrite = true
+                    if (!window.writingToDevice()) {
+                        window.closingAfterWrite = false
+                        Qt.callLater(window.close)
+                    }
+                }
+            }
+            Button {
+                objectName: "closeDuringWriteNow"
+                text: qsTr("Close now")
+                onClicked: {
+                    closeDuringWrite.close()
+                    window.closingAfterWrite = false
+                    window.writeCutAccepted = true
+                    Qt.callLater(window.close)
+                }
+            }
+            Button {
+                objectName: "closeDuringWriteCancel"
+                text: qsTr("Cancel")
+                onClicked: closeDuringWrite.reject()
+            }
+        }
     }
     Dialog {
         id: unsavedRecording

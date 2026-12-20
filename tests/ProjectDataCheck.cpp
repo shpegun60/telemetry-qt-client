@@ -1,0 +1,437 @@
+// Nothing of the user's data is lost: a project that was not restored keeps what its file holds, Save as
+// and Close project leave the right state behind, the Watchlist follows the project offline, the window
+// can always be closed (saying what could not be written) and waits for a write to the device. MIT.
+#include "ProjectDataCheck.hpp"
+#include "App.hpp"
+#include "DemoDevice.hpp"
+#include "DeviceServer.hpp"
+#include <Telemetry/UX/DeviceFileTransfers.hpp>
+#include <Telemetry/UX/DeviceFilesModel.hpp>
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/UndoHistory.hpp>
+#include <Telemetry/UX/WatchlistModel.hpp>
+#include <Telemetry/UX/FileContent.hpp>
+#include <kddockwidgets/core/DockWidget.h>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QDir>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+#include <QtCore/QThread>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <QtTest/QTest>
+#include <cstdio>
+#include <functional>
+
+namespace {
+namespace ux = telemetry::ux;
+bool await(const std::function<bool()>& ready)
+{
+    QElapsedTimer clock; clock.start();
+    while (!ready() && clock.elapsed() < 20000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+    return ready();
+}
+void settle(int milliseconds = 150)
+{
+    QElapsedTimer clock; clock.start();
+    while (clock.elapsed() < milliseconds) { QCoreApplication::processEvents(QEventLoop::AllEvents, 20); QThread::msleep(1); }
+}
+QVariant call(QObject* object, const char* method, const QVariant& first = {}, const QVariant& second = {})
+{
+    QVariant result;
+    if (second.isValid()) QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result),
+        Q_ARG(QVariant, first), Q_ARG(QVariant, second));
+    else if (first.isValid()) QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, first));
+    else QMetaObject::invokeMethod(object, method, Q_RETURN_ARG(QVariant, result));
+    return result;
+}
+QVariant expression(QObject* object, const QString& text)
+{
+    QQmlExpression code(qmlContext(object), object, text);
+    return code.evaluate();
+}
+QQuickItem* item(QQuickItem* parent, const QString& name, const QString& text = {})
+{
+    if (!parent || !parent->isVisible()) return nullptr;
+    if (parent->objectName() == name && (text.isEmpty() || parent->property("text").toString() == text)) return parent;
+    for (auto* child : parent->childItems())
+        if (auto* found = item(child, name, text)) return found;
+    return nullptr;
+}
+QQuickItem* popupButton(QObject* popup, const QString& text)
+{
+    auto* content = popup ? popup->property("contentItem").value<QQuickItem*>() : nullptr;
+    if (!content || !content->parentItem()) return nullptr;
+    const std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->isVisible() && parent->property("text").toString().remove(QLatin1Char('&')) == text &&
+            parent->property("enabled").toBool() && parent->width() > 0 && parent->height() > 0) return parent;
+        for (auto* child : parent->childItems()) if (auto* found = find(child)) return found;
+        return nullptr;
+    };
+    return find(content->parentItem());
+}
+QQuickItem* footerButton(QObject* popup, const QString& text)
+{
+    auto* footer = popup ? popup->property("footer").value<QQuickItem*>() : nullptr;
+    if (!footer) return nullptr;
+    const std::function<QQuickItem*(QQuickItem*)> find = [&](QQuickItem* parent) -> QQuickItem* {
+        if (parent->isVisible() && parent->property("text").toString() == text) return parent;
+        for (auto* child : parent->childItems()) if (auto* found = find(child)) return found;
+        return nullptr;
+    };
+    return find(footer);
+}
+bool click(QQuickItem* target)
+{
+    if (!target || !target->window() || !target->isVisible() || !target->isEnabled() ||
+        target->width() <= 0 || target->height() <= 0) return false;
+    QList<QQuickItem*> parents;
+    for (auto* parent = target; parent; parent = parent->parentItem()) parents.prepend(parent);
+    for (auto* parent : parents) parent->ensurePolished();
+    auto* window = target->window();
+    window->requestActivate();
+    if (!QTest::qWaitForWindowActive(window)) return false;
+    const auto scene = target->mapToScene({target->width() / 2, target->height() / 2});
+    if (scene.x() < 0 || scene.y() < 0 || scene.x() >= window->width() || scene.y() >= window->height()) return false;
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, scene.toPoint());
+    return true;
+}
+QModelIndex endpoint(QAbstractItemModel* model, const QString& name, const QModelIndex& parent = {})
+{
+    for (int row = 0; row != model->rowCount(parent); ++row) {
+        const auto index = model->index(row, 0, parent);
+        if (index.data(ux::EndpointModel::IsEndpointRole).toBool() && index.data(ux::EndpointModel::NameRole) == name) return index;
+        if (const auto found = endpoint(model, name, index); found.isValid()) return found;
+    }
+    return {};
+}
+QByteArray read(const QString& path)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+bool put(const QString& path, const QByteArray& bytes)
+{
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
+}
+QJsonObject stateOf(const QString& file)
+{
+    return QJsonDocument::fromJson(read(file)).object().value(QStringLiteral("state")).toObject();
+}
+bool editState(const QString& file, const std::function<void(QJsonObject&)>& change)
+{
+    auto document = QJsonDocument::fromJson(read(file)).object();
+    auto state = document.value(QStringLiteral("state")).toObject();
+    change(state);
+    document[QStringLiteral("state")] = state;
+    return put(file, QJsonDocument(document).toJson());
+}
+} // namespace
+
+bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder)
+{
+    unsigned checks = 0;
+    const auto check = [&](bool good, const char* text) {
+        std::printf("Project data %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, text);
+        std::fflush(stdout);
+        return good;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    auto* root = app.root();
+    auto& provider = app.device();
+    auto& recording = app.watchRecording();
+    auto& history = app.recordedTraces();
+    auto& connection = app.connection();
+    provider.setWatchPushAllowed(false);
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.deviceId = QStringLiteral("PROJECT-DATA-CHECK");
+    const auto connect = [&] {
+        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+            await([&] { return connection.ready() && provider.connected() && !connection.busy() && app.deviceFiles().available() &&
+                !app.deviceFiles().loading() &&
+                connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; });
+    };
+    const auto disconnect = [&] {
+        connection.disconnect();
+        return await([&] { return !connection.ready(); });
+    };
+    REQUIRE(root && !app.project().active() && peer.start(options) && connect(), "a real localhost device is connected, no project open");
+    const auto addRows = [&](const QStringList& names) {
+        bool all = true;
+        for (const auto& name : names) {
+            const auto field = endpoint(provider.endpoints(), name);
+            all = all && field.isValid() && provider.addWatchMany({QVariant::fromValue(field)}).value("added").toInt() == 1;
+        }
+        return all;
+    };
+    const auto closeProject = [&] {
+        QVariant result;
+        QMetaObject::invokeMethod(root, "closeProject", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QVariant(false)), Q_ARG(QVariant, QVariant()));
+        return result;
+    };
+    const auto waitProject = [&] { return await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }); };
+    const auto dismissProblem = [&] {
+        auto* dialog = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+        if (!dialog || !await([&] { return dialog->property("visible").toBool(); })) return false;
+        QMetaObject::invokeMethod(dialog, "close");
+        return await([&] { return !dialog->property("visible").toBool(); });
+    };
+    const auto dir = [&](const char* name) { return QDir(folder).filePath(QString::fromLatin1(name)); };
+    const auto file = [&](const char* name) { return dir(name) + QLatin1Char('/') + QString::fromLatin1(name) + QStringLiteral(".tproj"); };
+
+    // Close project: a new undo history (the closed project's steps go).
+    REQUIRE(addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")}) && provider.watchCount() == 2, "two values are chosen");
+    REQUIRE(call(root, "activateProject", file("Alpha"), true).toBool() && waitProject() && provider.watchCount() == 2,
+            "a new project keeps the Watchlist chosen before it");
+    REQUIRE(call(root, "saveProject").toBool() && stateOf(file("Alpha")).value("watchlist").toObject().value("fields").toArray().size() == 2,
+            "Alpha saves its two values");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active() && !root->property("projectChanging").toBool(); }),
+            "Close project closes it");
+    REQUIRE(provider.watchCount() == 0 && !app.workspaceHistory().canUndo(),
+            "Close project starts a fresh undo history: nothing of the closed project can be undone");
+
+    // A project that was not restored keeps what its file holds.
+    REQUIRE(call(root, "activateProject", file("Beta"), true).toBool() && waitProject(), "Beta is made");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "and closed");
+    const QJsonObject injectedWatch{{"version", 3}, {"intervalMs", 500}, {"mode", "readMany"},
+        {"fields", QJsonArray{QJsonObject{{"group", "measure"}, {"name", "Voltage"}, {"extra", "key"}, {"more", 1}}}}};
+    const QJsonArray injectedFiles{QJsonObject{{"path", "files/kept.txt"}, {"devicePath", ""}, {"viewMode", "text"}}};
+    const QJsonObject injectedPlot{{"marker", 7}};
+    REQUIRE(editState(file("Beta"), [&](QJsonObject& state) {
+                state["watchlist"] = injectedWatch;
+                state["openFiles"] = injectedFiles;
+                state["livePlot"] = injectedPlot;
+            }), "its file is written by a newer program: a Watchlist this one cannot read");
+    REQUIRE(call(root, "activateProject", file("Beta"), false).toBool() && waitProject() && dismissProblem(),
+            "opening it says once, in a dialog, that the restore failed");
+    REQUIRE(addRows({QStringLiteral("Counter")}) && call(root, "saveProject").toBool(), "the Watchlist is then changed and the project saved");
+    const auto kept = stateOf(file("Beta"));
+    REQUIRE(kept.value("watchlist").toObject() == injectedWatch && kept.value("openFiles").toArray() == injectedFiles &&
+            kept.value("livePlot").toObject() == injectedPlot,
+            "its saved Watchlist, open documents and Plot are as its file held them");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }) &&
+            stateOf(file("Beta")).value("watchlist").toObject() == injectedWatch &&
+            stateOf(file("Beta")).value("openFiles").toArray() == injectedFiles,
+            "closing it writes nothing over them either");
+
+    // A new project made while disconnected keeps its Watchlist at the next connection.
+    REQUIRE(provider.watchCount() == 0 && addRows({QStringLiteral("Voltage")}) && disconnect() && provider.watchCount() == 1,
+            "one value is chosen and the device goes away; the Watchlist keeps its row");
+    REQUIRE(call(root, "activateProject", file("Gamma"), true).toBool() && waitProject() && provider.watchCount() == 1,
+            "a new project made without a device keeps the row");
+    REQUIRE(connect(), "the device returns");
+    settle(400);
+    REQUIRE(provider.watchCount() == 1 && call(root, "saveProject").toBool() &&
+            stateOf(file("Gamma")).value("watchlist").toObject().value("fields").toArray().size() == 1,
+            "the Watchlist is not emptied at the first connection, and is what the project saves");
+
+    // Watchlist edits made offline are saved.
+    REQUIRE(disconnect() && provider.watchCount() == 1, "the device goes away again");
+    provider.clearWatch();
+    REQUIRE(call(root, "saveProject").toBool() &&
+            stateOf(file("Gamma")).value("watchlist").toObject().value("fields").toArray().isEmpty(),
+            "a row removed while disconnected is removed from the saved project");
+    // Opening another project offline shows its values waiting, not the earlier project's rows.
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Gamma closes");
+    REQUIRE(connect() && addRows({QStringLiteral("Voltage")}) && disconnect() && provider.watchCount() == 1,
+            "one row stays in the window with no device");
+    REQUIRE(call(root, "activateProject", file("Alpha"), false).toBool() && waitProject() && provider.watchCount() == 0,
+            "opening Alpha offline does not show the row of the project before it under Alpha's waiting values");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
+
+    // Fields chosen with no project open win over the saved Watchlist of the project then picked.
+    REQUIRE(connect() && provider.watchCount() == 0 && addRows({QStringLiteral("Counter")}) && provider.watchCount() == 1,
+            "one value is chosen with no project open");
+    REQUIRE(expression(root, QStringLiteral("afterProjectOpened = function() {}; afterProjectKeepsWatch = true; true")).toBool() &&
+            call(root, "activateProject", file("Alpha"), false).toBool() && waitProject(),
+            "Start asks for a project and an existing one is picked");
+    settle(300);
+    REQUIRE(provider.watchCount() == 1 && provider.watchlist()->data(provider.watchlist()->index(0, 0), ux::WatchlistModel::NameRole)
+                .toString().contains(QStringLiteral("Counter")),
+            "the chosen value stays; the project's saved two do not replace it");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
+
+    // Save project as keeps the original project's Trend view.
+    REQUIRE(connect() && call(root, "activateProject", file("Rec"), true).toBool() && waitProject(), "Rec is made with the device connected");
+    REQUIRE(addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")}), "values chosen");
+    provider.setWatchIntervalMs(10);
+    REQUIRE(call(root, "showPanelByName", QStringLiteral("watch")).toBool() &&
+            await([&] { return item(window.contentItem(), QStringLiteral("startWatchButton")); }), "the Watchlist shows Start");
+    int completions = 0;
+    QObject callbacks;
+    QObject::connect(&provider, &ux::DynamicConfiguratorProvider::watchCompleted, &callbacks, [&](const ux::WatchFrame&) { ++completions; });
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) &&
+            await([&] { return history.hasDatabase() && history.writing() && completions > 0; }), "Start records a run");
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Stop"))) &&
+            await([&] { return !recording.busy() && !provider.watchActive() && !provider.watchPending(); }), "Stop ends it");
+    REQUIRE(call(root, "saveProject").toBool() && !stateOf(file("Rec")).value("recordingView").toObject().isEmpty(),
+            "the project's Trend view names the recording");
+    const auto trend = stateOf(file("Rec")).value("recordingView").toObject();
+    const auto copy = file("RecCopy");
+    REQUIRE(call(root, "copyProject", copy, false).toBool() &&
+            await([&] { return app.project().file().endsWith(QStringLiteral("RecCopy.tproj")) && !root->property("projectChanging").toBool(); }),
+            "Save project as makes the copy and opens it");
+    settle(300);
+    REQUIRE(stateOf(file("Rec")).value("recordingView").toObject() == trend,
+            "the original project's Trend view is as it was, not emptied by the switch to the copy");
+
+    // The project's copy of the device's model is kept under a name Windows accepts.
+    for (const auto* device : {"COM3", "Pump.", "NUL", "Line\\x01Two"}) {
+        const auto name = QString::fromUtf8(device).replace(QStringLiteral("\\x01"), QString(QChar(1)));
+        const auto result = expression(root, QStringLiteral("deviceModelCopy.keep(project.rootPath, %1)")
+            .arg(QString::fromUtf8(QJsonDocument(QJsonArray{name}).toJson(QJsonDocument::Compact)).mid(1).chopped(1))).toString();
+        bool reserved = false;
+        for (const auto& made : QDir(app.project().filePath(QStringLiteral(".telemetry/models"))).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const auto stem = made.section(QLatin1Char('.'), 0, 0).toUpper();
+            reserved = reserved || stem == QStringLiteral("COM3") || stem == QStringLiteral("NUL") || made.endsWith(QLatin1Char('.')) ||
+                made.contains(QChar(1));
+        }
+        check(result.isEmpty() && !reserved, "a device name Windows refuses is kept under a name it accepts");
+    }
+    // A saved layout that lacks a panel added since it was saved is kept.
+    auto& workspace = app.workspaceState();
+    const auto key = workspace.currentKey();
+    REQUIRE(workspace.switchTo(key == QStringLiteral("files") ? QStringLiteral("measure") : QStringLiteral("files")) &&
+            !workspace.savedPath(key).isEmpty() && QFileInfo::exists(workspace.savedPath(key)), "the layout is saved on leaving it");
+    auto layout = QJsonDocument::fromJson(read(workspace.savedPath(key))).object();
+    QString lacking;
+    auto closed = layout.value("closedDockWidgets").toArray();
+    if (!closed.isEmpty()) {
+        lacking = closed.first().toString();
+        closed.removeAt(0);
+        layout["closedDockWidgets"] = closed;
+        QJsonArray all;
+        for (const auto& dock : layout.value("allDockWidgets").toArray())
+            if (dock.toObject().value("uniqueName").toString() != lacking) all.append(dock);
+        layout["allDockWidgets"] = all;
+    }
+    REQUIRE(!lacking.isEmpty() && put(workspace.savedPath(key), QJsonDocument(layout).toJson(QJsonDocument::Compact)),
+            "the saved layout is made as an earlier version's, without one panel");
+    REQUIRE(workspace.switchTo(key) && workspace.error().isEmpty() && workspace.currentKey() == key,
+            "returning to it restores the arrangement without a warning");
+    auto* dock = KDDockWidgets::Core::DockWidget::byName(lacking);
+    REQUIRE(dock && !dock->isOpen(), "the panel it does not know is left closed");
+
+    // The window can always be closed: a project that cannot be written asks.
+    REQUIRE(call(root, "saveProject").toBool(), "the copy saves");
+    const auto manifest = app.project().file();
+    REQUIRE(QFile::setPermissions(manifest, QFile::ReadOwner), "the project file is made read-only");
+    const auto before = read(manifest);
+    auto* asked = root->findChild<QObject*>(QStringLiteral("closeWithoutSavingDialog"));
+    check(!window.close() && window.isVisible(), "closing is refused while the file cannot be written");
+    REQUIRE(asked && await([&] { return asked->property("visible").toBool(); }),
+            "and it asks, rather than only refusing again every time");
+    auto* text = root->findChild<QObject*>(QStringLiteral("closeWithoutSavingText"));
+    REQUIRE(text && text->property("text").toString().contains(QStringLiteral("Close without saving")) &&
+            text->property("text").toString().size() > 60, "the question says what could not be written, and the way out");
+    REQUIRE(click(popupButton(asked, QStringLiteral("Cancel"))) && await([&] { return !asked->property("visible").toBool(); }) &&
+            window.isVisible(), "Cancel keeps the window");
+    REQUIRE(!window.close() && await([&] { return asked->property("visible").toBool(); }), "closing again asks again");
+    REQUIRE(click(popupButton(asked, QStringLiteral("Close without saving"))) &&
+            await([&] { return !window.isVisible(); }) && root->property("quitting").toBool() && read(manifest) == before,
+            "Close without saving closes the window and writes nothing");
+    QFile::setPermissions(manifest, QFile::ReadOwner | QFile::WriteOwner);
+    std::printf("Project data: %u checks\n", checks);
+    return true;
+#undef REQUIRE
+}
+
+bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder)
+{
+    unsigned checks = 0;
+    const auto check = [&](bool good, const char* text) {
+        std::printf("Close during write %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, text);
+        std::fflush(stdout);
+        return good;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    auto* root = app.root();
+    auto& connection = app.connection();
+    auto& transfers = app.fileTransfers();
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.deviceId = QStringLiteral("CLOSE-DURING-WRITE");
+    REQUIRE(peer.start(options) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+            await([&] { return connection.ready() && !connection.busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
+                connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }),
+            "a real localhost device with files is connected");
+    REQUIRE(call(root, "activateProject", QDir(folder).filePath(QStringLiteral("W/W.tproj")), true).toBool() &&
+            await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }), "a project is open");
+    const auto listed = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/readme.txt")));
+    const auto path = listed.value(QStringLiteral("path")).toString();
+    const auto deviceFolder = call(root, "deviceFolder").toString();
+    const auto local = transfers.localPathFor(deviceFolder, path);
+    REQUIRE(!path.isEmpty() && !deviceFolder.isEmpty() &&
+            transfers.download(path, listed.value(QStringLiteral("fileIndex")).toInt(), listed.value(QStringLiteral("size")).toULongLong(), local) >= 0 &&
+            await([&] { return transfers.activeCount() == 0 && QFileInfo::exists(local); }), "a file of the device is copied into the project");
+    // The question itself, opened by hand: its default is to wait.
+    auto* asked = root->findChild<QObject*>(QStringLiteral("closeDuringWriteDialog"));
+    REQUIRE(asked, "the question exists");
+    QMetaObject::invokeMethod(asked, "open");
+    REQUIRE(await([&] { return asked->property("opened").toBool(); }), "the question opens");
+    auto* wait = footerButton(asked, QStringLiteral("Wait for it to end"));
+    REQUIRE(wait && wait->property("accented").toBool() && wait->property("focus").toBool(),
+            "its default, the one with the focus and the accent, is to wait for the write to end");
+    REQUIRE(footerButton(asked, QStringLiteral("Close now")) && footerButton(asked, QStringLiteral("Cancel")),
+            "closing now and cancelling are explicit choices");
+    QMetaObject::invokeMethod(asked, "reject");
+    REQUIRE(await([&] { return !asked->property("visible").toBool(); }), "it closes");
+    // An unsaved editor, so a close that is approved to cut the write goes on to ask about it.
+    const auto note = app.project().filePath(QStringLiteral("files/note.txt"));
+    REQUIRE(put(note, QByteArray("original")) && call(root, "openLocalFile", note).toInt() >= 0 &&
+            await([&] { auto* opened = app.openFiles().contentFor(note); return opened && opened->loaded(); }), "a local document is open");
+    auto* content = app.openFiles().contentFor(note);
+    content->setEditing(true);
+    REQUIRE(content->overwrite(0, QByteArray("X")) && content->modified(), "with a change not saved");
+    // The write runs on the event loop: from here to the choice nothing is processed.
+    const auto row = transfers.upload(path, listed.value(QStringLiteral("fileIndex")).toInt(), local, deviceFolder, true, nullptr);
+    REQUIRE(row >= 0 && transfers.uploading(local), "writing it back to the device is in progress");
+    const bool refused = !window.close();
+    const bool asks = asked->property("visible").toBool();
+    QMetaObject::invokeMethod(asked, "reject");
+    const bool cancelled = window.isVisible() && !root->property("quitting").toBool();
+    const bool refusedAgain = !window.close() && asked->property("visible").toBool();
+    check(refused && window.isVisible() && asks, "closing the window during the write is refused, and asks");
+    check(cancelled, "Cancel closes nothing");
+    check(refusedAgain, "closing again asks again");
+    // "Close now" approves one close only: Cancel at the unsaved question takes the approval away.
+    QMetaObject::invokeMethod(footerButton(asked, QStringLiteral("Close now")), "clicked");
+    const bool approved = root->property("writeCutAccepted").toBool();
+    const bool goesOn = !window.close();
+    auto* unsaved = root->findChild<QObject*>(QStringLiteral("unsavedChangesDialog"));
+    const bool unsavedAsked = unsaved && unsaved->property("visible").toBool();
+    if (unsaved) QMetaObject::invokeMethod(unsaved, "reject");
+    check(approved && goesOn && unsavedAsked, "Close now goes on to the unsaved question");
+    check(!root->property("writeCutAccepted").toBool() && window.isVisible(), "Cancelling it takes the approval away");
+    const bool asksAgain = !window.close() && asked->property("visible").toBool();
+    check(asksAgain && transfers.uploading(local), "the next close asks about the write again");
+    app.openFiles().discardAll();
+    REQUIRE(app.openFiles().modifiedNames().isEmpty(), "the change is given up, so the last close has nothing else to ask");
+    QMetaObject::invokeMethod(footerButton(asked, QStringLiteral("Wait for it to end")), "clicked");
+    const bool stillOpen = window.isVisible() && transfers.uploading(local);
+    check(stillOpen && root->property("closingAfterWrite").toBool(), "Wait keeps the window open while the write runs");
+    bool whileWriting = false;
+    const auto watcher = QObject::connect(&window, &QQuickWindow::visibleChanged, &window, [&] {
+        if (!window.isVisible()) whileWriting = transfers.activeCount() > 0;
+    });
+    REQUIRE(await([&] { return !window.isVisible(); }), "the window closes once the write has ended");
+    QObject::disconnect(watcher);
+    REQUIRE(!whileWriting && transfers.activeCount() == 0, "and not before: nothing was cut");
+    std::printf("Close during write: %u checks\n", checks);
+    return true;
+#undef REQUIRE
+}

@@ -26,6 +26,7 @@ qt_add_executable(telemetry-qt-client-checks
     ProjectPresentationCheck.cpp ProjectPresentationCheck.hpp
     ChangedDescriptor.cpp ChangedDescriptor.hpp
     ProjectCloseCheck.cpp ProjectCloseCheck.hpp
+    ProjectDataCheck.cpp ProjectDataCheck.hpp
     NativeWarnings.hpp)
 # WideValues writes a values file with the SDK's own writer. QmlPrivate is for
 # the checks alone: they read the engine's count of creations in progress.

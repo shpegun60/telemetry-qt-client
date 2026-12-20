@@ -105,10 +105,10 @@ QByteArray WorkspaceState::capture(QString& why)
         for (const auto docks = object.value(QStringLiteral("allDockWidgets")).toArray(); const auto& dock : docks)
             dockNames_.insert(dock.toObject().value(QStringLiteral("uniqueName")).toString());
     }
-    return preflight(bytes, why) ? bytes : QByteArray();
+    return preflight(bytes, why, true) ? bytes : QByteArray();
 }
 
-bool WorkspaceState::preflight(const QByteArray& bytes, QString& why) const
+bool WorkspaceState::preflight(const QByteArray& bytes, QString& why, bool complete) const
 {
     const auto document = QJsonDocument::fromJson(bytes);
     if (bytes.isEmpty() || bytes.size() > maximumLayoutBytes || !document.isObject()) {
@@ -131,10 +131,12 @@ bool WorkspaceState::preflight(const QByteArray& bytes, QString& why) const
     if (version_ == 0 || object.value(QStringLiteral("serializationVersion")).toInt() != version_ ||
         hostName_.isEmpty() || windows.size() != 1 ||
         windows.first().toObject().value(QStringLiteral("uniqueName")).toString() != hostName_ ||
-        names.isEmpty() || names != dockNames_) {
+        names.isEmpty() || (complete && names != dockNames_)) {
         why = tr("The saved layout does not match this application's window and panels.");
         return false;
     }
+    // A layout saved before a panel was added lacks it: that is the user's
+    // arrangement still, and restore() leaves the new panel closed.
     // KDDW validates the splitter/group schema. It can still fail after
     // changing groups; callers retain a serialized rollback for that case.
     return true;
@@ -168,14 +170,24 @@ bool WorkspaceState::store(const QString& path, const QByteArray& bytes, QString
     return true;
 }
 
-bool WorkspaceState::restore(const QByteArray& bytes, bool preserveWindow)
+bool WorkspaceState::restore(const QByteArray& bytes, bool preserveWindow) const
 {
     const auto options = preserveWindow
         ? KDDockWidgets::RestoreOptions(KDDockWidgets::RestoreOption_RelativeToMainWindow |
                                        KDDockWidgets::RestoreOption_AbsoluteFloatingDockWindows)
         : KDDockWidgets::RestoreOptions(KDDockWidgets::RestoreOption_None);
     KDDockWidgets::LayoutSaver saver(options);
-    return saver.restoreLayout(bytes);
+    if (!saver.restoreLayout(bytes)) return false;
+    // A panel the saved layout does not know (added since it was saved) is
+    // left closed, reachable from the menu, wherever the library left it.
+    QSet<QString> known;
+    for (const auto docks = QJsonDocument::fromJson(bytes).object().value(QStringLiteral("allDockWidgets")).toArray();
+         const auto& dock : docks)
+        known.insert(dock.toObject().value(QStringLiteral("uniqueName")).toString());
+    for (const auto& name : std::as_const(dockNames_))
+        if (!known.contains(name))
+            if (auto* dock = KDDockWidgets::Core::DockWidget::byName(name)) dock->close();
+    return true;
 }
 
 bool WorkspaceState::persist(const QString& key, QString& why)

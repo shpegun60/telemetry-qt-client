@@ -50,10 +50,12 @@ Q_SIGNALS:
     void stateChanged();
 private:
     QByteArray capture(QString& why);
-    bool preflight(const QByteArray& bytes, QString& why) const;
+    // complete: every panel of this window is named (what capture produces);
+    // a saved layout may lack the panels added after it was saved.
+    bool preflight(const QByteArray& bytes, QString& why, bool complete = false) const;
     bool read(const QString& path, QByteArray& bytes, QString& why) const;
     static bool store(const QString& path, const QByteArray& bytes, QString& why);
-    static bool restore(const QByteArray& bytes, bool preserveWindow);
+    bool restore(const QByteArray& bytes, bool preserveWindow) const;
     bool persist(const QString& key, QString& why);
     bool loadDefault(const QString& key, QByteArray& bytes, QString& why) const;
     bool loadSaved(const QString& key, QByteArray& bytes, QString& why) const;
