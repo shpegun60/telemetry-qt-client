@@ -10,6 +10,8 @@
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
+#include <Telemetry/UX/WatchlistModel.hpp>
+#include <Telemetry/UX/FileContent.hpp>
 #include <kddockwidgets/core/DockWidget.h>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
@@ -250,6 +252,18 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
             "opening Alpha offline does not show the row of the project before it under Alpha's waiting values");
     REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
 
+    // Fields chosen with no project open win over the saved Watchlist of the project then picked.
+    REQUIRE(connect() && provider.watchCount() == 0 && addRows({QStringLiteral("Counter")}) && provider.watchCount() == 1,
+            "one value is chosen with no project open");
+    REQUIRE(expression(root, QStringLiteral("afterProjectOpened = function() {}; afterProjectKeepsWatch = true; true")).toBool() &&
+            call(root, "activateProject", file("Alpha"), false).toBool() && waitProject(),
+            "Start asks for a project and an existing one is picked");
+    settle(300);
+    REQUIRE(provider.watchCount() == 1 && provider.watchlist()->data(provider.watchlist()->index(0, 0), ux::WatchlistModel::NameRole)
+                .toString().contains(QStringLiteral("Counter")),
+            "the chosen value stays; the project's saved two do not replace it");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
+
     // Save project as keeps the original project's Trend view.
     REQUIRE(connect() && call(root, "activateProject", file("Rec"), true).toBool() && waitProject(), "Rec is made with the device connected");
     REQUIRE(addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")}), "values chosen");
@@ -376,6 +390,13 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
             "closing now and cancelling are explicit choices");
     QMetaObject::invokeMethod(asked, "reject");
     REQUIRE(await([&] { return !asked->property("visible").toBool(); }), "it closes");
+    // An unsaved editor, so a close that is approved to cut the write goes on to ask about it.
+    const auto note = app.project().filePath(QStringLiteral("files/note.txt"));
+    REQUIRE(put(note, QByteArray("original")) && call(root, "openLocalFile", note).toInt() >= 0 &&
+            await([&] { auto* opened = app.openFiles().contentFor(note); return opened && opened->loaded(); }), "a local document is open");
+    auto* content = app.openFiles().contentFor(note);
+    content->setEditing(true);
+    REQUIRE(content->overwrite(0, QByteArray("X")) && content->modified(), "with a change not saved");
     // The write runs on the event loop: from here to the choice nothing is processed.
     const auto row = transfers.upload(path, listed.value(QStringLiteral("fileIndex")).toInt(), local, deviceFolder, true, nullptr);
     REQUIRE(row >= 0 && transfers.uploading(local), "writing it back to the device is in progress");
@@ -387,6 +408,19 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     check(refused && window.isVisible() && asks, "closing the window during the write is refused, and asks");
     check(cancelled, "Cancel closes nothing");
     check(refusedAgain, "closing again asks again");
+    // "Close now" approves one close only: Cancel at the unsaved question takes the approval away.
+    QMetaObject::invokeMethod(footerButton(asked, QStringLiteral("Close now")), "clicked");
+    const bool approved = root->property("writeCutAccepted").toBool();
+    const bool goesOn = !window.close();
+    auto* unsaved = root->findChild<QObject*>(QStringLiteral("unsavedChangesDialog"));
+    const bool unsavedAsked = unsaved && unsaved->property("visible").toBool();
+    if (unsaved) QMetaObject::invokeMethod(unsaved, "reject");
+    check(approved && goesOn && unsavedAsked, "Close now goes on to the unsaved question");
+    check(!root->property("writeCutAccepted").toBool() && window.isVisible(), "Cancelling it takes the approval away");
+    const bool asksAgain = !window.close() && asked->property("visible").toBool();
+    check(asksAgain && transfers.uploading(local), "the next close asks about the write again");
+    app.openFiles().discardAll();
+    REQUIRE(app.openFiles().modifiedNames().isEmpty(), "the change is given up, so the last close has nothing else to ask");
     QMetaObject::invokeMethod(footerButton(asked, QStringLiteral("Wait for it to end")), "clicked");
     const bool stillOpen = window.isVisible() && transfers.uploading(local);
     check(stillOpen && root->property("closingAfterWrite").toBool(), "Wait keeps the window open while the write runs");

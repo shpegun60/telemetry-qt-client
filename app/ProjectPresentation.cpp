@@ -199,13 +199,8 @@ bool ProjectPresentation::adoptCurrentWatch()
     return bool(alive);
 }
 
-QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
+void ProjectPresentation::addView(QVariantMap& watch) const
 {
-    if (changing_ || !usable()) return {};
-    // Not restored: the project's file is the only record of its Watchlist
-    // and open documents, and stays as it is.
-    if (!restored_) return {{QStringLiteral("unrestored"), true}};
-    rememberWatch();
     if (const auto* rows = provider_->watchRows()) {
         QVariantMap view{{treeKey, rows->property("tree").toBool()},
                          {foldedKey, QVariant(rows->property("folded").toStringList()).toList()},
@@ -219,8 +214,32 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
         const auto limits = provider_->watchLimits();
         if (!limits.isEmpty())
             view.insert(limitsKey, limits);
-        watch_[viewKey] = view;
+        watch[viewKey] = view;
     }
+}
+
+QVariantMap ProjectPresentation::chosenWatch() const
+{
+    if (!usable()) return {};
+    auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    const auto held = provider_->watchBindings();
+    if (!watched || held.size() != watched->count()) return {};
+    auto watch = defaults(provider_->watchIntervalMs(), provider_->watchIndividual());
+    watch[fieldsKey] = held;
+    for (const auto& entry : std::as_const(held))
+        if (entry.toMap().contains(memberKey)) { watch[QStringLiteral("version")] = 2; break; }
+    addView(watch);
+    return watch;
+}
+
+QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
+{
+    if (changing_ || !usable()) return {};
+    // Not restored: the project's file is the only record of its Watchlist
+    // and open documents, and stays as it is.
+    if (!restored_) return {{QStringLiteral("unrestored"), true}};
+    rememberWatch();
+    addView(watch_);
     QVariantList documents;
     for (int row = 0; row < files_->count(); ++row) {
         const auto index = files_->index(row);

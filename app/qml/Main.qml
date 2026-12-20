@@ -1251,8 +1251,9 @@ ApplicationWindow {
     function withChosenWatch(state, chosen) {
         if (!chosen || !connection.ready)
             return state
-        const live = projectPresentation.capture(({}))
-        return live.watchlist ? Object.assign({}, state, { watchlist: live.watchlist }) : state
+        // Not capture(): the project is not restored yet, and the user's choice wins.
+        const live = projectPresentation.chosenWatch()
+        return live.fields ? Object.assign({}, state, { watchlist: live }) : state
     }
     // The connection last made with the open project: {method, settings,
     // label}, saved with it and selected when it opens; nothing connects.
@@ -1934,7 +1935,10 @@ ApplicationWindow {
             return false
         }
         // A write to the device is cut part way by closing: asked first.
-        if (!window.writeCutAccepted && window.writingToDevice()) {
+        // "Close now" approves this one close attempt, and is used up by it.
+        const cutApproved = window.writeCutAccepted
+        window.writeCutAccepted = false
+        if (!cutApproved && window.writingToDevice()) {
             closeDuringWrite.open()
             return false
         }

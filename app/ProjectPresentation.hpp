@@ -49,6 +49,10 @@ public:
     // viewModes is {project-relative-path: "decoded"/"table"/"text"/"hex"}.
     // Unknown bindings and missing local documents remain in the returned state.
     Q_INVOKABLE QVariantMap capture(const QVariantMap& viewModes = {});
+    // The Watchlist as the window holds it now, whether or not a project was
+    // restored: what a user chose before the project was picked. Empty when it
+    // cannot be told.
+    Q_INVOKABLE QVariantMap chosenWatch() const;
     // Explicit NEW-project decision: adopt the already chosen live Watchlist
     // without restoring defaults or sending a request. Not a reconnect path.
     Q_INVOKABLE bool adoptCurrentWatch();
@@ -72,6 +76,7 @@ private:
     void admitted();
     void scheduleAdmission();
     bool applyWatch();
+    void addView(QVariantMap& watch) const;
     bool restoreFiles();
     bool fail(const QString& error);
     void checkNotFound(bool force = false);
