@@ -2987,7 +2987,7 @@ int main(int argc, char** argv)
                 return finished;
             };
             qint64 sweepMs = 0, calibrateMs = 0;
-            device.setProperty("allowMutations", true);
+            device.setAllowMutations(true);
             const int swept = richServed ? callService(QStringLiteral("Sweep"),
                                                        {{QStringLiteral("FromHz"), QStringLiteral("10")},
                                                         {QStringLiteral("ToHz"), QStringLiteral("1000")},
@@ -2995,7 +2995,7 @@ int main(int argc, char** argv)
                                                        sweepMs)
                                          : -1;
             const int calibrated = richServed ? callService(QStringLiteral("Calibrate"), {}, calibrateMs) : -1;
-            device.setProperty("allowMutations", false);
+            device.setAllowMutations(false);
             const bool richServices = swept == 1 && sweepMs >= 2400 && calibrated == 0;
             std::printf("rich model Services: Sweep succeeded=%d after %lld ms, Calibrate succeeded=%d\n", swept,
                         static_cast<long long>(sweepMs), calibrated);

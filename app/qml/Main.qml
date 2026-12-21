@@ -1058,7 +1058,7 @@ ApplicationWindow {
         }
         state.filesExplorer = filesDock.explorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
-        state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewIntervalMs }
+        state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewInterval }
         state.currentPerspective = workspaceState.currentKey
         // The last connection made with this project open: never a secret,
         // never connected by itself.
@@ -1177,7 +1177,7 @@ ApplicationWindow {
     function restoreDevicePreviews(saved) {
         const previews = saved && typeof saved === "object" ? saved : ({})
         if (typeof previews.intervalMs === "number" && previews.intervalMs >= 1000 && previews.intervalMs <= 10000)
-            treeDock.panel.previewIntervalMs = Math.round(previews.intervalMs)
+            treeDock.panel.previewInterval = Math.round(previews.intervalMs)
         treeDock.panel.previewValues = previews.values === true
     }
     // The live Plot as a project saved it: its curves plotted again in their
