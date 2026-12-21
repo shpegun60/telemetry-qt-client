@@ -95,7 +95,7 @@ Item {
             return qsTr("Reading the device's list of files…")
         if (!content.loaded)
             return qsTr("The copy is not read yet")
-        if (!provider.allowMutations)
+        if (!provider.details.allowMutations)
             return qsTr("Read-only: press Read-only in the header to allow changes")
         const file = listing(viewer)
         if (file.path === undefined)

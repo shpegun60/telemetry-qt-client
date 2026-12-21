@@ -368,7 +368,7 @@ MenuBar {
         MenuItem {
             objectName: "renameDeviceItem"
             text: qsTr("Re&name the device…")
-            enabled: bar.session.renamable && bar.provider.allowMutations
+            enabled: bar.session.renamable && bar.provider.details.allowMutations
             onTriggered: bar.renameRequested()
         }
         // The device's Modbus map, saved for whoever configures the SCADA
@@ -376,8 +376,8 @@ MenuBar {
         MenuItem {
             objectName: "exportModbusItem"
             readonly property bool live: bar.session.ready
-            readonly property bool known: live ? bar.provider.modbusMapState === "known"
-                                               : !!bar.keptModbus && bar.keptModbus.modbusMapState === "known"
+            readonly property bool known: live ? bar.provider.modbusMap.state === "known"
+                                               : !!bar.keptModbus && bar.keptModbus.state === "known"
             text: live && known ? qsTr("Export &Modbus Map…")
                 : known ? qsTr("Export &Modbus Map of %1 (kept in the project)…").arg(bar.keptModbus.deviceName)
                 : live ? qsTr("Export &Modbus Map (the device publishes none)")

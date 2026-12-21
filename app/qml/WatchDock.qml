@@ -44,7 +44,7 @@ KDDW.DockWidget {
             projectConnection: dock.host.projectConnection
             newProjectAction: dock.host.actions.newProjectAction
             openProjectAction: dock.host.actions.openProjectAction
-            visible: !connection.ready && !connection.filesOnly && device.watchCount === 0
+            visible: !connection.ready && !connection.filesOnly && device.watch.count === 0
             onProjectRequested: function(path) { dock.host.openRecent(path) }
         }
         ColumnLayout {

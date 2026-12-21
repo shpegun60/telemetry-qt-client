@@ -68,22 +68,22 @@ Rectangle {
             visible: text.length > 0
             // Polling, its latest result; stopped, simply that. Behind, the
             // period it reads at (WL-6), not the interval asked for.
-            readonly property var pace: bar.provider.watchPace !== undefined && bar.provider.watchPace !== null
-                                        ? bar.provider.watchPace : ({})
+            readonly property var pace: bar.provider.watch.pace !== undefined && bar.provider.watch.pace !== null
+                                        ? bar.provider.watch.pace : ({})
             readonly property int everyMs: pace.behind === true && pace.polling === true
-                                           ? Math.round(pace.achievedPeriodMs) : bar.provider.watchIntervalMs
+                                           ? Math.round(pace.achievedPeriodMs) : bar.provider.watch.interval
             // Values the device pushes (SUB-1) instead of being polled.
             readonly property int pushed: typeof pace.pushed === "number" && pace.polling === true ? pace.pushed : 0
-            text: bar.provider.watchCount === 0 ? ""
-                : bar.provider.watchActive && pushed > 0
-                    ? (bar.provider.watchIntervalMs > 0
-                       ? qsTr("%n watched · %1 pushed · every %2", "", bar.provider.watchCount).arg(pushed).arg(bar.intervalText(everyMs))
-                       : qsTr("%n watched · %1 pushed · continuously", "", bar.provider.watchCount).arg(pushed))
-                : bar.provider.watchActive
-                    ? (bar.provider.watchIntervalMs > 0
-                       ? qsTr("%n watched · polling every %1", "", bar.provider.watchCount).arg(bar.intervalText(everyMs))
-                       : qsTr("%n watched · polling continuously", "", bar.provider.watchCount))
-                : qsTr("%n watched · not polling", "", bar.provider.watchCount)
+            text: bar.provider.watch.count === 0 ? ""
+                : bar.provider.watch.active && pushed > 0
+                    ? (bar.provider.watch.interval > 0
+                       ? qsTr("%n watched · %1 pushed · every %2", "", bar.provider.watch.count).arg(pushed).arg(bar.intervalText(everyMs))
+                       : qsTr("%n watched · %1 pushed · continuously", "", bar.provider.watch.count).arg(pushed))
+                : bar.provider.watch.active
+                    ? (bar.provider.watch.interval > 0
+                       ? qsTr("%n watched · polling every %1", "", bar.provider.watch.count).arg(bar.intervalText(everyMs))
+                       : qsTr("%n watched · polling continuously", "", bar.provider.watch.count))
+                : qsTr("%n watched · not polling", "", bar.provider.watch.count)
             elide: Text.ElideRight
             Layout.maximumWidth: 360
         }

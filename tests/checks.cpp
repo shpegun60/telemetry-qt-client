@@ -1322,7 +1322,7 @@ int main(int argc, char** argv)
                    timer.elapsed() < 30000)
                 wait(50);
             // The profile's own files, then the device's demo files.
-            bool listed = offered && files.error().isEmpty();
+            bool listed = offered && files.problem().isEmpty();
             for (const char* path : {"/telemetry/descriptor.bin", "/telemetry/values.bin", "/logs/events.csv",
                                      "/config/settings.csv", "/data/capture.bin", "/readme.txt"})
                 listed = listed && files.indexOfPath(QString::fromLatin1(path)).isValid();

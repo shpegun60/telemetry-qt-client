@@ -16,19 +16,19 @@ KDDW.DockWidget {
     // The window it belongs to.
     required property var host
     readonly property string name: qsTr("Plot %1").arg(number)
-    readonly property var plotTraces: device.watchTraces ? device.watchTraces.newPlot(extra) : null
+    readonly property var plotTraces: device.plot.traces ? device.plot.traces.newPlot(extra) : null
     uniqueName: "telemetry.plot." + number
     title: name
     // Its steps go where the Plot's go, each step undoing its own Plot.
     Binding {
         target: extra.plotTraces
         property: "history"
-        value: device.watchTraces ? device.watchTraces.history : null
+        value: device.plot.traces ? device.plot.traces.history : null
         when: !!extra.plotTraces
     }
     onIsFocusedChanged: if (isFocused && plotTraces) host.lastPlotTraces = plotTraces
     // Closed while it took Ctrl+P: the Plot takes it again.
-    onIsOpenChanged: if (!isOpen && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.watchTraces
+    onIsOpenChanged: if (!isOpen && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.plot.traces
     Rectangle {
         property var kddockwidgets_min_size: Qt.size(320, 220)
         anchors.fill: parent

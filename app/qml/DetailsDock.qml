@@ -23,7 +23,6 @@ KDDW.DockWidget {
             reducedMotion: dock.host.reducedMotion
             visible: !connection.filesOnly
             provider: device
-            framed: false
             UndoScope.refusal: detailsPanel.undoRefusal
         }
         Label {

@@ -19,7 +19,6 @@ ApplicationWindow {
         objectName: "detailsPanel"
         anchors.fill: parent
         provider: window.deviceProvider
-        framed: false
         visible: window.page === "details"
     }
     EndpointTreePanel {

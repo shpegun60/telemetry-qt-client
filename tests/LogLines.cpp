@@ -11,6 +11,7 @@
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/EventLog.hpp>
+#include <Telemetry/UX/Status.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
@@ -29,6 +30,7 @@
 namespace {
 namespace ux = telemetry::ux;
 using ux::LogModel;
+using ux::Outcome;
 using ux::ProblemsModel;
 using ux::Severity;
 
@@ -314,7 +316,7 @@ bool runLogLinesCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     // 6. No line from a regular expression: the severity follows the
     // outcome's kind through the window, whatever its words say; and the
     // window's own source decides nothing from the words.
-    const auto told = [&](const QString& result, const QString& words) {
+    const auto told = [&](int result, const QString& words) {
         const QVariantMap outcome{{QStringLiteral("key"), QStringLiteral("check:%1").arg(result)},
                                   {QStringLiteral("source"), QStringLiteral("Command")},
                                   {QStringLiteral("kind"), QStringLiteral("command")},
@@ -325,9 +327,9 @@ bool runLogLinesCheck(telemetry_client::App& app, QQuickWindow& window, const QS
         settle(50);
         return log.data(log.index(0), LogModel::SeverityRole).toInt();
     };
-    check(told(QStringLiteral("ok"), QStringLiteral("failed refused error unknown rejected invalid timeout")) == Severity::Info &&
-              told(QStringLiteral("refused"), QStringLiteral("executed")) == Severity::Error &&
-              told(QStringLiteral("doubt"), QStringLiteral("written")) == Severity::Warning,
+    check(told(int(Outcome::Done), QStringLiteral("failed refused error unknown rejected invalid timeout")) == Severity::Info &&
+              told(int(Outcome::Refused), QStringLiteral("executed")) == Severity::Error &&
+              told(int(Outcome::Unknown), QStringLiteral("written")) == Severity::Warning,
           "a line's severity is its outcome's kind, never its words");
     const auto source = mainQml();
     check(!source.isEmpty() && !source.contains(QStringLiteral("writeOutcome")) &&

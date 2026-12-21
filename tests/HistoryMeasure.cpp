@@ -252,7 +252,7 @@ QString digest(ProjectState& project, int& queries)
         std::optional<HistoryResult> result;
         QObject context;
         QObject::connect(&reader, &RecordingHistory::finished, &context, [&](HistoryResult value) { result = std::move(value); });
-        if (!reader.query(request)) { hashText(hash, reader.error()); return; }
+        if (!reader.query(request)) { hashText(hash, reader.problem()); return; }
         settle([&] { return result.has_value(); });
         ++queries;
         if (result) hashResult(hash, *result);
