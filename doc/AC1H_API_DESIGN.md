@@ -1,5 +1,8 @@
 # AC-1h: the API shape to settle before the freeze (design for the owner's approval)
 
+> **Approved by the owner on 2026-12-20 and built in AC-1h** (SDK #119-#141, UX #226-#258, client #193-#195).
+> Kept as the record of the design; the code and its documents are the current reference.
+
 > Written for the owner's approval before the API freeze (AC-1h, 2026-12-20). The decisions it follows are in
 > [AC1H_DECISIONS.md](AC1H_DECISIONS.md); the plan is [CONSOLIDATION.md](CONSOLIDATION.md). Links point at the
 > revisions the design was read at, so their line numbers hold.
