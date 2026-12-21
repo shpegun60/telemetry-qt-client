@@ -17,7 +17,7 @@ Item {
     property int holdMs: 2000
 
     readonly property string key: "watch.range"
-    readonly property var beyond: provider && provider.watchRangeBeyond ? provider.watchRangeBeyond : []
+    readonly property var beyond: provider && provider.watch && provider.watch.limits ? provider.watch.limits.rangeBeyond : []
 
     function words(count) {
         return count === 1 ? qsTr("1 watched value is outside its device's range")

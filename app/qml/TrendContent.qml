@@ -11,6 +11,6 @@ HistoryContent {
     Binding {
         target: recordedTraces
         property: "preferredPaths"
-        value: device.watchTraces ? device.watchTraces.plotted : []
+        value: device.plot.traces ? device.plot.traces.plotted : []
     }
 }

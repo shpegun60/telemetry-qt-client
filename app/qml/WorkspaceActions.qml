@@ -24,15 +24,15 @@ QtObject {
     property var watchStartHandler: null
     property var watchStopHandler: null
     property bool watchOperationActive: false
-    readonly property bool watchActive: provider.watchActive || watchOperationActive
+    readonly property bool watchActive: provider.watch.active || watchOperationActive
     function startWatch(polling) {
         if (typeof watchStartHandler === "function") watchStartHandler(polling)
-        else if (polling) provider.startWatch()
-        else provider.refreshWatch()
+        else if (polling) provider.watch.start()
+        else provider.watch.refresh()
     }
     function stopWatch() {
         if (typeof watchStopHandler === "function") watchStopHandler()
-        else provider.stopWatch()
+        else provider.watch.stop()
     }
     property bool projectBusy: false
     property bool layoutReady: false
@@ -81,7 +81,7 @@ QtObject {
           reason: disconnectAction.enabled ? "" : qsTr("No device connection is open.") },
         { key: "readWatch", category: qsTr("Device"), action: readWatchAction,
           reason: readWatchAction.enabled ? "" : !session.ready
-                  ? qsTr("Telemetry is not available on the current connection.") : provider.watchCount === 0
+                  ? qsTr("Telemetry is not available on the current connection.") : provider.watch.count === 0
                   ? qsTr("Add a field to Watchlist first.") : qsTr("Wait for the current Watchlist cycle to finish.") },
         { key: "pollWatch", category: qsTr("Device"), action: pollWatchAction,
           reason: pollWatchAction.enabled ? "" : !session.ready
@@ -134,8 +134,8 @@ QtObject {
     readonly property Action disconnectAction: Action {
         objectName: "commandDisconnect"
         text: qsTr("&Disconnect")
-        enabled: commands.controller.linkBusy
-        onTriggered: commands.session.disconnect()
+        enabled: commands.controller.linkBusy && !commands.controller.closing
+        onTriggered: commands.controller.closeConnection()
     }
     readonly property Action openFileAction: Action {
         objectName: "commandOpenFile"
@@ -193,14 +193,14 @@ QtObject {
         objectName: "commandReadWatch"
         text: qsTr("&Read all now")
         shortcut: "F5"
-        enabled: commands.session.ready && commands.provider.watchCount > 0 && !commands.watchActive
+        enabled: commands.session.ready && commands.provider.watch.count > 0 && !commands.watchActive
         onTriggered: commands.startWatch(false)
     }
     readonly property Action pollWatchAction: Action {
         objectName: "commandPollWatch"
         text: commands.watchActive ? qsTr("&Stop polling") : qsTr("&Start polling")
         shortcut: "Ctrl+F5"
-        enabled: commands.watchActive || (commands.session.ready && commands.provider.watchCount > 0)
+        enabled: commands.watchActive || (commands.session.ready && commands.provider.watch.count > 0)
         onTriggered: commands.watchActive ? commands.stopWatch() : commands.startWatch(true)
     }
     readonly property Action findAction: Action {
@@ -303,11 +303,11 @@ QtObject {
         objectName: "commandAllowChanges"
         text: qsTr("&Allow changes and calls")
         checkable: true
-        checked: commands.provider.allowMutations
-        enabled: commands.session.ready && !commands.provider.busy
+        checked: commands.provider.details.allowMutations
+        enabled: commands.session.ready && !commands.provider.details.busy
         onTriggered: {
-            commands.provider.allowMutations = checked
-            checked = Qt.binding(function() { return commands.provider.allowMutations })
+            commands.provider.details.allowMutations = checked
+            checked = Qt.binding(function() { return commands.provider.details.allowMutations })
         }
     }
 }

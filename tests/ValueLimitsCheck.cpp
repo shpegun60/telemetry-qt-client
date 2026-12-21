@@ -7,6 +7,8 @@
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/WatchLimits.hpp>
+#include <Telemetry/UX/WatchValues.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
@@ -401,6 +403,11 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         check(problemText() == QStringLiteral("1 watched value is outside its device's range"),
               QStringLiteral("the warning says how many in words: \"%1\"").arg(problemText()));
         // What the row draws, not only what the model says: the Status word.
+        const auto rangeBeyond = [&] {
+            const auto* watch = device.watch();
+            const auto* limits = watch ? watch->limits() : nullptr;
+            return limits ? limits->rangeBeyond() : QStringList{};
+        };
         const auto drawn = [&] {
             QStringList words;
             const std::function<void(QQuickItem*)> walk = [&](QQuickItem* item) {
@@ -416,7 +423,7 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         };
         check(await([&] { return drawn().contains(QStringLiteral("Above range")); }, 3000),
               QStringLiteral("the Watchlist row draws \"Above range\" (%1)").arg(drawn().join(QStringLiteral(", "))));
-        const auto paths = device.property("watchRangeBeyond").toStringList();
+        const auto paths = rangeBeyond();
         check(paths == QStringList{QStringLiteral("measure/Current")},
               QStringLiteral("the provider names the value past its range (%1)").arg(paths.join(QStringLiteral(", "))));
         if (!screenshot.isEmpty()) {
@@ -428,7 +435,7 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         }
         if (peer)
             peer->setProperty("current", 2.0);
-        check(await([&] { return device.property("watchRangeBeyond").toStringList().isEmpty(); }, 5000),
+        check(await([&] { return rangeBeyond().isEmpty(); }, 5000),
               QStringLiteral("back at 2 A, nothing is past its range"));
         settle(1000);
         check(has(), QStringLiteral("the warning holds for 2 s after the reading is back"));

@@ -13,7 +13,7 @@ KDDW.DockWidget {
     required property var host
     uniqueName: "telemetry.plot"
     title: dock.host.views.titleFor("plot")
-    onIsFocusedChanged: if (isFocused && device.watchTraces) dock.host.lastPlotTraces = device.watchTraces
+    onIsFocusedChanged: if (isFocused && device.plot.traces) dock.host.lastPlotTraces = device.plot.traces
     Rectangle {
         property var kddockwidgets_min_size: Qt.size(320, 220)
         anchors.fill: parent
@@ -23,7 +23,7 @@ KDDW.DockWidget {
             anchors.fill: parent
             reducedMotion: dock.host.reducedMotion
             visible: !connection.filesOnly
-            traces: device.watchTraces
+            traces: device.plot.traces
         }
         Label {
             objectName: "filesOnlyPlotHint"

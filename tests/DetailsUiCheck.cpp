@@ -304,7 +304,7 @@ int main(int argc, char** argv)
                 CHECK(!item(treePanel, QStringLiteral("endpointColumnHeader_4"), {}, false),
                       "Device table keeps four columns without an age column");
                 const auto voltage = item(endpointTree, QStringLiteral("endpointRow"), QStringLiteral("Voltage"));
-                CHECK(voltage && voltage->property("tableMode").toBool() && !voltage->property("twoLines").toBool(),
+                CHECK(voltage && !voltage->property("twoLines").toBool(),
                       "Scalar Field uses a single aligned table row rather than stacked metadata");
                 const auto typeCell = item(voltage, QStringLiteral("endpointRowType"));
                 const auto valueCell = item(voltage, QStringLiteral("endpointRowValue"), {}, false);

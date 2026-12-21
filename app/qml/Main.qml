@@ -36,7 +36,7 @@ ApplicationWindow {
     }
     // The Plot the Watchlist's Ctrl+P and row menu put values on: the one
     // last in focus, the Plot until another was.
-    property var lastPlotTraces: device.watchTraces
+    property var lastPlotTraces: device.plot.traces
     function newPlot() {
         const dock = freePlot
         if (!dock)
@@ -83,6 +83,7 @@ ApplicationWindow {
     ConnectionController {
         id: connectionController
         session: connection
+        closer: connectionCloser
         history: connectionHistory
         methods: connectionMethods
         initialSelection: startSelection
@@ -217,9 +218,9 @@ ApplicationWindow {
                 // While the start card shows a dropped connection, its Reconnect
                 // is the one accent on screen.
                 primary: !connectionController.linkBusy
-                         && !(connectionController.recoveryPending && device.watchCount === 0)
+                         && !(connectionController.recoveryPending && device.watch.count === 0)
                 action: connectionController.linkBusy ? workspaceActions.disconnectAction : workspaceActions.connectAction
-                text: connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
+                text: connectionController.closing ? qsTr("Disconnecting…") : connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
                     : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
                 ToolTip.text: connectionController.recoveryExplanation
@@ -232,7 +233,7 @@ ApplicationWindow {
             }
             PollingChip {
                 provider: device
-                visible: device.watchActive
+                visible: device.watch.active
                 stopHandler: function() { window.stopRecordedWatch() }
             }
             ToolSeparator {}
@@ -256,10 +257,10 @@ ApplicationWindow {
             HeaderButton {
                 objectName: "allowChanges"
                 action: workspaceActions.allowChangesAction
-                text: device.allowMutations ? qsTr("Changes allowed · Lock") : qsTr("Read-only")
-                tone: device.allowMutations ? "warning" : "neutral"
+                text: device.details.allowMutations ? qsTr("Changes allowed · Lock") : qsTr("Read-only")
+                tone: device.details.allowMutations ? "warning" : "neutral"
                 ToolTip.visible: hovered
-                ToolTip.text: device.allowMutations ? qsTr("Writes, Commands and Services are allowed. Click to lock.")
+                ToolTip.text: device.details.allowMutations ? qsTr("Writes, Commands and Services are allowed. Click to lock.")
                                                     : qsTr("Click to allow writes, Commands and Services on this device.")
             }
         }
@@ -333,7 +334,7 @@ ApplicationWindow {
     ModbusExportDialog {
         id: modbusExport
         objectName: "deviceModbusExport"
-        provider: connection.ready ? device : deviceModelCopy.map
+        modbusMap: connection.ready ? device.modbusMap : deviceModelCopy.map
         folder: project.active ? fileTransfers.urlOfLocalFile(project.rootPath)
                                : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
     }
@@ -871,7 +872,7 @@ ApplicationWindow {
     }
     function stopRecordedWatch() {
         if (watchRecording.busy) watchRecording.stop()
-        else device.stopWatch()
+        else device.watch.stop()
     }
     Connections {
         target: watchRecording
@@ -946,13 +947,13 @@ ApplicationWindow {
     }
     function activateProject(path, creating) {
         if (projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -973,7 +974,7 @@ ApplicationWindow {
             // Without a device the other project's rows would stay under this
             // one while its own values wait for a device: they go with it.
             if (!creating && !connection.ready)
-                device.clearWatch()
+                device.watch.clear()
             workspaceHistory.clear()
             if (lost)
                 statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
@@ -1051,14 +1052,14 @@ ApplicationWindow {
         state.recordingView = recordedTraces.capture()
         if (!window.plotsUnrestored) {
             // The live Plot (LP-1f): the curves chosen, in order, and their looks.
-            state.livePlot = device.watchTraces ? device.watchTraces.capture() : (project.state.livePlot || ({}))
+            state.livePlot = device.plot.traces ? device.plot.traces.capture() : (project.state.livePlot || ({}))
             // Plot 2 to Plot 5 (LP-2), each its own curves; where each is, the layout keeps.
-            state.livePlots = device.watchTraces ? extraPlots.map(dock => ({ number: dock.number,
+            state.livePlots = device.plot.traces ? extraPlots.map(dock => ({ number: dock.number,
                 plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
         }
         state.filesExplorer = filesDock.explorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
-        state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewIntervalMs }
+        state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewInterval }
         state.currentPerspective = workspaceState.currentKey
         // The last connection made with this project open: never a secret,
         // never connected by itself.
@@ -1071,7 +1072,7 @@ ApplicationWindow {
     property string copyTarget: ""
     function saveProjectAs() {
         if (!project.active || projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
@@ -1086,7 +1087,7 @@ ApplicationWindow {
         return true
     }
     function copyProject(file, leaveRecordingsOut) {
-        if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy) {
+        if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
@@ -1177,14 +1178,14 @@ ApplicationWindow {
     function restoreDevicePreviews(saved) {
         const previews = saved && typeof saved === "object" ? saved : ({})
         if (typeof previews.intervalMs === "number" && previews.intervalMs >= 1000 && previews.intervalMs <= 10000)
-            treeDock.panel.previewIntervalMs = Math.round(previews.intervalMs)
+            treeDock.panel.previewInterval = Math.round(previews.intervalMs)
         treeDock.panel.previewValues = previews.values === true
     }
     // The live Plot as a project saved it: its curves plotted again in their
     // order and colours, each waiting for its first reading if it has none.
     function restoreLivePlot(saved) {
-        if (!device.watchTraces) return true
-        return device.watchTraces.restore(saved && typeof saved === "object" ? saved : ({}))
+        if (!device.plot.traces) return true
+        return device.plot.traces.restore(saved && typeof saved === "object" ? saved : ({}))
     }
     // Plot 2 to Plot 5 (LP-2) as a project saved them: each one saved gets
     // its curves back, the others none.
@@ -1289,12 +1290,12 @@ ApplicationWindow {
     // waited for the project to close.
     function closeProject(withoutSaving, after) {
         if (!project.active || projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watchActive || device.busy || watchRecording.busy || projectCopy.active) {
+            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -1305,7 +1306,7 @@ ApplicationWindow {
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
             project.close()
-            device.clearWatch()
+            device.watch.clear()
             restoreLivePlot(({}))
             restoreExtraPlots([])
             restoreDevicePreviews(({}))

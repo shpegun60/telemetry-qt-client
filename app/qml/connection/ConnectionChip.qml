@@ -48,7 +48,8 @@ Rectangle {
             id: connectionStateLabel
             objectName: "connectionState"
             // The device's own name, from its identity file, once it has said it.
-            text: chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
+            text: chip.controller.closing ? qsTr("Disconnecting…")
+                : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
                 : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
                                                                    : qsTr("Connected"))
                 : chip.session.connecting ? qsTr("Connecting…")

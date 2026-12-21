@@ -407,7 +407,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         QStringLiteral("This descriptor cannot be read: its fingerprint does not match its content, so it was "
                        "changed after it was built. It is shown as Hex.");
     check(descriptor && descriptor->loaded() && !descriptor->decoded() &&
-              descriptor->codecError() == descriptorSentence,
+              descriptor->codecProblem() == descriptorSentence,
           "a changed descriptor copy says why in words, no status numbers");
     auto* problem = visibleItem(QStringLiteral("fileViewerCodecProblem"));
     check(problem && problem->property("text").toString() == descriptorSentence,
@@ -803,7 +803,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
               return old && old->loaded();
           }) && old->devicePath() == QStringLiteral("/telemetry/descriptor.bin"),
           "the old copy opens as the device's descriptor");
-    std::printf("old copy: decoded=%d error=%s\n", old && old->decoded(), old ? qPrintable(old->codecError()) : "");
+    std::printf("old copy: decoded=%d error=%s\n", old && old->decoded(), old ? qPrintable(old->codecProblem()) : "");
     auto* oldViewer = viewerOf(descriptorCopy);
     auto* banner = visibleItem(QStringLiteral("fileViewerOtherDescriptor"));
     const auto bannerText = QStringLiteral("This descriptor is not the connected device's (%1… against %2…)")

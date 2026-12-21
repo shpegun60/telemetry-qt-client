@@ -21,24 +21,24 @@ Rectangle {
         spacing: Type.padding
         Label {
             // Behind, the period polling reads at (WL-6), not the interval asked for.
-            readonly property var pace: chip.provider.watchPace !== undefined && chip.provider.watchPace !== null
-                                        ? chip.provider.watchPace : ({})
-            readonly property int ms: chip.provider.watchIntervalMs > 0 && pace.behind === true && pace.polling === true
-                                      ? Math.round(pace.achievedPeriodMs) : chip.provider.watchIntervalMs
+            readonly property var pace: chip.provider.watch.pace !== undefined && chip.provider.watch.pace !== null
+                                        ? chip.provider.watch.pace : ({})
+            readonly property int ms: chip.provider.watch.interval > 0 && pace.behind === true && pace.polling === true
+                                      ? Math.round(pace.achievedPeriodMs) : chip.provider.watch.interval
             // Values the device pushes (SUB-1) are watched, not polled.
             readonly property int pushed: typeof pace.pushed === "number" && pace.polling === true ? pace.pushed : 0
             readonly property string every: ms === 60000 ? qsTr("1 min") : ms >= 1000 ? qsTr("%L1 s").arg(ms / 1000) : qsTr("%1 ms").arg(ms)
-            text: pushed > 0 ? (ms === 0 ? qsTr("Watching %L1 · %L2 pushed · continuously").arg(chip.provider.watchCount).arg(pushed)
-                                         : qsTr("Watching %L1 · %L2 pushed · every %3").arg(chip.provider.watchCount).arg(pushed).arg(every))
-                : ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watchCount)
-                : qsTr("Polling %L1 · every %2").arg(chip.provider.watchCount).arg(every)
+            text: pushed > 0 ? (ms === 0 ? qsTr("Watching %L1 · %L2 pushed · continuously").arg(chip.provider.watch.count).arg(pushed)
+                                         : qsTr("Watching %L1 · %L2 pushed · every %3").arg(chip.provider.watch.count).arg(pushed).arg(every))
+                : ms === 0 ? qsTr("Polling %L1 · continuously").arg(chip.provider.watch.count)
+                : qsTr("Polling %L1 · every %2").arg(chip.provider.watch.count).arg(every)
             color: Theme.info
         }
         LinkButton {
             objectName: "stopPolling"
             text: qsTr("Stop")
             tint: Theme.infoLink
-            onClicked: typeof chip.stopHandler === "function" ? chip.stopHandler() : chip.provider.stopWatch()
+            onClicked: typeof chip.stopHandler === "function" ? chip.stopHandler() : chip.provider.watch.stop()
         }
     }
 }

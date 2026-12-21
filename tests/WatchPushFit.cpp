@@ -1,6 +1,7 @@
 // The Watchlist's push within the device's largest frame (SUB-1). MIT.
 #include "Watchlist.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/WatchValues.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
@@ -80,7 +81,7 @@ bool runWatchPushFitCheck(telemetry::integration::qt::ConnectionSession& connect
         return true;
     };
     REQUIRE(settle(okRows), "Every row holds the device's value, pushed or polled");
-    REQUIRE(provider.property("watchStatus").toString().indexOf(QStringLiteral("refused")) < 0,
+    REQUIRE(provider.watch()->status().indexOf(QStringLiteral("refused")) < 0,
             "The device took the watch");
     provider.stopWatch();
     REQUIRE(settle([&] { return !provider.watchActive() && pushed() == 0; }), "Stop ends the pushes");

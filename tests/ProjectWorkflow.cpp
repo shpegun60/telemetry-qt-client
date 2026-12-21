@@ -255,48 +255,48 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
           expression(explorer, QStringLiteral("project.active && projectFiles.ready")).toBool(),
           "Files contains the real local project model alongside the independent device source");
     // The Device tree's values (PV-2) are saved with the project, and put back.
-    check(expression(root, QStringLiteral("treeDock.panel.previewIntervalMs = 5000; treeDock.panel.previewValues = true; true")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewInterval = 5000; treeDock.panel.previewValues = true; true")).toBool(),
           "the Device tree's values can be turned on every 5 s");
     check(call(root, "saveProject").toBool() && app.project().state().value(QStringLiteral("openFiles")).toList().size() == 2,
           "Save project captures both local documents using project-relative paths");
     const auto previews = app.project().state().value(QStringLiteral("devicePreviews")).toMap();
     check(previews.value(QStringLiteral("values")).toBool() && previews.value(QStringLiteral("intervalMs")).toInt() == 5000,
           "the project keeps the Device tree's values and their interval");
-    check(expression(root, QStringLiteral("treeDock.panel.previewValues = false; treeDock.panel.previewIntervalMs = 2000; true")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues = false; treeDock.panel.previewInterval = 2000; true")).toBool(),
           "the values are turned off again");
     call(root, "restoreDevicePreviews", previews);
-    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewIntervalMs === 5000")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewInterval === 5000")).toBool(),
           "a saved project turns the values back on at its interval");
     call(root, "restoreDevicePreviews", QVariantMap{{QStringLiteral("values"), true}, {QStringLiteral("intervalMs"), 50}});
-    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewIntervalMs === 5000")).toBool(),
+    check(expression(root, QStringLiteral("treeDock.panel.previewValues && treeDock.panel.previewInterval === 5000")).toBool(),
           "an interval outside 1 to 10 s is not taken");
     call(root, "restoreDevicePreviews", QVariantMap{});
     check(expression(root, QStringLiteral("!treeDock.panel.previewValues")).toBool(), "a project that saved none keeps them off");
     // The live Plot (LP-1f): the curves chosen and their looks are saved
     // with the project, and plotted again in their order.
     check(expression(root, QStringLiteral(
-              "device.watchTraces.plot('device/A') === '' && device.watchTraces.plot('device/B') === '' && "
-              "device.watchTraces.setAppearance('device/B', '#ff7e8f', 100, 0.5)")).toBool(),
+              "device.plot.traces.plot('device/A') === '' && device.plot.traces.plot('device/B') === '' && "
+              "device.plot.traces.setAppearance('device/B', '#ff7e8f', 100, 0.5)")).toBool(),
           "two curves are plotted, one scaled and coloured");
     check(call(root, "saveProject").toBool(), "Save project keeps the Plot");
     const auto livePlot = app.project().state().value(QStringLiteral("livePlot")).toMap();
     check(livePlot.value(QStringLiteral("plotted")).toStringList() == QStringList({QStringLiteral("device/A"), QStringLiteral("device/B")}),
           "the project keeps the chosen curves in order");
     check(expression(root, QStringLiteral(
-              "device.watchTraces.unplot('device/A'); device.watchTraces.unplot('device/B'); "
-              "device.watchTraces.setAppearance('device/B', '', 1, 0)")).toBool(),
+              "device.plot.traces.unplot('device/A'); device.plot.traces.unplot('device/B'); "
+              "device.plot.traces.setAppearance('device/B', '', 1, 0)")).toBool(),
           "the Plot is emptied");
     check(call(root, "restoreLivePlot", livePlot).toBool() &&
               expression(root, QStringLiteral(
-                  "device.watchTraces.plotted.join(',') === 'device/A,device/B' && "
-                  "device.watchTraces.multiplier('device/B') === 100 && device.watchTraces.color('device/B') === '#ff7e8f'")).toBool(),
+                  "device.plot.traces.plotted.join(',') === 'device/A,device/B' && "
+                  "device.plot.traces.multiplier('device/B') === 100 && device.plot.traces.color('device/B') === '#ff7e8f'")).toBool(),
           "a saved project plots its curves again, with their looks");
     check(call(root, "restoreLivePlot", QVariantMap{}).toBool() &&
-              expression(root, QStringLiteral("device.watchTraces.plotted.length === 0")).toBool(),
+              expression(root, QStringLiteral("device.plot.traces.plotted.length === 0")).toBool(),
           "a project that saved no Plot starts with an empty one");
     // LP-2: Plot 2 to Plot 5 keep their own curves in the project.
     check(expression(root, QStringLiteral("plotDock2.plotTraces.plot('device/C') === '' && "
-                                          "device.watchTraces.plotted.indexOf('device/C') < 0")).toBool(),
+                                          "device.plot.traces.plotted.indexOf('device/C') < 0")).toBool(),
           "Plot 2 plots a curve of its own");
     check(call(root, "saveProject").toBool(), "Save project keeps Plot 2");
     const auto extras = app.project().state().value(QStringLiteral("livePlots")).toList();

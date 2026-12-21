@@ -12,6 +12,7 @@
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
+#include <Telemetry/UX/QuietClose.hpp>
 #include <Telemetry/UX/SessionProblems.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -167,6 +168,26 @@ private:
 // folder under devices/: a file there is the user's copy, with its own state
 // and marks. map is that copy read back, answering as the provider does for
 // ModbusExportDialog.
+// The operator's Disconnect: the shared quiet close of the UX library, so a request on
+// the wire is answered before the connection ends and no recovery is owed. A link that
+// drops on its own, and the program's exit, do not go through it.
+class ConnectionCloser final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool closing READ closing NOTIFY closingChanged)
+public:
+    explicit ConnectionCloser(telemetry::integration::qt::ConnectionSession* connection, QObject* parent = nullptr)
+        : QObject(parent), quiet_(connection)
+    {
+        connect(&quiet_, &telemetry::ux::QuietClose::closingChanged, this, &ConnectionCloser::closingChanged);
+    }
+    bool closing() const { return quiet_.closing(); }
+    Q_INVOKABLE void close() { quiet_.close(); }
+Q_SIGNALS:
+    void closingChanged();
+private:
+    telemetry::ux::QuietClose quiet_;
+};
+
 class DeviceModelCopy final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QObject* map READ map CONSTANT)
@@ -277,6 +298,7 @@ private:
     ProjectCopy projectCopy_{&project_};
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
+    ConnectionCloser connectionCloser_{&connection_};
     // Made before the providers that record into it, so it outlives them.
     telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;
