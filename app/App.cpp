@@ -657,6 +657,7 @@ App::App(const Options& options)
         defaultsFile, options_.settingsFile, project_.active());
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
+    context->setContextProperty(QStringLiteral("connectionCloser"), &connectionCloser_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());

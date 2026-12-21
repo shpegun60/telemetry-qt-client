@@ -12,6 +12,8 @@ QtObject {
 
     // The session that connects, Recent, and the methods of this build.
     required property QtObject session
+    // The operator's Disconnect: a close that lets the requests on the wire finish first.
+    required property QtObject closer
     required property QtObject history
     required property var methods
     // What to select at start ({method, settings}, or empty for the last
@@ -20,6 +22,8 @@ QtObject {
     property bool connectInitially: false
     readonly property bool linkEstablished: session.ready || session.filesOnly
     readonly property bool linkBusy: linkEstablished || session.connecting
+    // The close is waiting for the device to answer what is on the wire.
+    readonly property bool closing: closer.closing
     readonly property string limitationLabel: {
         switch (session.limitation) {
         case Client.ConnectionSession.NoDescriptor: return qsTr("no descriptor")
@@ -164,12 +168,16 @@ QtObject {
             return false
         reopening = true
         logged(qsTr("Reconnecting to %1: it serves a new model").arg(activeText), false)
-        session.disconnect()
+        closeConnection()
         return true
+    }
+    // A deliberate end of the connection, by the operator or by the method asking to open again.
+    function closeConnection() {
+        closer.close()
     }
     function connectOrDisconnect() {
         if (linkBusy)
-            session.disconnect()
+            closeConnection()
         else
             connectSelected()
     }

@@ -134,8 +134,8 @@ QtObject {
     readonly property Action disconnectAction: Action {
         objectName: "commandDisconnect"
         text: qsTr("&Disconnect")
-        enabled: commands.controller.linkBusy
-        onTriggered: commands.session.disconnect()
+        enabled: commands.controller.linkBusy && !commands.controller.closing
+        onTriggered: commands.controller.closeConnection()
     }
     readonly property Action openFileAction: Action {
         objectName: "commandOpenFile"

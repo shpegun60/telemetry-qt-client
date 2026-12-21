@@ -2748,8 +2748,10 @@ int main(int argc, char** argv)
                             "rows show their node's box=%d boxes while polling=%d\n",
                             treeClosed, groupWatched, groupStates, undone, allAndNone, rowsAgree, pollingSaid);
             }
-            // Disconnect with a read in flight, then Connect again. The session may
-            // only recover with the same device: it has to come back where it was.
+            // Disconnect with a read in flight, then Connect again. The operator's
+            // Disconnect lets the request on the wire finish first: no recovery is owed,
+            // so another target can be chosen at once. A link that really drops with a
+            // read out still does owe it, and the client says so.
             const auto watchEndpoint = [&](const QString& name) {
                 auto* model = device.endpoints();
                 const std::function<QModelIndex(const QModelIndex&)> find =
@@ -2772,12 +2774,59 @@ int main(int argc, char** argv)
             const bool polling = device.watchPending();
             connection.process();
             click(findItem(QStringLiteral("connectButton")));
+            // While the answer is awaited the button and the chip say so (nothing to say
+            // when the wire was idle and the close was at once).
+            const bool closingSaid = !connection.ready() ||
+                findItem(QStringLiteral("connectButton"))->property("text").toString() == QStringLiteral("Disconnecting…");
             timer.restart();
             while ((connection.ready() || (emulated && emulated->property("running").toBool())) &&
                    timer.elapsed() < 5000)
                 wait(50);
+            const bool quiet = !connection.recoveryRequired();
+            call(root, "select", QStringLiteral("tcp"),
+                 QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
+            const bool anotherTarget = root->property("selectionProblem").toString().isEmpty();
+            call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+            click(findItem(QStringLiteral("connectButton")));
+            timer.restart();
+            while (!connection.ready() && timer.elapsed() < 15000)
+                wait(50);
+            const bool reconnectedQuiet = connection.ready() && !connection.recoveryRequired();
+            // The boxes answer again on the new connection: an empty answer
+            // while it was settling is not kept.
+            bool boxesBackQuiet = false;
+            {
+                auto* model = device.endpoints();
+                const std::function<QModelIndex(const QModelIndex&)> signalsGroup =
+                    [&](const QModelIndex& parent) -> QModelIndex {
+                    for (int row = 0; model && row < model->rowCount(parent); ++row) {
+                        const auto index = model->index(row, 0, parent);
+                        if (model->data(index, telemetry::ux::EndpointModel::NameRole).toString() ==
+                            QStringLiteral("signals"))
+                            return index;
+                        if (const auto child = signalsGroup(index); child.isValid())
+                            return child;
+                    }
+                    return {};
+                };
+                timer.restart();
+                while (!boxesBackQuiet && timer.elapsed() < 5000) {
+                    boxesBackQuiet = device.watchState(signalsGroup({})) >= 0;
+                    if (!boxesBackQuiet)
+                        wait(50);
+                }
+            }
+            // A real drop: the emulated device goes away while a read is out.
+            device.refreshWatch();
+            const bool pollingAgain = device.watchPending();
+            connection.process();
+            if (method)
+                method->close();
+            timer.restart();
+            while (connection.ready() && timer.elapsed() < 5000)
+                wait(50);
             const bool interrupted = connection.recoveryRequired();
-            bool namesRecovery = true;
+            bool namesRecovery = interrupted;
             if (interrupted) {
                 call(root, "select", QStringLiteral("tcp"),
                      QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
@@ -2841,9 +2890,11 @@ int main(int argc, char** argv)
                         wait(50);
                 }
             }
-            std::printf("disconnect with a read in flight: watching=%d read handed off=%d recovery required=%d, another target "
-                        "named the device to reconnect=%d; connect again: reconnected=%d boxes back=%d %s\n", watching, polling,
-                        interrupted, namesRecovery, reconnected, boxesBack, qPrintable(connection.lastError()));
+            std::printf("disconnect with a read in flight: watching=%d read handed off=%d closing said=%d, no recovery owed=%d, another target "
+                        "selectable=%d, reconnected=%d boxes back=%d; real drop with a read out: handed off=%d recovery required=%d, another target "
+                        "named the device to reconnect=%d; connect again: reconnected=%d boxes back=%d %s\n", watching, polling, closingSaid,
+                        quiet, anotherTarget, reconnectedQuiet, boxesBackQuiet, pollingAgain, interrupted, namesRecovery, reconnected, boxesBack,
+                        qPrintable(connection.lastError()));
             device.stopWatch();
             timer.restart();
             while (device.watchActive() && timer.elapsed() < 5000)
@@ -3018,7 +3069,7 @@ int main(int argc, char** argv)
                         closed, remembered);
             probe("at the check's end");
             return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
-                   undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && namesRecovery && reconnected && boxesBack && closed &&
+                   undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && closingSaid && quiet && anotherTarget && reconnectedQuiet && boxesBackQuiet && pollingAgain && namesRecovery && reconnected && boxesBack && closed &&
                    remembered && richServed && richServices && largeServed && basicAgain;
         }
         if (connectionCheck) {
