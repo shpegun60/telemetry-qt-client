@@ -7,7 +7,7 @@ none. `RecordedTraces`, what the Trend draws of a run, and `RecordedValues`, wha
 kept of a value, followed with DQ-1f (`TelemetryUX::qml_recording`). They take a folder
 and a name inside it. The client owns what knows projects: `WatchRecording`,
 `ProjectTraces` (the traces over the open project), `ProjectRecordings`, and the layout
-below (`projectRecording()`, `app/Recording.hpp`). The window's
+below (`projectRecording()`, `app/recording/Recording.hpp`). The window's
 Watch Start and read-once actions use these components. The low-level storage
 component itself never sends a device request. See [Watch history](HISTORY.md)
 for the window workflow.
@@ -271,7 +271,7 @@ The tables of November 2026 below were measured on the format before version 7,
 whose samples had the index `sample_time`; they show what the persistent reader
 and the Trend changed, not today's times.
 
-`telemetry-history-measure` (tests/HistoryMeasure.cpp) records N curves through
+`telemetry-history-measure` (tests/recording/HistoryMeasure.cpp) records N curves through
 RecordingStore, opens them in the production RecordedTraces and window, keeps a
 live tail coming and measures Follow: each refresh's wall time, the GUI
 thread's busy time (every event it delivers, timed) and the process's

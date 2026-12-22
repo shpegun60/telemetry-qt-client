@@ -216,31 +216,44 @@ One CMake project, in subdirectories:
 
 | Directory | What it holds |
 | --- | --- |
-| `app/` | The program: its window and setup (`App`), `main.cpp`, the QML |
-| `app/methods/` | The connection methods: the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
+| `app/` | The program: `main.cpp`, `App` (its setup), `Main.qml` (the window) and the one `CMakeLists.txt`. The rest is by topic, the C++ and the QML of a topic together |
+| `app/workspace/` | Actions, menu bar, command palette, status bar, saved layouts, dock bars, About |
+| `app/project/` | The `.tproj` project: New, Open, conversion, import, Save as, recent projects, and their dialogs |
+| `app/files/` | The Files dock, the project's files, write back to the device, transfers |
+| `app/recording/` | Recording to the project, and the Trend that reads it |
+| `app/connection/` | The connection panel, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
+| `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
+| `app/watch/` | The Watchlist, the Plots, the polling chip, the range warning |
+| `app/diagnostics/` | Log, Problems and the status bar's counts |
+| `app/TelemetryControls/` | The program's own controls, the QML module of that name |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
-| `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device |
+| `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device. The C++ checks and QML fixtures lie in directories by the same topics |
 | `third-party/` | Permanent, versioned SDK, UX, KDDockWidgets and optional COBS source checkouts; see [dependency development](third-party/README.md) |
 | `cmake/` | The libraries (`TelemetryDeps.cmake`), the docking (`KDDockWidgets.cmake`) and the Windows build-path check (`BuildPathLength.cmake`) |
-| `doc/` | The window design; the connection methods and how to add one |
+| `doc/` | Documents for use, designs in force and records; [doc/README.md](doc/README.md) lists them |
 
 ### Editing the program in Qt Creator
 
-The Projects view groups the application under **Application**, dependency
-libraries under **Dependencies**, and opt-in verification programs under
-**Checks**. Expand **Application / Window / telemetry_qt_client_app** for its
-**C++** and **QML** source groups, organized by Workspace, Project and files,
-History and recording, Device, and Connection responsibilities. Styles keep
-their own subtree. These are IDE groups, not extra libraries or generated copies.
-`app/main.cpp` is the executable entry point;
-`app/App.cpp` assembles the window, and `app/qml/Main.qml` defines its content.
-These are the actual editable source files, not copies from a generated build.
+The Projects view follows the disk: each target stands in the directory of its
+`CMakeLists.txt`, and its files stand in their directories below it, so `app/`
+shows the topics of the table above. The program's targets have no virtual
+folders, and neither do the dependencies, which appear under `third-party/`;
+only generated helpers are grouped, as **Generated**. Two exceptions come from
+Qt and CMake: Qt puts a `.qml` file that lies beside its `CMakeLists.txt`
+(`app/Main.qml`, the files of `app/TelemetryControls/`) under **Source Files**,
+and a check that compiles sources of `app/` shows them under
+**Other Locations**. These are the actual editable source files, not copies
+from a generated build.
+
+`app/main.cpp` is the executable entry point; `app/App.cpp` assembles the
+program, and `app/Main.qml` defines the window's content.
 
 After changing C++ or QML, **Build** (Ctrl+B), then **Run** (Ctrl+R). QML is
-embedded as resources, so a source change needs a rebuild. To add a C++ file,
-list it in `client_app_sources` in `app/CMakeLists.txt`; add a window QML file
-to `client_ui_qml`. Connection methods have their own source/resource lists
-in the same file. CMake then updates the IDE tree and the executable resources.
+embedded as resources, so a source change needs a rebuild. A new file goes into
+the directory of its topic and into `app/CMakeLists.txt`: C++ in
+`client_app_sources`, QML in `client_module_qml`; connection methods have
+`client_methods_sources` and `client_methods_qml`. Its resource path is its path
+below `app/`. CMake then updates the IDE tree and the executable resources.
 Library sources are editable under `third-party/`, with independent Git histories.
 Create a branch in the relevant submodule before changing it; commit the library
 first, then update its recorded revision in the client. Existing independent
@@ -368,7 +381,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 ## Adding a connection method
 
 A method is one subclass of `ConnectionMethod` with its own settings form: a new
-directory under `app/methods/`, one line in `app/methods/Methods.cpp`, its files
+directory under `app/connection/`, one line in `app/connection/Methods.cpp`, its files
 in `app/CMakeLists.txt`. The window, Recent and the other methods do not change.
 What the base class assumes, the unusual links it was checked against, and the
 SDK side (links and framings) are in

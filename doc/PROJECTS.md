@@ -377,7 +377,7 @@ asks once:
 
 The command line converts without asking. Either way the Log says "Converted
 bench-a to C:\measurements\bench-a\bench-a.tproj." The conversion
-(`app/ProjectMigration.cpp`, the only code that knows the older form):
+(`app/project/ProjectMigration.cpp`, the only code that knows the older form):
 
 1. takes `.telemetry/project.lock`, the lock earlier versions take, so a project
    still open in one is refused and nothing is written;
