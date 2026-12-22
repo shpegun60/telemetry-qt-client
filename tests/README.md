@@ -85,6 +85,13 @@ closes the window: it asks, its default is to wait, and the window closes only w
 the write has ended. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
 
+## The emulated device's Modbus map
+
+`telemetry-demo-modbus-file-checks` starts the emulated device in each model and
+lists its files through a real session: Basic lists `/telemetry/modbus.bin` with
+its map, Rich and Large list no such file (a map a device does not declare has
+no file; the client then says the device publishes no Modbus map).
+
 ## The Trend (TR-2)
 
 `telemetry-recorded-traces-checks` reads real recordings through

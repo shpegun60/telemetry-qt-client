@@ -119,6 +119,8 @@ def main() -> int:
     results = [
         run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
         run('Emulated device model validation', [device, '--self-test']),
+        run('Emulated device files: Basic lists its Modbus map, Rich and Large list no modbus.bin',
+            [program(arguments.build, 'telemetry-demo-modbus-file-checks')]),
         run('Dependency preparation: pinned sources and preserved local library work',
             [python, HERE / 'check_dependencies.py', '--cmake', cmake, '--git', git,
              '--output-dir', output / 'dependencies']),
