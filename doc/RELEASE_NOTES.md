@@ -1,10 +1,12 @@
 # Release notes
 
-## 1.1.0 (release candidate)
+## 1.1.0 (22 December 2026)
 
-Built on the final pair: SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata
-[3,1]) and UX 1.0.0 (`15eb6e0`). No tag exists yet: the client's GUI gate, the
-stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
+Built on SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata [3,1]) and
+UX 1.0.0 (`ed11b2b`). Checked before the tag: this program's GUI gate (62 of 62), the
+device server's stack on a real Cortex-M7 (NUCLEO-H7S3L8: a Batch of 32 takes
+2860 bytes at `-Os` and 4352 at `-O0`, as in QEMU), and serial on the same board,
+from the SDK's client and from a QML session.
 
 - **On the frozen APIs.** The SDK's and the UX's public APIs are frozen at 1.0.0
   (UX MIGRATION.md, "1.0.0: the API frozen"). 28 of the UX's 71 QML files are
@@ -16,7 +18,10 @@ stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
   listed an empty `modbus.bin`; now they list no such file, which is what the SDK
   contract says of a device that does not declare a map. The client says "This
   device publishes no Modbus map" either way. Basic keeps its map.
-- **The emulated device runs on its own thread.** It keeps producing and pushing values while the window is busy. (Rows the Watchlist polls instead of having them pushed still wait for the window, and a very long stall makes the device skip pushes by design.)
+- **The emulated device runs on its own thread.** It keeps producing and pushing
+  values while the window is busy. (Rows the Watchlist polls instead of having them
+  pushed still wait for the window, and a very long stall makes the device skip
+  pushes by design.)
 - **Recordings take a sixth of the space.** About 36 bytes a value instead of
   about 215: nine minutes of a busy device that took 424 MB take about 70 MB.
   **Recordings made before this version are not read and not converted.** The
