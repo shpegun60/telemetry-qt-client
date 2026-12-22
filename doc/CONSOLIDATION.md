@@ -3,7 +3,8 @@
 The owner, 14 December 2026, after the QML elements were built (DQ-1): "I would not hurry
 to use all of this - I want to bring all these libraries into a normal shape." No new
 features until this is done, and **no API is frozen before its last step** (S2-B and
-API-2 wait for it).
+API-2 wait for it). Since AC-1i's freeze the SDK and the UX hold their 1.0.0 APIs;
+the client is a release candidate (1.1.0).
 
 Its rule: a defect is shown by a check that fails first, then repaired where it begins,
 once for everyone it concerns, not in the place it was seen.
@@ -63,7 +64,7 @@ One pull request each, each with its check.
 | AC-1f | A Batch's memory (BM-1): what holds gigabytes found by measuring, then repaired. Not the Undo: the Batch's list said at every add that all of it had changed, and each view made all its rows again. The same fill, 9,224 MB and 150 s before, 407 MB and 44 s after | [UX #224](https://github.com/shpegun60/telemetry-ux/pull/224) |
 | AC-1g | A serial connection, declared (section 4): the SDK's session takes a transport it is given, `SerialLink` in QML over it | [SDK #130](https://github.com/shpegun60/telemetry-sdk/pull/130), [UX #225](https://github.com/shpegun60/telemetry-ux/pull/225); the run on the NUCLEO board waits for the board |
 | AC-1h | All three repositories read through as one: modules and what depends on what, the same thing named and behaving alike in the Static and Dynamic clients and in QML, what is written twice, memory and time, documents against the code. The owner's decisions of 2026-12-20 ([AC1H_DECISIONS.md](AC1H_DECISIONS.md)): lines of code are not the measure; a stable, modular library convenient for years. The API shape before the freeze, approved: [AC1H_API_DESIGN.md](AC1H_API_DESIGN.md) | done: SDK #119-#141, UX #226-#258, client #193-#195 |
-| AC-1i | Everything qualified once more, the client and the starter on it, then the API frozen with S2-B | in progress: the client on the final pair (#195, 60 of 60 checks), the required checks back on SDK and UX `main`; then S2-B's shared negative cases and the freeze, one pull request per repository at a time |
+| AC-1i | Everything qualified once more, the client and the starter on it, then the API frozen with S2-B | in progress. Done: the freeze and the documents (SDK #142-#145, UX #259-#262), the client on the final pair (this pull request: SDK 1.0.0 `d0722a1`, UX 1.0.0 `df982b7`, client 1.1.0 as a release candidate). Left: the client's GUI gate, the stack on a Cortex-M7 (NUCLEO), serial on the NUCLEO, green CI, then the tags. No tag exists yet |
 
 Nothing new is begun before AC-1i: steps in a row as a Promise, a catalogue of ready
 parts, a dashboard, themes, more for the browser, Fields larger than one transfer.

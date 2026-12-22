@@ -1,7 +1,21 @@
 # Release notes
 
-## Unreleased
+## 1.1.0 (release candidate)
 
+Built on the final pair: SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata
+[3,1]) and UX 1.0.0 (`df982b7`). No tag exists yet: the client's GUI gate, the
+stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
+
+- **On the frozen APIs.** The SDK's and the UX's public APIs are frozen at 1.0.0
+  (UX MIGRATION.md, "1.0.0: the API frozen"). 28 of the UX's 71 QML files are
+  now `internal` in its qmldir; every type this client uses stayed public, and
+  no change in the client was needed for it. The `api/listing.txt` files of the
+  SDK and the UX guard part of the interface, not the compatibility of
+  behaviour, so the regression tests stay important.
+- **The emulated device's Rich and Large profiles publish no Modbus map.** They
+  listed an empty `modbus.bin`; now they list no such file, which is what the SDK
+  contract says of a device that does not declare a map. The client says "This
+  device publishes no Modbus map" either way. Basic keeps its map.
 - **Limits on the Plot.** A curve's limits are drawn as dashed lines: the range
   its device declares in long dashes ("max 10 A"), the limits you set in the
   Watchlist in short ones ("high limit 5 A"). They show for the only number on
