@@ -2,7 +2,7 @@
 // out, Cancel and a failed read leaving nothing, and a real recording copied
 // past MAX_PATH that the copy opens again. MIT.
 #include "recording/ProjectTraces.hpp"
-#include "MultiHistoryFixture.hpp"
+#include "recording/MultiHistoryFixture.hpp"
 #include "project/ProjectCopy.hpp"
 #include "project/ProjectState.hpp"
 

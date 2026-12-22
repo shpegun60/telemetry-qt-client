@@ -1,6 +1,6 @@
 // Exercise the actual shared actions, local import, Viewer and project changes. MIT.
 #include "ProjectWorkflow.hpp"
-#include "ProjectFiles.hpp"
+#include "files/ProjectFiles.hpp"
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/FileContent.hpp>

@@ -1,32 +1,34 @@
 # The client's checks: one executable that drives the real window, and the
 # Python drivers beside it that start the windowless emulated device.
 find_package(Qt6 6.12 REQUIRED COMPONENTS Test)
+# By topic, as app/ is: a header of another directory is named "topic/X.hpp".
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}")
 qt_add_executable(telemetry-qt-client-checks
     checks.cpp
-    SmokeTest.cpp SmokeTest.hpp
-    Lifecycle.cpp Lifecycle.hpp
-    Watchlist.cpp Watchlist.hpp WatchlistBatch.cpp WatchPushFit.cpp WatchMeasure.cpp StampMeasure.cpp
-    Batch.cpp Batch.hpp
-    WideValues.cpp WideValues.hpp
-    FilesOnly.cpp FilesOnly.hpp
-    LogLines.cpp LogLines.hpp
-    FileLifecycle.cpp FileLifecycle.hpp
-    Perspectives.cpp Perspectives.hpp
-    CommandPalette.cpp CommandPalette.hpp
-    KeyboardWalk.cpp KeyboardWalk.hpp
-    ScreenContrast.cpp ScreenContrast.hpp
-    KindWords.cpp KindWords.hpp
-    RowMenus.cpp RowMenus.hpp
-    ValueLimitsCheck.cpp ValueLimitsCheck.hpp
-    EndpointSelectionUi.cpp EndpointSelectionUi.hpp
-    EndpointSelectionCheck.cpp EndpointSelectionCheck.hpp
-    RecordingWindowCheck.cpp RecordingWindowCheck.hpp
-    ProjectFiles.cpp ProjectFiles.hpp
-    ProjectWorkflow.cpp ProjectWorkflow.hpp
-    ProjectPresentationCheck.cpp ProjectPresentationCheck.hpp
-    ChangedDescriptor.cpp ChangedDescriptor.hpp
-    ProjectCloseCheck.cpp ProjectCloseCheck.hpp
-    ProjectDataCheck.cpp ProjectDataCheck.hpp
+    connection/SmokeTest.cpp connection/SmokeTest.hpp
+    connection/Lifecycle.cpp connection/Lifecycle.hpp
+    watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
+    device/Batch.cpp device/Batch.hpp
+    files/WideValues.cpp files/WideValues.hpp
+    files/FilesOnly.cpp files/FilesOnly.hpp
+    workspace/LogLines.cpp workspace/LogLines.hpp
+    files/FileLifecycle.cpp files/FileLifecycle.hpp
+    workspace/Perspectives.cpp workspace/Perspectives.hpp
+    workspace/CommandPalette.cpp workspace/CommandPalette.hpp
+    workspace/KeyboardWalk.cpp workspace/KeyboardWalk.hpp
+    workspace/ScreenContrast.cpp workspace/ScreenContrast.hpp
+    workspace/KindWords.cpp workspace/KindWords.hpp
+    workspace/RowMenus.cpp workspace/RowMenus.hpp
+    device/ValueLimitsCheck.cpp device/ValueLimitsCheck.hpp
+    device/EndpointSelectionUi.cpp device/EndpointSelectionUi.hpp
+    device/EndpointSelectionCheck.cpp device/EndpointSelectionCheck.hpp
+    recording/RecordingWindowCheck.cpp recording/RecordingWindowCheck.hpp
+    files/ProjectFiles.cpp files/ProjectFiles.hpp
+    project/ProjectWorkflow.cpp project/ProjectWorkflow.hpp
+    project/ProjectPresentationCheck.cpp project/ProjectPresentationCheck.hpp
+    project/ChangedDescriptor.cpp project/ChangedDescriptor.hpp
+    project/ProjectCloseCheck.cpp project/ProjectCloseCheck.hpp
+    project/ProjectDataCheck.cpp project/ProjectDataCheck.hpp
     NativeWarnings.hpp)
 # WideValues writes a values file with the SDK's own writer. QmlPrivate is for
 # the checks alone: they read the engine's count of creations in progress.
@@ -40,12 +42,12 @@ target_link_libraries(telemetry-qt-client-checks PRIVATE
 qt_import_qml_plugins(telemetry-qt-client-checks)
 
 # The checks' QML scenes, each a resource of the programs that load it.
-set(history_content_fixture history/HistoryContentFixture.qml)
-set(history_multi_fixture history/MultiHistoryWindowFixture.qml)
-set(details_ui_fixture details/DetailsWindowFixture.qml)
+set(history_content_fixture recording/HistoryContentFixture.qml)
+set(history_multi_fixture recording/MultiHistoryWindowFixture.qml)
+set(details_ui_fixture device/DetailsWindowFixture.qml)
 
 # Storage checks have their own QtCore event loop and no window/device.
-qt_add_executable(telemetry-project-state-checks ProjectStateCheck.cpp
+qt_add_executable(telemetry-project-state-checks project/ProjectStateCheck.cpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
     ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
 target_include_directories(telemetry-project-state-checks PRIVATE ../app)
@@ -53,7 +55,7 @@ target_link_libraries(telemetry-project-state-checks PRIVATE TelemetryUX::record
 add_test(NAME project-state COMMAND telemetry-project-state-checks)
 # Projects from before the project file: the one-way conversion, with a real
 # recording past MAX_PATH read again through RecordedTraces.
-qt_add_executable(telemetry-project-migration-checks ProjectMigrationCheck.cpp MultiHistoryFixture.hpp
+qt_add_executable(telemetry-project-migration-checks project/ProjectMigrationCheck.cpp recording/MultiHistoryFixture.hpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
     ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp
     ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp)
@@ -61,7 +63,7 @@ target_include_directories(telemetry-project-migration-checks PRIVATE ../app)
 target_compile_features(telemetry-project-migration-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-migration-checks PRIVATE TelemetryUX::qml_recording TelemetryUX::qt_connection Qt6::Core Qt6::Sql)
 add_test(NAME project-migration COMMAND telemetry-project-migration-checks)
-qt_add_executable(telemetry-project-import-checks ProjectImportCheck.cpp
+qt_add_executable(telemetry-project-import-checks project/ProjectImportCheck.cpp
     ../app/project/ProjectImport.cpp ../app/project/ProjectImport.hpp
     ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
@@ -72,7 +74,7 @@ target_link_libraries(telemetry-project-import-checks PRIVATE TelemetryUX::recor
 add_test(NAME project-import COMMAND telemetry-project-import-checks)
 # Save as: the copy of a whole project, its exclusions, Cancel and a failed
 # read leaving nothing, a real recording copied past MAX_PATH and opened again.
-qt_add_executable(telemetry-project-copy-checks ProjectCopyCheck.cpp MultiHistoryFixture.hpp
+qt_add_executable(telemetry-project-copy-checks project/ProjectCopyCheck.cpp recording/MultiHistoryFixture.hpp
     ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
     ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp
@@ -83,7 +85,7 @@ target_link_libraries(telemetry-project-copy-checks PRIVATE TelemetryUX::qml_rec
 add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
 
 # The recording store's and reader's own checks are telemetry-ux's, where they are.
-qt_add_executable(telemetry-watch-recording-checks WatchRecordingCheck.cpp
+qt_add_executable(telemetry-watch-recording-checks recording/WatchRecordingCheck.cpp
     ../app/recording/WatchRecording.cpp ../app/recording/WatchRecording.hpp
     ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp
     ../app/recording/ProjectRecordings.cpp ../app/recording/ProjectRecordings.hpp
@@ -111,7 +113,7 @@ add_test(NAME native-warnings COMMAND telemetry-native-warnings-checks)
 
 # The Trend's recorded runs (TR-2) read into the Plot's traces: one bounded
 # reader over real recordings, no window and no device.
-qt_add_executable(telemetry-recorded-traces-checks RecordedTracesCheck.cpp MultiHistoryFixture.hpp
+qt_add_executable(telemetry-recorded-traces-checks recording/RecordedTracesCheck.cpp recording/MultiHistoryFixture.hpp
     ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
     ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
@@ -126,10 +128,10 @@ add_test(NAME recorded-traces COMMAND telemetry-recorded-traces-checks)
 # The Trend's window checks load the actual client QML and style over real
 # recordings; they never create a device or a session.
 qt_add_executable(telemetry-history-content-checks
-    HistoryContentCheck.cpp MultiHistoryFixture.hpp
+    recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp
     NativeWarnings.hpp)
 qt_add_resources(telemetry-history-content-checks history-content-fixture
-    PREFIX "/" BASE history FILES ${history_content_fixture}
+    PREFIX "/" BASE recording FILES ${history_content_fixture}
     OUTPUT_TARGETS history_content_fixture_helpers)
 if(history_content_fixture_helpers)
     set_target_properties(${history_content_fixture_helpers} PROPERTIES FOLDER "Generated")
@@ -146,9 +148,9 @@ add_test(NAME history-content COMMAND telemetry-history-content-checks
 # The multiseries journey reads a real project SQLite database through the
 # production RecordedTraces and QML, rather than substituting a controller stub.
 qt_add_executable(telemetry-history-multi-checks
-    MultiHistoryWindowCheck.cpp MultiHistoryFixture.hpp NativeWarnings.hpp)
+    recording/MultiHistoryWindowCheck.cpp recording/MultiHistoryFixture.hpp NativeWarnings.hpp)
 qt_add_resources(telemetry-history-multi-checks history-multi-fixture
-    PREFIX "/" BASE history FILES ${history_multi_fixture}
+    PREFIX "/" BASE recording FILES ${history_multi_fixture}
     OUTPUT_TARGETS history_multi_fixture_helpers)
 if(history_multi_fixture_helpers)
     set_target_properties(${history_multi_fixture_helpers} PROPERTIES FOLDER "Generated")
@@ -163,9 +165,9 @@ add_test(NAME history-multi COMMAND telemetry-history-multi-checks
 
 # The reusable Details panel runs over a real Session/device with the client's
 # actual control style, including compact and horizontally scrolled layouts.
-qt_add_executable(telemetry-details-ui-checks DetailsUiCheck.cpp NativeWarnings.hpp)
+qt_add_executable(telemetry-details-ui-checks device/DetailsUiCheck.cpp NativeWarnings.hpp)
 qt_add_resources(telemetry-details-ui-checks details-ui-fixture
-    PREFIX "/" BASE details FILES ${details_ui_fixture}
+    PREFIX "/" BASE device FILES ${details_ui_fixture}
     OUTPUT_TARGETS details_ui_fixture_helpers)
 if(details_ui_fixture_helpers)
     set_target_properties(${details_ui_fixture_helpers} PROPERTIES FOLDER "Generated")
@@ -180,9 +182,9 @@ add_test(NAME details-ui COMMAND telemetry-details-ui-checks
 
 # Trend's Follow measured: a live recording read through the production
 # RecordedTraces and window. A measurement, not a check: not in CTest or run_all.
-qt_add_executable(telemetry-history-measure HistoryMeasure.cpp)
+qt_add_executable(telemetry-history-measure recording/HistoryMeasure.cpp)
 qt_add_resources(telemetry-history-measure history-measure-fixture
-    PREFIX "/" BASE history FILES ${history_multi_fixture}
+    PREFIX "/" BASE recording FILES ${history_multi_fixture}
     OUTPUT_TARGETS history_measure_fixture_helpers)
 if(history_measure_fixture_helpers)
     set_target_properties(${history_measure_fixture_helpers} PROPERTIES FOLDER "Generated")
