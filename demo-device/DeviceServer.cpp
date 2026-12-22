@@ -14,7 +14,9 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QTextStream>
 #include <QtCore/QTimer>
+#include "DeviceStats.hpp"
 #include <array>
+#include <chrono>
 #include <optional>
 #include <span>
 #include <utility>
@@ -103,6 +105,7 @@ struct DeviceServer::Impl {
 	std::optional<telemetry::Workspace> pushWorkspace;
 	std::unique_ptr<PushEndpoint> push;
 	quint64 pushes = 0;
+	demo::DeviceStats* stats = nullptr;
 	Files<10> profileFiles;
 	Files<11> encodedFiles;
 	// Without ReadMany (setReadManyEnabled(false)): no profile, the device's
@@ -246,8 +249,13 @@ struct DeviceServer::Impl {
 
 	void sent()
 	{
-		if (std::exchange(pushing, false))
+		if (std::exchange(pushing, false)) {
 			++pushes;
+			if (stats)
+				stats->pushed(static_cast<std::uint64_t>(
+				    std::chrono::duration_cast<std::chrono::nanoseconds>(
+				        std::chrono::steady_clock::now().time_since_epoch()).count()));
+		}
 		else
 			server->releaseReply();
 		out = {};
@@ -398,6 +406,11 @@ QString DeviceServer::errorString() const
 quint64 DeviceServer::requests() const
 {
 	return d->count;
+}
+
+void DeviceServer::setStats(demo::DeviceStats* stats)
+{
+	d->stats = stats;
 }
 
 quint64 DeviceServer::pushes() const

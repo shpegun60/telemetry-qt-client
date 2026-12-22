@@ -121,6 +121,8 @@ def main() -> int:
         run('Emulated device model validation', [device, '--self-test']),
         run('Emulated device files: Basic lists its Modbus map, Rich and Large list no modbus.bin',
             [program(arguments.build, 'telemetry-demo-modbus-file-checks')]),
+        run('Emulated device thread: its Counter keeps advancing through a 500 ms stall of the GUI thread',
+            [program(arguments.build, 'telemetry-demo-thread-checks')]),
         run('Dependency preparation: pinned sources and preserved local library work',
             [python, HERE / 'check_dependencies.py', '--cmake', cmake, '--git', git,
              '--output-dir', output / 'dependencies']),

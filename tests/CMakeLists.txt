@@ -195,3 +195,12 @@ target_link_libraries(telemetry-demo-modbus-file-checks PRIVATE
     telemetry_demo_device
     Qt6::Core)
 add_test(NAME demo-modbus-file COMMAND telemetry-demo-modbus-file-checks)
+
+# The emulated device keeps producing while the GUI thread is busy: its own
+# simulated Counter advances through a 500 ms stall of this thread.
+qt_add_executable(telemetry-demo-thread-checks DemoDeviceThreadCheck.cpp)
+target_link_libraries(telemetry-demo-thread-checks PRIVATE
+    telemetry_qt_client_app
+    telemetry_demo_device
+    Qt6::Core)
+add_test(NAME demo-thread COMMAND telemetry-demo-thread-checks)

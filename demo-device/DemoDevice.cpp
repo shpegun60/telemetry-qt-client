@@ -12,6 +12,7 @@
 #include <wire/IdentityWire.hpp>
 
 #include <array>
+#include <chrono>
 #include <utility>
 
 namespace demo {
@@ -48,6 +49,8 @@ DemoDevice::DemoDevice(QObject* parent) : QObject(parent), profile_(defaultProfi
     connect(&simulation_, &QTimer::timeout, this, [this] {
         auto& device = emulator::device();
         ++device.counter;
+        stats_.ticked(static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()));
         // The period is a configuration Field: follow a write to it.
         const auto period = static_cast<int>(device.config.SamplePeriodMs);
         if (period > 0 && simulation_.interval() != period)
@@ -105,6 +108,8 @@ bool DemoDevice::start(const Options& options)
     }
     auto server = std::make_unique<DeviceServer>();
     server->setTraceEnabled(options.trace);
+    stats_.reset();
+    server->setStats(&stats_);
     server->setBatchEnabled(options.batch);
     server->setReadManyEnabled(options.readMany);
     server->setPushFrameBytes(options.pushFrameBytes);

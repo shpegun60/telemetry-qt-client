@@ -12,7 +12,7 @@ set(demo_device_sources
     rich/types/Samples.hpp rich/types/TypesTelemetry.hpp
     rich/waves/Waves.hpp rich/waves/WavesTelemetry.hpp
     ConfigStore.cpp ConfigStore.hpp
-    DeviceServer.cpp DeviceServer.hpp
+    DeviceServer.cpp DeviceServer.hpp DeviceStats.hpp
     DemoDevice.cpp DemoDevice.hpp)
 add_library(telemetry_demo_device STATIC ${demo_device_sources})
 set_target_properties(telemetry_demo_device PROPERTIES FOLDER "Application/Emulated device")

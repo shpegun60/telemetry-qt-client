@@ -6,6 +6,7 @@
 #ifndef TELEMETRY_CLIENT_DEMO_DEVICE_HPP
 #define TELEMETRY_CLIENT_DEMO_DEVICE_HPP
 #pragma once
+#include "DeviceStats.hpp"
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -84,6 +85,10 @@ public:
     QString address() const; // "127.0.0.1:<port>" while running
     QString error() const;
     DeviceServer* server() const; // while running
+    // What the device produced and when, on its own clock: read from any
+    // thread, nothing else of the device touched.
+    DeviceStats& stats() noexcept { return stats_; }
+    const DeviceStats& stats() const noexcept { return stats_; }
 
     double voltage() const;
     void setVoltage(double value);
@@ -130,6 +135,7 @@ Q_SIGNALS:
 private:
     std::unique_ptr<emulator::ConfigStore> store_;
     std::unique_ptr<DeviceServer> server_;
+    DeviceStats stats_;
     QTimer simulation_;
     QTimer refresh_;
     QString error_;
