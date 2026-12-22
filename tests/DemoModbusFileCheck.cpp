@@ -58,8 +58,12 @@ Listing listed(emulator::Profile profile, const QString& what)
     const auto modbus = files.indexOfPath(QStringLiteral("/telemetry/modbus.bin"));
     result.descriptor = descriptor.isValid();
     result.modbus = modbus.isValid();
-    if (result.modbus)
+    if (result.modbus) {
+        // The size comes with the second read, after the list.
+        const auto sized = [&] { return files.fileAt(modbus).value(QStringLiteral("size")).toULongLong() > 0; };
+        await(sized, 3000);
         result.modbusSize = files.fileAt(modbus).value(QStringLiteral("size")).toULongLong();
+    }
     session.disconnect();
     device.stop();
     return result;
