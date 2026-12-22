@@ -153,7 +153,7 @@ bool runProjectPresentationCheck(const QString& folder)
             if (!session.ready() || admissionReads) return;
             if (provider->selectEndpoint(endpoint(*provider, "measure", "Counter")) && provider->refresh()) ++admissionReads;
         });
-    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()), "connect accepted");
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()), "connect accepted");
     REQUIRE(await([&] { return session.ready() && !provider->busy() && provider->watchCount() == 4 &&
              session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }),
             "admission foreground read completes, then saved metadata retries without losing names");
@@ -400,7 +400,7 @@ bool runProjectPresentationCheck(const QString& folder)
                    .toULongLong() < (quint64{1} << 52);
     };
     const auto requestsBeforeReconnect = device.writes();
-    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
             await([&] { return session.ready() && provider->watchCount() == 4 && bound(0) && bound(2); }) && !bound(3),
             "reconnect finds the rows again in place without starting polling");
     REQUIRE(held(state.capture()) == held(remembered) && device.writes() == requestsBeforeReconnect,
@@ -414,7 +414,7 @@ bool runProjectPresentationCheck(const QString& folder)
     device.stop();
     emulator::setProfileOverride(&checks::changedDescriptor());
     const auto basicAgain = qScopeGuard([] { emulator::setProfileOverride(nullptr); });
-    REQUIRE(device.start(options) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()),
+    REQUIRE(device.start(options) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()),
             "a device whose Descriptor changed is connected explicitly");
     REQUIRE(await([&] { return session.ready() && provider->watchCount() == 4 && bound(0) && bound(1) &&
                 session.identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading &&
@@ -466,7 +466,7 @@ bool runProjectPresentationCheck(const QString& folder)
     REQUIRE(await([&] { return !session.ready(); }) && provider->watchCount() == 4, "the device goes away; the rows stay");
     REQUIRE(project.create(QDir(folder).filePath(QStringLiteral("presentation-offline-new/p.tproj"))) && state.adoptCurrentWatch() &&
             held(state.capture()).size() == 4, "a project made without a device adopts the Watchlist as it is");
-    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
             await([&] { return session.ready() && provider->watchCount() == 4; }), "the device returns");
     settle();
     quiet();

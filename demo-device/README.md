@@ -22,7 +22,7 @@ The same code builds twice:
   (`TELEMETRY_CLIENT_BUILD_CHECKS`), for the checks that need the device in another
   process.
 
-It listens on localhost only and accepts one client. It keeps its configuration
+In the program the device runs on a thread of its own (`DemoEngine`: simulation clock, server, files), so a busy window - a project opening, Plots repainting under a drag - leaves no holes in its data. The window reaches it only through `DemoDevice`, by queued calls it waits for; nothing the device owns is touched from the window's thread, and `DeviceStats` (atomics) is what a check reads. Disconnect and exit stop the device, hand the engine back, then quit and wait for the thread. `Options::ownThread = false` keeps it on the calling thread, as the windowless executable and the one check that steps between a request and its reply do. It listens on localhost only and accepts one client. It keeps its configuration
 across reconnects. Socket dispatch, device callbacks and the window run on one Qt
 thread.
 

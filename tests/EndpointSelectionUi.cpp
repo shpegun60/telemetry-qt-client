@@ -156,7 +156,7 @@ bool runEndpointSelectionUiCheck(telemetry_client::App& app, QQuickWindow& windo
         "the navigator's previews are disabled before admission to isolate explicit activation I/O");
     demo::DemoDevice peer;
     demo::DemoDevice::Options options; options.paused = true;
-    REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+    REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
         await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
             app.deviceFiles().available() && !app.deviceFiles().loading() &&
             app.connection().identityState() != telemetry::integration::qt::ConnectionSession::IdentityState::Reading; }),

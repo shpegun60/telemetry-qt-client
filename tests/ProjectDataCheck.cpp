@@ -159,7 +159,7 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     options.paused = true;
     options.deviceId = QStringLiteral("PROJECT-DATA-CHECK");
     const auto connect = [&] {
-        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
             await([&] { return connection.ready() && provider.connected() && !connection.busy() && app.deviceFiles().available() &&
                 !app.deviceFiles().loading() &&
                 connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; });
@@ -365,7 +365,7 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     demo::DemoDevice::Options options;
     options.paused = true;
     options.deviceId = QStringLiteral("CLOSE-DURING-WRITE");
-    REQUIRE(peer.start(options) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()) &&
+    REQUIRE(peer.start(options) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
             await([&] { return connection.ready() && !connection.busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
                 connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }),
             "a real localhost device with files is connected");

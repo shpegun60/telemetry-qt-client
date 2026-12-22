@@ -13,7 +13,7 @@ set(demo_device_sources
     rich/waves/Waves.hpp rich/waves/WavesTelemetry.hpp
     ConfigStore.cpp ConfigStore.hpp
     DeviceServer.cpp DeviceServer.hpp DeviceStats.hpp
-    DemoDevice.cpp DemoDevice.hpp)
+    DemoDevice.cpp DemoDevice.hpp DemoEngine.cpp DemoEngine.hpp)
 add_library(telemetry_demo_device STATIC ${demo_device_sources})
 set_target_properties(telemetry_demo_device PROPERTIES FOLDER "Application/Emulated device")
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "C++" FILES ${demo_device_sources})

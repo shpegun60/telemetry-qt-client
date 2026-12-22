@@ -61,7 +61,7 @@ int main(int argc, char** argv)
     CHECK(device.start(options));
     CHECK(device.samplePeriodMs() == 100);
     telemetry::integration::qt::ConnectionSession session;
-    CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()));
+    CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()));
     CHECK(await([&] { return session.ready() && session.pushSupported(); }));
 
     struct Push {

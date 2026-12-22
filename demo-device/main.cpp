@@ -97,6 +97,8 @@ int main(int argc, char** argv)
     settings.configFile = options.value(QStringLiteral("config-file"));
     settings.deviceId = options.value(QStringLiteral("device-id"));
     settings.deviceName = options.value(QStringLiteral("device-name"));
+    // No window here: the device stays on the main thread, as the checks that drive this process expect.
+    settings.ownThread = false;
     if (!device.start(settings)) {
         QTextStream(stderr) << device.error() << Qt::endl;
         return 1;
@@ -106,11 +108,11 @@ int main(int argc, char** argv)
         QTextStream(stdout) << "{\"summary\":true,\"writes\":" << model.writes
             << ",\"commands\":" << model.commands << ",\"services\":" << model.services
             << ",\"signalReads\":" << model.signalReads << ",\"loadReads\":" << emulator::load::reads()
-            << ",\"requests\":" << (device.server() ? device.server()->requests() : 0)
-            << ",\"pushes\":" << (device.server() ? device.server()->pushes() : 0) << "}" << Qt::endl;
+            << ",\"requests\":" << device.requests()
+            << ",\"pushes\":" << device.stats().pushes.load() << "}" << Qt::endl;
     });
     if (quitAfter > 0)
         QTimer::singleShot(quitAfter, &app, &QCoreApplication::quit);
-    QTextStream(stdout) << "{\"ready\":true,\"host\":\"127.0.0.1\",\"port\":" << device.server()->port() << "}" << Qt::endl;
+    QTextStream(stdout) << "{\"ready\":true,\"host\":\"127.0.0.1\",\"port\":" << device.port() << "}" << Qt::endl;
     return app.exec();
 }

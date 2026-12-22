@@ -11,16 +11,17 @@
 #include <QtCore/QString>
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
+#include <QtCore/QThread>
 #include <cstdint>
 #include <memory>
 
 class DeviceServer;
 namespace emulator {
-class ConfigStore;
 enum class Profile : std::uint8_t; // Device.hpp: Basic, Rich, Large
 }
 
 namespace demo {
+class DemoEngine;
 // The model a device starts with unless it is told otherwise: Rich, for
 // people trying the program. A process of checks chooses Basic, the model
 // they count, before it makes its first device.
@@ -68,6 +69,10 @@ public:
         QString configFile;         // opt-in persistence of device.Config
         QString deviceId;           // empty: one derived from this computer
         QString deviceName = QStringLiteral("Emulated device");
+        // The device runs on a thread of its own, so a busy window cannot stop
+        // it producing. Off: it lives on the calling thread, which a check that
+        // must intervene between a request and its reply needs.
+        bool ownThread = true;
     };
 
     explicit DemoDevice(QObject* parent = nullptr);
@@ -84,7 +89,11 @@ public:
     bool running() const;
     QString address() const; // "127.0.0.1:<port>" while running
     QString error() const;
-    DeviceServer* server() const; // while running
+    // The port it listens on while running; 0 otherwise.
+    quint16 port() const;
+    // Only a device kept on the calling thread (Options::ownThread off) has a
+    // server to hand out; otherwise null, for the server belongs to its thread.
+    DeviceServer* server() const;
     // What the device produced and when, on its own clock: read from any
     // thread, nothing else of the device touched.
     DeviceStats& stats() noexcept { return stats_; }
@@ -133,11 +142,20 @@ Q_SIGNALS:
     void profileChanged();
 
 private:
-    std::unique_ptr<emulator::ConfigStore> store_;
-    std::unique_ptr<DeviceServer> server_;
+    // Calls the device where it lives: directly when that is this thread, else
+    // by a queued call this thread waits for. The device never waits for this
+    // thread, so a window that is busy cannot hold it, and it is never touched
+    // from here.
+    template<class F>
+    auto onDevice(F&& call) const;
+    void retireThread();
+
     DeviceStats stats_;
-    QTimer simulation_;
+    std::unique_ptr<DemoEngine> engine_;
+    std::unique_ptr<QThread> thread_;
     QTimer refresh_;
+    bool running_ = false;
+    quint16 port_ = 0;
     QString error_;
     QStringList activity_;
     QString deviceId_, deviceName_;

@@ -115,9 +115,12 @@ struct Fixture {
         CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
         options.paused = true;
+        // The checks here step in between a request and its reply (the server's own signals), so the
+        // device stays on this thread.
+        options.ownThread = false;
         options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");
         CHECK(device.start(options));
-        CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()));
+        CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()));
         CHECK(await([&] { return session.ready() && provider->connected() && !session.busy() &&
             session.identityState() == host::ConnectionSession::IdentityState::Known; }));
         CHECK(session.deviceId() == options.deviceId);

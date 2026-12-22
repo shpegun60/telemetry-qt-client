@@ -51,7 +51,7 @@ Listing listed(emulator::Profile profile, const QString& what)
     CHECK(what, device.start(options));
     telemetry::integration::qt::ConnectionSession session;
     telemetry::ux::DeviceFilesModel files(&session);
-    CHECK(what, session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()));
+    CHECK(what, session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()));
     CHECK(what, await([&] { return session.ready() && files.fileCount() > 0; }));
     Listing result;
     const auto descriptor = files.indexOfPath(QStringLiteral("/telemetry/descriptor.bin"));
