@@ -227,7 +227,7 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
   - Over days the steady clock and UTC drift apart; the size of that drift is not established.
 
 ### 5. Files and measurement before claiming "fast"
-- **Files:** in telemetry-qt-client,
+- **Files** (the paths as they were planned on 14 November 2026)**:** in telemetry-qt-client,
   - app/RecordingHistory.{hpp,cpp}: the persistent reader, multi-curve requests, keyset tail, raw probe, rollup reads.
   - app/HistoryView.{hpp,cpp}: presets, bucket ring, hysteresis, debounce.
   - app/RecordingStore.{hpp,cpp}: rollup tables and the per-commit UPSERT.

@@ -278,8 +278,8 @@ constexpr QLatin1StringView zoomKey{"view/zoom"};
 // program's own, which follow the zoom (DockTitleBar.qml, DockTabBar.qml).
 class DockViews final : public KDDockWidgets::QtQuick::ViewFactory {
 public:
-    QUrl titleBarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/DockTitleBar.qml")); }
-    QUrl tabbarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/DockTabBar.qml")); }
+    QUrl titleBarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/workspace/DockTitleBar.qml")); }
+    QUrl tabbarFilename() const override { return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/workspace/DockTabBar.qml")); }
 };
 } // namespace
 

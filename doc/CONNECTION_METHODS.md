@@ -17,7 +17,7 @@ or plugin manager.
 
 ### In this program: `ConnectionMethod`
 
-One base class, `app/methods/ConnectionMethod.hpp`, a `QObject` the window sees
+One base class, `app/connection/ConnectionMethod.hpp`, a `QObject` the window sees
 through properties:
 
 | Member | Meaning |
@@ -33,7 +33,7 @@ through properties:
 | `deviceWindow`, `deviceWindowTitle` | Optional: a window of the method's own, offered in the Device menu while connected with it |
 | `reopenRequested()` | Optional signal: what the method serves changed while connected. The window disconnects, the method closes, and the window opens it again with the same settings, keeping the method's window open |
 
-The list is `app/methods/Methods.cpp`: a plain function that builds the methods in
+The list is `app/connection/Methods.cpp`: a plain function that builds the methods in
 order at start. A method that needs an extra Qt module (Serial Port, Serial Bus)
 sits under its own CMake option, so a kit without the module still builds.
 

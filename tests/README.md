@@ -6,6 +6,11 @@ checks (`-DTELEMETRY_CLIENT_BUILD_CHECKS=ON` in a separate verification build).
 The optional [CLI preset template](../cmake/README.md) also provides a `verify`
 configuration for an already configured command-line toolchain.
 
+The Python checks, `checks.cpp` and the headers that several checks share lie in
+this directory. The other C++ checks and the QML fixtures lie in subdirectories
+by the topics of `app/`: `connection/`, `device/`, `files/`, `project/`,
+`recording/`, `watch/` and `workspace/`.
+
 - **Output:** goes to a fresh directory outside the enclosing source workspace
   (the parent of this repository), as required by the process runners. For
   example, use a new directory under the user's artifacts directory.

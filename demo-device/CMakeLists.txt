@@ -15,8 +15,7 @@ set(demo_device_sources
     DeviceServer.cpp DeviceServer.hpp DeviceStats.hpp
     DemoDevice.cpp DemoDevice.hpp DemoEngine.cpp DemoEngine.hpp)
 add_library(telemetry_demo_device STATIC ${demo_device_sources})
-set_target_properties(telemetry_demo_device PROPERTIES FOLDER "Application/Emulated device")
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "C++" FILES ${demo_device_sources})
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_device_sources})
 target_include_directories(telemetry_demo_device PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_demo_device PUBLIC cxx_std_20)
 target_link_libraries(telemetry_demo_device PUBLIC
@@ -33,8 +32,9 @@ endif()
 if(TELEMETRY_CLIENT_BUILD_CHECKS)
     # The load profile (WL-6) only here: the client's own emulated device is
     # unchanged.
-    qt_add_executable(telemetry-demo-device main.cpp LoadProfile.cpp LoadProfile.hpp)
-    set_target_properties(telemetry-demo-device PROPERTIES FOLDER "Checks")
+    set(demo_device_main_sources main.cpp LoadProfile.cpp LoadProfile.hpp)
+    qt_add_executable(telemetry-demo-device ${demo_device_main_sources})
+    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_device_main_sources})
     target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
     target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
     # Its 8192 values (WL-7) are packed into a descriptor at compile time, past
