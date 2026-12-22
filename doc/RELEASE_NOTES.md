@@ -17,6 +17,15 @@ stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
   contract says of a device that does not declare a map. The client says "This
   device publishes no Modbus map" either way. Basic keeps its map.
 - **The emulated device runs on its own thread.** It keeps producing and pushing values while the window is busy. (Rows the Watchlist polls instead of having them pushed still wait for the window, and a very long stall makes the device skip pushes by design.)
+- **Recordings take a sixth of the space.** About 36 bytes a value instead of
+  about 215: nine minutes of a busy device that took 424 MB take about 70 MB.
+  **Recordings made before this version are not read and not converted.** The
+  Trend says so, and Record refuses to write into such a file and leaves it as it
+  is: start a new project, or remove the old recordings with File > Clear
+  recordings.
+- **The window follows the mouse again.** Dragging a divider or the window's edge
+  with a long recording loaded redrew the Trend behind its tab at every step, about
+  a third of a second each time. A Plot nobody sees draws nothing now.
 - **Limits on the Plot.** A curve's limits are drawn as dashed lines: the range
   its device declares in long dashes ("max 10 A"), the limits you set in the
   Watchlist in short ones ("high limit 5 A"). They show for the only number on
@@ -27,7 +36,7 @@ stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
   the device declares for each number, and the Trend shows them as the Plot does:
   units on the chips, in Measure, on the axis and in the copies, the device's
   range as lines ("Show limit lines", "Fit values to limits"), a value past its
-  range marked. Recordings made before this stay readable and show no units.
+  range marked.
 - **Units on a Service's response.** The answer's values show the unit and the
   range its device declares, in Details and in the Batch's pane, before a call
   too; a value past the range is marked as any reading is. Alt+Enter on it shows

@@ -231,7 +231,7 @@ void members(const QString& root)
     CHECK(added.value(QStringLiteral("added")).toInt() == 2 && f.provider->watchCount() == 4);
     f.once();
     Database db(f.path);
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 6);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 7);
     // Named by their full path, as the Watchlist and the live Plot name them.
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE path LIKE 'device/Config.%' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
     CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE id>4294967295")).toInt() == 1);

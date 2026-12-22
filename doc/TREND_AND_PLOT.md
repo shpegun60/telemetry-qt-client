@@ -100,7 +100,7 @@ tabs, **Live | Recorded**, inside the existing Trend dock.
   - In return, the Live/Follow state machine leaves HistoryView.
 - **No project:** Live works; Recorded says "Open a project to record".
 - **From live to history:** a Live curve's "Open in Trend" finds the series by **path** - the full path the Watchlist
-  and the live Plot name it by (`group/…/endpoint.member[i]`, recording version 6, DT-2), type and session
+  and the live Plot name it by (`group/…/endpoint.member[i]`, DT-2), type and session
   fingerprint in the run WatchRecording is writing. It opens at "Last 1 h" with
   Follow on. When nothing is recording, it offers Record, which needs a project.
 - **Repositories:** LiveTraces, TracePlot and the value decoding go in UX. HistoryView, RecordingHistory,
@@ -131,7 +131,7 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
   device pixels** (with buckets capped at 1024, that is 2048 rows). Above that it draws one bucket per pixel holding
   first, min, max and last, so no peak is lost.
 - Zooming back to that density shows raw points again.
-- **The cursor's exact value always comes from raw rows** (Nearest/AtOrBefore over `sample_time`, O(log n)), never
+- **The cursor's exact value always comes from raw rows** (Nearest/AtOrBefore over `batch_end` and the samples' key), never
   from a bucket.
 - **The decision is per curve, and the raw read is the probe.** Read raw with `LIMIT 2·width + 1` and keyset paging.
   If the limit is not reached, draw what came back, so the decision costs nothing extra. If it is reached, drop the
@@ -146,8 +146,8 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
 - **Fill once, then append.**
   - The first read fills the window. Each 500 ms tick then reads only rows after the curve's last key
     `(mono_ns, sequence, ordinal)`.
-  - Samples come through `sample_time(run,session,field,mono_ns,sequence)`. Gap rows come through
-    `batch_end(run,session,end_ns)` with `end_ns > last`, and the EXISTS probe uses `events_gap`.
+  - Samples and gap rows come through `batch_end(run,session,end_ns)` with `end_ns > last`, and each batch's sample
+    by its key `(run,session,field,sequence)` (recording version 7: a sample has no time of its own).
   - Cost per tick is O(new rows), about rate × 0.5 s per curve. Cap a tick at 2·width rows per curve; past that the
     rule above switches the curve to buckets.
 - **Buffer:** per curve, a ring of pixel buckets aligned to absolute time (`floor((t - origin) / width)`), or the raw
@@ -158,7 +158,7 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
   `HistoryReader` (one thread, one connection per database, the schema checked once) serves every curve, a newer
   query on a curve's lane replaces an older one not yet started, and ranges come back as three arrays
   ([RECORDING_STORAGE.md](RECORDING_STORAGE.md#readonly-history)). Each curve is still its own read transaction.
-- **The gap rows' lookup was quadratic.** SQLite 3.53 (Qt 6.12's) asked "has this batch a row of the series?" for
+- **The gap rows' lookup was quadratic** (the format before version 7). SQLite 3.53 (Qt 6.12's) asked "has this batch a row of the series?" for
   every batch in range, through `sample_time`'s (run, session, field) prefix - every sample of the series - so a
   page cost batches x samples and Follow slowed as the recording grew. It now asks only for a batch with a gap
   event, by the primary key (run, sequence). The measured cost is in
@@ -200,8 +200,8 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
 ### 4. Optional storage thinning (retention) and millisecond time
 - **Display thinning** is the rule above. **Storage thinning** would keep raw rows for the last N days and only
   rollups (min, max, last, count) beyond that.
-  - It saves most of the file. By estimate, not measured, a sample row with its `sample_time` entry costs 100-150 B,
-    because the run's UUID text repeats in both. That would be about 1.4 GB for 16 Fields at 1 Hz over 7 d.
+  - It saves most of the file. Since recording version 7 a sample costs about 36 B (measured; about 215 B before it),
+    which is about 350 MB for 16 Fields at 1 Hz over 7 d.
   - It irreversibly loses exact values, the exact cursor, the transitions inside a bucket and per-item statuses.
 - **Where it runs:** never on the writer thread during a recording. Millions of DELETEs would compete with commits and
   grow the WAL.
@@ -216,13 +216,13 @@ Trend still needs §1's tail, so a recording that is running can be followed. Li
 - **Decision:** off by default. The owner (or the user, per project) chooses N, sees the space it would free, and
   confirms that it cannot be undone.
 - **Millisecond time-of-day labels:** the data supports them.
-  - `samples.mono_ns` is the PC's steady clock when the reply completed, in ns.
+  - `batches.end_ns` is the PC's steady clock when the reply completed, in ns, and the time of every sample in it.
   - `batches.start_ns` and `end_ns` bracket the request; `batches.utc` is wall-clock ms, one per batch.
   - Every value of one reply shares one stamp: all Fields of a ReadMany, and later all members of a struct. The
     ordinal orders them.
   - Accuracy against the moment the device sampled is the round trip (start..end). It is about 1 ms on a LAN and more
     under load or on a slow serial link, and there is no device time.
-  - Derive time-of-day labels as `run.utc + (mono_ns - run.origin_ns)`, not from per-batch `utc`. That follows NTP
+  - Derive time-of-day labels as `run.utc + (end_ns - run.origin_ns)`, not from per-batch `utc`. That follows NTP
     steps, which would make millisecond labels jitter or run backwards. Keep `utc` as the record.
   - Over days the steady clock and UTC drift apart; the size of that drift is not established.
 
@@ -254,7 +254,7 @@ measurement points, the axis switch and find. HistoryView, HistoryPlot.qml (Qt G
 Graphs dependency are gone.
 
 - **The adapter.** `RecordedTraces` (client) holds a `WatchTraces` and fills it from the persistent reader for the
-  run and session chosen: each reading as `TraceReading{recorded mono_ns, value}`, NaN for a gap, a bool or an enum
+  run and session chosen: each reading as `TraceReading{its batch's end_ns, value}`, NaN for a gap, a bool or an enum
   as a state with its names, and the run's anchor (`runs.utc` at `runs.origin_ns`), so "From run start" counts from
   the run's origin and every time of day is the run's UTC plus the steady clock since.
 - **Reading.** A value is read whole first: one page of every reading when that holds it (4,096), else the first,
