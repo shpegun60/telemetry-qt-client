@@ -7,7 +7,7 @@
 // Drives the real window and the emulated device in this process. MIT.
 #include "FileLifecycle.hpp"
 #include "App.hpp"
-#include "ProjectFilesModel.hpp"
+#include "files/ProjectFilesModel.hpp"
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>

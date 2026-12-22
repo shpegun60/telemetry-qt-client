@@ -1,7 +1,7 @@
 // Project-owned persistence; no second client, timer or device-request queue. MIT.
 #include "WatchRecording.hpp"
 #include <QtCore/QSet>
-#include "ProjectState.hpp"
+#include "project/ProjectState.hpp"
 #include <Telemetry/Recording/RecordedValues.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>

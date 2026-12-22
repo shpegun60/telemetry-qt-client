@@ -1,5 +1,5 @@
 // QtCore-only project file, ownership, refusal and state publication checks. MIT.
-#include "ProjectState.hpp"
+#include "project/ProjectState.hpp"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QFile>

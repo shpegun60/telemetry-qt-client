@@ -1,7 +1,7 @@
 // Real endpoint activation, native menu/dialog focus and two independent panels. MIT.
 #include "EndpointSelectionUi.hpp"
 #include "App.hpp"
-#include "EndpointSelection.hpp"
+#include "device/EndpointSelection.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
 #include <Telemetry/UX/DynamicModels.hpp>

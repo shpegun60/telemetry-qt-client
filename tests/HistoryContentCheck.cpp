@@ -4,7 +4,7 @@
 // states, a run switched, and the share of the dock the graph gets. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
-#include "ProjectTraces.hpp"
+#include "recording/ProjectTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QDateTime>

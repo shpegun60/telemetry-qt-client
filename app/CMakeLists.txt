@@ -1,99 +1,97 @@
 # The program: its window and setup (a library shared with the checks) and the
 # executable the user runs.
-# Connection methods: each in its own directory under methods/, listed once in
-# methods/Methods.cpp (doc/CONNECTION_METHODS.md).
+# The program by topic: each directory holds the C++ and the QML of one of them
+# (README, "Editing the program in Qt Creator").
+# Connection methods: each in its own directory under connection/, listed once in
+# connection/Methods.cpp (doc/CONNECTION_METHODS.md).
 set(client_methods_sources
-    methods/ConnectionMethod.cpp methods/ConnectionMethod.hpp
-    methods/Methods.cpp methods/Methods.hpp
-    methods/tcp/TcpMethod.cpp methods/tcp/TcpMethod.hpp)
-set(client_methods_qml methods/tcp/TcpSettings.qml)
+    connection/ConnectionMethod.cpp connection/ConnectionMethod.hpp
+    connection/Methods.cpp connection/Methods.hpp
+    connection/tcp/TcpMethod.cpp connection/tcp/TcpMethod.hpp)
+set(client_methods_qml connection/tcp/TcpSettings.qml)
 if(TELEMETRY_CLIENT_EMULATED_DEVICE)
     list(APPEND client_methods_sources
-        methods/emulated/EmulatedDeviceMethod.cpp methods/emulated/EmulatedDeviceMethod.hpp)
-    list(APPEND client_methods_qml methods/emulated/EmulatedDeviceWindow.qml)
+        connection/emulated/EmulatedDeviceMethod.cpp connection/emulated/EmulatedDeviceMethod.hpp)
+    list(APPEND client_methods_qml connection/emulated/EmulatedDeviceWindow.qml)
 endif()
 
 set(client_app_sources
     App.cpp App.hpp
-    WorkspaceState.cpp WorkspaceState.hpp
-    ProjectState.cpp ProjectState.hpp
-    ProjectMigration.cpp ProjectMigration.hpp
-    ProjectFilesModel.cpp ProjectFilesModel.hpp
-    ProjectImport.cpp ProjectImport.hpp
-    ProjectCopy.cpp ProjectCopy.hpp
-    ProjectPresentation.cpp ProjectPresentation.hpp
-    RecentProjects.cpp RecentProjects.hpp
-    EndpointSelection.cpp EndpointSelection.hpp
-    Recording.hpp
-    WatchRecording.cpp WatchRecording.hpp
-    ProjectTraces.cpp ProjectTraces.hpp
-    ProjectRecordings.cpp ProjectRecordings.hpp
+    workspace/WorkspaceState.cpp workspace/WorkspaceState.hpp
+    project/ProjectState.cpp project/ProjectState.hpp
+    project/ProjectMigration.cpp project/ProjectMigration.hpp
+    project/ProjectImport.cpp project/ProjectImport.hpp
+    project/ProjectCopy.cpp project/ProjectCopy.hpp
+    project/ProjectPresentation.cpp project/ProjectPresentation.hpp
+    project/RecentProjects.cpp project/RecentProjects.hpp
+    files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
+    recording/Recording.hpp
+    recording/WatchRecording.cpp recording/WatchRecording.hpp
+    recording/ProjectTraces.cpp recording/ProjectTraces.hpp
+    recording/ProjectRecordings.cpp recording/ProjectRecordings.hpp
+    device/EndpointSelection.cpp device/EndpointSelection.hpp
     ${client_methods_sources})
 set(client_module_qml
-    qml/Main.qml
-    qml/WatchDock.qml
-    qml/TreeDock.qml
-    qml/PlotDock.qml
-    qml/ExtraPlotDock.qml
-    qml/TrendDock.qml
-    qml/DetailsDock.qml
-    qml/BatchDock.qml
-    qml/OwnPanelDock.qml
-    qml/LogDock.qml
-    qml/FilesDock.qml
-    qml/ProblemsDock.qml
-    qml/TransfersDock.qml
-    qml/WorkspaceViews.qml
-    qml/WorkspaceActions.qml
-    qml/CommandPalette.qml
-    qml/AppMenuBar.qml
-    qml/AboutDialog.qml
-    qml/TrendContent.qml
-    qml/DockTitleBar.qml
-    qml/DockTabBar.qml
-    qml/FilesExplorer.qml
-    qml/ExplorerSection.qml
-    qml/ProjectExplorer.qml
-    qml/ProjectSettings.qml
-    qml/NewProjectDialog.qml
-    qml/StartProblem.qml
-    qml/RecentProjectRows.qml
-    qml/EndpointDiscardDialog.qml
-    qml/HistoryContent.qml
-    qml/TrendRunPicker.qml
-    qml/TrendAddValue.qml
-    qml/StatusBar.qml
-    qml/StatusProblems.qml
-    qml/LogPanel.qml
-    qml/ProjectProblems.qml
-    qml/RangeProblems.qml
-    qml/ProblemsPanel.qml
-    qml/PollingChip.qml
-    qml/WriteToDevice.qml
-    qml/ReplaceCopyDialog.qml
-    qml/RenameDevice.qml
-    qml/ClearRecordings.qml
-    qml/connection/ConnectionController.qml
-    qml/connection/ConnectionSelector.qml
-    qml/connection/ConnectionChip.qml
-    qml/connection/StartCard.qml
-    qml/connection/Format.js)
+    Main.qml
+    workspace/AboutDialog.qml
+    workspace/AppMenuBar.qml
+    workspace/CommandPalette.qml
+    workspace/DockTabBar.qml
+    workspace/DockTitleBar.qml
+    workspace/OwnPanelDock.qml
+    workspace/StatusBar.qml
+    workspace/WorkspaceActions.qml
+    workspace/WorkspaceViews.qml
+    project/NewProjectDialog.qml
+    project/ProjectProblems.qml
+    project/ProjectSettings.qml
+    project/RecentProjectRows.qml
+    project/StartProblem.qml
+    files/ExplorerSection.qml
+    files/FilesDock.qml
+    files/FilesExplorer.qml
+    files/ProjectExplorer.qml
+    files/ReplaceCopyDialog.qml
+    files/TransfersDock.qml
+    files/WriteToDevice.qml
+    recording/ClearRecordings.qml
+    recording/HistoryContent.qml
+    recording/TrendAddValue.qml
+    recording/TrendContent.qml
+    recording/TrendDock.qml
+    recording/TrendRunPicker.qml
+    connection/ConnectionChip.qml
+    connection/ConnectionController.qml
+    connection/ConnectionSelector.qml
+    connection/Format.js
+    connection/StartCard.qml
+    device/BatchDock.qml
+    device/DetailsDock.qml
+    device/EndpointDiscardDialog.qml
+    device/RenameDevice.qml
+    device/TreeDock.qml
+    watch/ExtraPlotDock.qml
+    watch/PlotDock.qml
+    watch/PollingChip.qml
+    watch/RangeProblems.qml
+    watch/WatchDock.qml
+    diagnostics/LogDock.qml
+    diagnostics/LogPanel.qml
+    diagnostics/ProblemsDock.qml
+    diagnostics/ProblemsPanel.qml
+    diagnostics/StatusProblems.qml)
 
 # The program's own controls, a module of its own (DS-2c): TelemetryControls.
 # The style, TelemetryDark, is the library's (TelemetryUX::style, DS-4).
-add_subdirectory(qml/TelemetryControls)
+add_subdirectory(TelemetryControls)
 
 qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
 # The program's QML is one module, TelemetryClient (DS-2c): qmlcachegen compiles
 # every file, and its types reach each other through the module, so no file
-# imports a directory. The files keep their places under :/qt/qml/TelemetryClient
-# - Main.qml at the top, connection/ and methods/ below it.
-foreach(file IN LISTS client_module_qml)
-    string(REGEX REPLACE "^qml/" "" alias "${file}")
-    set_source_files_properties(${file} PROPERTIES QT_RESOURCE_ALIAS "${alias}")
-endforeach()
+# imports a directory. A file's place under app/ is its place under
+# :/qt/qml/TelemetryClient.
 # Format.js is imported by its path where it is used, not as a type.
-set_source_files_properties(qml/connection/Format.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(connection/Format.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 qt_add_qml_module(telemetry_qt_client_app
     URI TelemetryClient
     VERSION 1.0

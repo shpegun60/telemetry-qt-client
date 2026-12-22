@@ -1,10 +1,10 @@
 // Save project as: a whole project copied off the GUI thread, what it leaves
 // out, Cancel and a failed read leaving nothing, and a real recording copied
 // past MAX_PATH that the copy opens again. MIT.
-#include "ProjectTraces.hpp"
+#include "recording/ProjectTraces.hpp"
 #include "MultiHistoryFixture.hpp"
-#include "ProjectCopy.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectCopy.hpp"
+#include "project/ProjectState.hpp"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>

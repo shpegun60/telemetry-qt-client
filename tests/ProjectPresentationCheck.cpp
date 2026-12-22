@@ -1,6 +1,6 @@
 // One Session, real emulator TCP and local project files; no GUI gestures. MIT.
-#include "ProjectPresentation.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectPresentation.hpp"
+#include "project/ProjectState.hpp"
 #include "ProjectPresentationCheck.hpp"
 #include "ChangedDescriptor.hpp"
 #include "DemoDevice.hpp"

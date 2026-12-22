@@ -1,6 +1,6 @@
 // Actual filesystem fixtures exercise the host's read-only project explorer. MIT.
 #include "ProjectFiles.hpp"
-#include "ProjectFilesModel.hpp"
+#include "files/ProjectFilesModel.hpp"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>

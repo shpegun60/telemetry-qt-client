@@ -1,6 +1,6 @@
 // QtCore worker responsiveness, cancellation, publication and lifetime checks. MIT.
-#include "ProjectImport.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectImport.hpp"
+#include "project/ProjectState.hpp"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>

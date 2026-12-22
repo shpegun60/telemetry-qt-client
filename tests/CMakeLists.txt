@@ -46,26 +46,26 @@ set(details_ui_fixture details/DetailsWindowFixture.qml)
 
 # Storage checks have their own QtCore event loop and no window/device.
 qt_add_executable(telemetry-project-state-checks ProjectStateCheck.cpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
 target_include_directories(telemetry-project-state-checks PRIVATE ../app)
 target_link_libraries(telemetry-project-state-checks PRIVATE TelemetryUX::recording Qt6::Core)
 add_test(NAME project-state COMMAND telemetry-project-state-checks)
 # Projects from before the project file: the one-way conversion, with a real
 # recording past MAX_PATH read again through RecordedTraces.
 qt_add_executable(telemetry-project-migration-checks ProjectMigrationCheck.cpp MultiHistoryFixture.hpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
-    ../app/ProjectTraces.cpp ../app/ProjectTraces.hpp)
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp
+    ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp)
 target_include_directories(telemetry-project-migration-checks PRIVATE ../app)
 target_compile_features(telemetry-project-migration-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-migration-checks PRIVATE TelemetryUX::qml_recording TelemetryUX::qt_connection Qt6::Core Qt6::Sql)
 add_test(NAME project-migration COMMAND telemetry-project-migration-checks)
 qt_add_executable(telemetry-project-import-checks ProjectImportCheck.cpp
-    ../app/ProjectImport.cpp ../app/ProjectImport.hpp
-    ../app/ProjectCopy.cpp ../app/ProjectCopy.hpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/project/ProjectImport.cpp ../app/project/ProjectImport.hpp
+    ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
 target_include_directories(telemetry-project-import-checks PRIVATE ../app)
 target_compile_features(telemetry-project-import-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-import-checks PRIVATE TelemetryUX::recording Qt6::Core Qt6::Concurrent)
@@ -73,10 +73,10 @@ add_test(NAME project-import COMMAND telemetry-project-import-checks)
 # Save as: the copy of a whole project, its exclusions, Cancel and a failed
 # read leaving nothing, a real recording copied past MAX_PATH and opened again.
 qt_add_executable(telemetry-project-copy-checks ProjectCopyCheck.cpp MultiHistoryFixture.hpp
-    ../app/ProjectCopy.cpp ../app/ProjectCopy.hpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp
-    ../app/ProjectTraces.cpp ../app/ProjectTraces.hpp)
+    ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp
+    ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp)
 target_include_directories(telemetry-project-copy-checks PRIVATE ../app)
 target_compile_features(telemetry-project-copy-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-copy-checks PRIVATE TelemetryUX::qml_recording TelemetryUX::qt_connection Qt6::Core Qt6::Concurrent Qt6::Sql)
@@ -84,11 +84,11 @@ add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
 
 # The recording store's and reader's own checks are telemetry-ux's, where they are.
 qt_add_executable(telemetry-watch-recording-checks WatchRecordingCheck.cpp
-    ../app/WatchRecording.cpp ../app/WatchRecording.hpp
-    ../app/ProjectTraces.cpp ../app/ProjectTraces.hpp
-    ../app/ProjectRecordings.cpp ../app/ProjectRecordings.hpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/recording/WatchRecording.cpp ../app/recording/WatchRecording.hpp
+    ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp
+    ../app/recording/ProjectRecordings.cpp ../app/recording/ProjectRecordings.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
 target_include_directories(telemetry-watch-recording-checks PRIVATE ../app)
 target_compile_features(telemetry-watch-recording-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-watch-recording-checks PRIVATE TelemetryUX::qml_recording
@@ -112,9 +112,9 @@ add_test(NAME native-warnings COMMAND telemetry-native-warnings-checks)
 # The Trend's recorded runs (TR-2) read into the Plot's traces: one bounded
 # reader over real recordings, no window and no device.
 qt_add_executable(telemetry-recorded-traces-checks RecordedTracesCheck.cpp MultiHistoryFixture.hpp
-    ../app/ProjectTraces.cpp ../app/ProjectTraces.hpp
-    ../app/ProjectState.cpp ../app/ProjectState.hpp
-    ../app/ProjectMigration.cpp ../app/ProjectMigration.hpp)
+    ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
 target_include_directories(telemetry-recorded-traces-checks PRIVATE ../app)
 target_compile_features(telemetry-recorded-traces-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-recorded-traces-checks PRIVATE TelemetryUX::qml_recording

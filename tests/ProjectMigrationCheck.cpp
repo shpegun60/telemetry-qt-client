@@ -1,8 +1,8 @@
 // Projects from before the project file: one conversion, safe to repeat or
 // interrupt, that moves no data, a real recording past MAX_PATH included. MIT.
-#include "ProjectTraces.hpp"
+#include "recording/ProjectTraces.hpp"
 #include "MultiHistoryFixture.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectState.hpp"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>

@@ -12,11 +12,11 @@
 //
 //   telemetry-history-measure <output dir> [--seconds 20] [--curves 16]
 //       [--rate 100] [--backlog 600] [--span 0] [--headless] [--digest]
-#include "ProjectTraces.hpp"
+#include "recording/ProjectTraces.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
-#include "ProjectState.hpp"
-#include "Recording.hpp"
-#include "WatchRecording.hpp"
+#include "project/ProjectState.hpp"
+#include "recording/Recording.hpp"
+#include "recording/WatchRecording.hpp"
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>

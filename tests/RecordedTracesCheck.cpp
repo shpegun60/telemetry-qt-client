@@ -5,9 +5,9 @@
 // followed as it is written, and the project's saved Trend - this version's
 // and the old one's. MIT.
 #include "MultiHistoryFixture.hpp"
-#include "ProjectState.hpp"
-#include "ProjectTraces.hpp"
-#include "Recording.hpp"
+#include "project/ProjectState.hpp"
+#include "recording/ProjectTraces.hpp"
+#include "recording/Recording.hpp"
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>

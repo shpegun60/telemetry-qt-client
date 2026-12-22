@@ -2,8 +2,8 @@
 #ifndef TELEMETRY_CLIENT_MULTI_HISTORY_FIXTURE_HPP
 #define TELEMETRY_CLIENT_MULTI_HISTORY_FIXTURE_HPP
 #pragma once
-#include "ProjectState.hpp"
-#include "Recording.hpp"
+#include "project/ProjectState.hpp"
+#include "recording/Recording.hpp"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSqlDatabase>

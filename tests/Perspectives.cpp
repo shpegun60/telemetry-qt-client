@@ -1,7 +1,7 @@
 // Existing docks change placement while the existing connection and files live. MIT.
 #include "Perspectives.hpp"
 #include "App.hpp"
-#include "WorkspaceState.hpp"
+#include "workspace/WorkspaceState.hpp"
 #include "NativeWarnings.hpp"
 #include <kddockwidgets/core/DockWidget.h>
 #include <kddockwidgets/core/MainWindow.h>

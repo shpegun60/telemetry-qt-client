@@ -6,8 +6,8 @@
 // after the window closes. MIT.
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
-#include "ProjectTraces.hpp"
-#include "WatchRecording.hpp"
+#include "recording/ProjectTraces.hpp"
+#include "recording/WatchRecording.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QClipboard>

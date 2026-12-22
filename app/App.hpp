@@ -17,18 +17,18 @@
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
-#include "methods/Methods.hpp"
-#include "WorkspaceState.hpp"
-#include "ProjectState.hpp"
-#include "ProjectFilesModel.hpp"
-#include "ProjectImport.hpp"
-#include "ProjectCopy.hpp"
-#include "ProjectPresentation.hpp"
-#include "RecentProjects.hpp"
-#include "EndpointSelection.hpp"
-#include "WatchRecording.hpp"
-#include "ProjectTraces.hpp"
-#include "ProjectRecordings.hpp"
+#include "connection/Methods.hpp"
+#include "workspace/WorkspaceState.hpp"
+#include "project/ProjectState.hpp"
+#include "files/ProjectFilesModel.hpp"
+#include "project/ProjectImport.hpp"
+#include "project/ProjectCopy.hpp"
+#include "project/ProjectPresentation.hpp"
+#include "project/RecentProjects.hpp"
+#include "device/EndpointSelection.hpp"
+#include "recording/WatchRecording.hpp"
+#include "recording/ProjectTraces.hpp"
+#include "recording/ProjectRecordings.hpp"
 
 #include <QtCore/QSettings>
 #include <QtCore/QPointer>

@@ -1,6 +1,6 @@
 // Public provider/session integration; no QML hooks, network replay or sleeps. MIT.
 #include "EndpointSelectionCheck.hpp"
-#include "EndpointSelection.hpp"
+#include "device/EndpointSelection.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
 

@@ -1,7 +1,7 @@
 // Clear recordings: the open project's recordings, surveyed and removed. MIT.
 #include "ProjectRecordings.hpp"
 #include "ProjectTraces.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectState.hpp"
 #include "Recording.hpp"
 #include "WatchRecording.hpp"
 #include <QtCore/QDir>

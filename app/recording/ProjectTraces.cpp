@@ -1,5 +1,5 @@
 #include "ProjectTraces.hpp"
-#include "ProjectState.hpp"
+#include "project/ProjectState.hpp"
 
 namespace telemetry_client {
 ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObject* parent)

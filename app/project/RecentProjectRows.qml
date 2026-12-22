@@ -6,7 +6,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Telemetry.UX
 import TelemetryControls
-import "connection/Format.js" as Format
+import "../connection/Format.js" as Format
 
 ColumnLayout {
     id: rows

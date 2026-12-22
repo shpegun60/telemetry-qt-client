@@ -23,7 +23,7 @@ public:
     QString description() const override { return tr("No hardware needed"); }
     QUrl deviceWindow() const override
     {
-        return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/methods/emulated/EmulatedDeviceWindow.qml"));
+        return QUrl(QStringLiteral("qrc:/qt/qml/TelemetryClient/connection/emulated/EmulatedDeviceWindow.qml"));
     }
     QString deviceWindowTitle() const override { return tr("Emulated device settings"); }
 
