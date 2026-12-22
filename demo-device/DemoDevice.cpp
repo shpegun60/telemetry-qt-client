@@ -65,14 +65,19 @@ DemoDevice::DemoDevice(QObject* parent)
 {
     // What the device says arrives here queued, from whichever thread it is on.
     connect(engine_.get(), &DemoEngine::stateChanged, this, &DemoDevice::stateChanged);
-    connect(engine_.get(), &DemoEngine::identityRenamed, this, [this](const QString& name) {
-        if (!running_ || name.isEmpty() || name == deviceName_)
+    // A notice only: a name that travelled in the signal could be an older one
+    // than the window has set since, so the current one is read from the device.
+    connect(engine_.get(), &DemoEngine::identityRenamed, this, [this] {
+        if (!running_)
+            return;
+        const auto name = servedName();
+        if (name.isEmpty() || name == deviceName_)
             return;
         deviceName_ = name;
         Q_EMIT identityChanged();
     });
-    connect(engine_.get(), &DemoEngine::activity, this, [this](const QString& text) {
-        activity_.prepend(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + text);
+    connect(engine_.get(), &DemoEngine::activity, this, [this](const QDateTime& when, const QString& text) {
+        activity_.prepend(when.toString(QStringLiteral("HH:mm:ss ")) + text);
         while (activity_.size() > 200)
             activity_.removeLast();
         Q_EMIT activityChanged();
@@ -325,6 +330,11 @@ void DemoDevice::setDeviceName(const QString& name)
         return;
     deviceName_ = name;
     Q_EMIT identityChanged();
+}
+
+QString DemoDevice::servedName() const
+{
+    return running_ ? onDevice([](DemoEngine& engine) { return engine.identityName(); }) : QString();
 }
 
 QString DemoDevice::machineDeviceId()

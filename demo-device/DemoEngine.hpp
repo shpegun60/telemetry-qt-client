@@ -8,6 +8,7 @@
 #define TELEMETRY_CLIENT_DEMO_ENGINE_HPP
 #pragma once
 #include "DemoDevice.hpp"
+#include <QtCore/QDateTime>
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QTimer>
@@ -45,14 +46,18 @@ public:
     void setCurrent(double value);
     void setAdvancing(bool on);
     bool renameIdentity(const QString& name);
+    // The name the identity file serves now; empty when not running.
+    QString identityName() const;
     // Only meaningful where the engine lives (checks that keep it on the
     // calling thread).
     DeviceServer* server() const;
 
 Q_SIGNALS:
     void stateChanged();
-    void activity(QString message);
-    void identityRenamed(QString name);
+    // A line of the device's activity, with the time the device took it.
+    void activity(QDateTime when, QString message);
+    // A client renamed the device. A notice only: identityName() has the name.
+    void identityRenamed();
 
 private:
     DeviceStats* stats_;

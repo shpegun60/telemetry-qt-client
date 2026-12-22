@@ -124,6 +124,8 @@ public:
     Q_INVOKABLE int fieldCount(const QString& profile) const;
     QString deviceId() const { return deviceId_; }
     QString deviceName() const { return deviceName_; }
+    // The name the device itself serves now, read from the device.
+    QString servedName() const;
     // A name the identity file can carry (UTF-8, at most 64 bytes, no control
     // characters); otherwise it is kept as it was.
     void setDeviceName(const QString& name);

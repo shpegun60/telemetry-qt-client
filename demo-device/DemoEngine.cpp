@@ -68,11 +68,9 @@ DemoEngine::Result DemoEngine::start(const DemoDevice::Options& options, const Q
     }
     connect(server.get(), &DeviceServer::stateChanged, this, &DemoEngine::stateChanged);
     // A client renamed the device: the window shows the name it now serves.
-    connect(server.get(), &DeviceServer::identityRenamed, this, [this] {
-        if (server_)
-            Q_EMIT identityRenamed(server_->identityName());
-    });
-    connect(server.get(), &DeviceServer::activity, this, &DemoEngine::activity);
+    connect(server.get(), &DeviceServer::identityRenamed, this, &DemoEngine::identityRenamed);
+    connect(server.get(), &DeviceServer::activity, this,
+            [this](const QString& text) { Q_EMIT activity(QDateTime::currentDateTime(), text); });
     result.ok = true;
     result.port = server->port();
     server_ = std::move(server);
@@ -139,6 +137,11 @@ void DemoEngine::setAdvancing(bool on)
 bool DemoEngine::renameIdentity(const QString& name)
 {
     return !server_ || server_->renameIdentity(name);
+}
+
+QString DemoEngine::identityName() const
+{
+    return server_ ? server_->identityName() : QString();
 }
 
 DeviceServer* DemoEngine::server() const
