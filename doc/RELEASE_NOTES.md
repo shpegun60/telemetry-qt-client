@@ -16,7 +16,7 @@ stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
   listed an empty `modbus.bin`; now they list no such file, which is what the SDK
   contract says of a device that does not declare a map. The client says "This
   device publishes no Modbus map" either way. Basic keeps its map.
-- **The emulated device runs on its own thread.** A busy window no longer leaves holes in its data.
+- **The emulated device runs on its own thread.** It keeps producing and pushing values while the window is busy. (Rows the Watchlist polls instead of having them pushed still wait for the window, and a very long stall makes the device skip pushes by design.)
 - **Limits on the Plot.** A curve's limits are drawn as dashed lines: the range
   its device declares in long dashes ("max 10 A"), the limits you set in the
   Watchlist in short ones ("high limit 5 A"). They show for the only number on
