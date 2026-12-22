@@ -42,6 +42,7 @@ thread.
   `demo::setDefaultProfile(emulator::Profile::Basic)` before it makes a device.
   People get Rich.
 - **A configuration file** (`--config-file`) is served with Basic only.
+- **The Modbus map** (`/telemetry/modbus.bin`) is Basic's, laid out from its model. Rich and Large declare no map, so they list no such file, as the SDK's contract has it for a map not declared (`ModbusMap.md`); the client then says the device publishes no Modbus map. `tests` holds the check (`telemetry-demo-modbus-file-checks`).
 
 ### The Rich model
 

@@ -90,8 +90,9 @@ std::array<resource::FileEntry, 4> demoFiles();
 // /telemetry/values.bin for the model in use: every Field's value at each read.
 resource::FileEntry valuesFile();
 // /telemetry/modbus.bin for the model in use: the Basic tree's Modbus map, laid
-// out from its Model; empty (no map) for Rich and Large.
-resource::FileEntry modbusFile();
+// out from its Model. Rich and Large (and any other served model) declare no
+// map: nothing is returned and the device lists no modbus.bin.
+std::optional<resource::FileEntry> modbusFile();
 std::span<const std::byte> descriptor() noexcept;
 std::uint64_t fingerprint() noexcept;
 bool modelSelfTest();

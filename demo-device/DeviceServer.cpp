@@ -27,16 +27,39 @@ constexpr std::size_t maxPushedFields = 256;
 using PushEndpoint = telemetry::integration::encoded::BasicSubscriptionEndpoint<maxPushedFields>;
 constexpr std::size_t pushBytes = telemetry::protocol::encoded::headerBytes + 2 + maxPushedFields * 16;
 
+// A device's files. The Modbus map is the last one, and only a model that
+// declares a map lists it: a map not declared has no file (the SDK's
+// ModbusMap.md), so the table has one entry less. Exactly one of the two is
+// held, by the model in use.
+template<std::size_t K>
+struct Files {
+	std::unique_ptr<resource::FileSystem<K + 1>> mapped;
+	std::unique_ptr<resource::FileSystem<K>> unmapped;
+
+	resource::FileSystemView view() const { return mapped ? mapped->view() : unmapped->view(); }
+	void reset()
+	{
+		mapped.reset();
+		unmapped.reset();
+	}
+};
+
 // The profile's files first, where its sessions expect them, then the SDK's
 // subscribe.bin, then the device's identity, its values and its demo files,
-// and last its Modbus map.
+// and last its Modbus map, when the model has one.
 template<std::size_t N, class Identity>
-resource::FileSystem<N + 8> withDemoFiles(const std::array<resource::FileEntry, N>& system, PushEndpoint& push,
-                                          Identity& identity)
+void withDemoFiles(Files<N + 7>& files, const std::array<resource::FileEntry, N>& system, PushEndpoint& push,
+                   Identity& identity)
 {
 	const auto demo = emulator::demoFiles();
-	return resource::filesystem(system, push.file(), resource::file(telemetry::protocol::identity::path, identity),
-	                            emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3], emulator::modbusFile());
+	if (const auto map = emulator::modbusFile())
+		files.mapped = std::make_unique<resource::FileSystem<N + 8>>(
+		    resource::filesystem(system, push.file(), resource::file(telemetry::protocol::identity::path, identity),
+		                         emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3], *map));
+	else
+		files.unmapped = std::make_unique<resource::FileSystem<N + 7>>(
+		    resource::filesystem(system, push.file(), resource::file(telemetry::protocol::identity::path, identity),
+		                         emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3]));
 }
 } // namespace
 
@@ -80,13 +103,13 @@ struct DeviceServer::Impl {
 	std::optional<telemetry::Workspace> pushWorkspace;
 	std::unique_ptr<PushEndpoint> push;
 	quint64 pushes = 0;
-	std::unique_ptr<resource::FileSystem<11>> profileFiles;
-	std::unique_ptr<resource::FileSystem<12>> encodedFiles;
+	Files<10> profileFiles;
+	Files<11> encodedFiles;
 	// Without ReadMany (setReadManyEnabled(false)): no profile, the device's
 	// own files with the Descriptor first. A connection's TEQ1 session is
 	// the one its first request names; there is no session file to write.
 	std::unique_ptr<resource::BytesFile> plainDescriptor;
-	std::unique_ptr<resource::FileSystem<9>> plainFiles;
+	Files<8> plainFiles;
 	std::unique_ptr<telemetry::integration::tcp::Server> server;
 	// What outgoing() last gave, until sent(); whether it is a push.
 	std::span<const std::byte> out;
@@ -136,26 +159,30 @@ struct DeviceServer::Impl {
 		if (!readManyEnabled) {
 			plainDescriptor = std::make_unique<resource::BytesFile>(emulator::descriptor());
 			const auto demo = emulator::demoFiles();
-			plainFiles = std::make_unique<resource::FileSystem<9>>(resource::filesystem(
-			    resource::file("/telemetry/descriptor.bin", *plainDescriptor), push->file(),
-			    resource::file(telemetry::protocol::identity::path, identity), emulator::valuesFile(), demo[0],
-			    demo[1], demo[2], demo[3], emulator::modbusFile()));
+			if (const auto map = emulator::modbusFile())
+				plainFiles.mapped = std::make_unique<resource::FileSystem<9>>(resource::filesystem(
+				    resource::file("/telemetry/descriptor.bin", *plainDescriptor), push->file(),
+				    resource::file(telemetry::protocol::identity::path, identity), emulator::valuesFile(), demo[0],
+				    demo[1], demo[2], demo[3], *map));
+			else
+				plainFiles.unmapped = std::make_unique<resource::FileSystem<8>>(resource::filesystem(
+				    resource::file("/telemetry/descriptor.bin", *plainDescriptor), push->file(),
+				    resource::file(telemetry::protocol::identity::path, identity), emulator::valuesFile(), demo[0],
+				    demo[1], demo[2], demo[3]));
 			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), plainFiles->view(), rx, tx);
+			    emulator::model(), emulator::workspace(), plainFiles.view(), rx, tx);
 		} else if (batchEnabled) {
 			encodedProfile = std::make_unique<telemetry::integration::tcp::EncodedProfile>(
 			    emulator::descriptor(), emulator::fingerprint(), 32, 4096, 4096);
-			encodedFiles = std::make_unique<resource::FileSystem<12>>(
-			    withDemoFiles(encodedProfile->systemFiles(), *push, identity));
+			withDemoFiles(encodedFiles, encodedProfile->systemFiles(), *push, identity);
 			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), *encodedProfile, encodedFiles->view(), rx, tx);
+			    emulator::model(), emulator::workspace(), *encodedProfile, encodedFiles.view(), rx, tx);
 		} else {
 			profile = std::make_unique<telemetry::integration::tcp::ReadManyProfile>(
 			    emulator::descriptor(), emulator::fingerprint());
-			profileFiles = std::make_unique<resource::FileSystem<11>>(
-			    withDemoFiles(profile->systemFiles(), *push, identity));
+			withDemoFiles(profileFiles, profile->systemFiles(), *push, identity);
 			server = std::make_unique<telemetry::integration::tcp::Server>(
-			    emulator::model(), emulator::workspace(), *profile, profileFiles->view(), rx, tx);
+			    emulator::model(), emulator::workspace(), *profile, profileFiles.view(), rx, tx);
 		}
 	}
 
