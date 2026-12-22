@@ -7,9 +7,12 @@ recording: "could some database be attached to the plots, or better not, let tha
 be in the client?" Nothing here is built but §1. The elements live in telemetry-ux;
 the client is their largest user, not their owner.
 
-It is settled as a whole before any of it is frozen (S2-B, API-2): one name per
-idea, one way to say a refusal, one reader behind all of them.
-Not before [AC-1](CONSOLIDATION.md) is done.
+It was settled as a whole before it was frozen (S2-B, API-2): one name per
+idea, one way to say a refusal, one reader behind all of them. The freeze is done
+([AC-1](CONSOLIDATION.md), AC-1i): this document now
+rests on the frozen SDK 1.0.0 (`d0722a1`) and UX 1.0.0 (`ed11b2b`) APIs, the
+elements named here being part of UX's, with 28 of its QML files marked `internal`
+but none of these.
 
 Built since, 14 December 2026: Commands and Services (§3.1), the reader (§3.2), the
 plot (§3.3), arrays (§3.4), recording and history (§3.5) and the style's controls. The
@@ -230,7 +233,7 @@ the starter as its first user.
 | DQ-1e | The recording engine moved to telemetry-ux as `TelemetryUX::recording`; the client uses it and nothing a person sees changes. *Built ([UX #215](https://github.com/shpegun60/telemetry-ux/pull/215) and here)* | - |
 | DQ-1f | `TelemetryRecorder`, `TelemetryHistory`, `TelemetryHistoryPlot`; `RecordedTraces` moved with them. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219) and here)* | DQ-1b, DQ-1c, DQ-1e |
 | DQ-1g | The controls `TelemetryDark` lacks and a program of one's own takes first: Switch, RadioButton, ProgressBar, Dial, RangeSlider, TextArea, GroupBox. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219))* | S1-D |
-| DQ-1h | The family read through as a whole by its names, refusals and pages. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219)): `error` and `history` renamed to what they are elsewhere, `reconnectInterval` for a program nobody watches, one page held to the installed types.* Frozen with S2-B | all |
+| DQ-1h | The family read through as a whole by its names, refusals and pages. *Built ([UX #219](https://github.com/shpegun60/telemetry-ux/pull/219)): `error` and `history` renamed to what they are elsewhere, `reconnectInterval` for a program nobody watches, one page held to the installed types.* Frozen with UX 1.0.0 (`ed11b2b`), whose `api/listing.txt` holds the elements' types, properties, signals and methods | all |
 
 Noted and not planned: a spectrum computed here, the push for a lane, a QML element
 for a device's files. And two ideas of 14 December 2026, for when the family stands:

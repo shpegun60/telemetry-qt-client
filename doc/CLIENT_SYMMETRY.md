@@ -109,6 +109,8 @@ become empty when it goes. The owner changes branch protection in slice B4.
 
 ## Status (13 December 2026)
 
+Since AC-1i the two clients stand on frozen APIs: SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata [3,1]) and UX 1.0.0 (`ed11b2b`), each with a checked `api/listing.txt`. The rows below are the state of 13 December and remain true. A listing guards part of the interface, not the compatibility of behaviour, so the symmetry suites stay important.
+
 | Slice | State |
 | --- | --- |
 | B1-B4 | Done with R4 in UX (30 November 2026): the Static GUI, the generated QML and `telemetry-ux-codegen` out |

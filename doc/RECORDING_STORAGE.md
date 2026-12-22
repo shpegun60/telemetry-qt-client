@@ -21,11 +21,25 @@ the worker boundary. Metadata made with `fromRawData` is copied explicitly.
 The database, its WAL/SHM and ownership lock live together under
 `devices/<source-token>/recordings/<name>.sqlite` in the project. Linked path
 components and linked sidecars are refused. Existing unrelated databases are
-refused. The application id is `TLR1`, schema version 6, the only version the
+refused. The application id is `TLR1`, schema version 7, the only version the
 writer and the reader take.
 
-**Version 6 (DT-2, 30 November 2026): a series is named by its full path.**
+**Version 7 (22 December 2026): the compact format, about 36 bytes a sample
+instead of about 215.** The format before it kept a run's 36-character UUID three
+times a sample, the batch's end time twice, and every key in a second B-tree.
+
+- **A run is an integer.** `runs.id` is the key in every other table; the UUID
+  is kept once, in `runs.uuid`, and is still what the program names a run by.
+- **A sample is a row of its own key**, `(run, session, field, sequence,
+  ordinal)`, in a table without a rowid: one value's readings are one range of
+  one B-tree, and there is no index beside it.
+- **A sample has no time of its own.** Its time is its batch's, `batches.end_ns`,
+  found by the sequence: the PC's steady clock when the reply completed. It was
+  the same number in every row before.
+- **`batches`** is without a rowid too, keyed `(run, sequence)`.
+
 `fields` holds `run, session, id, path, enumeration, scalar, width, endpoint`.
+**A series is named by its full path** (DT-2, since version 6).
 `path` is the series' path in the one path grammar, the text the Watchlist
 names the row by and the live Plot keys its curve by: every group, the
 endpoint, then the member, a name's own `/ . [ ] \` escaped -
@@ -38,42 +52,36 @@ Watchlist's key for a value inside a struct or array Field,
 FieldRead may hold up to 32 values of one Field; operation 3 in `batches` is
 one Field of a Batch (WL-6).
 
-**Versions 1 to 5 are not read and not converted.** They named a series
-`group.name` with the leaf group only (and a `member` column from version 4),
-which cannot say where a Field of a nested group lies. No project uses the
-recording yet, so nothing old is carried over (the owner, 30 November 2026):
-the reader answers such a file with `HistoryResult::oldPaths` and the words
-"This recording names its values the old way (group.name) instead of by their
-full path, and is not read or converted. Record again to see these values
-here.", which Trend shows as they are; the writer refuses to add a run to it,
-naming the file, and leaves it as it was. A Client of this version refuses any
-other version as unsupported. A session's event names why it began: `admission` when
-a device was admitted, `watchlist` when the Watchlist changed while recording
+**Versions 1 to 6 are not read and not converted** (the owner, 22 December
+2026: old projects and recordings are not supported). The reader answers such a
+file with `HistoryResult::oldPaths` and the words "This recording is in an older
+format and is not read or converted. Record again to see these values here.",
+which Trend shows as they are. The writer refuses to add a run to it, naming the
+file, and leaves it as it was: record in a new project, move the file away, or
+remove it with **Clear recordings**, which knows recordings of every version. A
+file of a newer version is refused too, and the message says to open it with
+the version of the program that made it.
+
+A session's event names why it began: `admission` when a device was admitted, `watchlist` when the Watchlist changed while recording
 (each read is filed under the session of the list it was planned from, so no
 sample names a field its session lacks; a change undone before the next read
 begins no session).
-Every writer open also makes two indexes if they are missing, without a new
-version, so a Client of any version still reads the file: `events_gap` over a
-run's gap events by sequence, which Trend's gap marks look up for every visible
-batch (RecordingStoreCheck asserts with `EXPLAIN QUERY PLAN` that the lookup
-uses it), and `batch_end` over a session's batches by end time. On a large file
-the first open builds them before recording starts.
+Two indexes serve the readers: `events_gap` over a run's gap events by sequence,
+and `batch_end` over a session's batches by end time, from which every time range
+is read. Every writer open makes them if they are missing.
 The writer takes each field's width from its admission in memory rather than
 asking the database for every sample.
 
-**Units and ranges (CL-3, 13 December 2026).** The same open makes the table
-`field_limits(run, session, field, unit, low, high)` if it is missing: for each
+**Units and ranges (CL-3, 13 December 2026).** The table
+`field_limits(run, session, field, unit, low, high)` holds, for each
 number the device declares a unit or a range for, the unit's text and the bounds
 as two BLOBs of the field's width, little-endian like a sample, so a U64's bound
-keeps every digit. It is no new version either: a Client from before it reads
-and writes the file as it did, and a file from before it only has no rows. They
+keeps every digit. They
 are what the device declared when the session began; a device that changes them
 makes another descriptor, so another session. A boolean or an enum has none. The
 reader's Catalog carries them with each series, never a read of one series, and
 refuses a bound of another width. The Trend shows only these, never the unit of
-the device connected now. A run without them shows none, and the Trend says
-nothing about it: a recording from before and a device that declares nothing
-look alike.
+the device connected now. A run of a device that declares nothing shows none.
 
 Keep the project on a local disk: the WAL and the lock files are not reliable in
 a network folder ([PROJECTS.md](PROJECTS.md#format-and-ownership)).
@@ -89,8 +97,8 @@ user still sees the plain path. RecordingHistoryCheck records twice into a
 project whose root alone is past 260 characters and reads both runs back.
 
 Runs, admissions, field definitions, request completions and samples have
-separate identities. A field uses separate group/name strings and its native ID,
-scoped by run and admission. A schema fingerprint is not a physical device ID.
+separate identities. A field has its path and its native ID, scoped by run and
+admission. A schema fingerprint is not a physical device ID.
 
 Raw scalar/enum values are little-endian BLOBs of exactly 1, 2, 4 or 8 bytes.
 U64/S64, NaN payloads and signed zero never pass through a plotting double.
@@ -99,7 +107,7 @@ statuses are stored separately. Missing values have NULL raw data, not zero.
 Failed and drained completions retain their disposition; they are gaps for a
 measurement plot even when their response contained bytes.
 
-Version 2 adds `enum_metadata` and `enum_labels`, keyed by run/session/Field.
+`enum_metadata` and `enum_labels` are keyed by run/session/Field.
 Codes are exact declared-width little-endian BLOBs and names are copied before
 crossing the worker boundary. Each Field has at most 256 labels of at most 256
 UTF-16 code units; recording admission spends at most 512 KiB on optional label
@@ -146,8 +154,8 @@ slice) is to read through the same one.
   began and never holds a snapshot between queries.
 - **The schema is checked once per connection**, and again only when the file's
   schema cookie, `user_version` or `application_id` changed since: three
-  header reads per query instead of a dozen statements. A later run's upgrade
-  of the file is noticed that way.
+  header reads per query instead of a dozen statements. A file replaced under
+  the same name is noticed that way.
 - **A connection is reused only for the file it opened**: the same project
   root, a `devices/<source>/recordings/<name>.sqlite` name, and the file still
   there (and, off Windows, the same device and inode). Anything else, and any
@@ -258,6 +266,10 @@ the window's journey is in [Watch history](HISTORY.md#clear-recordings)).
   gone.
 
 ## Reading cost
+
+The tables of November 2026 below were measured on the format before version 7,
+whose samples had the index `sample_time`; they show what the persistent reader
+and the Trend changed, not today's times.
 
 `telemetry-history-measure` (tests/HistoryMeasure.cpp) records N curves through
 RecordingStore, opens them in the production RecordedTraces and window, keeps a

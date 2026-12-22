@@ -293,21 +293,20 @@ resource::FileEntry valuesFile()
                              : resource::file("/telemetry/values.bin", extendedValues);
 }
 // The Basic tree's Modbus map (MB-1c), laid out automatically from its Model,
-// as a device built with one serves it; Rich and Large publish none, and an
-// empty file is no map. Telemetry never speaks Modbus: the client shows and
+// as a device built with one serves it. Rich and Large declare no map, so they
+// list no modbus.bin (an empty file is for a map switched off at run time, not
+// for one never declared). Telemetry never speaks Modbus: the client shows and
 // exports the map.
 namespace {
 constexpr auto extendedMap = telemetry::modbus::map<extendedModel>();
 constexpr auto persistentExtendedMap = telemetry::modbus::map<persistentExtendedModel>();
 telemetry::modbus::Server<extendedMap> extendedModbus;
 telemetry::modbus::Server<persistentExtendedMap> persistentExtendedModbus;
-const std::array<std::byte, 0> noMap{};
-const resource::BytesFile emptyModbus{noMap};
 } // namespace
-resource::FileEntry modbusFile()
+std::optional<resource::FileEntry> modbusFile()
 {
     if (served())
-        return resource::file("/telemetry/modbus.bin", emptyModbus);
+        return std::nullopt;
     return state.configStore ? resource::file("/telemetry/modbus.bin", persistentExtendedModbus.file())
                              : resource::file("/telemetry/modbus.bin", extendedModbus.file());
 }

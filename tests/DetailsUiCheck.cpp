@@ -250,7 +250,7 @@ int main(int argc, char** argv)
             ux::QtConnectionBinding binding{&connection};
             auto* provider = binding.createProvider();
             binding.setMutationsAllowed(true);
-            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.server()->port()), "One SDK Session connects");
+            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()), "One SDK Session connects");
             CHECK(await([&] { return connection.ready() && provider->connected() && !connection.busy() &&
                 connection.identityState() != host::ConnectionSession::IdentityState::Reading; }),
                 "Actual Descriptor/admission completes before geometry inspection");
@@ -653,7 +653,7 @@ int main(int argc, char** argv)
             ux::QtConnectionBinding binding{&connection};
             auto* provider = binding.createProvider();
             binding.setMutationsAllowed(true);
-            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), rich.server()->port()), "A Session to the Rich device connects");
+            CHECK(connection.connectTcpReference(QStringLiteral("127.0.0.1"), rich.port()), "A Session to the Rich device connects");
             CHECK(await([&] { return connection.ready() && provider->connected() && !connection.busy() &&
                 connection.identityState() != host::ConnectionSession::IdentityState::Reading; }),
                 "The Rich device is admitted");

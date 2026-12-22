@@ -7,6 +7,10 @@
 #include <QByteArray>
 #include <memory>
 
+namespace demo {
+struct DeviceStats;
+}
+
 class DeviceServer final : public QObject {
 	Q_OBJECT
 public:
@@ -33,6 +37,8 @@ public:
 	QString identityName() const;
 	void close();
 	void disconnectClient();
+	// Where the device notes each push it sends (DeviceStats.hpp); null: nowhere.
+	void setStats(demo::DeviceStats* stats);
 	quint16 port() const;
 	bool connected() const;
 	QString errorString() const;

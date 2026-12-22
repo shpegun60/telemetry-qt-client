@@ -1,7 +1,36 @@
 # Release notes
 
-## Unreleased
+## 1.1.0 (22 December 2026)
 
+Built on SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata [3,1]) and
+UX 1.0.0 (`ed11b2b`). Checked before the tag: this program's GUI gate (62 of 62), the
+device server's stack on a real Cortex-M7 (NUCLEO-H7S3L8: a Batch of 32 takes
+2860 bytes at `-Os` and 4352 at `-O0`, as in QEMU), and serial on the same board,
+from the SDK's client and from a QML session.
+
+- **On the frozen APIs.** The SDK's and the UX's public APIs are frozen at 1.0.0
+  (UX MIGRATION.md, "1.0.0: the API frozen"). 28 of the UX's 71 QML files are
+  now `internal` in its qmldir; every type this client uses stayed public, and
+  no change in the client was needed for it. The `api/listing.txt` files of the
+  SDK and the UX guard part of the interface, not the compatibility of
+  behaviour, so the regression tests stay important.
+- **The emulated device's Rich and Large profiles publish no Modbus map.** They
+  listed an empty `modbus.bin`; now they list no such file, which is what the SDK
+  contract says of a device that does not declare a map. The client says "This
+  device publishes no Modbus map" either way. Basic keeps its map.
+- **The emulated device runs on its own thread.** It keeps producing and pushing
+  values while the window is busy. (Rows the Watchlist polls instead of having them
+  pushed still wait for the window, and a very long stall makes the device skip
+  pushes by design.)
+- **Recordings take a sixth of the space.** About 36 bytes a value instead of
+  about 215: nine minutes of a busy device that took 424 MB take about 70 MB.
+  **Recordings made before this version are not read and not converted.** The
+  Trend says so, and Record refuses to write into such a file and leaves it as it
+  is: start a new project, or remove the old recordings with File > Clear
+  recordings.
+- **The window follows the mouse again.** Dragging a divider or the window's edge
+  with a long recording loaded redrew the Trend behind its tab at every step, about
+  a third of a second each time. A Plot nobody sees draws nothing now.
 - **Limits on the Plot.** A curve's limits are drawn as dashed lines: the range
   its device declares in long dashes ("max 10 A"), the limits you set in the
   Watchlist in short ones ("high limit 5 A"). They show for the only number on
@@ -12,7 +41,7 @@
   the device declares for each number, and the Trend shows them as the Plot does:
   units on the chips, in Measure, on the axis and in the copies, the device's
   range as lines ("Show limit lines", "Fit values to limits"), a value past its
-  range marked. Recordings made before this stay readable and show no units.
+  range marked.
 - **Units on a Service's response.** The answer's values show the unit and the
   range its device declares, in Details and in the Batch's pane, before a call
   too; a value past the range is marked as any reading is. Alt+Enter on it shows

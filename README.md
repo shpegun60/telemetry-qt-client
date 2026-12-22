@@ -11,8 +11,8 @@ this is:
 - [telemetry-ux](https://github.com/shpegun60/telemetry-ux) — the GUI library:
   the Qt Quick panels this program arranges in docks.
 
-The current release is 1.0.0; what it holds and what it leaves for later is in
-the [release notes](doc/RELEASE_NOTES.md).
+The current release is 1.1.0; what it holds and what it leaves for later is in the
+[release notes](doc/RELEASE_NOTES.md).
 
 ## Start here
 

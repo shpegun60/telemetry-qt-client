@@ -17,6 +17,7 @@ import locale
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -58,10 +59,21 @@ def run(title: str, command: list, timeout: int = 600) -> bool:
     output = output_text(result.stdout)
     tail = output.strip().splitlines()[-1:] if output.strip() else ['']
     verdict = 'PASS' if result.returncode == 0 else f'FAIL ({result.returncode})'
-    print(f'{verdict:10} {title} [{time.monotonic() - started:.1f} s] {tail[0][:160]}', flush=True)
+    text = f'{verdict:10} {title} [{time.monotonic() - started:.1f} s] {tail[0][:160]}\n'
     if result.returncode != 0:
-        print(output[-4000:], flush=True)
+        text += output[-4000:] + '\n'
+    # One write, so the lines of checks that run together never mix.
+    sys.stdout.write(text)
+    sys.stdout.flush()
     return result.returncode == 0
+
+
+def run_together(jobs: list) -> list:
+    """Checks that open no window and share nothing - each has its own device on
+    a free port and its own output directory - and mostly wait. They run at the
+    same time; the checks with windows need the focus and run one by one."""
+    with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+        return list(pool.map(lambda job: run(*job), jobs))
 
 
 def with_device(title: str, checks: Path, device: Path, mode: str) -> bool:
@@ -116,16 +128,38 @@ def main() -> int:
     git = configured_tool(arguments.build, 'GIT_EXECUTABLE', 'git')
     python = sys.executable
     layout = output / 'layout.json'
-    results = [
-        run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
-        run('Emulated device model validation', [device, '--self-test']),
-        run('Dependency preparation: pinned sources and preserved local library work',
+    results = run_together([
+        ('Dependency preparation: pinned sources and preserved local library work',
             [python, HERE / 'check_dependencies.py', '--cmake', cmake, '--git', git,
              '--output-dir', output / 'dependencies']),
+        ('Configuration: no CMake warning, ours or a library\'s',
+            [python, HERE / 'check_configure.py', '--cmake', cmake, '--build', arguments.build]),
+        ('Lifecycle: the device exits after a Command',
+            [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle']),
+        ('Lifecycle: the device exits after a Batch',
+            [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle-batch', '--batch']),
+        ('Device TCP boundaries, with ReadMany and Batch',
+            [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp']),
+        ('Device TCP boundaries, without ReadMany',
+            [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp-no-read-many',
+             '--no-read-many']),
+        ('Device-pushed values: subscribe.bin, pushes between replies, Changed, the stop',
+            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push']),
+        ('Device-pushed values without ReadMany: the session bound by the first request',
+            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push-no-read-many',
+             '--no-read-many']),
+        ('Device configuration persistence',
+            [python, HERE / 'check_persistence.py', '--emulator', device, '--output-dir', output / 'persistence']),
+    ])
+    results += [
+        run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
+        run('Emulated device model validation', [device, '--self-test']),
+        run('Emulated device files: Basic lists its Modbus map, Rich and Large list no modbus.bin',
+            [program(arguments.build, 'telemetry-demo-modbus-file-checks')]),
+        run('Emulated device thread: its Counter keeps advancing through a 500 ms stall of the GUI thread',
+            [program(arguments.build, 'telemetry-demo-thread-checks')]),
         run('Build paths: no object deeper than the Windows guard records',
             [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
-        run('Configuration: no CMake warning, ours or a library\'s',
-            [python, HERE / 'check_configure.py', '--cmake', cmake, '--build', arguments.build]),
         run('Native diagnostics: failed QML incubation is rejected even at Info severity',
             [program(arguments.build, 'telemetry-native-warnings-checks')]),
         run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
@@ -200,22 +234,6 @@ def main() -> int:
              '--output-dir', output / 'push-fit']),
         run('Batch: ordered Mixed Batch, refusal without Batch',
             [python, HERE / 'check_batch.py', '--emulator', device, '--client', checks, '--output-dir', output / 'batch']),
-        run('Lifecycle: the device exits after a Command',
-            [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle']),
-        run('Lifecycle: the device exits after a Batch',
-            [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle-batch', '--batch']),
-        run('Device TCP boundaries, with ReadMany and Batch',
-            [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp']),
-        run('Device TCP boundaries, without ReadMany',
-            [python, HERE / 'check_tcp.py', '--emulator', device, '--output-dir', output / 'tcp-no-read-many',
-             '--no-read-many']),
-        run('Device-pushed values: subscribe.bin, pushes between replies, Changed, the stop',
-            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push']),
-        run('Device-pushed values without ReadMany: the session bound by the first request',
-            [python, HERE / 'check_push.py', '--emulator', device, '--output-dir', output / 'push-no-read-many',
-             '--no-read-many']),
-        run('Device configuration persistence',
-            [python, HERE / 'check_persistence.py', '--emulator', device, '--output-dir', output / 'persistence']),
     ]
     # The layout comes back after a restart; damaged and missing files fall back.
     layout.unlink(missing_ok=True)

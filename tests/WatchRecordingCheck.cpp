@@ -115,9 +115,12 @@ struct Fixture {
         CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
         options.paused = true;
+        // The checks here step in between a request and its reply (the server's own signals), so the
+        // device stays on this thread.
+        options.ownThread = false;
         options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");
         CHECK(device.start(options));
-        CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()));
+        CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()));
         CHECK(await([&] { return session.ready() && provider->connected() && !session.busy() &&
             session.identityState() == host::ConnectionSession::IdentityState::Known; }));
         CHECK(session.deviceId() == options.deviceId);
@@ -228,7 +231,7 @@ void members(const QString& root)
     CHECK(added.value(QStringLiteral("added")).toInt() == 2 && f.provider->watchCount() == 4);
     f.once();
     Database db(f.path);
-    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 6);
+    CHECK(db.scalar(QStringLiteral("PRAGMA user_version")).toInt() == 7);
     // Named by their full path, as the Watchlist and the live Plot name them.
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE path LIKE 'device/Config.%' AND id>4294967295 AND (id & 4294967295)=endpoint")).toInt() == 2);
     CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT endpoint) FROM fields WHERE id>4294967295")).toInt() == 1);

@@ -1,17 +1,19 @@
 // The demo device served inside the process that owns it. MIT.
 #include "DemoDevice.hpp"
 
-#include "ConfigStore.hpp"
+#include "DemoEngine.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDateTime>
+#include <QtCore/QMetaObject>
 #include <QtCore/QSysInfo>
 #include <wire/IdentityWire.hpp>
 
 #include <array>
+#include <type_traits>
 #include <utility>
 
 namespace demo {
@@ -42,16 +44,43 @@ void setDefaultProfile(emulator::Profile profile) noexcept
     startingProfile = profile;
 }
 
-DemoDevice::DemoDevice(QObject* parent) : QObject(parent), profile_(defaultProfile())
+template<class F>
+auto DemoDevice::onDevice(F&& call) const
 {
-    simulation_.setTimerType(Qt::PreciseTimer);
-    connect(&simulation_, &QTimer::timeout, this, [this] {
-        auto& device = emulator::device();
-        ++device.counter;
-        // The period is a configuration Field: follow a write to it.
-        const auto period = static_cast<int>(device.config.SamplePeriodMs);
-        if (period > 0 && simulation_.interval() != period)
-            simulation_.setInterval(period);
+    using Result = std::invoke_result_t<F, DemoEngine&>;
+    DemoEngine& engine = *engine_;
+    if (engine.thread() == QThread::currentThread())
+        return call(engine);
+    if constexpr (std::is_void_v<Result>) {
+        QMetaObject::invokeMethod(&engine, [&] { call(engine); }, Qt::BlockingQueuedConnection);
+    } else {
+        Result result{};
+        QMetaObject::invokeMethod(&engine, [&] { result = call(engine); }, Qt::BlockingQueuedConnection);
+        return result;
+    }
+}
+
+DemoDevice::DemoDevice(QObject* parent)
+    : QObject(parent), engine_(std::make_unique<DemoEngine>(&stats_)), profile_(defaultProfile())
+{
+    // What the device says arrives here queued, from whichever thread it is on.
+    connect(engine_.get(), &DemoEngine::stateChanged, this, &DemoDevice::stateChanged);
+    // A notice only: a name that travelled in the signal could be an older one
+    // than the window has set since, so the current one is read from the device.
+    connect(engine_.get(), &DemoEngine::identityRenamed, this, [this] {
+        if (!running_)
+            return;
+        const auto name = servedName();
+        if (name.isEmpty() || name == deviceName_)
+            return;
+        deviceName_ = name;
+        Q_EMIT identityChanged();
+    });
+    connect(engine_.get(), &DemoEngine::activity, this, [this](const QDateTime& when, const QString& text) {
+        activity_.prepend(when.toString(QStringLiteral("HH:mm:ss ")) + text);
+        while (activity_.size() > 200)
+            activity_.removeLast();
+        Q_EMIT activityChanged();
     });
     // The settings window shows what the device holds; clients change it too.
     refresh_.setInterval(100);
@@ -88,33 +117,17 @@ bool DemoDevice::start(const Options& options)
         return false;
     }
     setProfile(options.profile);
-    // The device model is process-lived; the profile is chosen before listening.
-    emulator::setProfile(options.profile);
-    auto& device = emulator::device();
-    if (!options.configFile.isEmpty()) {
-        store_ = std::make_unique<emulator::ConfigStore>(options.configFile);
-        QString failure;
-        if (!store_->load(device.config, failure)) {
-            error_ = QStringLiteral("Configuration load failed: ") + failure;
-            store_.reset();
-            Q_EMIT stateChanged();
-            return false;
-        }
-        device.storedConfig = device.config;
-        device.configStore = store_.get();
-    }
-    auto server = std::make_unique<DeviceServer>();
-    server->setTraceEnabled(options.trace);
-    server->setBatchEnabled(options.batch);
-    server->setReadManyEnabled(options.readMany);
-    server->setPushFrameBytes(options.pushFrameBytes);
     const auto id = options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
-    const auto firmware = QCoreApplication::applicationVersion();
-    if (!server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),
-                             firmware.isEmpty() ? QStringLiteral("demo") : firmware)) {
-        error_ = QStringLiteral("The device id or name cannot be served: ") + id;
-        device.configStore = nullptr;
-        store_.reset();
+    if (options.ownThread) {
+        thread_ = std::make_unique<QThread>();
+        thread_->setObjectName(QStringLiteral("emulated-device"));
+        engine_->moveToThread(thread_.get());
+        thread_->start();
+    }
+    const auto result = onDevice([&](DemoEngine& engine) { return engine.start(options, id); });
+    if (!result.ok) {
+        error_ = result.error;
+        retireThread();
         Q_EMIT stateChanged();
         return false;
     }
@@ -123,33 +136,9 @@ bool DemoDevice::start(const Options& options)
     deviceName_ = options.deviceName;
     if (identityMoved)
         Q_EMIT identityChanged();
-    if (!server->listen(options.port)) {
-        error_ = server->errorString();
-        device.configStore = nullptr;
-        store_.reset();
-        Q_EMIT stateChanged();
-        return false;
-    }
-    connect(server.get(), &DeviceServer::stateChanged, this, &DemoDevice::stateChanged);
-    // A client renamed the device: its window shows the name it now serves.
-    connect(server.get(), &DeviceServer::identityRenamed, this, [this] {
-        const auto name = server_ ? server_->identityName() : QString{};
-        if (name.isEmpty() || name == deviceName_)
-            return;
-        deviceName_ = name;
-        Q_EMIT identityChanged();
-    });
-    connect(server.get(), &DeviceServer::activity, this, [this](const QString& text) {
-        activity_.prepend(QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss ")) + text);
-        while (activity_.size() > 200)
-            activity_.removeLast();
-        Q_EMIT activityChanged();
-    });
-    server_ = std::move(server);
+    running_ = true;
+    port_ = result.port;
     advancing_ = !options.paused;
-    simulation_.setInterval(static_cast<int>(device.config.SamplePeriodMs));
-    if (advancing_)
-        simulation_.start();
     refresh_.start();
     Q_EMIT stateChanged();
     Q_EMIT valuesChanged();
@@ -157,34 +146,49 @@ bool DemoDevice::start(const Options& options)
     return true;
 }
 
+void DemoDevice::retireThread()
+{
+    if (!thread_)
+        return;
+    // The engine goes back to this thread from its own, then the thread ends:
+    // quit, then wait, so nothing outlives the device and nothing is used after.
+    const auto home = QThread::currentThread();
+    QMetaObject::invokeMethod(engine_.get(), [this, home] { engine_->moveToThread(home); },
+                              Qt::BlockingQueuedConnection);
+    thread_->quit();
+    thread_->wait();
+    thread_.reset();
+}
+
 void DemoDevice::stop()
 {
-    simulation_.stop();
     refresh_.stop();
-    if (server_) {
-        server_->disconnectClient();
-        server_->close();
-        server_.reset();
-    }
-    emulator::device().configStore = nullptr;
-    store_.reset();
+    onDevice([](DemoEngine& engine) { engine.stop(); });
+    retireThread();
+    running_ = false;
+    port_ = 0;
     Q_EMIT stateChanged();
 }
 
 void DemoDevice::resetValues()
 {
-    (void)emulator::device().reset();
+    onDevice([](DemoEngine& engine) { engine.resetValues(); });
     Q_EMIT valuesChanged();
 }
 
 bool DemoDevice::running() const
 {
-    return bool(server_);
+    return running_;
 }
 
 QString DemoDevice::address() const
 {
-    return server_ ? QStringLiteral("127.0.0.1:%1").arg(server_->port()) : QString();
+    return running_ ? QStringLiteral("127.0.0.1:%1").arg(port_) : QString();
+}
+
+quint16 DemoDevice::port() const
+{
+    return port_;
 }
 
 QString DemoDevice::error() const
@@ -194,28 +198,28 @@ QString DemoDevice::error() const
 
 DeviceServer* DemoDevice::server() const
 {
-    return server_.get();
+    return thread_ ? nullptr : engine_->server();
 }
 
 double DemoDevice::voltage() const
 {
-    return emulator::device().voltage;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).voltage;
 }
 
 void DemoDevice::setVoltage(double value)
 {
-    emulator::device().voltage = static_cast<float>(value);
+    onDevice([value](DemoEngine& engine) { engine.setVoltage(value); });
     Q_EMIT valuesChanged();
 }
 
 double DemoDevice::current() const
 {
-    return emulator::device().current;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).current;
 }
 
 void DemoDevice::setCurrent(double value)
 {
-    emulator::device().current = static_cast<float>(value);
+    onDevice([value](DemoEngine& engine) { engine.setCurrent(value); });
     Q_EMIT valuesChanged();
 }
 
@@ -227,61 +231,59 @@ bool DemoDevice::advancing() const
 void DemoDevice::setAdvancing(bool value)
 {
     advancing_ = value;
-    if (running() && advancing_)
-        simulation_.start();
-    else
-        simulation_.stop();
+    const bool on = running_ && advancing_;
+    onDevice([on](DemoEngine& engine) { engine.setAdvancing(on); });
     Q_EMIT valuesChanged();
 }
 
 double DemoDevice::power() const
 {
-    return emulator::device().readPower();
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).power;
 }
 
 quint64 DemoDevice::counter() const
 {
-    return emulator::device().counter;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).counter;
 }
 
 double DemoDevice::gain() const
 {
-    return emulator::device().config.Gain;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).gain;
 }
 
 bool DemoDevice::enabled() const
 {
-    return emulator::device().config.Enabled;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).enabled;
 }
 
 int DemoDevice::samplePeriodMs() const
 {
-    return static_cast<int>(emulator::device().config.SamplePeriodMs);
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).samplePeriodMs;
 }
 
 quint64 DemoDevice::writes() const
 {
-    return emulator::device().writes;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).writes;
 }
 
 quint64 DemoDevice::commands() const
 {
-    return emulator::device().commands;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).commands;
 }
 
 quint64 DemoDevice::services() const
 {
-    return emulator::device().services;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).services;
 }
 
 quint64 DemoDevice::requests() const
 {
-    return server_ ? server_->requests() : 0;
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).requests;
 }
 
 bool DemoDevice::clientConnected() const
 {
-    return server_ && server_->connected();
+    return onDevice([](DemoEngine& engine) { return engine.read(); }).clientConnected;
 }
 
 QStringList DemoDevice::activity() const
@@ -324,10 +326,15 @@ void DemoDevice::setDeviceName(const QString& name)
     const std::string_view text(bytes.constData(), static_cast<std::size_t>(bytes.size()));
     if (name == deviceName_ || !telemetry::protocol::identity::validText(text))
         return;
-    if (server_ && !server_->renameIdentity(name))
+    if (running_ && !onDevice([&name](DemoEngine& engine) { return engine.renameIdentity(name); }))
         return;
     deviceName_ = name;
     Q_EMIT identityChanged();
+}
+
+QString DemoDevice::servedName() const
+{
+    return running_ ? onDevice([](DemoEngine& engine) { return engine.identityName(); }) : QString();
 }
 
 QString DemoDevice::machineDeviceId()

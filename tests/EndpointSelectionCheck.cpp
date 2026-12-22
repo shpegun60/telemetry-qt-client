@@ -81,7 +81,7 @@ bool runEndpointSelectionCheck()
     QObject::connect(&otherSelection, &Selection::activated, &callbacks, [&] { ++otherActivated; });
     REQUIRE(!selection.request({}) && !selection.confirm() && !selection.pending(),
             "offline activation and empty confirmation are harmless");
-    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
             await([&] { return session.ready() && provider->connected() && other->connected() &&
                 !session.busy() && session.identityState() != Session::IdentityState::Reading; }),
             "one session and two presentation panels admitted");
@@ -189,7 +189,7 @@ bool runEndpointSelectionCheck()
     session.disconnect();
     REQUIRE(!selection.pending() && !selection.confirm() && !selection.request(oldTarget),
             "admission loss cancels confirmation and refuses its retained target");
-    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.server()->port()) &&
+    REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
             await([&] { return session.ready() && provider->connected() && !session.busy() &&
                 session.identityState() != Session::IdentityState::Reading; }) && !selection.confirm() &&
             device.writes() == 0 && device.commands() == 0 && device.services() == 0,
