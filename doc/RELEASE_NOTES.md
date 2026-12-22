@@ -3,7 +3,7 @@
 ## 1.1.0 (release candidate)
 
 Built on the final pair: SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata
-[3,1]) and UX 1.0.0 (`df982b7`). No tag exists yet: the client's GUI gate, the
+[3,1]) and UX 1.0.0 (`15eb6e0`). No tag exists yet: the client's GUI gate, the
 stack on a Cortex-M7, serial on the NUCLEO and green CI come first.
 
 - **On the frozen APIs.** The SDK's and the UX's public APIs are frozen at 1.0.0
