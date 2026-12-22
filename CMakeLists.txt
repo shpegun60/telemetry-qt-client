@@ -53,28 +53,10 @@ list(REMOVE_DUPLICATES QML_IMPORT_PATH)
 set(QML_IMPORT_PATH "${QML_IMPORT_PATH}" CACHE STRING
     "Additional QML import paths for Qt Creator" FORCE)
 
-# Keep library targets out of the application's target list while preserving
-# any useful subfolders declared by the dependencies themselves.
-function(telemetry_client_group_targets directory folder)
-    get_property(_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
-    foreach(_target IN LISTS _targets)
-        get_target_property(_existing_folder "${_target}" FOLDER)
-        if(_existing_folder AND NOT _existing_folder MATCHES "^${folder}(/|$)")
-            set_property(TARGET "${_target}" PROPERTY FOLDER "${folder}/${_existing_folder}")
-        elseif(NOT _existing_folder)
-            set_property(TARGET "${_target}" PROPERTY FOLDER "${folder}")
-        endif()
-    endforeach()
-    get_property(_children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
-    foreach(_child IN LISTS _children)
-        telemetry_client_group_targets("${_child}" "${folder}")
-    endforeach()
-endfunction()
-telemetry_client_group_targets("${telemetrysdk_BINARY_DIR}" "Dependencies/SDK")
-telemetry_client_group_targets("${telemetryux_BINARY_DIR}" "Dependencies/UX")
-telemetry_client_group_targets("${kddockwidgets_BINARY_DIR}" "Dependencies/KDDockWidgets")
-
 qt_standard_project_setup(REQUIRES 6.12)
+# Qt files the generated sources under "Source Files/Generated"; without this
+# every target would get a "Source Files" node in Qt Creator for them alone.
+set_property(GLOBAL PROPERTY AUTOGEN_SOURCE_GROUP "Generated")
 # The program, its checks and the windowless device land side by side.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 

@@ -39,6 +39,11 @@ target_link_libraries(telemetry-qt-client-checks PRIVATE
     Qt6::QmlPrivate)
 qt_import_qml_plugins(telemetry-qt-client-checks)
 
+# The checks' QML scenes, each a resource of the programs that load it.
+set(history_content_fixture history/HistoryContentFixture.qml)
+set(history_multi_fixture history/MultiHistoryWindowFixture.qml)
+set(details_ui_fixture details/DetailsWindowFixture.qml)
+
 # Storage checks have their own QtCore event loop and no window/device.
 qt_add_executable(telemetry-project-state-checks ProjectStateCheck.cpp
     ../app/ProjectState.cpp ../app/ProjectState.hpp
@@ -124,7 +129,11 @@ qt_add_executable(telemetry-history-content-checks
     HistoryContentCheck.cpp MultiHistoryFixture.hpp
     NativeWarnings.hpp)
 qt_add_resources(telemetry-history-content-checks history-content-fixture
-    PREFIX "/" BASE history FILES history/HistoryContentFixture.qml)
+    PREFIX "/" BASE history FILES ${history_content_fixture}
+    OUTPUT_TARGETS history_content_fixture_helpers)
+if(history_content_fixture_helpers)
+    set_target_properties(${history_content_fixture_helpers} PROPERTIES FOLDER "Generated")
+endif()
 target_link_libraries(telemetry-history-content-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
@@ -139,7 +148,11 @@ add_test(NAME history-content COMMAND telemetry-history-content-checks
 qt_add_executable(telemetry-history-multi-checks
     MultiHistoryWindowCheck.cpp MultiHistoryFixture.hpp NativeWarnings.hpp)
 qt_add_resources(telemetry-history-multi-checks history-multi-fixture
-    PREFIX "/" BASE history FILES history/MultiHistoryWindowFixture.qml)
+    PREFIX "/" BASE history FILES ${history_multi_fixture}
+    OUTPUT_TARGETS history_multi_fixture_helpers)
+if(history_multi_fixture_helpers)
+    set_target_properties(${history_multi_fixture_helpers} PROPERTIES FOLDER "Generated")
+endif()
 target_link_libraries(telemetry-history-multi-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
@@ -152,7 +165,11 @@ add_test(NAME history-multi COMMAND telemetry-history-multi-checks
 # actual control style, including compact and horizontally scrolled layouts.
 qt_add_executable(telemetry-details-ui-checks DetailsUiCheck.cpp NativeWarnings.hpp)
 qt_add_resources(telemetry-details-ui-checks details-ui-fixture
-    PREFIX "/" BASE details FILES details/DetailsWindowFixture.qml)
+    PREFIX "/" BASE details FILES ${details_ui_fixture}
+    OUTPUT_TARGETS details_ui_fixture_helpers)
+if(details_ui_fixture_helpers)
+    set_target_properties(${details_ui_fixture_helpers} PROPERTIES FOLDER "Generated")
+endif()
 target_link_libraries(telemetry-details-ui-checks PRIVATE
     telemetry_qt_client_app
     telemetry_demo_device
@@ -165,26 +182,15 @@ add_test(NAME details-ui COMMAND telemetry-details-ui-checks
 # RecordedTraces and window. A measurement, not a check: not in CTest or run_all.
 qt_add_executable(telemetry-history-measure HistoryMeasure.cpp)
 qt_add_resources(telemetry-history-measure history-measure-fixture
-    PREFIX "/" BASE history FILES history/MultiHistoryWindowFixture.qml)
+    PREFIX "/" BASE history FILES ${history_multi_fixture}
+    OUTPUT_TARGETS history_measure_fixture_helpers)
+if(history_measure_fixture_helpers)
+    set_target_properties(${history_measure_fixture_helpers} PROPERTIES FOLDER "Generated")
+endif()
 target_link_libraries(telemetry-history-measure PRIVATE
     telemetry_qt_client_app
     Qt6::Sql)
 qt_import_qml_plugins(telemetry-history-measure)
-set_target_properties(telemetry-history-measure PROPERTIES FOLDER "Measurements")
-
-set_target_properties(
-    telemetry-qt-client-checks
-    telemetry-project-state-checks
-    telemetry-project-migration-checks
-    telemetry-project-import-checks
-    telemetry-project-copy-checks
-    telemetry-watch-recording-checks
-    telemetry-native-warnings-checks
-    telemetry-recorded-traces-checks
-    telemetry-history-content-checks
-    telemetry-history-multi-checks
-    telemetry-details-ui-checks
-    PROPERTIES FOLDER "Checks")
 
 # Which models of the emulated device list /telemetry/modbus.bin: Basic its map,
 # Rich and Large none (a map not declared has no file). A real localhost device
@@ -204,3 +210,25 @@ target_link_libraries(telemetry-demo-thread-checks PRIVATE
     telemetry_demo_device
     Qt6::Core)
 add_test(NAME demo-thread COMMAND telemetry-demo-thread-checks)
+
+# Qt Creator shows the files as they lie on the disk: every target of this
+# directory by its own sources. Sources of ../app belong to app/ and the
+# generated ones to the build.
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
+    ${history_content_fixture} ${history_multi_fixture} ${details_ui_fixture})
+get_property(client_check_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(target IN LISTS client_check_targets)
+    get_target_property(sources ${target} SOURCES)
+    set(own_sources)
+    foreach(source IN LISTS sources)
+        cmake_path(ABSOLUTE_PATH source BASE_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            NORMALIZE OUTPUT_VARIABLE path)
+        cmake_path(IS_PREFIX CMAKE_CURRENT_SOURCE_DIR "${path}" inside)
+        if(inside)
+            list(APPEND own_sources "${path}")
+        endif()
+    endforeach()
+    if(own_sources)
+        source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${own_sources})
+    endif()
+endforeach()
