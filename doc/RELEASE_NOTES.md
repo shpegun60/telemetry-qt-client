@@ -1,5 +1,32 @@
 # Release notes
 
+## After 1.1.0 (December 2026)
+
+On SDK 1.0.1 (`9a8887b`) and UX 1.1.0; what changed for a host is in the UX's MIGRATION.md.
+
+- **Units and ranges in sight.** In Details and in the Batch the unit stands beside every value,
+  read or not, and a Range column says what the device declares (`0 to 300`, `≥ 5`). A Batch row
+  reads `value=2.5 V  factor=1.2 V/V`. *Copy value* in a row's menu gives the bare number.
+- **Details holds still.** A Field shows the same table before and after its first read, a dash where
+  a value will stand. A picked Field is read once by itself; nothing is written or executed by
+  itself. A value once read stays, muted and with its time, when a later read fails or something may
+  have changed it.
+- **Refused is not failed.** Done, refused, failed and unknown are four outcomes with one set of
+  words, in Details and in the Batch.
+- **A Batch that stopped says where.** What was refused, what was not sent; *Execute items* sends only
+  what was never sent, and *Execute again from item* asks first when something there may have run.
+- **Columns are sized by their lines.** A line stands between every two titles; drag it, Esc puts the
+  widths back, a double click fits.
+- **The Viewer.** Text is selected as in an editor. The Modbus map keeps its address columns in sight,
+  its rows are selected and copied, and it has Find, a filter by table and access and *Go to address*.
+  The Descriptor shows all that is declared, in columns. A row of either leads to Details, the Device
+  tree, the Watchlist or the Plot.
+- **The Plot glides** while it follows, instead of stepping with every reading. *Move smoothly* in its
+  menu turns that off and gives the processor time back.
+- Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
+  showed its values twice; a draft that was not written could pass for the device's value; a click on a
+  dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
+
 ## 1.1.0 (22 December 2026)
 
 Built on SDK 1.0.0 (`d0722a1`, API frozen, descriptor metadata [3,1]) and
