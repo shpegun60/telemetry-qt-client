@@ -35,7 +35,8 @@ through properties:
 
 The list is `app/connection/Methods.cpp`: a plain function that builds the methods in
 order at start. A method that needs an extra Qt module (Serial Port, Serial Bus)
-sits under its own CMake option, so a kit without the module still builds.
+sits under its own CMake option, so a kit without the module still builds: the
+Serial method under `TELEMETRY_CLIENT_SERIAL`, on by default.
 
 Why a list and not self-registering objects: a linker drops object files of a
 static library that nothing references, so a method could silently vanish
@@ -52,6 +53,36 @@ its address. Its `deviceWindow` is the settings window that chooses its model
 asks for `reopenRequested()`, so the device starts again serving it and the
 program reads the new descriptor.
 
+**Serial** (`app/connection/serial/`) is the third. Its settings are `port` and
+`baud`; stored ones of a wrong kind are refused in words, never converted. On
+Windows `com6` and `COM6` are one target; on Linux a path keeps its case.
+
+| Part | What it does |
+| --- | --- |
+| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate |
+| `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
+| `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
+| `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |
+| `LineFramer` | The SDK's COBS framer, with the two rules of a line below |
+| `PortWords` | Every sentence, in one place |
+
+The SDK's own `SerialTransport` opens the port on the caller's thread and reports a
+failure as Qt's text, so the method does not use it.
+
+**A line keeps no connections apart.** TCP gives each connection a stream; a serial
+line only goes on. Two things follow, both in `LineFramer`:
+
+- After a break the device may still be sending values it was asked to push. Until
+  the first answer of a new connection, frames of the Encoded protocol belong to the
+  old one and are dropped.
+- The SDK's device server takes a list of files from the start (LIST, cursor 0) for a
+  new connection and drops the session it has; it is the only sign a line gives. The
+  Files panel sends the same request on every refresh, which ended the connection it
+  ran on. So a later list is asked for from the second file on, and the first file,
+  known from the connection's own list, is put back before the reply. A device whose
+  first file changes while connected would show the old name until it reconnects; the
+  SDK's devices keep their protocol files first. The sign itself belongs to the SDK.
+
 **An interrupted request.** When a connection ends with a request in flight, the
 session may connect again only to the same device, to settle that request's
 outcome. The window then names that device, offers *Reconnect* in the chip and on
@@ -62,11 +93,12 @@ window says so. Two questions for the SDK follow from it (steps below).
 
 ### In the SDK: `Link` and `Framer`
 
-Today the SDK has `TcpTransport` and `SerialTransport`, each with its own copy of
+The SDK has them since its steps 2 and 3; this is the review that proposed them.
+Then the SDK had `TcpTransport` and `SerialTransport`, each with its own copy of
 the same exchange logic (staging, one outstanding exchange, the request-identity
-check, the timeouts, Descriptor discovery), and `ConnectionSession` holds a
-`TcpTransport` by its concrete type and connects only with
-`connectTcpReference(host, port)`. The architecture review proposes:
+check, the timeouts, Descriptor discovery), and `ConnectionSession` held a
+`TcpTransport` by its concrete type and connected only with
+`connectTcpReference(host, port)`. The architecture review proposed:
 
 - **`Link`** (Qt): one subclass per medium — TCP, UART, UDP, and later anything
   else. `open()` (asynchronous; the subclass holds its own settings), `close()`,
@@ -160,8 +192,9 @@ method appears everywhere by itself.
   think of as one thing gets its own row ("Modbus TCP").
 - **Fields:** TCP has Host (pasting `host:port` fills both) and Port (5577).
   Serial has Port (the detected ports with their description, editable) and Baud
-  rate (115200), with "8 data bits, no parity, 1 stop bit, no flow control" shown
-  read-only because the other end must match. The emulated device has none.
+  rate (115,200), with "8 data bits, no parity, 1 stop bit, no flow control" shown
+  read-only because the other end must match. The only USB port present is filled in
+  once, never over what the user typed. The emulated device has none.
 - **First launch:** the emulated device is selected; after that, the last
   successful connection.
 - **While connected:** Connect becomes Disconnect, the selector is disabled but
@@ -176,8 +209,9 @@ method appears everywhere by itself.
   header panel on that method.
 - **Errors** worded by kind, not by the library's text: "Nothing at
   10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
-  goes into the tooltip and the Log. This needs error kinds from the session; until
-  then the library's text is shown.
+  goes into the tooltip and the Log. Serial words its own, the port's name first,
+  because the header's chip shows only the start of a failure. TCP needs error kinds
+  from the session; until then the library's text is shown.
 - **While connecting** over a slow link, the header says how much of the device's
   description is in ("Connecting… 40 %") and the start card the same in KiB, once an
   attempt has taken a second.
@@ -256,7 +290,7 @@ the three new Qt headers join the list that portable modules must not contain.
   Qt 6.12 floor `QChronoTimer` is available, and moving to it is a modernization
   step, not a requirement.
 
-**Serial later.** The code shows five differences, and the serial step adds
+**Serial, as it was planned.** The code showed five differences, and the serial step adds
 `Link::transferTimeMs()`, a "ReadMany required" discovery and a COBS framer:
 - the COBS endpoint fuses port and framing;
 - a 5 ms service timer;
@@ -300,8 +334,8 @@ change, and what the serial error texts become.
 | 1 | program | `ConnectionMethod`, the TCP and emulated-device methods, the method list; the selector, its panel, the start card and Recent built from it; the Device menu's method window |
 | 2 | SDK | `Link`, `Framer`, `LinkTransport`; `TcpTransport` rebuilt from them with no change in behaviour |
 | 3 | SDK | Discovery and the ReadMany/Batch capabilities on the transport base; `ConnectionSession::connect(transport)`; recovery by `peer()` |
-| 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing |
-| 5 | program | Error kinds and their wording, per method |
+| 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing. Done; the method has a link and a transport of its own, as above |
+| 5 | program | Error kinds and their wording, per method. Done for Serial |
 | 6 | SDK + program | COBS over TCP; then UDP, with a test relay that drops, reorders, duplicates and delays datagrams |
 | 7 | SDK | Giving up a recovery on purpose (`abandonRecovery()`), logged, for a device that will not come back; and whether a *read* interrupted in flight needs recovery at all, since it changed nothing (today any request handed off does) |
 | — | — | Modbus after the question above is answered |

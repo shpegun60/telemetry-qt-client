@@ -36,8 +36,22 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
 
 option(TELEMETRY_CLIENT_EMULATED_DEVICE
     "Build the emulated device into the client (it appears in the device list)" ON)
+option(TELEMETRY_CLIENT_SERIAL
+    "Build the Serial connection method (needs Qt Serial Port)" ON)
 option(TELEMETRY_CLIENT_BUILD_CHECKS
     "Build the client's checks and the windowless emulated device they use" OFF)
+
+if(TELEMETRY_CLIENT_SERIAL)
+    # Said here and in words: the library's own search would name a CMake file.
+    find_package(Qt6 6.12 QUIET OPTIONAL_COMPONENTS SerialPort)
+    if(NOT TARGET Qt6::SerialPort)
+        message(FATAL_ERROR
+            "Qt Serial Port is not installed for this Qt ${Qt6_VERSION} kit (${Qt6_DIR}).\n"
+            "The client connects to a device on a serial port with it. Either\n"
+            "  - add it: in the Qt Maintenance Tool, Additional Libraries > Qt Serial Port of the same Qt version, or\n"
+            "  - build without it: -DTELEMETRY_CLIENT_SERIAL=OFF")
+    endif()
+endif()
 
 # A build directory too long for Windows stops here, before any download.
 include(cmake/BuildPathLength.cmake)

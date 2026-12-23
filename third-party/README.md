@@ -7,7 +7,7 @@ These directories are Git submodules, not generated build output:
 | `telemetry-sdk/` | Headless model, protocol, clients, transports and Qt connection session |
 | `telemetry-ux/` | Reusable Qt Quick presentation components |
 | `KDDockWidgets/` | The application's docking workspace |
-| `COBS/` | Framing for the SDK's optional Serial transport |
+| `COBS/` | Framing on a serial line, for the SDK's serial profile and the client's Serial method |
 
 The client records each exact library revision as a Git submodule entry. SDK
 and UX remain separate repositories and reusable libraries. They do not become
@@ -19,10 +19,10 @@ respective sources.
 Open the client's root `CMakeLists.txt` in Qt Creator and select its Qt 6.12 kit.
 CMake initializes missing required submodules using Git. This first preparation
 needs Git and network access. Existing library checkouts are never reset or
-checked out by CMake. The current TCP/emulated-device client does not initialize
-or compile COBS; it is available for optional Serial development.
+checked out by CMake. A client configured with `-DTELEMETRY_CLIENT_SERIAL=OFF`
+neither initializes nor compiles COBS.
 
-To prepare everything explicitly, including optional COBS, before opening the IDE:
+To prepare everything explicitly before opening the IDE:
 
 ```sh
 git clone --recurse-submodules https://github.com/shpegun60/telemetry-qt-client.git
@@ -55,7 +55,7 @@ than a second copy of its source files.
 For an already existing checkout elsewhere, CMake also accepts explicit
 `FETCHCONTENT_SOURCE_DIR_TELEMETRYSDK`, `FETCHCONTENT_SOURCE_DIR_TELEMETRYUX` and
 `FETCHCONTENT_SOURCE_DIR_KDDOCKWIDGETS` paths. These overrides leave the recorded
-submodules untouched. `COBS_ROOT` supplies an explicit optional Serial framing
+submodules untouched. `COBS_ROOT` supplies an explicit COBS
 checkout. Source archives without Git metadata require these source overrides.
 
 Object files, generated QML metadata and executables remain in the selected

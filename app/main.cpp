@@ -5,6 +5,9 @@
 #include <QtCore/QCommandLineParser>
 #include <QtCore/QStandardPaths>
 #include <QtGui/QGuiApplication>
+#ifdef TELEMETRY_CLIENT_SERIAL
+#include <integration/qt/SerialTransport.hpp>
+#endif
 #include <cstdio>
 
 int main(int argc, char** argv)
@@ -28,6 +31,13 @@ int main(int argc, char** argv)
     const QCommandLineOption projectOption(QStringLiteral("project"),
         QStringLiteral("Open this project: its .tproj file, or the folder that holds it"), QStringLiteral("project"));
     arguments.addOptions({hostOption, portOption, connectOption, layoutOption, projectOption});
+#ifdef TELEMETRY_CLIENT_SERIAL
+    const QCommandLineOption serialOption(QStringLiteral("serial"), QStringLiteral("Select a device on this serial port"),
+                                          QStringLiteral("name"));
+    const QCommandLineOption baudOption(QStringLiteral("baud"), QStringLiteral("Its baud rate (default 115200)"),
+                                        QStringLiteral("rate"), QStringLiteral("115200"));
+    arguments.addOptions({serialOption, baudOption});
+#endif
     // A double-clicked .tproj arrives as the one argument: a window per project.
     arguments.addPositionalArgument(QStringLiteral("project"),
         QStringLiteral("Open this project: its .tproj file, or the folder that holds it"), QStringLiteral("[project]"));
@@ -43,15 +53,36 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "Port must be between 1 and 65535\n");
         return 2;
     }
+#ifdef TELEMETRY_CLIENT_SERIAL
+    using Serial = telemetry::integration::qt::SerialTransport;
+    bool baudOk = false;
+    const auto baud = arguments.value(baudOption).toUInt(&baudOk);
+    if (!baudOk || baud < Serial::minBaudRate() || baud > Serial::maxBaudRate()) {
+        std::fprintf(stderr, "Baud rate must be between %u and %u\n", unsigned(Serial::minBaudRate()),
+                     unsigned(Serial::maxBaudRate()));
+        return 2;
+    }
+    if (arguments.isSet(hostOption) && arguments.isSet(serialOption)) {
+        std::fprintf(stderr, "Give one device: --host or --serial\n");
+        return 2;
+    }
+#endif
 
     telemetry_client::prepareApplication();
     telemetry_client::Options options;
-    // Without --host the window selects the last successful connection.
+    // Without a device here the window selects the last successful connection.
     if (arguments.isSet(hostOption)) {
         options.startMethod = QStringLiteral("tcp");
         options.startSettings = {{QStringLiteral("host"), arguments.value(hostOption).trimmed()},
                                  {QStringLiteral("port"), int(port)}};
     }
+#ifdef TELEMETRY_CLIENT_SERIAL
+    if (arguments.isSet(serialOption)) {
+        options.startMethod = QStringLiteral("serial");
+        options.startSettings = {{QStringLiteral("port"), arguments.value(serialOption).trimmed()},
+                                 {QStringLiteral("baud"), int(baud)}};
+    }
+#endif
     options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
     options.project = positional.isEmpty() ? arguments.value(projectOption) : positional.first();

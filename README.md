@@ -20,8 +20,9 @@ The current release is 1.1.0; what it holds and what it leaves for later is in t
    matching **MinGW 15.1.0 64-bit** compiler, **CMake** and **Ninja** from the Qt
    installer. Include **Qt Quick 3D**, **Qt Shader Tools**,
    **Qt Quick Timeline**, **Qt Task Tree** (used by Qt's bundled QML asset
-   tooling), and **Qt SQL with the SQLite driver**. Install Git and
-   make it available to Qt Creator. The first configuration needs internet access.
+   tooling), **Qt Serial Port** (for a device on a serial port) and **Qt SQL with
+   the SQLite driver**. Install Git and make it available to Qt Creator. The first
+   configuration needs internet access.
 2. In Qt Creator, **Open Project** → this folder's root `CMakeLists.txt`.
    Select the installed **Qt 6.12 MinGW kit** and its **Debug** configuration.
    Before configuring, check **Projects → Build & Run**: Qt version **6.12**,
@@ -43,7 +44,7 @@ The current release is 1.1.0; what it holds and what it leaves for later is in t
 3. Configure and build, then choose **`telemetry-qt-client`** as the Run
    configuration and press **Run**. The regular Debug and Release builds leave
    check executables off. Only this client checkout is needed: CMake fetches
-   pinned SDK, UX and KDDockWidgets submodules in `third-party/` if missing.
+   pinned SDK, UX, KDDockWidgets and COBS submodules in `third-party/` if missing.
    The SDK and UX remain independent libraries; no sibling checkout, Python,
    Node.js or separate code-generation step is needed to build the program.
 
@@ -53,8 +54,10 @@ The current release is 1.1.0; what it holds and what it leaves for later is in t
    replace them. There is no need to delete the old build to start a fresh one.
 4. Press **Connect**: on first launch the header has **Emulated device**
    selected, a device built into the program, so there is nothing else to start.
-   For a real device, click the selector beside Connect, choose **TCP** and enter
-   its host and port (pasting `host:port` fills both).
+   For a real device, click the selector beside Connect. On the network choose
+   **TCP** and enter its host and port (pasting `host:port` fills both). On a cable
+   choose **Serial**, its port and its baud rate; see
+   [A device on a serial port](#a-device-on-a-serial-port).
 5. In the **Device tree**, right-click a Field and choose **Watch** (or a group and
    **Watch this group**); **Ctrl+K** finds an endpoint by name. **Start polling**,
    or **F5** to read once. These window actions first require a project and save
@@ -70,12 +73,33 @@ The current release is 1.1.0; what it holds and what it leaves for later is in t
 **Disconnect** closes the connection; for the emulated device it also closes the
 device.
 
+### A device on a serial port
+
+- **Port:** the list shows the ports present now with their descriptions, USB ones
+  first; an ST-LINK is "STMicroelectronics STLink Virtual COM Port". It is looked
+  up again each time it opens. A port that is not there yet can be typed: `COM6`,
+  `/dev/ttyACM0`. The only USB port present is filled in; nothing connects by
+  itself.
+- **Baud rate:** 115,200 unless the device says otherwise; the list has the usual
+  rates, and any from 1,200 to 4,000,000 can be typed. The other end must have the
+  same rate and 8 data bits, no parity, 1 stop bit, no flow control.
+- **On Linux** a port usually belongs to the group `dialout`. The program says so
+  when you may not open it: `sudo usermod -aG dialout $USER`, then log out and in.
+- **What a line can carry:** 115,200 baud is about 11 KB a second. The header shows
+  how much of the device's description is read while it connects, the Watchlist's
+  status the pace it reaches when that is slower than asked, and Transfers the rate
+  and the time left. A higher baud rate, when the device offers one, helps all three.
+- A pulled cable, a port another program holds and a device that does not answer
+  are each said in words. **Reconnect** works once the cable is back.
+- From the command line: `telemetry-qt-client --serial COM6`, with `--baud 921600`
+  for another rate. Like `--host`, it selects the device; `--connect` connects too.
+
 ## The window
 
 - **Header:** the selector, which shows where the program connects
-  ("Emulated device", "TCP · 192.168.1.10:5577") and opens a panel with
-  **Recent** connections and **New connection**: the connection methods with each
-  one's own settings; one **Connect** button, **Cancel** while connecting,
+  ("Emulated device", "TCP · 192.168.1.10:5577", "Serial · COM6 at 115,200 baud")
+  and opens a panel with **Recent** connections and **New connection**: the
+  connection methods with each one's own settings; one **Connect** button, **Cancel** while connecting,
   **Disconnect** while connected; the connection state (an error says why, with
   **Retry**), a polling indicator with **Stop**, and the **Read-only** /
   **Changes allowed** switch: writes, Commands and Services stay off until you
@@ -221,14 +245,14 @@ One CMake project, in subdirectories:
 | `app/project/` | The `.tproj` project: New, Open, conversion, import, Save as, recent projects, and their dialogs |
 | `app/files/` | The Files dock, the project's files, write back to the device, transfers |
 | `app/recording/` | Recording to the project, and the Trend that reads it |
-| `app/connection/` | The connection panel, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `emulated/`) with its class and its QML |
+| `app/connection/` | The connection panel, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `serial/`, `emulated/`) with its class and its QML |
 | `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
 | `app/watch/` | The Watchlist, the Plots, the polling chip, the range warning |
 | `app/diagnostics/` | Log, Problems and the status bar's counts |
 | `app/TelemetryControls/` | The program's own controls, the QML module of that name |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device. The C++ checks and QML fixtures lie in directories by the same topics |
-| `third-party/` | Permanent, versioned SDK, UX, KDDockWidgets and optional COBS source checkouts; see [dependency development](third-party/README.md) |
+| `third-party/` | Permanent, versioned SDK, UX, KDDockWidgets and COBS source checkouts; see [dependency development](third-party/README.md) |
 | `cmake/` | The libraries (`TelemetryDeps.cmake`), the docking (`KDDockWidgets.cmake`) and the Windows build-path check (`BuildPathLength.cmake`) |
 | `doc/` | Documents for use, designs in force and records; [doc/README.md](doc/README.md) lists them |
 
@@ -263,13 +287,16 @@ Options:
 
 - `TELEMETRY_CLIENT_EMULATED_DEVICE` (ON) — build the emulated device in. OFF
   leaves no device code in the program, and the device list has no entry for it.
+- `TELEMETRY_CLIENT_SERIAL` (ON) — the Serial connection method. It needs the
+  kit's Qt Serial Port module; without that module configuring stops and says so.
+  OFF leaves the method and the module out, and the device list has no entry for it.
 - `TELEMETRY_CLIENT_BUILD_CHECKS` (OFF) — the checks and the windowless device;
   enable it in a separate verification build.
 - `FETCHCONTENT_SOURCE_DIR_TELEMETRYSDK`, `FETCHCONTENT_SOURCE_DIR_TELEMETRYUX` —
   use different explicit local checkouts instead of the submodules.
 - `FETCHCONTENT_SOURCE_DIR_KDDOCKWIDGETS` — a local KDDockWidgets source.
-- `COBS_ROOT` — an explicit COBS checkout for the SDK's optional Serial component.
-  The current TCP/emulated-device client does not build Serial or require COBS.
+- `COBS_ROOT` — an explicit COBS checkout, the framing on a serial line, instead of
+  the submodule. Not used with `TELEMETRY_CLIENT_SERIAL=OFF`.
 
 The default Creator workflow uses the installed kit. There is no automatically
 imported preset that requires a compiler in the system `PATH` before selecting

@@ -11,10 +11,14 @@ include("${CMAKE_CURRENT_LIST_DIR}/ThirdParty.cmake")
 # cache (set by the user) is kept.
 set(TELEMETRY_COMPONENTS "qt_connection;qt_device_server;resource_adapter;modbus_server" CACHE STRING
     "telemetry-sdk components: the Qt session, the TCP port and profile the emulated device is served through, its files, its Modbus map")
-# A build directory configured before the emulated device served its identity
-# file has the shorter list cached: add what the program itself needs, once,
-# keeping whatever else the user listed.
-foreach(_needed qt_connection qt_device_server resource_adapter modbus_server)
+# A build directory configured by an earlier client has the shorter list
+# cached: add what the program itself needs, once, keeping whatever else the
+# user listed.
+set(_client_components qt_connection qt_device_server resource_adapter modbus_server)
+if(TELEMETRY_CLIENT_SERIAL)
+    list(APPEND _client_components qt_serial_transport)
+endif()
+foreach(_needed IN LISTS _client_components)
     if(NOT _needed IN_LIST TELEMETRY_COMPONENTS)
         list(APPEND TELEMETRY_COMPONENTS ${_needed})
         set(TELEMETRY_COMPONENTS "${TELEMETRY_COMPONENTS}" CACHE STRING
@@ -26,8 +30,9 @@ set(TELEMETRY_UX_BUILD_CONFIGURATOR ON CACHE BOOL "telemetry-ux: the panels")
 set(TELEMETRY_UX_BUILD_QT_CONNECTION ON CACHE BOOL "telemetry-ux: the session binding")
 set(TELEMETRY_UX_BUILD_RECORDING ON CACHE BOOL "telemetry-ux: recordings")
 
-# Serial is optional. TCP builds do not initialize or compile COBS. An explicit
-# COBS_ROOT retains precedence over the client's qualified submodule.
+# The serial transport frames with COBS; a build without it
+# (TELEMETRY_CLIENT_SERIAL=OFF) neither initializes nor compiles COBS. An
+# explicit COBS_ROOT retains precedence over the client's qualified submodule.
 if(qt_serial_transport IN_LIST TELEMETRY_COMPONENTS)
     if(NOT DEFINED COBS_ROOT OR "${COBS_ROOT}" STREQUAL "")
         telemetry_client_dependency_source(_cobs_source third-party/COBS "" "")
