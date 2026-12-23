@@ -91,6 +91,9 @@ device.
   and the time left. A higher baud rate, when the device offers one, helps all three.
 - A pulled cable, a port another program holds and a device that does not answer
   are each said in words. **Reconnect** works once the cable is back.
+- **A board to try it with:** the SDK's
+  [NUCLEO-H7S3L8 example](https://github.com/shpegun60/telemetry-sdk/tree/main/examples/nucleo_h7s3l8/my_device)
+  has one file for your own values, and `FlashMyDevice.bat` builds and writes it.
 - From the command line: `telemetry-qt-client --serial COM6`, with `--baud 921600`
   for another rate. Like `--host`, it selects the device; `--connect` connects too.
 

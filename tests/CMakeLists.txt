@@ -230,6 +230,7 @@ if(TELEMETRY_CLIENT_SERIAL)
         serial/FormCheck.cpp
         serial/SessionCheck.cpp
         serial/SlowLinkCheck.cpp
+        serial/BoardCheck.cpp
         NativeWarnings.hpp)
     if(LINUX)
         target_sources(telemetry-serial-checks PRIVATE serial/PseudoTerminalCheck.cpp)

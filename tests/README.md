@@ -270,8 +270,8 @@ screen-reader behaviour or physical transport timing.
 
 ## A device on a serial port: `telemetry-serial-checks`
 
-No port of the computer is opened: `SerialMethod::setSystem()` takes a bench of
-ports (`serial/SerialBench.hpp`) that are plugged in and pulled out, taken, forbidden
+No port of the computer is opened, but for `board`: `SerialMethod::setSystem()` takes
+a bench of ports (`serial/SerialBench.hpp`) that are plugged in and pulled out, taken, forbidden
 or slow to open. Behind one is the emulated device as a board's firmware serves it:
 whole COBS frames, the SDK's profile files, and a new session at each list of files
 from the start. `serial/SerialLine.hpp` holds every byte as long as the baud rate
@@ -294,10 +294,26 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
   card, the Watchlist, the Plot and Transfers say of the pace is compared with the
   pace measured.
 - `pty` (Linux): `PortSystem::computer()` over a pseudo-terminal.
+- `board`: a real board, only when its port is named; not part of the full run. It
+  needs a NUCLEO-H7S3L8 with the SDK's `examples/nucleo_h7s3l8/my_device` as it is
+  in the repository:
+
+  ```bat
+  telemetry-serial-checks board --port COM6 --pictures C:\pictures
+  ```
+
+  The thermometer, the setting taken inside its range and refused outside it, the
+  Command, the Watchlist, the files listed again and one read, a Batch, the port lost
+  and opened again five times, another baud rate. With a build made by
+  `FlashMyDevice.bat -SlowSetterMs 1000` it also loses the port in the middle of a
+  write: the board carries it out once, and the client neither says it is done nor
+  sends it again. `--watch 600` keeps the Watchlist reading for ten minutes. Settings
+  are put back at the end. The port is lost by closing it, so the board keeps its
+  power; pulling the ST-LINK cable restarts it.
 
 `--pictures <folder>` saves the window on the way. The program draws offscreen by
 itself, however it is started; `-platform windows` or `-platform xcb` shows the
-windows. A real board, its driver and a real cable are not covered here.
+windows. The full run covers no real board, driver or cable.
 
 ## Pushes from the device: `check_push.py`
 

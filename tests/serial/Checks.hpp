@@ -52,6 +52,8 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes);
 // What checkSession left in its folder, by the program started again.
 void checkReopened(Tally& check, const QString& home);
 bool checkSlowLink(Tally& check, const QString& pictures);
+// A real board on a port of this computer: only when the port is named.
+bool checkBoard(Tally& check, const QString& port, int baud, int watchSeconds, const QString& pictures);
 #ifdef Q_OS_LINUX
 void checkPseudoTerminal(Tally& check);
 #endif

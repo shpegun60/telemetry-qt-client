@@ -1,6 +1,7 @@
 // Checks of the Serial method against ports inside this process: no port of the
-// computer is opened. Without an argument every part runs. Its windows are
-// drawn offscreen unless QT_QPA_PLATFORM or -platform says otherwise. MIT.
+// computer is opened, except by the part "board" on the port given to it.
+// Without an argument every other part runs. Its windows are drawn offscreen
+// unless QT_QPA_PLATFORM or -platform says otherwise. MIT.
 #include "Checks.hpp"
 #include "App.hpp"
 #include "NativeWarnings.hpp"
@@ -26,8 +27,11 @@ int main(int argc, char** argv)
     checks::NativeWarnings warnings;
     std::printf("platform: %s\n", qPrintable(QGuiApplication::platformName()));
     QCommandLineParser arguments;
-    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, link, form, session, pushes, slow or pty"));
+    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, link, form, session, pushes, slow, pty or board"));
     arguments.addOption({QStringLiteral("pictures"), QStringLiteral("Save pictures of the window here."), QStringLiteral("folder")});
+    arguments.addOption({QStringLiteral("port"), QStringLiteral("The part board: the port the board is on."), QStringLiteral("name")});
+    arguments.addOption({QStringLiteral("baud"), QStringLiteral("The part board: its baud rate, 115200 unless said."), QStringLiteral("rate"), QStringLiteral("115200")});
+    arguments.addOption({QStringLiteral("watch"), QStringLiteral("The part board: how long the Watchlist reads, 5 unless said."), QStringLiteral("seconds"), QStringLiteral("5")});
     // The program started again by the session part.
     QCommandLineOption homeOption(QStringLiteral("home"), QStringLiteral("The folder an earlier session left."), QStringLiteral("folder"));
     homeOption.setFlags(QCommandLineOption::HiddenFromHelp);
@@ -59,6 +63,11 @@ int main(int argc, char** argv)
     if (arguments.isSet(homeOption))
         part("reopen", [&] { checks::checkReopened(check, arguments.value(homeOption)); });
     part("slow", [&] { checks::checkSlowLink(check, pictures); });
+    if (parts.contains(QStringLiteral("board")))
+        part("board", [&] {
+            checks::checkBoard(check, arguments.value(QStringLiteral("port")), arguments.value(QStringLiteral("baud")).toInt(),
+                               arguments.value(QStringLiteral("watch")).toInt(), pictures);
+        });
 #ifdef Q_OS_LINUX
     part("pty", [&] { checks::checkPseudoTerminal(check); });
 #endif
