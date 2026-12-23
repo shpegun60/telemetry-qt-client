@@ -2,7 +2,7 @@
 
 ## After 1.1.0 (December 2026)
 
-On SDK 1.0.1 (`9a8887b`) and UX 1.1.0; what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.0.2 (`976e6b0`) and UX 1.1.1; what changed for a host is in the UX's MIGRATION.md.
 
 - **Units and ranges in sight.** In Details and in the Batch the unit stands beside every value,
   read or not, and a Range column says what the device declares (`0 to 300`, `≥ 5`). A Batch row
@@ -26,6 +26,11 @@ On SDK 1.0.1 (`9a8887b`) and UX 1.1.0; what changed for a host is in the UX's MI
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
+- With UX 1.1.1: a float reads as it was meant, `0.2` and not `0.200000003`, alike in every window. A
+  value that is the whole Field has its name in the Batch's item pane and in Details before a read. The
+  Batch's "+" row takes the lines Ctrl+C copies, enums included. In the Modbus map a tooltip says what the
+  part after `#` is, and the row menu has no empty strip. A file longer than the device's receive buffer is
+  written in pieces the device takes; the device says its size when it is built with SDK 1.0.2.
 
 ## 1.1.0 (22 December 2026)
 
