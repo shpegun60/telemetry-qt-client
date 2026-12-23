@@ -8,6 +8,7 @@ import QtQuick.Layouts
 GridLayout {
     id: form
     property var settings: ({})
+    property QtObject method: null
     signal edited(var settings)
     signal submitted()
     function focusFirst() { host.forceActiveFocus() }

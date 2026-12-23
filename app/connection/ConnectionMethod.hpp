@@ -17,8 +17,10 @@ namespace telemetry_client {
 // window can keep, remember and restore them without knowing what they mean.
 //
 // The settings form (`settingsForm`) is a QML item that the window creates with
-// `settings` set, and that provides:
+// `settings` and `method` set, and that provides:
 //   property var settings          the settings it starts from
+//   property QtObject method       this object, for what the form offers beside
+//                                  the settings (the serial ports present)
 //   signal edited(var settings)    the complete settings after each change
 //   signal submitted()             Enter: connect with the current settings
 //   function focusFirst()          put the focus in its first field

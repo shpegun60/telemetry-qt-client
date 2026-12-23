@@ -74,7 +74,7 @@ Basic.Button {
         if (form.length === 0)
             methodForm.source = ""
         else
-            methodForm.setSource(form, { settings: controller.selectedSettings })
+            methodForm.setSource(form, { settings: controller.selectedSettings, method: controller.selectedMethod })
     }
     // Called once the panel is open and its form built.
     function focusPanel() {

@@ -24,7 +24,7 @@ through properties:
 | --- | --- |
 | `id` | Stable identifier, stored with a recent connection; never renamed |
 | `title`, `description` | The method's row in the device list and on the start card ("TCP", "Network address and port") |
-| `settingsForm` | The URL of the method's own QML form; empty for a method with no settings |
+| `settingsForm` | The URL of the method's own QML form; empty for a method with no settings. The form gets the method itself as `method`, for what it offers beside its settings (the serial ports present) |
 | `defaults()` | The settings a new connection starts from; stored settings are laid over them |
 | `problem(settings)` | Empty when the settings can connect, else what is missing, in words; depends on the settings alone |
 | `label(settings)` | The target in the header and in Recent ("192.168.1.10:5577"), compared without regard to case; empty when the title names it, and then not repeated in Recent |
