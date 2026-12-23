@@ -229,6 +229,10 @@ ApplicationWindow {
                 controller: connectionController
                 session: connection
                 panelOpen: selector.panelOpen
+                // A long failure gives way before the buttons after it do.
+                Layout.fillWidth: true
+                Layout.maximumWidth: implicitWidth
+                Layout.minimumWidth: Math.min(implicitWidth, Type.bodyPixels * 12)
                 onDetailsRequested: workspaceActions.problemsAction.trigger()
             }
             PollingChip {

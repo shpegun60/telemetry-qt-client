@@ -23,7 +23,7 @@ Rectangle {
     Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
-    implicitWidth: chipRow.implicitWidth + 20
+    implicitWidth: Math.ceil(chipRow.implicitWidth) + 20
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
     // A dropped connection is an error, as the status bar's count says.
@@ -33,6 +33,7 @@ Rectangle {
     RowLayout {
         id: chipRow
         anchors.centerIn: parent
+        width: parent.width - 20
         spacing: Type.padding
         // Files only carries the warning sign; a dropped connection the error's.
         ToolIcon {
@@ -61,7 +62,8 @@ Rectangle {
             color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.dropped ? Theme.error
                  : chip.controller.failure.length > 0 ? Theme.error : Theme.textSecondary
             elide: Text.ElideRight
-            Layout.maximumWidth: 420
+            Layout.fillWidth: true
+            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), 420)
             textFormat: Text.PlainText
         }
         LinkButton {
@@ -84,7 +86,9 @@ Rectangle {
     ToolTip.visible: chipArea.containsMouse && (chip.session.filesOnly || controller.failure.length > 0 || controller.recoveryPending
                                                 || (chip.session.ready && chip.idText.length > 0))
     ToolTip.text: chip.session.filesOnly ? chip.session.limitationText
-                : controller.recoveryPending ? controller.recoveryExplanation
+                : controller.recoveryPending ? (controller.failure.length > 0
+                                                ? qsTr("%1\n%2").arg(controller.failure).arg(controller.recoveryExplanation)
+                                                : controller.recoveryExplanation)
                 : controller.failure.length > 0 ? controller.failure : chip.idText
     MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
 }
