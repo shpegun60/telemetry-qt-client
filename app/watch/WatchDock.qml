@@ -13,6 +13,12 @@ KDDW.DockWidget {
     function revealPath(path) {
         return watchPanel.revealPath(path)
     }
+    // Values put on the list from a decoded file's row: the panel selects
+    // them and says so on its own line, when it is on the screen.
+    readonly property bool listShown: watchPanel.visible
+    function add(items) {
+        return watchPanel.dropPaths({ from: "device", items: items })
+    }
     uniqueName: "telemetry.watch"
     title: dock.host.views.titleFor("watch")
     Rectangle {

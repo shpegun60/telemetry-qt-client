@@ -148,9 +148,15 @@ void rowGeometry(QQuickItem* tree, const QString& rowName, bool editable,
     const auto contentRect = content->mapRectToItem(row, QRectF(QPointF{}, content->size()));
     CHECK(contentRect.top() >= -.75 && contentRect.bottom() <= row->height() + .75,
           "Name/type/value content stays vertically inside its row");
+    // In a narrow panel Type gives way (DE-2), and the name stands whole.
     const auto typeCell = item(row, QStringLiteral("detailCellType"));
-    CHECK(typeCell && !typeCell->property("text").toString().isEmpty(),
-          "The actual typed row exposes a nonempty Type column");
+    const auto nameCell = item(row, QStringLiteral("detailCellName"));
+    if (tree->width() < 400)
+        CHECK((!typeCell || !typeCell->isVisible()) && nameCell && !nameCell->property("truncated").toBool(),
+              "A narrow typed row gives up its Type column for the whole name");
+    else
+        CHECK(typeCell && typeCell->isVisible() && !typeCell->property("text").toString().isEmpty(),
+              "The actual typed row exposes a nonempty Type column");
     if (editable) {
         // The cell is the editor (BA-4): a value that opens in place.
         const QPointer<QQuickItem> cell = item(row, QStringLiteral("valueCell"));
@@ -352,36 +358,41 @@ int main(int argc, char** argv)
             CHECK(window->setProperty("page", QStringLiteral("details")), "Details returns after the Device tree is hidden");
             CHECK(await([&] { return !connection.busy(); }), "Any accepted preview has drained before foreground Details");
             auto requests = peer.requests();
-            // With changes off a picked Field is not read (with changes allowed
-            // Details reads it once, BA-4): its definition shows.
+            // A picked Field is read once by itself, with changes off too
+            // (DE-1): a read changes nothing.
             provider->setAllowMutations(false);
+            QSignalSpy picked(provider, &ux::DynamicConfiguratorProvider::readFinished);
             const auto config = endpoint(provider->endpoints(), QStringLiteral("Config"));
-            CHECK(config.isValid() && provider->selectEndpoint(config), "Field selection is accepted without a read");
+            CHECK(config.isValid() && provider->selectEndpoint(config), "Field selection is accepted");
+            CHECK(await([&] { return picked.size() == 1 && !provider->busy(); }) && picked.first().first().toBool() &&
+                      peer.requests() == requests + 1,
+                  "A picked Field is read once by itself with changes off");
+            requests = peer.requests();
             for (const int width : {600, 480, 320}) {
                 window->resize(width, 380); QTest::qWait(70);
-                auto* tree = item(panel, QStringLiteral("metadataTree")); expand(tree);
-                std::printf("Details metadata: width=%d rows=%d values=%d definitions=%d rootValid=%d children=%d canFetch=%d type=%s\n",
+                auto* tree = item(panel, QStringLiteral("valueTree")); expand(tree);
+                std::printf("Details picked: width=%d rows=%d values=%d definitions=%d rootValid=%d children=%d canFetch=%d type=%s\n",
                     width, tree->property("rows").toInt(), provider->values()->rowCount(),
                     provider->definitions()->rowCount(), provider->definitionRootIndex().isValid(),
                     provider->definitions()->rowCount(provider->definitions()->index(0, 0, provider->definitionRootIndex())),
                     provider->definitions()->canFetchMore(provider->definitions()->index(0, 0, provider->definitionRootIndex())),
                     qPrintable(provider->selectionInfo().value(QStringLiteral("typeText")).toString()));
                 std::fflush(stdout);
-                CHECK(tree->property("rows").toInt() > 1 && provider->values()->rowCount() == 0,
-                      "Unread Field shows expanded schema children without fake payload");
+                CHECK(tree->property("rows").toInt() > 1 && provider->values()->rowCount() == 1,
+                      "The picked Field shows its members' values, expanded");
                 CHECK(item(panel, QStringLiteral("valueTableHeader")) &&
                       item(panel, QStringLiteral("endpointStatusLine")) &&
-                      item(panel, QStringLiteral("endpointStatusLine"))->property("text").toString() == QStringLiteral("Not read yet"),
-                      "Unread metadata uses the same explicit table header and says Not read yet on its status line");
+                      item(panel, QStringLiteral("endpointStatusLine"))->property("text").toString().startsWith(QStringLiteral("Read")),
+                      "The table of values has its header, and its status line says it was read");
                 CHECK(!item(panel, QStringLiteral("endpointHelp"), {}, false) && !item(panel, QStringLiteral("endpointNote")),
                       "No lone help button and no permanent prose block: the help is in the rows' tooltips");
                 CHECK(!item(panel, QStringLiteral("editButton"), {}, false),
                       "No Edit button: a Field's cells are its editor once it is read");
                 CHECK(tree->property("contentWidth").toDouble() <= tree->width() + .75,
-                      "Metadata never scrolls sideways: its columns narrow instead (family spec A3)");
+                      "The table never scrolls sideways: its columns narrow instead (family spec A3)");
                 CHECK(peer.requests() == requests && peer.services() == 0 && peer.writes() == 0,
-                      "Metadata selection/expansion/resizing sends no device operation");
-                save(*window, output, QStringLiteral("details-unread-%1.png").arg(width));
+                      "Expansion and resizing send no device operation");
+                save(*window, output, QStringLiteral("details-picked-%1.png").arg(width));
             }
             {
                 // The owner saw device.Config's members twice around the first
@@ -391,8 +402,8 @@ int main(int argc, char** argv)
                 window->resize(600, 380); QTest::qWait(70);
                 const QStringList once{QStringLiteral("Config"), QStringLiteral("Gain"), QStringLiteral("Enabled"),
                                        QStringLiteral("SamplePeriodMs")};
-                CHECK(await([&] { return rowNames(panel, QStringLiteral("endpointRow")) == once; }),
-                      "Before a read the Field's definition shows its root and three members once each");
+                CHECK(await([&] { return rowNames(panel, QStringLiteral("valueRow")) == once; }),
+                      "Before a press of Read the Field shows its root and three members once each");
                 QSignalSpy reads(provider, &ux::DynamicConfiguratorProvider::readFinished);
                 const auto flashes = panel->property("statusFlashes").toInt();
                 // DT-2: one frame of the second read drew the root twice
@@ -411,7 +422,7 @@ int main(int argc, char** argv)
                 CHECK(valueTable, "The table of values exists");
                 for (int press = 1; press <= presses; ++press) {
                     auto* readButton = item(panel, QStringLiteral("refreshButton"));
-                    CHECK(readButton && readButton->isEnabled(), "Read is offered for the unread struct Field");
+                    CHECK(readButton && readButton->isEnabled(), "Read is offered for the struct Field");
                     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                         readButton->mapToScene(QPointF(readButton->width()/2, readButton->height()/2)).toPoint());
                     if (provider->busy())
@@ -486,32 +497,32 @@ int main(int argc, char** argv)
                 requests = peer.requests();
             }
             const auto current = endpoint(provider->endpoints(), QStringLiteral("Current"));
-            CHECK(current.isValid() && provider->selectEndpoint(current),
-                  "A read-only scalar Field opens without a request");
+            QSignalSpy opened(provider, &ux::DynamicConfiguratorProvider::readFinished);
+            CHECK(current.isValid() && provider->selectEndpoint(current), "A read-only scalar Field opens");
             const auto currentInfo = provider->selectionInfo();
             CHECK(currentInfo.value(QStringLiteral("typeText")).toString() == QStringLiteral("f32") &&
                   currentInfo.value(QStringLiteral("readable")).toBool() &&
                   !currentInfo.value(QStringLiteral("writable")).toBool(),
-                  "Current exposes its actual f32 and read-only metadata before a read");
+                  "Current exposes its actual f32 and read-only metadata at once");
+            CHECK(await([&] { return opened.size() == 1 && !provider->busy(); }) && opened.first().first().toBool() &&
+                      peer.requests() == requests + 1 && peer.writes() == 0,
+                  "Opening a read-only scalar reads it once by itself and writes nothing");
+            requests = peer.requests();
             for (const int width : {600, 320}) {
                 window->resize(width, 380); QTest::qWait(70);
-                const auto definition = item(panel, QStringLiteral("metadataTree")); expand(definition);
-                CHECK(definition->property("rows").toInt() == 1 && provider->values()->rowCount() == 0,
-                      "Unread scalar presents one definition rather than a fabricated value");
-                const auto unread = item(definition, QStringLiteral("metadataValueLabel"));
-                CHECK(unread && unread->property("text").toString() == QString(QChar(0x2013)) &&
-                      unread->property("horizontalAlignment").toInt() == Qt::AlignRight,
-                      "Unread numeric values keep their dash aligned with the numeric Value column");
+                const auto shown = item(panel, QStringLiteral("valueTree")); expand(shown);
+                CHECK(shown->property("rows").toInt() == 1 && provider->values()->rowCount() == 1,
+                      "A scalar presents one row");
                 CHECK(!item(panel, QStringLiteral("editButton")),
                       "A known read-only Field hides the inapplicable Edit action");
                 CHECK(peer.requests() == requests && peer.writes() == 0,
-                      "Opening and laying out read-only scalar metadata performs no device operation");
-                save(*window, output, QStringLiteral("current-unread-%1.png").arg(width));
+                      "Laying out a read-only scalar performs no device operation");
+                save(*window, output, QStringLiteral("current-opened-%1.png").arg(width));
             }
             QSignalSpy read(provider, &ux::DynamicConfiguratorProvider::readFinished);
             const auto refresh = item(panel, QStringLiteral("refreshButton"));
             CHECK(refresh && refresh->isEnabled() && refresh->property("text").toString() == QStringLiteral("Read"),
-                  "Unread read-only Field exposes an explicit Read action");
+                  "A read-only Field exposes an explicit Read action");
             const auto readPoint = refresh->mapToScene(QPointF(refresh->width()/2, refresh->height()/2));
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, readPoint.toPoint());
             CHECK(await([&] { return read.size() == 1 && !provider->busy(); }) &&

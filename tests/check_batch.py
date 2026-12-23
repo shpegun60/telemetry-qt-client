@@ -117,13 +117,13 @@ def journey(emulator, client, output, mode):
                    stopped[1][7]['endpointStatus'] != 0 and
                    all(row['endpointStatus'] == 0 for index, row in enumerate(stopped[1]) if index != 7),
                    'The refused transfer did not stop the run before transfer 3')
-            # "Execute from item 40": items 40-70 in one fresh transfer, the
+            # "Execute again from item 40": items 40-70 in one fresh transfer, the
             # Service now taken and the Command of transfer 3 run.
             resumed = decoded[11]
             demand(len(resumed) == 31 and (resumed[0]['operation'], resumed[0]['endpoint']) == (3, 196608) and
                    (resumed[26]['operation'], resumed[26]['endpoint']) == (2, 196609) and
                    all(row['dispatch'] == row['endpointStatus'] == 0 for row in resumed),
-                   'Execute from item 40 did not run items 40-70 in order')
+                   'Execute again from item 40 did not run items 40-70 in order')
             # The default profile is a group tree (descriptor v3.1): control
             # is its fourth group, so control/SetEnabled is 0x30001 (196609)
             # and control/Scale 0x30000 (196608); measure/Power stays 2 and

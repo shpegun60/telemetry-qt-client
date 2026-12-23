@@ -180,6 +180,8 @@ def main() -> int:
             [checks, '--row-menus-check']),
         run('Value limits and the Modbus map: the device\'s units, ranges and defaults in Details - the unit slot, the range line, the header; where a master reads each value, exported',
             [checks, '--value-limits-check', '--screenshot', output / 'value-limits.png']),
+        run('Endpoint requests: a row of the open descriptor leads to Details, the Device tree, the Watchlist and the Plot, and says why it cannot',
+            [checks, '--endpoint-requests-check']),
         run('Endpoint selection: real TCP, independent input ownership and refusal',
             [checks, '--endpoint-selection-check']),
         run('Endpoint activation: native menu ordering, Cancel focus, discard and independent panels',

@@ -157,6 +157,15 @@ QStringList wordsFor(const QString& kind)
     return {QStringLiteral("Field"), QStringLiteral("member"), QStringLiteral("element")};
 }
 
+// What a struct's glyph may say besides: the Descriptor's rows over the two
+// halves of a Service.
+QStringList wordsFor(const QString& kind, const QString& spoken)
+{
+    static const QRegularExpression half(QStringLiteral("^(Request|Response), part of a Service\\b"));
+    return kind == QStringLiteral("struct") && half.match(spoken).hasMatch() ? QStringList{QStringLiteral("part of a Service")}
+                                                                            : wordsFor(kind);
+}
+
 bool says(const QString& text, const QStringList& words)
 {
     for (const auto& word : words)
@@ -352,7 +361,7 @@ bool runKindWordsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
             if (isGlyph && !item->property("name").toString().isEmpty() && seen(item)) {
                 const QString where = windowOf(item);
                 const auto words = wordsOf(item);
-                const auto wanted = wordsFor(kind);
+                const auto wanted = wordsFor(kind, words.spoken);
                 ++glyphs[where];
                 kinds[where].insert(kind);
                 const bool spoken = says(words.spoken, wanted);

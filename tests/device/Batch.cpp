@@ -170,7 +170,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     // before anything is sent, naming the item (VL-3b X1, the owner's answer
     // of 12 December 2026): nothing executes, nothing is half done.
     REQUIRE(!provider.executeBatch() && !provider.batchPending() && completions == 2 &&
-                provider.batchStatus().contains(QStringLiteral("item 1, Gain = 11")),
+                provider.batchStatus().contains(QStringLiteral("Nothing was sent: item 1, device/Config.Gain = 11.")),
             "An out-of-range item refuses the whole Batch before sending");
     REQUIRE(provider.selectBatch(0) && put("Gain", "2.5"), "The item's Gain brought into its range");
     REQUIRE(provider.executeBatch() && await([&] { return completions == 3 && !provider.batchPending(); }), "Second Batch completes once");
@@ -329,7 +329,7 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     shoot("batch-70-transfers");
     // An item the device refuses in transfer 2 (item 40) stops the run before
     // transfer 3, whose items - a Command among them - are not sent;
-    // "Execute from item 40" goes on from the refused item in transfers made
+    // "Execute again from item 40" goes on from the refused item in transfers made
     // afresh. A Service whose result overflows: a written value outside its
     // declared range never leaves the client since VL-3b, so the device's own
     // refusal is the one a range cannot say.
@@ -350,14 +350,15 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
                 transfer(2).value("state").toString() == QStringLiteral("notSent") && provider.batchResumeFrom() == 40 &&
                 await([&] { return provider.batchSelection() == 39; }),
             "Item 40 refused, the rest of transfer 2 ran, transfer 3 not sent, the refused item current");
-    REQUIRE(provider.batchStatus() == QStringLiteral(
-                "Stopped after transfer 2 of 3: item 40, control/Scale, refused its request values · items 65-70 not sent"),
-            "The status line says where it stopped and what was not sent");
+    REQUIRE(provider.batchStatus().startsWith(QStringLiteral("Item 40, control/Scale, was refused: ")) &&
+                provider.batchStatus().endsWith(
+                    QStringLiteral(". The run stopped after transfer 2 of 3; items 65-70 were not sent.")),
+            "The status line says what was refused, where the run stopped and what was not sent");
     shoot("batch-refusal-transfer-2");
     REQUIRE(provider.selectBatch(39) && put("value", "2"), "Item 40 set to a request the device takes");
     REQUIRE(provider.executeBatchFrom(provider.batchResumeFrom() - 1) &&
                 await([&] { return completions == 9 && !provider.batchPending(); }),
-            "Execute from item 40 runs items 40-70");
+            "Execute again from item 40 runs items 40-70");
     REQUIRE(facts(39).value("succeeded").toBool() && facts(65).value("executed").toBool() && facts(0).value("succeeded").toBool() &&
                 provider.batchTransfers().size() == 3 && transfer(1).value("last").toInt() == 39 &&
                 transfer(2).value("first").toInt() == 40 && transfer(2).value("state").toString() == QStringLiteral("done") &&

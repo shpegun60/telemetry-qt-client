@@ -544,6 +544,9 @@ ApplicationWindow {
                                 deviceConnected: deviceFiles.available && window.ofConnectedDevice(content.localFile)
                                 reloadable: deviceConnected && content.devicePath.length > 0
                                 readOnlyNote: window.readOnlyNote(content)
+                                // Its rows lead to the endpoints, greyed with why while its device is away.
+                                endpointsShown: !connection.filesOnly
+                                onEndpointRequested: function(path, place) { window.showEndpoint(path, place) }
                                 onReloadRequested: window.reopenDeviceFile(content.devicePath)
                                 onCancelRequested: window.closeViewerTab(index)
                                 onOpenExternallyRequested: function(localFile) {
@@ -751,6 +754,37 @@ ApplicationWindow {
     }
     function showDock(dock) {
         return workspaceViews.showDock(dock)
+    }
+
+    // A row of a decoded file asks for its endpoint: Details and the Device
+    // tree take the endpoint's path (the tree a group's too), the Watchlist
+    // and the Plot the value's own. The Plot is a tab beside the Viewer and
+    // does not come over it: the status line says what was put on it.
+    function showEndpoint(path, place) {
+        const panel = treeDock.panel
+        if (place === "details" || place === "tree") {
+            const index = panel.sourceAtKey(path)
+            const found = !!index && index.valid
+            if (found && place === "details") {
+                panel.requestSelection(index)
+                return
+            }
+            if (place === "tree") {
+                showDock(treeDock)
+                if (found ? panel.revealKey(path, true) : panel.revealGroupPath(path))
+                    return
+            }
+            statusBar.say(qsTr("The connected device has no %1.").arg(path))
+            return
+        }
+        const leaf = path.substring(path.lastIndexOf("/") + 1)
+        const items = [{ kind: /[.\[]/.test(leaf) ? "member" : "field", path: path }]
+        if (place === "watchlist" && watchDock.listShown) {
+            watchDock.add(items)
+            return
+        }
+        const result = device.drops.drop(items, place)
+        statusBar.say(result.message || result.refusal || "")
     }
 
     // Problems: shown where it is docked, its list given the keyboard.
