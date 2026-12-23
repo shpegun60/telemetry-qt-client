@@ -36,7 +36,7 @@ Rectangle {
         font.weight: Type.headingWeight
     }
 
-    // A row of the card; the one clicked says "Connecting…" while the others
+    // A row of the card; the one clicked says how connecting goes while the others
     // wait, and stays marked when that attempt failed. A marked row draws all
     // its text in the selected foreground.
     component StartRow: ListRow {
@@ -68,7 +68,7 @@ Rectangle {
             Label {
                 Layout.alignment: Qt.AlignBaseline
                 Layout.fillWidth: true
-                text: startRow.connectingHere ? qsTr("Connecting…") : startRow.detail
+                text: startRow.connectingHere ? card.controller.connectingText : startRow.detail
                 color: startRow.highlighted ? Theme.selectedForeground
                      : startRow.connectingHere ? Theme.info
                      : !startRow.enabled ? Theme.textDisabled : Theme.textMuted
@@ -166,6 +166,15 @@ Rectangle {
                 textFormat: Text.PlainText
                 color: Theme.error
                 text: qsTr("The last attempt failed: %1").arg(card.controller.failure)
+            }
+            Label {
+                objectName: "startProgress"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Type.padding
+                visible: text.length > 0
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+                text: card.controller.progressText
             }
             // After a drop with a request in flight: one sentence, then the one
             // way forward, the primary button. The whole explanation stays in

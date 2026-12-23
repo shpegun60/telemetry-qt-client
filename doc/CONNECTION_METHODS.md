@@ -178,6 +178,9 @@ method appears everywhere by itself.
   10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
   goes into the tooltip and the Log. This needs error kinds from the session; until
   then the library's text is shown.
+- **While connecting** over a slow link, the header says how much of the device's
+  description is in ("Connecting… 40 %") and the start card the same in KiB, once an
+  attempt has taken a second.
 
 **Recent entries** store the method id, its settings and when; the label is
 computed by the method. An entry whose method this build does not have is shown

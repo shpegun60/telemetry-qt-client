@@ -22,6 +22,23 @@ QtObject {
     property bool connectInitially: false
     readonly property bool linkEstablished: session.ready || session.filesOnly
     readonly property bool linkBusy: linkEstablished || session.connecting
+    // Over a slow link the device's description takes seconds to come, so once
+    // an attempt has taken one, how much of it is in is said.
+    property bool connectingSlowly: false
+    readonly property Timer connectingTimer: Timer {
+        interval: 1000
+        running: controller.session.connecting
+        onTriggered: controller.connectingSlowly = true
+        onRunningChanged: if (running) controller.connectingSlowly = false
+    }
+    readonly property bool progressKnown: session.connecting && connectingSlowly && session.descriptorTotal > 0
+    readonly property string connectingText: progressKnown
+        ? qsTr("Connecting… %1 %").arg(Math.floor(100 * session.descriptorReceived / session.descriptorTotal))
+        : qsTr("Connecting…")
+    readonly property string progressText: progressKnown
+        ? qsTr("Reading the device's description: %1 of %2 KiB")
+              .arg(Math.ceil(session.descriptorReceived / 1024)).arg(Math.ceil(session.descriptorTotal / 1024))
+        : ""
     // The close is waiting for the device to answer what is on the wire.
     readonly property bool closing: closer.closing
     readonly property string limitationLabel: {

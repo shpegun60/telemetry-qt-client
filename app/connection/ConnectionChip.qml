@@ -52,7 +52,7 @@ Rectangle {
                 : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
                 : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
                                                                    : qsTr("Connected"))
-                : chip.session.connecting ? qsTr("Connecting…")
+                : chip.session.connecting ? chip.controller.connectingText
                 : chip.controller.recoveryPending ? qsTr("Connection dropped")
                 : chip.controller.failure.length > 0
                     ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
