@@ -9,7 +9,7 @@ configuration for an already configured command-line toolchain.
 The Python checks, `checks.cpp` and the headers that several checks share lie in
 this directory. The other C++ checks and the QML fixtures lie in subdirectories
 by the topics of `app/`: `connection/`, `device/`, `files/`, `project/`,
-`recording/`, `watch/` and `workspace/`.
+`recording/`, `serial/`, `watch/` and `workspace/`.
 
 - **Output:** goes to a fresh directory outside the enclosing source workspace
   (the parent of this repository), as required by the process runners. For
@@ -267,6 +267,37 @@ with mouse and key events.
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,
 screen-reader behaviour or physical transport timing.
+
+## A device on a serial port: `telemetry-serial-checks`
+
+No port of the computer is opened: `SerialMethod::setSystem()` takes a bench of
+ports (`serial/SerialBench.hpp`) that are plugged in and pulled out, taken, forbidden
+or slow to open. Behind one is the emulated device as a board's firmware serves it:
+whole COBS frames, the SDK's profile files, and a new session at each list of files
+from the start. `serial/SerialLine.hpp` holds every byte as long as the baud rate
+says, so the pace is a real line's. Each part is an argument; without one all run.
+
+- `method`: labels, folder names, one spelling of a port, stored settings of a wrong
+  kind refused, every sentence of a failure with its port near the start.
+- `link`: the framer's two rules (frames of an earlier connection, a list asked for
+  again), then the transport under a real session: absent, taken, forbidden, silent,
+  talking something else, another baud rate, two seconds to open, a driver that does
+  not answer, the cable, a device that still pushes and one that falls silent. The
+  window's thread must not stand still for 500 ms in any of it.
+- `form`: the list found again on opening, the only USB port offered once and never
+  over what was typed, both fields by mouse and by keys, a wrong baud rate, no port.
+- `session` and `pushes`: the window from Connect to Disconnect - the tree, Details, a
+  write, one the device takes a second to answer, the cable out before such an answer,
+  the Watchlist, a file, Batch, the cable out and in, Recent, the project opened by the
+  program started again. `pushes` is the same with a device that pushes.
+- `slow`: a model of about 1,000 Fields at 115,200 baud. What the header, the start
+  card, the Watchlist, the Plot and Transfers say of the pace is compared with the
+  pace measured.
+- `pty` (Linux): `PortSystem::computer()` over a pseudo-terminal.
+
+`--pictures <folder>` saves the window on the way. The program draws offscreen by
+itself, however it is started; `-platform windows` or `-platform xcb` shows the
+windows. A real board, its driver and a real cable are not covered here.
 
 ## Pushes from the device: `check_push.py`
 

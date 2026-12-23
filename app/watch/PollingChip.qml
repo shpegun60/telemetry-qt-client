@@ -20,6 +20,7 @@ Rectangle {
         anchors.centerIn: parent
         spacing: Type.padding
         Label {
+            objectName: "pollingText"
             // Behind, the period polling reads at (WL-6), not the interval asked for.
             readonly property var pace: chip.provider.watch.pace !== undefined && chip.provider.watch.pace !== null
                                         ? chip.provider.watch.pace : ({})

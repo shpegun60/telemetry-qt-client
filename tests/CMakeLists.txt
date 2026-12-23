@@ -214,6 +214,52 @@ target_link_libraries(telemetry-demo-thread-checks PRIVATE
     Qt6::Core)
 add_test(NAME demo-thread COMMAND telemetry-demo-thread-checks)
 
+# The Serial method: settings and words, the transport over ports inside the
+# process with the pace of a real line, its form, and a whole session in the
+# window. On Linux the computer's own port code too, over a pseudo-terminal.
+if(TELEMETRY_CLIENT_SERIAL)
+    qt_add_executable(telemetry-serial-checks
+        serial/SerialChecks.cpp
+        serial/Checks.cpp serial/Checks.hpp
+        serial/SerialLine.cpp serial/SerialLine.hpp
+        serial/SerialPeer.cpp serial/SerialPeer.hpp
+        serial/SerialBench.cpp serial/SerialBench.hpp
+        serial/MethodCheck.cpp
+        serial/FramerCheck.cpp
+        serial/LinkCheck.cpp
+        serial/FormCheck.cpp
+        serial/SessionCheck.cpp
+        serial/SlowLinkCheck.cpp
+        NativeWarnings.hpp)
+    if(LINUX)
+        target_sources(telemetry-serial-checks PRIVATE serial/PseudoTerminalCheck.cpp)
+        target_link_libraries(telemetry-serial-checks PRIVATE Qt6::SerialPort util)
+    endif()
+    # The device's end speaks the SDK's serial profile through the sources the
+    # SDK keeps: its COBS endpoint is the board's.
+    target_include_directories(telemetry-serial-checks PRIVATE
+        "${telemetrysdk_SOURCE_DIR}/lib"
+        "${telemetrysdk_SOURCE_DIR}/lib/delegate"
+        "${COBS_ROOT}/src")
+    target_link_libraries(telemetry-serial-checks PRIVATE
+        telemetry_qt_client_app
+        telemetry_demo_device
+        Qt6::Test)
+    qt_import_qml_plugins(telemetry-serial-checks)
+    add_test(NAME serial-method COMMAND telemetry-serial-checks method)
+    add_test(NAME serial-link COMMAND telemetry-serial-checks link)
+    add_test(NAME serial-form COMMAND telemetry-serial-checks form)
+    add_test(NAME serial-session COMMAND telemetry-serial-checks session)
+    add_test(NAME serial-pushes COMMAND telemetry-serial-checks pushes)
+    add_test(NAME serial-slow COMMAND telemetry-serial-checks slow)
+    set_tests_properties(serial-method serial-link serial-form serial-session serial-pushes serial-slow PROPERTIES
+        TIMEOUT 300)
+    if(LINUX)
+        add_test(NAME serial-pty COMMAND telemetry-serial-checks pty)
+        set_tests_properties(serial-pty PROPERTIES TIMEOUT 120)
+    endif()
+endif()
+
 # Qt Creator shows the files as they lie on the disk: every target of this
 # directory by its own sources. Sources of ../app belong to app/ and the
 # generated ones to the build.

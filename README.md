@@ -363,9 +363,9 @@ the same kit. With the terminal tools above:
 & "$qtTools/CMake_64/bin/ctest.exe" --test-dir build/verify --output-on-failure
 ```
 
-CTest runs ten registered tests, including the emulated-device model, storage
-and native history checks. The full suite has forty-one groups and also drives
-window, TCP and process-lifecycle journeys.
+CTest runs the registered tests: the emulated-device model, storage, native
+history, the Serial method and others. The full suite also drives window, TCP and
+process-lifecycle journeys.
 It requires **Python 3.11 or newer**, using only its standard library:
 
 ```powershell
@@ -385,6 +385,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, a model chosen there (Rich, Large, then Basic again) reconnecting with the window open, the Rich model's slow and failing Services, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
+| A device on a serial port, on ports inside the check at a real line's pace: settings and refusals, the port taken, absent, silent or pulled out, the form, a whole session, a slow link; on Linux the computer's own port code over a pseudo-terminal | `telemetry-serial-checks [method] [link] [form] [session] [pushes] [slow] [pty]` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | The project file in its folder, New's refusals, rename, one writer; conversion of earlier projects; Save as (exclusions, Cancel, a failed read, a deep target); asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-migration-checks`, `telemetry-project-copy-checks`, `telemetry-project-import-checks` |
 | Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-watch-recording-checks`, `telemetry-recorded-traces-checks`, and telemetry-ux's `tests/recording` |

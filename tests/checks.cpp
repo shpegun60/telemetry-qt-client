@@ -4,6 +4,9 @@
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
 #include "connection/Lifecycle.hpp"
+#ifdef TELEMETRY_CLIENT_SERIAL
+#include "connection/serial/SerialMethod.hpp"
+#endif
 #include "watch/Watchlist.hpp"
 #include "files/EndpointRequests.hpp"
 #include "files/WideValues.hpp"
@@ -3114,7 +3117,12 @@ int main(int argc, char** argv)
             expect(findItem(QStringLiteral("panelRecent_0")) && !findItem(QStringLiteral("panelRecent_1")),
                    "an unknown method's entry not shown in the panel");
             unsigned forms = 0;
-            for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("tcp")}) {
+#ifdef TELEMETRY_CLIENT_SERIAL
+            // Not this computer's ports: what is plugged in must not matter here.
+            if (auto* serial = qobject_cast<telemetry_client::SerialMethod*>(app.method(QStringLiteral("serial"))))
+                serial->setSystem({[] { return QList<telemetry_client::serial::PortEntry>{}; }, {}});
+#endif
+            for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("serial"), QStringLiteral("tcp")}) {
                 auto* method = app.method(id);
                 if (!method)
                     continue;

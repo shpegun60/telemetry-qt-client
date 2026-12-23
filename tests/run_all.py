@@ -237,6 +237,23 @@ def main() -> int:
         run('Batch: ordered Mixed Batch, refusal without Batch',
             [python, HERE / 'check_batch.py', '--emulator', device, '--client', checks, '--output-dir', output / 'batch']),
     ]
+    # A device on a serial port. Its ports are inside the check, at the pace of
+    # a real line; the program draws its windows offscreen by itself.
+    if configured_tool(arguments.build, 'TELEMETRY_CLIENT_SERIAL', 'ON').upper() in ('OFF', '0', 'NO', 'FALSE'):
+        print('NOT BUILT  Serial: this build was configured with TELEMETRY_CLIENT_SERIAL=OFF')
+    else:
+        serial = program(arguments.build, 'telemetry-serial-checks')
+        parts = [
+            ('Serial: settings, labels and refusals in words, one spelling of a port', 'method'),
+            ('Serial link: ports taken, absent, slow, silent, wrong rate, pulled out; the window never waits', 'link'),
+            ('Serial form: the ports with their descriptions, typed ones, the baud rate, all by keys', 'form'),
+            ('Serial session: tree, Details, Watchlist, a file, Batch, the cable out and in, the project', 'session'),
+            ('Serial session with values the device pushes', 'pushes'),
+            ('Serial at 115,200 baud: what connecting, the Watchlist, the Plot, Batch and a file say of the pace', 'slow'),
+        ]
+        if sys.platform.startswith('linux'):
+            parts.append(('Serial port of the computer: Qt Serial Port over a pseudo-terminal', 'pty'))
+        results += [run(title, [serial, part]) for title, part in parts]
     # The layout comes back after a restart; damaged and missing files fall back.
     layout.unlink(missing_ok=True)
     results.append(run('Layout: prepare a non-default layout', [checks, '--prepare-layout', '--layout-file', layout]))

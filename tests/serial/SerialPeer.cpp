@@ -1,0 +1,164 @@
+// A tcp::Server fed whole frames, under a COBS endpoint. MIT.
+#include "SerialPeer.hpp"
+
+#include <cobs/Cobs.h>
+#include <integration/encoded/Subscription.hpp>
+#include <integration/serial/Profile.hpp>
+#include <integration/tcp/EncodedProfile.hpp>
+#include <integration/tcp/Server.hpp>
+#include <integration/telemetry/v3/IdentityFile.hpp>
+#include <resource/FileSystem.hpp>
+#include <resource/protocol/Wire.hpp>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QTimer>
+#include <array>
+#include <atomic>
+#include <optional>
+#include <vector>
+
+namespace telemetry_client::checks {
+namespace {
+namespace tcp = telemetry::integration::tcp;
+namespace serial = telemetry::integration::serial;
+using Input = std::span<const std::byte>;
+constexpr std::size_t maxPushed = 64;
+using Pushes = telemetry::integration::encoded::BasicSubscriptionEndpoint<maxPushed>;
+using Endpoint = cobs::Endpoint<wire::Pool<4, 1>, serial::FrameFormat>;
+
+// A LIST from cursor 0 begins every host's discovery: on a line, the only sign
+// of a new connection.
+bool startsDiscovery(Input frame)
+{
+    if (frame.size() != resource::protocol::wire::listRequestSize ||
+        frame[0] != std::byte(resource::protocol::Op::List))
+        return false;
+    for (std::size_t i = 1; i < frame.size(); ++i)
+        if (frame[i] != std::byte{0})
+            return false;
+    return true;
+}
+} // namespace
+
+struct SerialPeer::Impl {
+    QIODevice& line;
+    const PeerOptions options;
+    std::atomic_int replyAfterMs;
+    std::atomic<quint64> requests{0}, pushed{0};
+    std::array<std::byte, serial::maxBodyBytes> rx{}, tx{}, pushFrame{};
+    std::vector<std::byte> pushScratch;
+    std::optional<telemetry::Workspace> pushWorkspace;
+    std::unique_ptr<Pushes> push;
+    resource::telemetry::v3::IdentityFile identity;
+    std::unique_ptr<tcp::EncodedProfile> profile;
+    // With subscribe.bin and without it: the table's size is its type.
+    std::unique_ptr<resource::FileSystem<11>> pushFiles;
+    std::unique_ptr<resource::FileSystem<10>> plainFiles;
+    std::unique_ptr<tcp::Server> server;
+    Endpoint endpoint;
+    QElapsedTimer clock;
+    QTimer turn, counter;
+    qint64 replyAtMs = -1;
+
+    Impl(QIODevice& given, PeerOptions wanted) : line(given), options(wanted), replyAfterMs(wanted.replyAfterMs)
+    {
+        (void)identity.set("SER-00000001", "Serial device", "Telemetry serial check", "check");
+        const bool bound = bool(endpoint.bind(
+            [this](std::span<const std::uint8_t> bytes) noexcept {
+                return line.write(reinterpret_cast<const char*>(bytes.data()), qint64(bytes.size())) ==
+                       qint64(bytes.size());
+            },
+            [this]() noexcept { return line.bytesToWrite() > 0; }));
+        if (!bound)
+            qFatal("The serial peer could not bind its endpoint");
+        emulator::setProfile(options.profile);
+        clock.start();
+        accept();
+        QObject::connect(&line, &QIODevice::readyRead, &turn, [this] {
+            const auto bytes = line.readAll();
+            endpoint.consume({reinterpret_cast<const std::uint8_t*>(bytes.constData()), std::size_t(bytes.size())});
+            step();
+        });
+        turn.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&turn, &QTimer::timeout, &turn, [this] { step(); });
+        turn.start(1);
+        QObject::connect(&counter, &QTimer::timeout, &counter, [] { ++emulator::device().counter; });
+        counter.start(100);
+    }
+
+    void accept()
+    {
+        server.reset();
+        pushFiles.reset();
+        plainFiles.reset();
+        push.reset();
+        profile = std::make_unique<tcp::EncodedProfile>(emulator::descriptor(), emulator::fingerprint());
+        const auto system = profile->systemFiles();
+        const auto id = resource::file(telemetry::protocol::identity::path, identity);
+        const auto demo = emulator::demoFiles();
+        const auto view = [&] {
+            if (!options.pushes) {
+                plainFiles = std::make_unique<resource::FileSystem<10>>(resource::filesystem(
+                    system, id, emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3]));
+                return plainFiles->view();
+            }
+            pushScratch.assign(emulator::workspace().storage().size() + 64, std::byte{0});
+            pushWorkspace.emplace(std::span<std::byte>(pushScratch));
+            push = std::make_unique<Pushes>(emulator::model(), pushFrame, *pushWorkspace);
+            pushFiles = std::make_unique<resource::FileSystem<11>>(resource::filesystem(
+                system, push->file(), id, emulator::valuesFile(), demo[0], demo[1], demo[2], demo[3]));
+            return pushFiles->view();
+        }();
+        server = std::make_unique<tcp::Server>(emulator::model(), emulator::workspace(), *profile, view, rx, tx);
+    }
+
+    bool send(Input body)
+    {
+        auto message = endpoint.make_message(body.size());
+        return message &&
+               message.append_bytes({reinterpret_cast<const std::uint8_t*>(body.data()), body.size()}) &&
+               endpoint.send(message) == wire::SendResult::Sent;
+    }
+
+    void step()
+    {
+        const auto now = std::uint32_t(clock.elapsed());
+        endpoint.poll(now);
+        if (endpoint.tx_active() || line.bytesToWrite() > 0)
+            return;
+        if (const auto reply = server->reply(); !reply.empty()) {
+            if (clock.elapsed() < replyAtMs)
+                return;
+            if (send(reply))
+                server->releaseReply();
+            return;
+        }
+        if (endpoint.has_packet()) {
+            const auto packet = endpoint.pop_packet();
+            const Input request{reinterpret_cast<const std::byte*>(packet.data().data()), packet.data().size()};
+            if (startsDiscovery(request))
+                accept();
+            if (push)
+                push->bind(server->session());
+            ++requests;
+            (void)server->receiveFrame(request);
+            replyAtMs = clock.elapsed() + replyAfterMs;
+            return step();
+        }
+        if (push) {
+            push->bind(server->session());
+            if (const auto due = push->pump(now, true); !due.empty() && send(due))
+                ++pushed;
+        }
+    }
+};
+
+SerialPeer::SerialPeer(QIODevice& line, PeerOptions options, QObject* parent)
+    : QObject(parent), d(std::make_unique<Impl>(line, options))
+{}
+
+SerialPeer::~SerialPeer() = default;
+
+quint64 SerialPeer::requests() const { return d->requests; }
+quint64 SerialPeer::pushes() const { return d->pushed; }
+void SerialPeer::setReplyAfter(int milliseconds) { d->replyAfterMs = milliseconds; }
+} // namespace telemetry_client::checks
