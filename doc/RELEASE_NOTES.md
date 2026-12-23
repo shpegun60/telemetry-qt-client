@@ -4,6 +4,11 @@
 
 On SDK 1.0.2 (`976e6b0`) and UX 1.1.1; what changed for a host is in the UX's MIGRATION.md.
 
+- **A device on a serial port.** *Serial* stands beside TCP in the device list: the ports present with
+  their descriptions, or one typed, and the baud rate, 115,200 by default. A port that is taken, absent,
+  silent or pulled out is said in words, and Reconnect works once the cable is back. While a slow line is
+  read, the header says how much of the device's description is in. Building the client now needs Qt
+  Serial Port; `-DTELEMETRY_CLIENT_SERIAL=OFF` builds without it.
 - **Units and ranges in sight.** In Details and in the Batch the unit stands beside every value,
   read or not, and a Range column says what the device declares (`0 to 300`, `≥ 5`). A Batch row
   reads `value=2.5 V  factor=1.2 V/V`. *Copy value* in a row's menu gives the bare number.
