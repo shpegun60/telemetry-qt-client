@@ -24,6 +24,7 @@
 | [DECLARATIVE_API.md](DECLARATIVE_API.md) | A device's program declared in QML (DQ-1): the rules of every element, Commands, Services, plots, arrays, recording and history, and their order |
 | [COLUMNS_IN_EVERY_VIEW.md](COLUMNS_IN_EVERY_VIEW.md) | Columns the user can resize, move, show and hide (CO-1): the designer's spec |
 | [LIMITS_IN_EVERY_VIEW.md](LIMITS_IN_EVERY_VIEW.md) | The device's limits wherever a value shows (VL-3): the designer's spec |
+| [DETAILS_LAYOUT.md](DETAILS_LAYOUT.md) | Details and the Batch's item pane use their room (DE-3): the agreed layout, every state, the checks; not built yet |
 | [CLIENT_SYMMETRY.md](CLIENT_SYMMETRY.md) | Why the GUIs use only the Dynamic client while the SDK keeps Static and Dynamic symmetric, and the slices that follow |
 
 ## Plan and records
