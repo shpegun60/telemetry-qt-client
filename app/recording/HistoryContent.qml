@@ -43,6 +43,9 @@ Pane {
             return (recording || accepted === committed) && unqueued === "0" ? 0 : -1
         return (recording ? 0 : Math.max(0, Number(accepted) - Number(committed))) + Number(unqueued)
     }
+    // The recording ended by itself, or is ending: it says why, and up to when
+    // its values are saved.
+    readonly property bool interrupted: recorder.interrupted === true
     implicitWidth: 480
     implicitHeight: 320
     padding: 0
@@ -84,15 +87,16 @@ Pane {
             },
             ToolSeparator {}
         ]
-        // Recording now, or reads lost, or a lane cut short: one tag; nothing
-        // otherwise. The counts are in its tooltip, exact.
+        // Recording now, ended by itself, reads lost, or a lane cut short: one
+        // tag; nothing otherwise. The counts are in its tooltip, exact.
         trailing: [
             Label {
                 id: recordingTag
                 objectName: "historyRecordingProgress"
                 readonly property bool lost: content.lostReads !== 0
-                visible: content.recorder.busy || lost || content.history.partial
-                text: content.recorder.busy && !lost ? qsTr("Recording")
+                visible: content.recorder.busy || content.interrupted || lost || content.history.partial
+                text: content.interrupted ? qsTr("Recording stopped")
+                    : content.recorder.busy && !lost ? qsTr("Recording")
                     // A word for the state only: a count here changed the
                     // tag's width with every read and moved the header. The
                     // counts are in the tooltip, exact.
@@ -102,7 +106,9 @@ Pane {
                 readonly property string detail: {
                     const saved = qsTr("%1 of %2 reads saved").arg(content.grouped(content.recorder.committed))
                                                               .arg(content.grouped(content.recorder.accepted))
-                    const parts = [content.recorder.busy ? qsTr("Recording · %1").arg(saved) : qsTr("Last recording: %1").arg(saved)]
+                    const parts = content.interrupted ? [content.recorder.status] : []
+                    parts.push(content.recorder.busy && !content.interrupted ? qsTr("Recording · %1").arg(saved)
+                                                                             : qsTr("Last recording: %1").arg(saved))
                     if (content.recorder.unrecorded !== "0")
                         parts.push(content.recorder.unrecorded === "1" ? qsTr("1 response could not be queued for saving.")
                                    : qsTr("%1 responses could not be queued for saving.").arg(content.grouped(content.recorder.unrecorded)))
@@ -114,7 +120,7 @@ Pane {
                 }
                 textFormat: Text.PlainText
                 font.pointSize: Type.caption
-                color: lost || content.history.partial ? Theme.warning : Theme.info
+                color: content.interrupted || lost || content.history.partial ? Theme.warning : Theme.info
                 leftPadding: Type.tight
                 rightPadding: Type.tight
                 background: Rectangle {

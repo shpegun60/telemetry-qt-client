@@ -128,7 +128,9 @@ Accepted is distinct from committed. Transactions contain at most 64 frames and
 also commit when idle. WAL and `synchronous=FULL` are checked. Stop is requested
 after accepted device work has drained, then acknowledges the final commit.
 Destruction joins the storage worker; an OS-blocked filesystem is not a bounded
-shutdown guarantee. Nothing is ever removed automatically: the user removes a
+shutdown guarantee. A run that ended by itself is reported with the UTC time of
+its last committed read (`Progress::lastCommitted`), after the final commit and
+not at the stop. Nothing is ever removed automatically: the user removes a
 recording by file, or all of a project's with Clear recordings (below).
 
 A failed SQL transaction reports accepted-but-uncommitted sequence ranges in
@@ -383,7 +385,9 @@ refused, one asked just before cancelled); and in a project past MAX_PATH,
 every file of the recording removable once released.
 `telemetry-watch-recording-checks` uses a real localhost TCP device and checks
 startup refusal, Stop/disconnect after accepted work and storage refusal with
-an original response retained, and Clear recordings: the survey, the refusal
+an original response retained; that an end nobody asked for says its reason and
+the time of the last read in the file, held against the file itself; and Clear
+recordings: the survey, the refusal
 while recording (the recording carries on), a question about another project
 refused, another writer's recording kept and named, every file of a cleared
 recording gone with Trend and the reader holding nothing, the next run in a new

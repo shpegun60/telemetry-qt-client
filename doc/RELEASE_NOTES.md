@@ -37,6 +37,11 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
 - **A project that did not open starts nothing later.** Polling asked for a project, and the one chosen was
   gone, was refused or was cancelled: the next project opened, however much later, lost its saved Watchlist
   and began to poll and record by itself. It opens as it was saved now.
+- **A recording that stopped by itself says so.** *Recording stopped: The storage could not keep up with the
+  reads. Saved up to 24 Dec 15:22:51.* A lost connection, a storage that fell behind and polling that failed
+  read *History saved* before, like a Stop. Now Problems, Trend and the status give the reason and the day
+  and time of the last read that is in the file, or *No values were saved.* Stop, Disconnect and closing the
+  project or the window end a recording as before.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.

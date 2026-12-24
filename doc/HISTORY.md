@@ -82,7 +82,21 @@ Reopening a project reads the recording again; it sends no device request.
 
 Saved and accepted are different counters. Stop waits for accepted results to
 be saved or explicitly reported failed. If storage cannot keep up, recording
-stops visibly rather than overwriting old values. A refused terminal response
+stops visibly rather than overwriting old values.
+
+A recording that ended by itself never reads as *History saved*. Problems, the
+tag in Trend's header and the recorder's status say **Recording stopped**, why,
+and up to when the values are saved: *Recording stopped: The connection to the
+device was lost. Saved up to 24 Dec 15:22:51.* That is the day and time of the
+last read which is in the file, not of the last one taken, so it is said only
+once the queue is written out; until then the status says that the reads already
+taken are being saved. With nothing in the file it says *No values were saved.* Such ends are a
+lost or changed connection, storage that fell behind or failed, polling that
+ended or never began, and a watched value a recording cannot hold. Stop,
+Disconnect, another project and closing the window are asked for and stay a
+good end, unless a read was lost.
+
+A refused terminal response
 is kept for **Copy unsaved response**; a new recording requires an explicit
 **Discard unsaved response** acknowledgement. Copy it first if it is needed.
 

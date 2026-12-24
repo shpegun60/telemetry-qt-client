@@ -12,12 +12,14 @@
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QLocale>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTextStream>
 #include <QtCore/QThread>
@@ -110,7 +112,8 @@ struct Fixture {
 
     // pushes: whether the device may push the Fields (SUB-1). Off by
     // default: these checks hold polled reads - accepted, drained, stopped.
-    explicit Fixture(const QString& root, bool pushes = false)
+    // readMany: whether the device reads several Fields in one request.
+    explicit Fixture(const QString& root, bool pushes = false, bool readMany = true)
     {
         CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
@@ -118,6 +121,7 @@ struct Fixture {
         // The checks here step in between a request and its reply (the server's own signals), so the
         // device stays on this thread.
         options.ownThread = false;
+        options.readMany = readMany;
         options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");
         CHECK(device.start(options));
         CHECK(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()));
@@ -155,6 +159,40 @@ struct Fixture {
             recording->progress().committed > 0);
     }
 };
+// What a run's end says, against its file. The time is that of the last read whose values are in it.
+QString savedWords(const QString& path)
+{
+    Database db(path);
+    const auto last = db.scalar(QStringLiteral("SELECT max(b.utc) FROM batches b WHERE b.run=(SELECT max(id) FROM runs) AND EXISTS "
+        "(SELECT 1 FROM samples s WHERE s.run=b.run AND s.sequence=b.sequence AND s.raw IS NOT NULL)"));
+    return last.isNull() ? QStringLiteral("No values were saved.")
+        : QStringLiteral("Saved up to %1.").arg(QLocale().toString(QDateTime::fromMSecsSinceEpoch(last.toLongLong()),
+                                                             QStringLiteral("d MMM HH:mm:ss")));
+}
+int savedBatches(const QString& path)
+{
+    Database db(path);
+    return db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE run=(SELECT max(id) FROM runs)")).toInt();
+}
+// It ended by itself: it says that it stopped, why, and up to when its values are in the file.
+void endedByItself(Fixture& f, const char* why)
+{
+    CHECK(await([&] { return !f.recording->busy(); }));
+    const auto said = f.recording->error();
+    QTextStream(stdout) << "  " << said << Qt::endl;
+    CHECK(said.startsWith(QStringLiteral("Recording stopped: ")) && said.contains(QString::fromUtf8(why)));
+    CHECK(said.contains(savedWords(f.path)));
+    CHECK(f.recording->progress().committed == savedBatches(f.path));
+    CHECK(f.recording->status() == said && f.recording->property("interrupted").toBool());
+}
+// The user or the program asked for the end: nothing went wrong, and nothing says so.
+void endedAsAsked(Fixture& f)
+{
+    CHECK(await([&] { return !f.recording->busy(); }));
+    CHECK(f.recording->error().isEmpty() && !f.recording->property("interrupted").toBool());
+    CHECK(f.recording->status().startsWith(QStringLiteral("History saved")));
+    CHECK(f.recording->progress().accepted == f.recording->progress().committed);
+}
 void sqlStartFailure(const QString& root)
 {
     Fixture f(root);
@@ -166,7 +204,9 @@ void sqlStartFailure(const QString& root)
     const auto requests = f.device.requests();
     CHECK(f.recording->begin(false));
     CHECK(await([&] { return !f.recording->busy(); }));
-    CHECK(f.recording->progress().state == RecordingStore::State::Failed && !f.recording->error().isEmpty());
+    CHECK(f.recording->progress().state == RecordingStore::State::Failed);
+    CHECK(f.recording->error().startsWith(QStringLiteral("Recording stopped: ")) &&
+        f.recording->error().endsWith(QStringLiteral("No values were saved.")) && f.recording->status() == f.recording->error());
     CHECK(f.device.requests() == requests && !f.provider->watchActive() && !f.provider->watchPending());
     CHECK(invalid.open(QIODevice::ReadOnly) && invalid.readAll() == QByteArrayLiteral("not a SQLite recording"));
 }
@@ -180,6 +220,7 @@ void stopWhileStarting(const QString& root)
     CHECK(await([&] { return !f.recording->busy(); }));
     CHECK(f.device.requests() == requests && !f.provider->watchActive() && !f.provider->watchPending());
     CHECK(f.recording->progress().accepted == 0 && f.recording->progress().committed == 0);
+    endedAsAsked(f);
 }
 void stopWhenOpened(const QString& root)
 {
@@ -364,6 +405,7 @@ void stopAccepted(const QString& root)
     QObject::disconnect(link);
     CHECK(f.session.ready() && !f.provider->watchActive() && !f.provider->watchPending());
     CHECK(f.recording->progress().accepted == 1 && f.recording->progress().committed == 1);
+    endedAsAsked(f);
     Database db(f.path);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE disposition=3")).toInt() == 1);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples")).toInt() == 2);
@@ -385,6 +427,7 @@ void disconnectAccepted(const QString& root)
     QObject::disconnect(link);
     CHECK(!f.session.ready() && !f.provider->watchActive() && !f.provider->watchPending());
     CHECK(!f.recording->hasUnsavedTerminal() && f.recording->progress().committed == 1);
+    endedAsAsked(f);
     Database db(f.path);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE disposition=3")).toInt() == 1);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples")).toInt() == 2);
@@ -431,6 +474,7 @@ void fatalRefusal(const QString& root)
         f.recording->progress().failedFrom > 0 && f.recording->progress().failedThrough >= f.recording->progress().failedFrom);
     CHECK(f.recording->error().contains(QString::number(f.recording->progress().failedFrom) +
         QStringLiteral("–") + QString::number(f.recording->progress().failedThrough)));
+    endedByItself(f, "its response remains available to copy");
     CHECK(f.recording->hasUnsavedTerminal() && f.recording->unrecorded() == QStringLiteral("1"));
     const auto json = QJsonDocument::fromJson(f.recording->unsavedTerminalJson().toUtf8()).object();
     CHECK(json.value(QStringLiteral("format")).toString() == QStringLiteral("telemetry-unsaved-watch-v1"));
@@ -441,6 +485,157 @@ void fatalRefusal(const QString& root)
     CHECK(!f.recording->discardUnsavedTerminal());
     (void)db.query(QStringLiteral("DROP TRIGGER reject_sample"));
     f.once(); // explicit acknowledgement permits a new run; no automatic resume
+}
+// Another program holds the file for a moment, under the second the recording waits for it: the queue fills,
+// polling stops, and the reads taken are written out after all. That is no good end: it says so once they are,
+// with the time of the last one in the file.
+void storageBehind(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIndividual(true);
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 5; }));
+    {
+        Database other(f.path);
+        (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+        QElapsedTimer clock; clock.start();
+        while (f.provider->watchActive() && clock.elapsed() < 900) QCoreApplication::processEvents();
+        CHECK(!f.provider->watchActive() && f.recording->busy());
+        // Not settled while the reads wait: what is shown says that it stopped, and no time yet.
+        CHECK(f.recording->error().isEmpty() && f.recording->property("interrupted").toBool());
+        CHECK(f.recording->status().startsWith(QStringLiteral("Recording stopped: ")) &&
+            !f.recording->status().contains(QStringLiteral("up to")));
+        (void)other.query(QStringLiteral("ROLLBACK"));
+    }
+    endedByItself(f, "The storage could not keep up with the reads.");
+    CHECK(f.recording->progress().state == RecordingStore::State::Finished &&
+        f.recording->progress().accepted == f.recording->progress().committed && f.recording->progress().committed > 100);
+    f.once(); // the next run starts clean
+}
+// The file held for longer than that: the reads that waited are lost, and the time is that of the last one saved.
+void storageHeld(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(50);
+    qint64 lastAccepted = 0;
+    QObject callbacks;
+    const auto completions = QObject::connect(f.provider, &ux::DynamicConfiguratorProvider::watchCompleted, &callbacks,
+        [&](const ux::WatchFrame& frame) { if (f.recording->progress().lastAccepted == frame.sequence) lastAccepted = frame.completed.utcMs; });
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 5; }));
+    qint64 lastSaved = 0;
+    {
+        Database other(f.path);
+        (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+        CHECK(await([&] { return !f.recording->busy(); }));
+        (void)other.query(QStringLiteral("ROLLBACK"));
+        lastSaved = other.scalar(QStringLiteral("SELECT max(utc) FROM batches")).toLongLong();
+    }
+    QObject::disconnect(completions);
+    CHECK(f.recording->progress().state == RecordingStore::State::Failed &&
+        f.recording->progress().accepted > f.recording->progress().committed);
+    CHECK(lastSaved > 0 && lastAccepted - lastSaved > 500);
+    endedByItself(f, "were not saved.");
+}
+// The device goes away while it is recorded: not the user's doing.
+void connectionLost(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 5; }));
+    f.device.stop();
+    endedByItself(f, "The connection to the device was lost.");
+    CHECK(!f.session.ready() && f.recording->progress().committed >= 5);
+}
+void lostBeforeFirstRead(const QString& root)
+{
+    Fixture f(root);
+    QObject callbacks;
+    const auto ready = QObject::connect(f.recording.get(), &WatchRecording::opened, &callbacks, [&] { f.device.stop(); });
+    CHECK(f.recording->begin(true));
+    endedByItself(f, "The connection to the device was lost. No values were saved.");
+    QObject::disconnect(ready);
+}
+// Stop was pressed first, or Disconnect: what the link does after that changes nothing.
+void askedFirst(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    f.recording->stop();
+    f.device.stop();
+    CHECK(await([&] { return !f.session.ready(); }));
+    endedAsAsked(f);
+}
+void projectClosed(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    CHECK(f.project.close());
+    endedAsAsked(f);
+}
+// The run is prepared and then there is nothing to read, or something else reads.
+void notStarted(const QString& root)
+{
+    Fixture f(root);
+    QObject callbacks;
+    std::function<void()> opened;
+    QObject::connect(f.recording.get(), &WatchRecording::opened, &callbacks, [&] { opened(); });
+    opened = [&] { f.provider->clearWatch(); };
+    CHECK(f.recording->begin(true));
+    endedByItself(f, "The Watchlist did not start reading. No values were saved.");
+    CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))));
+    CHECK(await([&] { return !f.provider->busy(); }));
+    opened = [&] { CHECK(f.provider->refresh() && f.provider->busy()); };
+    CHECK(f.recording->begin(true));
+    endedByItself(f, "Another operation with the device was running. No values were saved.");
+    // The same when it runs already as the file becomes ready.
+    opened = [] {};
+    CHECK(await([&] { return !f.provider->busy(); }));
+    const auto again = QObject::connect(f.provider, &ux::DynamicConfiguratorProvider::stateChanged, &callbacks,
+        [&] { if (f.recording->starting() && !f.provider->busy()) (void)f.provider->refresh(); });
+    CHECK(f.recording->begin(true));
+    (void)f.provider->refresh();
+    CHECK(f.recording->starting() && f.provider->busy());
+    endedByItself(f, "Another operation with the device was running. No values were saved.");
+    QObject::disconnect(again);
+    CHECK(await([&] { return !f.provider->busy(); }));
+    f.once();
+}
+// The device has no way to do what the Watchlist asks: its own words are kept.
+void readingRefused(const QString& root)
+{
+    Fixture f(root, false, false);
+    CHECK(f.recording->begin(true));
+    endedByItself(f, "The Watchlist did not start reading: This device can't read several Fields at once");
+}
+// Polling that ends without a Stop is not an end the user asked for.
+void pollingEnded(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    f.provider->stopWatch(); // not through the recording: as when a read fails
+    endedByItself(f, "Polling ended");
+}
+// What was said of a run goes with its project: it is no news of the next one.
+void nextProject(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    f.device.stop();
+    endedByItself(f, "The connection to the device was lost.");
+    CHECK(f.project.close());
+    CHECK(f.recording->error().isEmpty() && f.recording->databasePath().isEmpty() && f.recording->accepted() == QStringLiteral("0"));
 }
 // A database a program writes: its writer's lock is held until stopped.
 struct OtherWriter {
@@ -597,6 +792,16 @@ int main(int argc, char** argv)
     stopAccepted(path("stop-accepted"));
     disconnectAccepted(path("disconnect-accepted"));
     fatalRefusal(path("fatal-refusal"));
+    storageBehind(path("storage-behind"));
+    storageHeld(path("storage-held"));
+    connectionLost(path("connection-lost"));
+    lostBeforeFirstRead(path("lost-before-first-read"));
+    askedFirst(path("asked-first"));
+    projectClosed(path("project-closed"));
+    notStarted(path("not-started"));
+    readingRefused(path("reading-refused"));
+    pollingEnded(path("polling-ended"));
+    nextProject(path("next-project"));
     clearRecordings(path("clear-recordings"));
     clearDeep(path("clear-deep"));
     CHECK(warnings == 0);
