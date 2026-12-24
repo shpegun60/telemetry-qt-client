@@ -6,7 +6,9 @@ way the protocol allows. The Watchlist held at most 1024 values
 (`watchlistRowLimit`). This note gives the numbers measured at 32, 256 and 1024
 values, what owned a cycle's time, and what would change it. On these numbers
 the owner raised the limit to 8192 the next day (WL-7); the section "At 4096
-and 8192 values" measures it.
+and 8192 values" measures it. That is what the Watchlist *holds*. The window
+records whatever it reads, and a recording takes fewer: see "What a recording
+takes".
 
 ## How it was measured
 
@@ -118,7 +120,8 @@ line ("A cycle of 1,024 values takes 160 ms") says the same in the window.
   grow the cycle in proportion and leave the GUI responsive. The limits left are
   elsewhere:
   - the row model and the tree of rows (not measured beyond 1024);
-  - recording, not measured;
+  - recording, which takes fewer values than the Watchlist holds ("What a
+    recording takes" below);
   - a serial link's bytes.
 
 ## At 4096 and 8192 values (WL-7)
@@ -155,6 +158,30 @@ What it shows:
   and its worst 9 ms.
 - The client's processor share at one second grows with the values, 8 % at 1024
   and 35 % at 8192; most of it is decoding and the rows' updates, not the wire.
+
+## What a recording takes
+
+Those runs polled through the provider alone. In the window **Read** and **Start
+polling** record what they read, and a recording's session has limits of its own:
+4096 values and 1 MiB for what describes them (path, unit, range, enum names, and
+the spare room of the lists that hold them). The second comes first. Measured on
+24 December 2026, in Client 1.2.0, for `f32` values with neither unit nor range:
+
+| Length of a path | Values a recording takes |
+|---|---|
+| 10 to 64 characters | 3640 |
+| 96 | 2725 |
+| 128 | 2044 |
+| 200 | 1820 |
+
+The first row was read and recorded with the load profile (`load00/V00`): 3640
+values are taken, 3641 refused. The others are the store's own answer to made-up
+lists. Units, ranges and enums take room too, so the program finds the number for
+the list at hand. A longer list is refused before anything is read: "8,192 values
+are watched, and a recording takes the first 3,640 of them. Remove 4,552 values
+from the Watchlist to read or poll it." One that grows past it while it is
+recorded ends the recording with the same words, before a read is lost. The
+Watchlist, its editing and saving it in a project are not affected.
 
 ## The timer experiment
 

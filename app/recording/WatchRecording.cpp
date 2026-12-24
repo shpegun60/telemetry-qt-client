@@ -38,6 +38,26 @@ QString sentence(QString text)
     if (!text.isEmpty() && !QStringLiteral(".!?…").contains(text.back())) text += u'.';
     return text;
 }
+// Whether the store takes the first count values of session. Its limits - how
+// many there are, and the room their paths need - are its own and are asked,
+// not repeated here: a store given no folder refuses what is past them at
+// once, and what is not it finds no place to write.
+bool takes(const RecordedSession& session, qsizetype count)
+{
+    RecordingContext context;
+    context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    context.sourceId = QStringLiteral("limits");
+    context.sourceConfidence = QStringLiteral("connection-local");
+    context.initialSession = session;
+    if (count != session.fields.size()) {
+        // One by one, as describe() makes the list: its spare room counts too.
+        QVector<RecordedField> first;
+        for (qsizetype i = 0; i < count; ++i) first.push_back(session.fields.at(i));
+        context.initialSession.fields = std::move(first);
+    }
+    RecordingStore store;
+    return store.start(std::move(context));
+}
 } // namespace
 
 WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorProvider* provider,
@@ -136,7 +156,8 @@ bool WatchRecording::prepare(RecordingContext& context)
     if (projectRoot_.isEmpty()) return false;
     membership_ = watched->membership();
     source_ = {storage->inspector.session(), storage->schema.fingerprint(), storage->schema.generation()};
-    const auto now = ux::WatchTimestamp::now();
+    context.initialSession = sessionNow(1);
+    auto& admission = context.initialSession;
     context.folder = projectRoot_;
     context.runId = runId_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const bool known = session_->identityState() == Session::IdentityState::Known;
@@ -144,16 +165,8 @@ bool WatchRecording::prepare(RecordingContext& context)
     context.sourceConfidence = known ? QStringLiteral("device") : QStringLiteral("connection-local");
     const auto token = QCryptographicHash::hash(context.sourceId.toUtf8(), QCryptographicHash::Sha256).toHex().left(24);
     context.file = QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token));
-    context.startedUtcMs = now.utcMs;
-    context.monotonicOriginNs = now.monotonicNs;
-    auto& admission = context.initialSession;
-    admission.key = 1;
-    admission.nativeSession = QString::number(source_.nativeSession);
-    admission.admission = QString::number(source_.schemaGeneration);
-    admission.fingerprint.resize(8);
-    qToLittleEndian<quint64>(source_.fingerprint, admission.fingerprint.data());
-    admission.utcMs = now.utcMs;
-    admission.monotonicNs = now.monotonicNs;
+    context.startedUtcMs = admission.utcMs;
+    context.monotonicOriginNs = admission.monotonicNs;
     const auto described = describe();
     if (!described) return false;
     admission.fields = described->fields;
@@ -191,6 +204,40 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
     return out;
 }
 
+RecordedSession WatchRecording::sessionNow(qint64 key) const
+{
+    const auto now = ux::WatchTimestamp::now();
+    RecordedSession out;
+    out.key = key;
+    out.nativeSession = QString::number(source_.nativeSession);
+    out.admission = QString::number(source_.schemaGeneration);
+    out.fingerprint.resize(8);
+    qToLittleEndian<quint64>(source_.fingerprint, out.fingerprint.data());
+    out.utcMs = now.utcMs;
+    out.monotonicNs = now.monotonicNs;
+    return out;
+}
+
+QString WatchRecording::tooMany(const RecordedSession& session)
+{
+    const auto count = session.fields.size();
+    if (takes(session, count)) return {};
+    qsizetype most = 0, over = count;
+    while (over - most > 1) {
+        const auto middle = most + (over - most) / 2;
+        (takes(session, middle) ? most : over) = middle;
+    }
+    // A value refused by itself is no matter of how many there are.
+    auto next = session;
+    next.fields = {session.fields.at(most)};
+    if (!most || !takes(next, 1)) return {};
+    return count - most == 1
+        ? tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+             "Remove 1 value from the Watchlist to read or poll it.").arg(count).arg(most)
+        : tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+             "Remove %L3 values from the Watchlist to read or poll it.").arg(count).arg(most).arg(count - most);
+}
+
 void WatchRecording::follow()
 {
     // Without its connection the list cannot be described: the connection's
@@ -203,6 +250,14 @@ void WatchRecording::follow()
     const auto described = describe();
     if (!described) {
         halt(tr("A value added to the Watchlist can't be recorded."), End::ByItself);
+        return;
+    }
+    // Told now, before a read of the new list that no session can take.
+    auto next = sessionNow(sessionKey_ + 1);
+    next.reason = QStringLiteral("watchlist");
+    next.fields = described->fields;
+    if (const auto why = tooMany(next); !why.isEmpty()) {
+        halt(why, End::ByItself);
         return;
     }
     // A few lists may wait for their first read; older ones are never read.
@@ -230,20 +285,13 @@ qint64 WatchRecording::sessionFor(quint64 membership)
         sessionOf_.insert(membership, sessionKey_);
         return sessionKey_;
     }
-    const auto now = ux::WatchTimestamp::now();
-    RecordedSession next;
-    next.key = sessionKey_ + 1;
-    next.nativeSession = QString::number(source_.nativeSession);
-    next.admission = QString::number(source_.schemaGeneration);
-    next.fingerprint.resize(8);
-    qToLittleEndian<quint64>(source_.fingerprint, next.fingerprint.data());
-    next.utcMs = now.utcMs;
-    next.monotonicNs = now.monotonicNs;
+    auto next = sessionNow(sessionKey_ + 1);
+    const auto startsUtcMs = next.utcMs;
     next.reason = QStringLiteral("watchlist");
     next.fields = std::move(described.fields);
     if (!store_.beginSession(std::move(next))) return 0;
     ++sessionKey_;
-    splitUtcMs_ = now.utcMs;
+    splitUtcMs_ = startsUtcMs;
     sessionKeys_ = keys;
     for (auto type = described.types.cbegin(); type != described.types.cend(); ++type)
         fields_.insert(type.key(), type.value());
@@ -276,11 +324,13 @@ bool WatchRecording::begin(bool polling)
     binding_ = unrecorded_ = 0;
     stopReason_ = QStringLiteral("watch completed");
     QPointer<WatchRecording> alive(this);
+    const auto admission = context.initialSession;
     const bool accepted = store_.start(std::move(context));
     if (!alive) return false;
     if (!accepted) {
         busy_ = false;
-        refusal_ = store_.progress().error;
+        refusal_ = tooMany(admission);
+        if (refusal_.isEmpty()) refusal_ = store_.progress().error;
     }
     Q_EMIT changed();
     return accepted;

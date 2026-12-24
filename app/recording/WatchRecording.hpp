@@ -81,6 +81,11 @@ private:
         QHash<quint64, telemetry::ux::WatchValueType> types;
     };
     std::optional<Described> describe() const;
+    // A session of this connection that begins now, for the caller's values.
+    RecordedSession sessionNow(qint64 key) const;
+    // What to say of a session with more values than the store takes, with
+    // how many it takes of these; empty when that is not its trouble.
+    static QString tooMany(const RecordedSession& session);
     // The Watchlist changed while recording: its rows are described now, and
     // become a new session when a read of them first arrives.
     void follow();

@@ -261,11 +261,14 @@ Watchlist like any other row. The Watchlist keeps its rows across a
 disconnect and finds them again on the next device itself, so an admission
 changes it only while a restored Watchlist still waits for its first device.
 An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
-user starts it*. A Watchlist holds up to 1 024 rows (scalar Fields and values
+user starts it*. A Watchlist holds up to 8 192 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
-portions; a saved list does not create a new client or FIFO. The Watchlist's
-`version` is 1 while it holds whole Fields only, and 2 once it holds a value
-inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
+portions; a saved list does not create a new client or FIFO. A project saves
+them all, but reading or polling them records them, and a recording takes fewer:
+3 640 with paths of up to 64 characters, less with longer ones
+([What a recording takes](WATCHLIST_SCALE.md#what-a-recording-takes)). The
+Watchlist's `version` is 1 while it holds whole Fields only, and 2 once it holds
+a value inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
 Version 1 entries have two keys; version 2 entries two or three, the member a
 non-empty string.
 

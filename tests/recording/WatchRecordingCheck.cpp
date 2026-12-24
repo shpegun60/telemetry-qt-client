@@ -7,6 +7,7 @@
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
+#include "LoadProfile.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -20,6 +21,7 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QLocale>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QTextStream>
 #include <QtCore/QThread>
@@ -113,7 +115,9 @@ struct Fixture {
     // pushes: whether the device may push the Fields (SUB-1). Off by
     // default: these checks hold polled reads - accepted, drained, stopped.
     // readMany: whether the device reads several Fields in one request.
-    explicit Fixture(const QString& root, bool pushes = false, bool readMany = true)
+    // watched: the Fields in the Watchlist to begin with.
+    explicit Fixture(const QString& root, bool pushes = false, bool readMany = true,
+                     const QStringList& watched = {QStringLiteral("Voltage"), QStringLiteral("Counter")})
     {
         CHECK(project.create(root + QStringLiteral("/project.tproj")));
         demo::DemoDevice::Options options;
@@ -128,7 +132,7 @@ struct Fixture {
         CHECK(await([&] { return session.ready() && provider->connected() && !session.busy() &&
             session.identityState() == host::ConnectionSession::IdentityState::Known; }));
         CHECK(session.deviceId() == options.deviceId);
-        for (const auto& name : {QStringLiteral("Voltage"), QStringLiteral("Counter")}) {
+        for (const auto& name : watched) {
             const auto item = endpoint(provider->endpoints(), name);
             CHECK(item.isValid());
             CHECK(provider->addWatchMany({QVariant::fromValue(item)}).value("added").toInt() == 1);
@@ -663,6 +667,67 @@ struct OtherWriter {
     }
 };
 qint64 number(const QVariantMap& survey, const char* key) { return survey.value(QLatin1String(key)).toLongLong(); }
+// More values than a recording takes: said before anything is read, with the numbers of this very
+// list. The number is true: the list cut to it is recorded, with one more it is refused again.
+void moreThanARecordingTakes(const QString& root)
+{
+    struct Load {
+        Load() { emulator::load::install(); }
+        ~Load() { emulator::setProfileOverride(nullptr); }
+    } load;
+    Fixture f(root, false, true, {});
+    const auto named = [](int i) { // load00/V00, load00/V01...: 8192 of them
+        return QVariantMap{{QStringLiteral("group"), QStringLiteral("load%1").arg(i / 64, 2, 10, QLatin1Char('0'))},
+                           {QStringLiteral("name"), QStringLiteral("V%1").arg(i % 64, 2, 10, QLatin1Char('0'))}};
+    };
+    const auto fill = [&](int count) {
+        f.provider->clearWatch();
+        QVariantList rows;
+        for (int i = 0; i < count; ++i) rows << named(i);
+        CHECK(f.provider->addWatchBindings(rows).value(QStringLiteral("added")).toInt() == count);
+        CHECK(await([&] { return !f.provider->busy(); }) && f.provider->watchCount() == count);
+    };
+    const auto number = [](int n) { return QLocale().toString(n); };
+    // The words, and the number of values they say it takes.
+    const auto takes = [&](const QString& said, int count) {
+        static const QRegularExpression words(QStringLiteral("takes the first (.+?) of them\\."));
+        const int most = QLocale().toInt(words.match(said).captured(1));
+        QTextStream(stdout) << "  " << said << Qt::endl;
+        CHECK(said.contains(number(count) + QStringLiteral(" values are watched")) &&
+            said.contains(count - most == 1 ? QStringLiteral("Remove 1 value from the Watchlist")
+                                            : QStringLiteral("Remove %1 values from the Watchlist").arg(number(count - most))));
+        CHECK(most > 1024 && most < count);
+        return most;
+    };
+    const auto refused = [&](int count) {
+        fill(count);
+        const auto requests = f.device.requests();
+        CHECK(!f.recording->begin(true) && !f.recording->busy());
+        const auto said = f.recording->error();
+        CHECK(f.recording->status() == said && !f.recording->property("interrupted").toBool());
+        CHECK(f.device.requests() == requests && !f.provider->watchActive() && !f.provider->watchPending());
+        return takes(said, count);
+    };
+    const int most = refused(8192);
+    fill(most);
+    f.once();
+    CHECK(refused(most + 1) == most);
+
+    // The list grows past it while it is recorded: it ends before a read of it is lost.
+    fill(most - 10);
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed > 50; }));
+    QVariantList more;
+    for (int i = most - 10; i < most + 10; ++i) more << named(i);
+    CHECK(f.provider->addWatchBindings(more).value(QStringLiteral("added")).toInt() == 20);
+    endedByItself(f, "values are watched");
+    CHECK(takes(f.recording->error(), most + 10) == most);
+    CHECK(!f.recording->hasUnsavedTerminal() && f.recording->unrecorded() == QStringLiteral("0"));
+    CHECK(f.recording->progress().accepted == f.recording->progress().committed);
+    // Cut again, it is recorded again.
+    fill(most);
+    f.once();
+}
 // Clear recordings: refused while recording, with the reason; then every
 // recording of the project is gone - each database, its sidecars and its
 // lock - after Trend let it go and the reader closed its connection; a
@@ -802,6 +867,7 @@ int main(int argc, char** argv)
     readingRefused(path("reading-refused"));
     pollingEnded(path("polling-ended"));
     nextProject(path("next-project"));
+    moreThanARecordingTakes(path("more-than-it-takes"));
     clearRecordings(path("clear-recordings"));
     clearDeep(path("clear-deep"));
     CHECK(warnings == 0);

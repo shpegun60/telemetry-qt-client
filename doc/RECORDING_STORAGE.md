@@ -386,8 +386,9 @@ every file of the recording removable once released.
 `telemetry-watch-recording-checks` uses a real localhost TCP device and checks
 startup refusal, Stop/disconnect after accepted work and storage refusal with
 an original response retained; that an end nobody asked for says its reason and
-the time of the last read in the file, held against the file itself; and Clear
-recordings: the survey, the refusal
+the time of the last read in the file, held against the file itself; that more
+values than a recording takes are refused in true numbers, before a read; and
+Clear recordings: the survey, the refusal
 while recording (the recording carries on), a question about another project
 refused, another writer's recording kept and named, every file of a cleared
 recording gone with Trend and the reader holding nothing, the next run in a new

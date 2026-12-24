@@ -30,12 +30,15 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 if(TELEMETRY_CLIENT_BUILD_CHECKS)
-    # The load profile (WL-6) only here: the client's own emulated device is
-    # unchanged.
-    set(demo_device_main_sources main.cpp LoadProfile.cpp LoadProfile.hpp)
-    qt_add_executable(telemetry-demo-device ${demo_device_main_sources})
-    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_device_main_sources})
-    target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
+    # The load profile (WL-6) only for checks: the client's own emulated device
+    # is unchanged. A library: it takes minutes to compile, so once.
+    set(demo_load_profile_sources LoadProfile.cpp LoadProfile.hpp)
+    add_library(telemetry_demo_load_profile STATIC ${demo_load_profile_sources})
+    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_load_profile_sources})
+    target_link_libraries(telemetry_demo_load_profile PUBLIC telemetry_demo_device)
+    target_compile_definitions(telemetry_demo_load_profile PRIVATE QT_NO_KEYWORDS)
+    qt_add_executable(telemetry-demo-device main.cpp)
+    target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_load_profile)
     target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
     # Its 8192 values (WL-7) are packed into a descriptor at compile time, past
     # the compilers' default constexpr budget; only this test file needs more.
