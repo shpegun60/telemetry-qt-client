@@ -14,30 +14,30 @@ set(demo_device_sources
     ConfigStore.cpp ConfigStore.hpp
     DeviceServer.cpp DeviceServer.hpp DeviceStats.hpp
     DemoDevice.cpp DemoDevice.hpp DemoEngine.cpp DemoEngine.hpp)
-add_library(telemetry_demo_device STATIC ${demo_device_sources})
+add_library(telemetry_demo_device_lib STATIC ${demo_device_sources})
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_device_sources})
-target_include_directories(telemetry_demo_device PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_features(telemetry_demo_device PUBLIC cxx_std_20)
-target_link_libraries(telemetry_demo_device PUBLIC
+target_include_directories(telemetry_demo_device_lib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(telemetry_demo_device_lib PUBLIC cxx_std_20)
+target_link_libraries(telemetry_demo_device_lib PUBLIC
     Qt6::Core
     Telemetry::core
     Telemetry::qt_device_server
     Telemetry::resource_adapter
     Telemetry::modbus_server)
-target_compile_definitions(telemetry_demo_device PRIVATE QT_NO_KEYWORDS)
+target_compile_definitions(telemetry_demo_device_lib PRIVATE QT_NO_KEYWORDS)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(telemetry_demo_device PRIVATE -Wall -Wextra -Wpedantic)
+    target_compile_options(telemetry_demo_device_lib PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
 qt_add_executable(telemetry-demo-device main.cpp)
-target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
+target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device_lib)
 target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
 
 # The load profile of the checks (WL-6), minutes to compile: only they link it,
 # and the default build leaves it out. A target in every build all the same, or
 # Qt Creator would show its files grey, as part of no project.
 add_library(telemetry_demo_load_profile STATIC EXCLUDE_FROM_ALL LoadProfile.cpp LoadProfile.hpp)
-target_link_libraries(telemetry_demo_load_profile PUBLIC telemetry_demo_device)
+target_link_libraries(telemetry_demo_load_profile PUBLIC telemetry_demo_device_lib)
 target_compile_definitions(telemetry_demo_load_profile
     PRIVATE QT_NO_KEYWORDS
     INTERFACE TELEMETRY_DEMO_LOAD_PROFILE=1)

@@ -35,7 +35,7 @@ qt_add_executable(telemetry-qt-client-checks
 # the checks alone: they read the engine's count of creations in progress.
 find_package(Qt6 6.12 REQUIRED COMPONENTS QmlPrivate)
 target_link_libraries(telemetry-qt-client-checks PRIVATE
-    telemetry_qt_client_app
+    telemetry_qt_client_lib
     Telemetry::core
     Telemetry::resource_adapter
     Qt6::Test
@@ -96,7 +96,7 @@ target_include_directories(telemetry-watch-recording-checks PRIVATE ../app)
 target_compile_features(telemetry-watch-recording-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-watch-recording-checks PRIVATE TelemetryUX::qml_recording
     TelemetryUX::qt_connection
-    telemetry_demo_device
+    telemetry_demo_device_lib
     Qt6::Core
     Qt6::Sql)
 add_test(NAME watch-recording COMMAND telemetry-watch-recording-checks
@@ -134,7 +134,7 @@ qt_add_executable(telemetry-history-content-checks
 qt_add_resources(telemetry-history-content-checks history-content-fixture
     PREFIX "/" BASE recording FILES ${history_content_fixture})
 target_link_libraries(telemetry-history-content-checks PRIVATE
-    telemetry_qt_client_app
+    telemetry_qt_client_lib
     Qt6::Test
     Qt6::Sql
     Qt6::QmlPrivate)
@@ -149,7 +149,7 @@ qt_add_executable(telemetry-history-multi-checks
 qt_add_resources(telemetry-history-multi-checks history-multi-fixture
     PREFIX "/" BASE recording FILES ${history_multi_fixture})
 target_link_libraries(telemetry-history-multi-checks PRIVATE
-    telemetry_qt_client_app
+    telemetry_qt_client_lib
     Qt6::Test
     Qt6::Sql)
 qt_import_qml_plugins(telemetry-history-multi-checks)
@@ -162,8 +162,8 @@ qt_add_executable(telemetry-details-ui-checks device/DetailsUiCheck.cpp NativeWa
 qt_add_resources(telemetry-details-ui-checks details-ui-fixture
     PREFIX "/" BASE device FILES ${details_ui_fixture})
 target_link_libraries(telemetry-details-ui-checks PRIVATE
-    telemetry_qt_client_app
-    telemetry_demo_device
+    telemetry_qt_client_lib
+    telemetry_demo_device_lib
     Qt6::Test)
 qt_import_qml_plugins(telemetry-details-ui-checks)
 add_test(NAME details-ui COMMAND telemetry-details-ui-checks
@@ -175,7 +175,7 @@ qt_add_executable(telemetry-history-measure recording/HistoryMeasure.cpp)
 qt_add_resources(telemetry-history-measure history-measure-fixture
     PREFIX "/" BASE recording FILES ${history_multi_fixture})
 target_link_libraries(telemetry-history-measure PRIVATE
-    telemetry_qt_client_app
+    telemetry_qt_client_lib
     Qt6::Sql)
 qt_import_qml_plugins(telemetry-history-measure)
 
@@ -184,8 +184,8 @@ qt_import_qml_plugins(telemetry-history-measure)
 # and session, no window.
 qt_add_executable(telemetry-demo-modbus-file-checks DemoModbusFileCheck.cpp)
 target_link_libraries(telemetry-demo-modbus-file-checks PRIVATE
-    telemetry_qt_client_app
-    telemetry_demo_device
+    telemetry_qt_client_lib
+    telemetry_demo_device_lib
     Qt6::Core)
 add_test(NAME demo-modbus-file COMMAND telemetry-demo-modbus-file-checks)
 
@@ -193,8 +193,8 @@ add_test(NAME demo-modbus-file COMMAND telemetry-demo-modbus-file-checks)
 # simulated Counter advances through a 500 ms stall of this thread.
 qt_add_executable(telemetry-demo-thread-checks DemoDeviceThreadCheck.cpp)
 target_link_libraries(telemetry-demo-thread-checks PRIVATE
-    telemetry_qt_client_app
-    telemetry_demo_device
+    telemetry_qt_client_lib
+    telemetry_demo_device_lib
     Qt6::Core)
 add_test(NAME demo-thread COMMAND telemetry-demo-thread-checks)
 
@@ -227,8 +227,8 @@ if(TELEMETRY_CLIENT_SERIAL)
         "${telemetrysdk_SOURCE_DIR}/lib/delegate"
         "${COBS_ROOT}/src")
     target_link_libraries(telemetry-serial-checks PRIVATE
-        telemetry_qt_client_app
-        telemetry_demo_device
+        telemetry_qt_client_lib
+        telemetry_demo_device_lib
         Qt6::Test)
     qt_import_qml_plugins(telemetry-serial-checks)
     add_test(NAME serial-method COMMAND telemetry-serial-checks method)

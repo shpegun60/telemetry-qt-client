@@ -95,14 +95,14 @@ set(client_module_qml
 # The style, TelemetryDark, is the library's (TelemetryUX::style, DS-4).
 add_subdirectory(TelemetryControls)
 
-qt_add_library(telemetry_qt_client_app STATIC ${client_app_sources})
+qt_add_library(telemetry_qt_client_lib STATIC ${client_app_sources})
 # The program's QML is one module, TelemetryClient (DS-2c): qmlcachegen compiles
 # every file, and its types reach each other through the module, so no file
 # imports a directory. A file's place under app/ is its place under
 # :/qt/qml/TelemetryClient.
 # Format.js is imported by its path where it is used, not as a type.
 set_source_files_properties(connection/Format.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
-qt_add_qml_module(telemetry_qt_client_app
+qt_add_qml_module(telemetry_qt_client_lib
     URI TelemetryClient
     VERSION 1.0
     NO_PLUGIN
@@ -117,9 +117,9 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
 # Qt would file it under "Source Files". Qt Creator shows a group named TREE as
 # the target itself; the slash keeps CMake from reading its own keyword TREE.
 source_group("/TREE" FILES Main.qml)
-target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
-target_link_libraries(telemetry_qt_client_app PUBLIC
+target_include_directories(telemetry_qt_client_lib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(telemetry_qt_client_lib PUBLIC cxx_std_20)
+target_link_libraries(telemetry_qt_client_lib PUBLIC
     TelemetryUX::style
     client_controls
     TelemetryUX::qt_connection
@@ -129,21 +129,21 @@ target_link_libraries(telemetry_qt_client_app PUBLIC
     Qt6::QuickControls2
     TelemetryUX::qml_recording)
 if(TELEMETRY_CLIENT_EMULATED_DEVICE)
-    target_link_libraries(telemetry_qt_client_app PUBLIC telemetry_demo_device)
-    target_compile_definitions(telemetry_qt_client_app PUBLIC TELEMETRY_CLIENT_EMULATED_DEVICE=1)
+    target_link_libraries(telemetry_qt_client_lib PUBLIC telemetry_demo_device_lib)
+    target_compile_definitions(telemetry_qt_client_lib PUBLIC TELEMETRY_CLIENT_EMULATED_DEVICE=1)
 endif()
 if(TELEMETRY_CLIENT_SERIAL)
-    target_link_libraries(telemetry_qt_client_app PUBLIC Telemetry::qt_serial_transport)
-    target_compile_definitions(telemetry_qt_client_app PUBLIC TELEMETRY_CLIENT_SERIAL=1)
+    target_link_libraries(telemetry_qt_client_lib PUBLIC Telemetry::qt_serial_transport)
+    target_compile_definitions(telemetry_qt_client_lib PUBLIC TELEMETRY_CLIENT_SERIAL=1)
     # The SDK's serial framer, a header it keeps to itself, and COBS under it.
-    target_include_directories(telemetry_qt_client_app PRIVATE
+    target_include_directories(telemetry_qt_client_lib PRIVATE
         "${telemetrysdk_SOURCE_DIR}/lib" "${telemetrysdk_SOURCE_DIR}/lib/delegate" "${COBS_ROOT}/src")
 endif()
 
 qt_add_executable(telemetry-qt-client main.cpp)
 # The one place the version is written: --version and About show it.
 target_compile_definitions(telemetry-qt-client PRIVATE TELEMETRY_CLIENT_VERSION="${PROJECT_VERSION}")
-target_link_libraries(telemetry-qt-client PRIVATE telemetry_qt_client_app)
+target_link_libraries(telemetry-qt-client PRIVATE telemetry_qt_client_lib)
 # Qt Creator offers a program so marked in Run, and only those: without it the
 # first by name, telemetry-demo-device, would be the one Run starts. It is no
 # folder of the tree.

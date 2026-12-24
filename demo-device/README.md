@@ -15,7 +15,7 @@ The values are simulated, not readings from an instrument.
 
 The same code builds into three targets:
 
-- `telemetry_demo_device`, a library the program links (`DemoDevice` is its Qt
+- `telemetry_demo_device_lib`, a library the program links (`DemoDevice` is its Qt
   front; `Device`, `ConfigStore` and `DeviceServer` are the device; the Rich and
   Large models are under `rich/`).
 - `telemetry-demo-device`, the device without a window in a process of its own,
