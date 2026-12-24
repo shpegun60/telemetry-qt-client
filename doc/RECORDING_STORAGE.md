@@ -63,9 +63,14 @@ file of a newer version is refused too, and the message says to open it with
 the version of the program that made it.
 
 A session's event names why it began: `admission` when a device was admitted, `watchlist` when the Watchlist changed while recording
-(each read is filed under the session of the list it was planned from, so no
-sample names a field its session lacks; a change undone before the next read
-begins no session).
+(no sample names a field its session lacks: a read that brings a value the
+session does not declare begins the session of the list it was planned from. A
+change that brings no new value, one removed say, begins its session only once the list
+has stood still for a second: each session describes the whole list, up to 8,192
+values, and values taken out one after another make one session, not one for
+each. A change undone before the next read begins none). Of the lists that are
+not recorded yet two are kept, however many edits come between two reads: the one
+the read under way was sent for, and the newest. No other is ever read.
 Two indexes serve the readers: `events_gap` over a run's gap events by sequence,
 and `batch_end` over a session's batches by end time, from which every time range
 is read. Every writer open makes them if they are missing.
@@ -110,22 +115,54 @@ measurement plot even when their response contained bytes.
 `enum_metadata` and `enum_labels` are keyed by run/session/Field.
 Codes are exact declared-width little-endian BLOBs and names are copied before
 crossing the worker boundary. Each Field has at most 256 labels of at most 256
-UTF-16 code units; recording admission spends at most 512 KiB on optional label
-copies and marks a cut dictionary incomplete. This is a label-copy budget,
-not total recorder RAM. The existing 1 MiB admission metadata bound also counts
+UTF-16 code units; recording admission spends at most 4 MiB on optional label
+copies, a quarter of what the description of a list may take, and marks a cut
+dictionary incomplete. This is a label-copy budget,
+not total recorder RAM. The bound of the description itself (16 MiB, below) also counts
 retained vector/string/byte capacities. Aliases keep the first declared name.
 The readonly reader bounds each dictionary and rejects corrupt widths,
 ordinals, types and completion flags. It never refers to a live descriptor.
 
 ## Bounds and completion
 
-The default queue is 128 items / 4 MiB, with one reserved terminal frame. A full
-queue retains that frame and requests a visible stop; it never overwrites an
+**A list.** One session takes 8,192 values, a full Watchlist, and 16 MiB for what
+describes them: paths, units, ranges, names of enums and the spare room of the lists that hold
+them. The numbers are telemetry-ux's, in its `RecordingStore.hpp`; the program asks
+the library how many of a list fit and repeats none of them.
+
+**What waits for the disk** is bounded by the memory it holds, 32 MiB: some 30,000
+completed requests, and one more reserved for the last. Up to that a pause of the
+disk is only waited out: a virus scanner, a backup, a copy of the
+project, a disk that spins up. How long that may be follows from the rate of the
+requests and was measured on 24 December 2026 (Windows 11, an NVMe disk, the emulated
+device on the same computer, the file held by a second connection, polling going on):
+
+| Read | Requests a second | The queue holds | Empty again after a pause of 10 s |
+| --- | --- | --- | --- |
+| 2,048 values, interval 0 | 1,240 | 24 s | 2.3 s |
+| 8,192 values, interval 100 ms | 610 | 49 s | 1.0 s |
+| 1,024 values, interval 1 s | 33 | 15 min, by the rate | 0.2 s |
+
+At the worst a recording holds these 32 MiB, one more description of a list while it is
+written, and 16 MiB of the file's pages. The last column is what the writer's speed
+decides: until Client 1.2.0 it fell to 500 to 850 requests a second for 2,048 values, fewer
+than are read at full speed, so that the queue would never have emptied. It writes some
+4,000 now ([why](https://github.com/shpegun60/telemetry-ux/blob/main/lib/recording/README.md)).
+
+A storage that really cannot keep up fills the queue in the end. A full
+queue retains the last request and requests a visible stop; it never overwrites an
 older sample. The caller stops the next poll immediately. A fatal storage error
 can still refuse a terminal frame and must be reported by the host.
 
-Accepted is distinct from committed. Transactions contain at most 64 frames and
-also commit when idle. WAL and `synchronous=FULL` are checked. Stop is requested
+**A file another program holds locked** is asked for again for 30 s, at the start
+of each transaction, and then the recording ends with SQLite's words. The time is
+not the queue's: at a slow rate that would be a quarter of an hour in which nothing
+is saved and nobody is told, all of it lost if the program ended. A Stop
+waits as long for its last transaction (*Stopping…*). Opening the file waits 1 s:
+nothing is lost there yet.
+
+Accepted is distinct from committed. Transactions contain at most 1,024 frames and
+commit as soon as nothing waits. WAL and `synchronous=FULL` are checked. Stop is requested
 after accepted device work has drained, then acknowledges the final commit.
 Destruction joins the storage worker; an OS-blocked filesystem is not a bounded
 shutdown guarantee. A run that ended by itself is reported with the UTC time of
@@ -205,7 +242,7 @@ Boolean and enum plot ranges bypass that envelope, retaining their bounded
 ordered observations and reporting partial data when the cap is reached.
 
 The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
-matching rows. Catalogue results have at most 4,096 series. Truncation and errors
+matching rows. Catalogue results have at most 8,192 series, one session of a full Watchlist. Truncation and errors
 are explicit. These are result/decoding bounds, not a constant-time guarantee
 for SQLite's internal scans or a slow filesystem. The window asks for at most
 2,048 historical points and adds at most one visual break per point.
@@ -386,8 +423,11 @@ every file of the recording removable once released.
 `telemetry-watch-recording-checks` uses a real localhost TCP device and checks
 startup refusal, Stop/disconnect after accepted work and storage refusal with
 an original response retained; that an end nobody asked for says its reason and
-the time of the last read in the file, held against the file itself; that more
-values than a recording takes are refused in true numbers, before a read; and
+the time of the last read in the file, held against the file itself; that a full
+Watchlist of 8,192 values is recorded, and a list whose names are too long refused in
+true numbers; that polling at full speed outlives a second connection that holds
+the file for 3 s; that a Watchlist changed eleven times between two reads, thirty
+times over, loses no recording; the sentence for each condition Start lacks; and
 Clear recordings: the survey, the refusal
 while recording (the recording carries on), a question about another project
 refused, another writer's recording kept and named, every file of a cleared

@@ -1,5 +1,33 @@
 # Release notes
 
+## 1.2.1
+
+Recording and large lists.
+
+- **A short pause of the disk no longer stops a recording.** 1.2.0 ended it when 128 requests waited, a tenth of
+  a second at the highest rate, or when another program held the file for longer than a second. Now up to 32 MiB
+  wait: 24 s of 2,048 values read as fast as the device answers, a quarter of an hour of 1,024 values read once a
+  second. A file that another program holds locked is waited for 30 s. What waited is written several times
+  faster than before, so the recording catches up while the polling goes on. A disk that is slower than the reads still
+  ends the recording, with the same words and the time of the last read that is saved.
+- **A recording takes the whole Watchlist**, 8,192 values, with long paths too. It took 3,640, and 1,820 with paths
+  of 200 characters.
+- **Editing the Watchlist quickly while it is polled no longer ends the recording.** More than 8 changes between two
+  reads did: *A completed Watch request could not be assigned to this recording.*
+- **A project may hold a full Watchlist.** Its file is written without line breaks and indents and may be 8 MiB; at
+  1 MiB, some 6,000 to 7,700 rows, every save failed. A project of 1.2.0 opens as it did. **A project whose file is
+  larger than 1 MiB can't be opened in Client 1.2.0. It answers "a regular project file of at most 1 MiB is required"**;
+  nothing in the file is lost, and 1.2.1 opens it.
+- **What was saved opens.** A project with more than 4,096 rows in a number format of their own was saved and then
+  refused as a whole. Now it opens. A saved view that is damaged or too long costs only the view: the values, the
+  open documents and the Plots are there, and Problems says so in one line.
+- **Start, Read and Start polling say what is missing**: no project, no connection, an empty Watchlist, polling
+  already on, Details reading, a Batch running, a value that can't be recorded, by its name. It was one
+  sentence for all of them, *Open a project, connect and choose watched Fields before recording.*
+
+A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. The Trend of 1.2.0 lists at most 4,096 values of a recording
+made by 1.2.1; the rest are in the file.
+
 ## 1.2.0 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MIGRATION.md.

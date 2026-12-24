@@ -34,6 +34,14 @@ their checks ([tests/recording](https://github.com/shpegun60/telemetry-ux/blob/m
 Here is what knows projects: `telemetry-watch-recording-checks` and
 `telemetry-recorded-traces-checks`. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
+`telemetry-watch-recording-checks <new folder>` runs every case, and with names after
+the folder only those: `pause-of-the-disk` (a second connection holds the file for 3 s
+while 2,048 values are polled at full speed; the polling goes on and every request is in
+the file afterwards), `full-watchlist` (8,192 values read and recorded, and sixty of them
+taken out one by one under polling, which begins a few sessions and not sixty), `quick-edits` (the Watchlist changed eleven times between two reads, thirty rounds),
+`what-is-missing` (the sentence for each condition Start lacks), `more-than-it-takes`
+(names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
+really can't keep up, with a small queue and a short wait set by the check).
 
 ## Projects
 
@@ -43,7 +51,9 @@ sentences, two files in a folder, New's refusals in the designer's words, rename
 in place, a save that finds the file gone, a file opened without its folder,
 links refused at every boundary, and a project deeper than MAX_PATH whose lock
 (past 260 characters too) is released on close, so the same process opens it
-again while a second writer is still kept out.
+again while a second writer is still kept out. A project with a full Watchlist, past
+1 MiB, is saved compact and opened, one with indents opens too, and one byte past 8 MiB is
+refused in words.
 
 `telemetry-project-migration-checks` converts projects from before the file
 (`.telemetry/project.json`) in temporary folders: by the folder and by the
@@ -92,7 +102,9 @@ refusing the close. `--close-during-write-check` starts a write to the device an
 closes the window: it asks, its default is to wait, and the window closes only when
 the file is written. A write that stops part way, or ends with a question, leaves it
 open with that on the screen. `--project-presentation-check` also holds the same contract
-for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
+for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits), and that a
+view costs itself alone: 32,768 number formats are restored, one more or any invalid view
+is left out and said in one line, with the rows and the documents restored.
 
 `--write-questions-check` ends several writes to the device together, with stand-ins
 for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
