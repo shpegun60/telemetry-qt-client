@@ -102,6 +102,10 @@ public:
     // The checked path of relative under root: empty when it would leave root
     // or pass a link. It never creates a file or directory.
     static QString checkedPath(const QString& root, const QString& relative);
+    // Whether name, in .telemetry, is a copy an import was making: its staging
+    // file, or QSaveFile's own temporary beside it, which is the only one on
+    // the disk until the copy is whole.
+    static bool isImportStaging(const QString& name);
 Q_SIGNALS:
     void stateChanged();
     void generationChanged();

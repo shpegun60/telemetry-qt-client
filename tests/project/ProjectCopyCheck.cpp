@@ -104,7 +104,8 @@ int main(int argc, char** argv)
           write(source + QStringLiteral("/.telemetry/layout.json"), "{}") &&
           write(source + QStringLiteral("/devices/multi/recordings/history.sqlite-shm"), "index") &&
           write(source + QStringLiteral("/devices/multi/recordings/history.sqlite.lock"), "1") &&
-          write(source + QStringLiteral("/.telemetry/import-0123.part"), "staging"), "its files, and what a copy leaves out");
+          write(source + QStringLiteral("/.telemetry/import-0123.part"), "staging") &&
+          write(source + QStringLiteral("/.telemetry/import-0123.part.aBcDeF"), "staging"), "its files, and what a copy leaves out");
     const QVariantMap state{
         {QStringLiteral("openFiles"), QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral("files/notes.txt")}}}},
         {QStringLiteral("recordingView"), QVariantMap{{QStringLiteral("database"), database}}}};
@@ -142,7 +143,7 @@ int main(int argc, char** argv)
     bool same = true;
     for (auto it = sourceFiles.cbegin(); it != sourceFiles.cend(); ++it) {
         const bool out = it.key() == QStringLiteral("bench-a.tproj") || it.key().endsWith(QStringLiteral(".lock")) ||
-                         it.key().endsWith(QStringLiteral("-shm")) || it.key().endsWith(QStringLiteral(".part"));
+                         it.key().endsWith(QStringLiteral("-shm")) || it.key().contains(QStringLiteral("/import-0123.part"));
         same = same && (out ? !copied.contains(it.key()) : copied.value(it.key()) == it.value());
     }
     check(same && copied.contains(database) && copied.contains(QStringLiteral("rig-b.tproj")),

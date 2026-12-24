@@ -8,6 +8,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QProcess>
 #include <QtCore/QTemporaryDir>
+#include <algorithm>
 #include <cstdio>
 
 namespace {
@@ -158,9 +159,18 @@ int main(int argc, char** argv)
           "switch releases previous project lock; a folder opens its one .tproj");
     // A staging copy that a killed import left is removed when the project opens, and nothing else is.
     const auto stale = a + QStringLiteral("/.telemetry/import-00000000.part");
-    const auto kept = a + QStringLiteral("/files/import-00000000.part");
-    check(write(stale, "half a copy") && write(kept, "the user's own") && second.close() && second.open(a) &&
-          !QFileInfo::exists(stale) && QFileInfo::exists(kept), "a staging copy left by a killed import is removed when the project opens");
+    // Cut off while it was still written: QSaveFile's own temporary name.
+    const auto cut = stale + QStringLiteral(".aBcDeF");
+    const QStringList kept{a + QStringLiteral("/files/import-00000000.part"), a + QStringLiteral("/files/import-00000000.part.aBcDeF"),
+                           a + QStringLiteral("/.telemetry/import-notes.txt"), a + QStringLiteral("/.telemetry/import-1.part.keep.txt")};
+    const auto all = [](const QStringList& files) { return std::ranges::all_of(files, [](const QString& file) { return QFileInfo::exists(file); }); };
+    check(write(stale, "half a copy") && write(cut, "half a copy") &&
+          std::ranges::all_of(kept, [](const QString& file) { return write(file, "the user's own"); }), "a killed import's copies, and other files");
+    check(!first.open(a) && first.name() == QLatin1String("B") && all({stale, cut}),
+          "a window refused the project removes none: an import may be running in the one that has it");
+    check(second.close() && second.open(a) && !QFileInfo::exists(stale) && !QFileInfo::exists(cut),
+          "a staging copy left by a killed import is removed when the project opens");
+    check(all(kept), "and nothing else is");
 
     // What a folder holds: one .tproj, or a refusal naming them.
     const auto two = home + QStringLiteral("/two");

@@ -204,10 +204,12 @@ The `.tproj` lives inside its folder, as a KiCad, Qt Creator or Visual Studio
 project does: the folder is the root every project path is relative to, and the
 project moves as one item. `.telemetry/` is like Visual Studio's `.vs/`.
 
-Conflict copies and import staging also remain inside this project. The normal
-working path has no fallback beside the executable, in application data or in an
-application-created temporary project. With no project, the default layout is
-kept in memory; an explicit `--layout-file` remains a separate host/test option.
+Conflict copies and import staging also remain inside this project; what a
+killed import left of its staging is removed when the project is next opened.
+The normal working path has no fallback beside the executable, in application
+data or in an application-created temporary project. With no project, the default
+layout is kept in memory; an explicit `--layout-file` remains a separate
+host/test option.
 
 The Project tree hides the root `.telemetry` directory and the project's own
 `.tproj`. User dotfiles, a nested user directory named `.telemetry` and a `.tproj`
