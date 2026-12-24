@@ -37,8 +37,11 @@ Start and F5 actions do require one.
    "Older Telemetry project (project.json)", finds a project an earlier version
    made (see [Projects from earlier versions](#projects-from-earlier-versions)).
 5. **File > Close project** saves it, closes its documents and leaves the window
-   as without a project: the Watchlist, the Plot's curves and the history go with
-   the project; a connected device stays connected.
+   as without a project: the Watchlist, how it was shown and read, the Plot's
+   curves and the history go with the project; a connected device stays
+   connected. A project made while another is open starts just as clean. Fields
+   chosen with no project open are different: a new project keeps them as they
+   are shown, and an existing one opened by Start polls them under its own view.
 6. **File > Save project as…** copies the project, never moves it (see
    [Save as](#save-as)).
 

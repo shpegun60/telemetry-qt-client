@@ -59,6 +59,10 @@ public:
     // Accepted while disconnected; watch bindings resolve at the next admission.
     // Invalid input or an active watch/foreground operation changes nothing.
     Q_INVOKABLE bool restore(const QVariantMap& saved);
+    // What a project that is gone left in the provider: how its Watchlist was
+    // shown (folds, sort, tree, columns, limits, number formats) and read
+    // (interval, mode). The rows and the Plots are the caller's to clear.
+    Q_INVOKABLE void resetView();
     // Forgets only last-confirmed missing documents. Names waiting for the
     // first device admission are retained; live rows/editors are untouched.
     Q_INVOKABLE bool forgetUnresolved();
@@ -77,6 +81,7 @@ private:
     void scheduleAdmission();
     bool applyWatch();
     void addView(QVariantMap& watch) const;
+    void showView(const QVariantMap& view);
     bool restoreFiles();
     bool fail(const QString& error);
     void checkNotFound(bool force = false);

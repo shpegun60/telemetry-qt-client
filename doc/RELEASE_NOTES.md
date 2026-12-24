@@ -42,6 +42,10 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
   read *History saved* before, like a Stop. Now Problems, Trend and the status give the reason and the day
   and time of the last read that is in the file, or *No values were saved.* Stop, Disconnect and closing the
   project or the window end a recording as before.
+- **A new project starts clean.** One made after another project was closed, or while one was open, took over
+  its limits, number formats, columns, sort, folds, tree and interval, and saved them as its own; made from
+  an open one it took the Watchlist and the curves too. Fields chosen with no project open still go into the
+  project made for them.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.

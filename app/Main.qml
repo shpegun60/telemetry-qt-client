@@ -1007,6 +1007,7 @@ ApplicationWindow {
             }
             if (project.active && !window.saveProjectThen(function() { window.activateProject(path, creating) })) return
             window.projectChanging = true
+            const another = project.active
             const opened = creating ? project.create(path) : project.open(path)
             if (!opened) {
                 window.projectChanging = false
@@ -1024,6 +1025,10 @@ ApplicationWindow {
             // one while its own values wait for a device: they go with it.
             if (!creating && !connection.ready)
                 device.watch.clear()
+            // One made while another was open starts clean. With none open
+            // the window holds what the user chose for it.
+            if (creating && another)
+                clearProjectView()
             workspaceHistory.clear()
             if (lost)
                 statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
@@ -1303,7 +1308,17 @@ ApplicationWindow {
             return state
         // Not capture(): the project is not restored yet, and the user's choice wins.
         const live = projectPresentation.chosenWatch()
-        return live.fields ? Object.assign({}, state, { watchlist: live }) : state
+        if (!live.fields)
+            return state
+        // The values are the user's; how the project shows its Watchlist stays
+        // its own, with the limits and formats set on the chosen ones added.
+        const own = state.watchlist && state.watchlist.view
+        if (own && live.view)
+            live.view = Object.assign({}, live.view, own, {
+                limits: Object.assign({}, own.limits, live.view.limits),
+                rowFormats: Object.assign({}, own.rowFormats, live.view.rowFormats)
+            })
+        return Object.assign({}, state, { watchlist: live })
     }
     // The connection last made with the open project: {method, settings,
     // label}, saved with it and selected when it opens; nothing connects.
@@ -1333,6 +1348,14 @@ ApplicationWindow {
                 window.projectConnection = { method: method, settings: settings, label: label }
         }
     }
+    // The open project's values, how they were shown and read, and its Plots
+    // go with it: the next project is not to start with them.
+    function clearProjectView() {
+        device.watch.clear()
+        projectPresentation.resetView()
+        restoreLivePlot(({}))
+        restoreExtraPlots([])
+    }
     // Close project: the window as without one. Its documents close and its
     // Watchlist, Plot and history go with it; a connected device stays.
     // withoutSaving: its file is gone (Project file missing). after: what
@@ -1355,9 +1378,7 @@ ApplicationWindow {
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
             project.close()
-            device.watch.clear()
-            restoreLivePlot(({}))
-            restoreExtraPlots([])
+            clearProjectView()
             restoreDevicePreviews(({}))
             filesDock.explorer.restoreState(({}))
             window.projectConnection = null

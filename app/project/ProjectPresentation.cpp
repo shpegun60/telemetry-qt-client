@@ -218,6 +218,30 @@ void ProjectPresentation::addView(QVariantMap& watch) const
     }
 }
 
+// Puts a saved view into the window; what it does not name is the default.
+void ProjectPresentation::showView(const QVariantMap& view)
+{
+    auto* rows = provider_->watchRows();
+    if (!rows) return;
+    rows->setProperty("folded", view.value(foldedKey).toStringList());
+    // Before the view: the list is laid out once, in its order.
+    rows->setProperty("sorted", view.value(sortedKey, false).toBool());
+    rows->setProperty("tree", view.value(treeKey).toBool());
+    rows->setProperty("columns", view.value(columnsKey).toStringList());
+    provider_->restoreWatchLimits(view.value(limitsKey).toMap());
+    provider_->setWatchFormat(view.value(formatKey, QStringLiteral("original")).toString());
+    provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());
+}
+
+void ProjectPresentation::resetView()
+{
+    if (!provider_) return;
+    const auto fresh = defaults();
+    showView({});
+    provider_->setWatchIntervalMs(fresh.value(intervalKey).toInt());
+    provider_->setWatchIndividual(fresh.value(modeKey) == QStringLiteral("individual"));
+}
+
 QVariantMap ProjectPresentation::chosenWatch() const
 {
     if (!usable()) return {};
@@ -373,17 +397,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     watch_ = watch;
     restored_ = true;
     // The view at once, connected or not: folds are kept by path.
-    if (auto* rows = provider_->watchRows()) {
-        const auto view = watch_.value(viewKey).toMap();
-        rows->setProperty("folded", view.value(foldedKey).toStringList());
-        // Before the view: the list is laid out once, in its order.
-        rows->setProperty("sorted", view.value(sortedKey, false).toBool());
-        rows->setProperty("tree", view.value(treeKey).toBool());
-        rows->setProperty("columns", view.value(columnsKey).toStringList());
-        provider_->restoreWatchLimits(view.value(limitsKey).toMap());
-        provider_->setWatchFormat(view.value(formatKey, QStringLiteral("original")).toString());
-        provider_->setWatchRowFormats(view.value(rowFormatsKey).toMap());
-    }
+    showView(watch_.value(viewKey).toMap());
     documents_ = documents;
     missingDocuments_.clear();
     unresolved_.clear();
