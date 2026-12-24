@@ -290,7 +290,9 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
   again), then the transport under a real session: absent, taken, forbidden, silent,
   talking something else, another baud rate, two seconds to open, a driver that does
   not answer, the cable, a device that still pushes and one that falls silent. The
-  window's thread must not stand still for 500 ms in any of it.
+  timer that gives a request up 150 ms before its own limit must be a precise one:
+  another may be 5 % late. The window's thread must not stand still for 500 ms in any
+  of it.
 - `form`: the list found again on opening, the only USB port offered once and never
   over what was typed, both fields by mouse and by keys, a wrong baud rate, no port.
 - `offer`: the form opened again once the ports are known. The port it offers is the one
