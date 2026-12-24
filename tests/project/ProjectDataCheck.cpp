@@ -141,8 +141,9 @@ bool editState(const QString& file, const std::function<void(QJsonObject&)>& cha
 
 bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder)
 {
-    unsigned checks = 0;
+    unsigned checks = 0, failed = 0;
     const auto check = [&](bool good, const char* text) {
+        if (!good) ++failed;
         std::printf("Project data %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, text);
         std::fflush(stdout);
         return good;
@@ -264,6 +265,113 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
             "the chosen value stays; the project's saved two do not replace it");
     REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
 
+    // Start asked for a project and none came of it: the next project opened, whenever that is, is
+    // opened as it was saved, and nothing starts by itself.
+    const auto named = [&](const char* name) { return root->findChild<QObject*>(QString::fromLatin1(name)); };
+    const auto shown = [&](const char* name) {
+        auto* dialog = named(name);
+        return dialog && await([&] { return dialog->property("opened").toBool(); });
+    };
+    const auto press = [&](const char* name) { return named(name) && QMetaObject::invokeMethod(named(name), "clicked"); };
+    // One chosen value, and Start: the question which project to record into.
+    const auto start = [&] {
+        if (!connection.ready() || app.project().active() || provider.watchCount() != 0 ||
+            !addRows({QStringLiteral("Counter")})) return false;
+        call(root, "startRecordedWatch", true);
+        return shown("projectRequiredDialog");
+    };
+    const auto idle = [&] {
+        if (recording.busy()) recording.stop();
+        return await([&] { return !recording.busy() && !provider.watchActive() && !provider.watchPending(); });
+    };
+    const auto opensAsSaved = [&] {
+        const bool opened = call(root, "activateProject", file("Alpha"), false).toBool() && waitProject();
+        settle(300);
+        const bool asSaved = provider.watchCount() == 2 && !provider.watchActive() && !recording.busy();
+        if (!asSaved) std::printf("Alpha has %d watched values, %s\n", provider.watchCount(), recording.busy() ? "records" : "idle");
+        // Its own two values again, whatever this check found.
+        const bool rest = idle();
+        if (rest && !asSaved) {
+            provider.clearWatch();
+            addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")});
+        }
+        return closeProject().toBool() && await([&] { return !app.project().active(); }) && opened && asSaved && rest;
+    };
+    const auto older = [&](const char* name) {
+        const QJsonObject manifest{{"format", "telemetry-project"}, {"version", 1}, {"state", QJsonObject{{"projectName", name}}}};
+        return QDir().mkpath(dir(name) + QStringLiteral("/.telemetry")) &&
+            put(dir(name) + QStringLiteral("/.telemetry/project.json"), QJsonDocument(manifest).toJson());
+    };
+    REQUIRE(call(root, "activateProject", file("Alpha"), false).toBool() && waitProject() && provider.watchCount() == 1 &&
+            addRows({QStringLiteral("Voltage")}) && closeProject().toBool() && await([&] { return !app.project().active(); }),
+            "Alpha is saved with two values again");
+    REQUIRE(QDir().mkpath(dir("Broken")) && put(file("Broken"), "not a project") && older("Older") && older("Older too"),
+            "a file that is no project and two older projects are made");
+    REQUIRE(start() && !call(root, "openRecent", dir("no such.tproj")).toBool() && shown("projectNotFoundDialog") &&
+            press("projectNotFoundRemove"), "Start, a recent project that is gone, Remove from the list");
+    check(opensAsSaved(), "after a missing project's entry was removed, the next project opens as it was saved");
+    REQUIRE(start() && !call(root, "openRecent", dir("no such.tproj")).toBool() && shown("projectNotFoundDialog") &&
+            press("projectNotFoundCancel"), "Start, a recent project that is gone, Cancel");
+    check(opensAsSaved(), "after Project not found was cancelled, the next project opens as it was saved");
+    REQUIRE(start() && call(root, "openRecent", file("Broken")).toBool() && dismissProblem(),
+            "Start, a project that cannot be opened");
+    check(opensAsSaved(), "after a project that did not open, the next project opens as it was saved");
+    REQUIRE(start(), "Start once more");
+    provider.startWatch();
+    const bool refused = provider.watchActive() && !call(root, "openRecent", file("Alpha")).toBool() && dismissProblem();
+    provider.stopWatch();
+    REQUIRE(refused && idle(), "a project is refused while values are read");
+    check(opensAsSaved(), "after a refused project, the next project opens as it was saved");
+    REQUIRE(start() && !call(root, "openRecent", dir("Older/.telemetry/project.json")).toBool() && shown("convertProjectDialog") &&
+            press("convertProjectCancel"), "Start, an older project, its conversion declined");
+    check(opensAsSaved(), "after a declined conversion, the next project opens as it was saved");
+    REQUIRE(start() && call(root, "activateProject", file("Broken") + QStringLiteral("/N/N.tproj"), true).isValid() && dismissProblem(),
+            "Start, a new project that cannot be made");
+    QMetaObject::invokeMethod(named("projectRequiredDialog"), "close");
+    check(opensAsSaved(), "after a new project that could not be made, the next project opens as it was saved");
+    REQUIRE(start(), "Start once more");
+    call(root, "chooseProject", true);
+    REQUIRE(shown("newProjectDialog") && press("newProjectCancel"), "New project is cancelled");
+    check(opensAsSaved(), "after New project was cancelled, the next project opens as it was saved");
+    // The system's dialog is not shown by a check: its answer is.
+    REQUIRE(start() && QMetaObject::invokeMethod(named("projectRequiredDialog"), "close") &&
+            QMetaObject::invokeMethod(named("openProjectDialog"), "rejected"), "Open project is cancelled");
+    check(opensAsSaved(), "after Open project was cancelled, the next project opens as it was saved");
+    // Edits not saved, in a file open before any project: the question's Cancel keeps no project either.
+    const auto loose = dir("loose.txt");
+    const auto edited = [&] {
+        if (!put(loose, "loose") || app.openFiles().open(loose, {}) < 0 ||
+            !await([&] { auto* content = app.openFiles().contentFor(loose); return content && content->loaded(); })) return false;
+        auto* content = app.openFiles().contentFor(loose);
+        content->setEditing(true);
+        return content->overwrite(0, QByteArray("X")) && content->modified();
+    };
+    REQUIRE(edited() && start(), "a document has edits not saved, and Start asks for a project");
+    call(root, "openRecent", file("Alpha"));
+    REQUIRE(shown("unsavedChangesDialog") && !app.project().active() &&
+            QMetaObject::invokeMethod(named("unsavedChangesDialog"), "reject"), "opening one asks about the edits, and is cancelled");
+    app.openFiles().discardAll();
+    check(opensAsSaved(), "after the question about edits was cancelled, the next project opens as it was saved");
+    // A project that opens after a question still goes on: the chosen value is polled and recorded.
+    const auto goesOn = [&](int rows) {
+        const bool polls = waitProject() && await([&] { return recording.busy() && provider.watchActive(); });
+        const bool chosen = provider.watchCount() == rows;
+        if (!polls || !chosen) std::printf("polls %d, %d watched values\n", int(polls), provider.watchCount());
+        return idle() && polls && chosen;
+    };
+    REQUIRE(edited() && start(), "a document has edits not saved, and Start asks for a project");
+    call(root, "openRecent", file("Alpha"));
+    REQUIRE(shown("unsavedChangesDialog") && QMetaObject::invokeMethod(named("unsavedChangesDialog"), "discarded"),
+            "opening one asks about the edits, and they are given up");
+    check(goesOn(1), "the project opens and Start goes on with the chosen value");
+    provider.clearWatch();
+    REQUIRE(addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")}) && closeProject().toBool() &&
+            await([&] { return !app.project().active(); }), "Alpha keeps its two values and closes");
+    REQUIRE(start() && !call(root, "openRecent", dir("Older too/.telemetry/project.json")).toBool() && shown("convertProjectDialog") &&
+            press("convertProjectAccept"), "Start, an older project, converted");
+    check(goesOn(1), "the converted project opens and Start goes on with the chosen value");
+    REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "it closes");
+
     // Save project as keeps the original project's Trend view.
     REQUIRE(connect() && call(root, "activateProject", file("Rec"), true).toBool() && waitProject(), "Rec is made with the device connected");
     REQUIRE(addRows({QStringLiteral("Voltage"), QStringLiteral("Counter")}), "values chosen");
@@ -344,8 +452,8 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
             await([&] { return !window.isVisible(); }) && root->property("quitting").toBool() && read(manifest) == before,
             "Close without saving closes the window and writes nothing");
     QFile::setPermissions(manifest, QFile::ReadOwner | QFile::WriteOwner);
-    std::printf("Project data: %u checks\n", checks);
-    return true;
+    std::printf("Project data: %u checks, %u failed\n", checks, failed);
+    return failed == 0;
 #undef REQUIRE
 }
 

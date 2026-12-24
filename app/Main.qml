@@ -899,6 +899,13 @@ ApplicationWindow {
     // The continuation starts polling: the project, new or opened, takes the
     // Fields already chosen instead of its saved Watchlist.
     property bool afterProjectKeepsWatch: false
+    // No project came of it - cancelled, refused or not opened: what waited
+    // for one is forgotten, or the next project opened, however much later,
+    // would lose its saved Watchlist and start polling by itself.
+    function forgetAfterProject() {
+        afterProjectOpened = null
+        afterProjectKeepsWatch = false
+    }
     function startRecordedWatch(polling) {
         if (watchRecording.busy || projectChanging) return
         if (watchRecording.hasUnsavedTerminal) {
@@ -984,14 +991,17 @@ ApplicationWindow {
         return activateProject(path, false)
     }
     function activateProject(path, creating) {
+        // Another project is on its way in: what waits is waiting for that one.
         if (projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+            forgetAfterProject()
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
             if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+                window.forgetAfterProject()
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
@@ -1000,6 +1010,7 @@ ApplicationWindow {
             const opened = creating ? project.create(path) : project.open(path)
             if (!opened) {
                 window.projectChanging = false
+                window.forgetAfterProject()
                 window.projectProblem(project.error)
                 return
             }
@@ -1253,7 +1264,7 @@ ApplicationWindow {
             // connected or not. It must not clear them in the middle of
             // Start -> Choose project.
             if (!projectPresentation.adoptCurrentWatch()) {
-                afterProjectOpened = null
+                forgetAfterProject()
                 projectProblem(projectPresentation.error)
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true))) {
@@ -1282,7 +1293,7 @@ ApplicationWindow {
         }
         projectChanging = false
         const continuation = afterProjectOpened
-        afterProjectOpened = null
+        forgetAfterProject()
         if (continuation) Qt.callLater(continuation)
     }
     // A project opened to start polling: its files come back, and the
@@ -1380,7 +1391,7 @@ ApplicationWindow {
             window.copyProject(file, leaveRecordingsOut)
         }
         onOpenRequested: function(path) { window.openProject(path) }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     FileDialog {
         id: openProjectDialog
@@ -1390,7 +1401,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Telemetry project (*.tproj)"), qsTr("Older Telemetry project (project.json)")]
         onAccepted: window.openProject(fileTransfers.localFileOf(selectedFile))
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     Dialog {
         id: convertProject
@@ -1425,7 +1436,13 @@ ApplicationWindow {
                 onClicked: convertProject.reject()
             }
         }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
+    }
+    // The question about edits not saved, cancelled: the project it stood
+    // before is not opened.
+    Connections {
+        target: unsavedChanges
+        function onRejected() { window.forgetAfterProject() }
     }
     // Polling and files need a project: which one, naming what waits for it.
     Dialog {
@@ -1458,10 +1475,10 @@ ApplicationWindow {
         footer: DialogButtonBox {
             Button { text: qsTr("New project…"); onClicked: window.chooseProject(true) }
             Button { text: qsTr("Open project…"); onClicked: window.chooseProject(false) }
-            Button { text: qsTr("Cancel"); onClicked: { window.afterProjectOpened = null; projectRequired.close() } }
+            Button { text: qsTr("Cancel"); onClicked: { window.forgetAfterProject(); projectRequired.close() } }
         }
         onAboutToShow: recentProjects.check()
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     // A recent project whose file is not where it was.
     Dialog {
@@ -1500,6 +1517,7 @@ ApplicationWindow {
                 objectName: "projectNotFoundRemove"
                 text: qsTr("Remove from the list")
                 onClicked: {
+                    window.forgetAfterProject()
                     recentProjects.remove(projectNotFound.path)
                     projectNotFound.close()
                 }
@@ -1510,7 +1528,7 @@ ApplicationWindow {
                 onClicked: projectNotFound.reject()
             }
         }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     // The open project's file was renamed, moved or deleted: it cannot be
     // saved where it was, and saving never makes it again.
@@ -1563,7 +1581,7 @@ ApplicationWindow {
         }
         onRejected: {
             after = null
-            window.afterProjectOpened = null
+            window.forgetAfterProject()
         }
     }
     Dialog {

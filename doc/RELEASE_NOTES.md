@@ -34,6 +34,9 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
   tree, the Watchlist or the Plot.
 - **The Plot glides** while it follows, instead of stepping with every reading. *Move smoothly* in its
   menu turns that off and gives the processor time back.
+- **A project that did not open starts nothing later.** Polling asked for a project, and the one chosen was
+  gone, was refused or was cancelled: the next project opened, however much later, lost its saved Watchlist
+  and began to poll and record by itself. It opens as it was saved now.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
