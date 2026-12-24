@@ -132,11 +132,7 @@ qt_add_executable(telemetry-history-content-checks
     recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp
     NativeWarnings.hpp)
 qt_add_resources(telemetry-history-content-checks history-content-fixture
-    PREFIX "/" BASE recording FILES ${history_content_fixture}
-    OUTPUT_TARGETS history_content_fixture_helpers)
-if(history_content_fixture_helpers)
-    set_target_properties(${history_content_fixture_helpers} PROPERTIES FOLDER "Generated")
-endif()
+    PREFIX "/" BASE recording FILES ${history_content_fixture})
 target_link_libraries(telemetry-history-content-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
@@ -151,11 +147,7 @@ add_test(NAME history-content COMMAND telemetry-history-content-checks
 qt_add_executable(telemetry-history-multi-checks
     recording/MultiHistoryWindowCheck.cpp recording/MultiHistoryFixture.hpp NativeWarnings.hpp)
 qt_add_resources(telemetry-history-multi-checks history-multi-fixture
-    PREFIX "/" BASE recording FILES ${history_multi_fixture}
-    OUTPUT_TARGETS history_multi_fixture_helpers)
-if(history_multi_fixture_helpers)
-    set_target_properties(${history_multi_fixture_helpers} PROPERTIES FOLDER "Generated")
-endif()
+    PREFIX "/" BASE recording FILES ${history_multi_fixture})
 target_link_libraries(telemetry-history-multi-checks PRIVATE
     telemetry_qt_client_app
     Qt6::Test
@@ -168,11 +160,7 @@ add_test(NAME history-multi COMMAND telemetry-history-multi-checks
 # actual control style, including compact and horizontally scrolled layouts.
 qt_add_executable(telemetry-details-ui-checks device/DetailsUiCheck.cpp NativeWarnings.hpp)
 qt_add_resources(telemetry-details-ui-checks details-ui-fixture
-    PREFIX "/" BASE device FILES ${details_ui_fixture}
-    OUTPUT_TARGETS details_ui_fixture_helpers)
-if(details_ui_fixture_helpers)
-    set_target_properties(${details_ui_fixture_helpers} PROPERTIES FOLDER "Generated")
-endif()
+    PREFIX "/" BASE device FILES ${details_ui_fixture})
 target_link_libraries(telemetry-details-ui-checks PRIVATE
     telemetry_qt_client_app
     telemetry_demo_device
@@ -185,11 +173,7 @@ add_test(NAME details-ui COMMAND telemetry-details-ui-checks
 # RecordedTraces and window. A measurement, not a check: not in CTest or run_all.
 qt_add_executable(telemetry-history-measure recording/HistoryMeasure.cpp)
 qt_add_resources(telemetry-history-measure history-measure-fixture
-    PREFIX "/" BASE recording FILES ${history_multi_fixture}
-    OUTPUT_TARGETS history_measure_fixture_helpers)
-if(history_measure_fixture_helpers)
-    set_target_properties(${history_measure_fixture_helpers} PROPERTIES FOLDER "Generated")
-endif()
+    PREFIX "/" BASE recording FILES ${history_multi_fixture})
 target_link_libraries(telemetry-history-measure PRIVATE
     telemetry_qt_client_app
     Qt6::Sql)

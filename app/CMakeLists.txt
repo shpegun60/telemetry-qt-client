@@ -108,12 +108,7 @@ qt_add_qml_module(telemetry_qt_client_app
     NO_PLUGIN
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/TelemetryClient"
     RESOURCE_PREFIX /qt/qml
-    QML_FILES ${client_module_qml} ${client_methods_qml}
-    OUTPUT_TARGETS client_module_helpers)
-# The helper targets Qt makes for the module's resources.
-if(client_module_helpers)
-    set_target_properties(${client_module_helpers} PROPERTIES FOLDER "Generated")
-endif()
+    QML_FILES ${client_module_qml} ${client_methods_qml})
 # Qt Creator shows the files as they lie on the disk; this is no list to keep,
 # it is the lists the target is built from.
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
