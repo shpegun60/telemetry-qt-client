@@ -64,6 +64,7 @@ set(client_module_qml
     files/TransfersDock.qml
     files/WriteToDevice.qml
     recording/ClearRecordings.qml
+    recording/CloseWhileSaving.qml
     recording/HistoryContent.qml
     recording/TrendAddValue.qml
     recording/TrendContent.qml

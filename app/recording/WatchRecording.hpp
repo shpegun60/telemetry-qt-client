@@ -29,6 +29,7 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
+    Q_PROPERTY(QString held READ held NOTIFY changed)
     Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
     Q_PROPERTY(QString runId READ runId NOTIFY changed)
     Q_PROPERTY(QString accepted READ accepted NOTIFY changed)
@@ -48,6 +49,9 @@ public:
     QString error() const;
     // The run is ending, or has ended, by itself, or lost a read.
     bool interrupted() const;
+    // While another program holds the recording's file locked: that it does, and until when it
+    // is tried again. Told from the first second on; empty otherwise.
+    QString held() const;
     QString databasePath() const { return store_.progress().databasePath; }
     QString runId() const { return runId_; }
     QString accepted() const { return QString::number(store_.progress().accepted); }
@@ -104,6 +108,8 @@ private:
     qint64 sessionFor(quint64 membership, const RecordedFrame& read, QString& why);
     void ready();
     void capture(const telemetry::ux::WatchFrame& frame);
+    // What a run under way says of itself.
+    QString running() const;
     void queueUpdate();
     void update();
     // Who ended the run: the user or the program (Stop, Disconnect, another
@@ -144,6 +150,8 @@ private:
     qint64 listedNs_ = 0; // when listed_ last changed, by the monotonic clock
     qint64 sessionKey_ = 1;
     QSet<quint64> sessionKeys_;
+    // How long the file has been held, as last told, and until when it is tried again.
+    qint64 heldMs_ = 0, heldUntilUtcMs_ = 0;
     qint64 splitUtcMs_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;
     std::optional<telemetry::ux::WatchFrame> unsaved_;

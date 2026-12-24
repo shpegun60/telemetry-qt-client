@@ -108,18 +108,30 @@ QString WatchRecording::error() const
 QString WatchRecording::status() const
 {
     if (const auto problem = error(); !problem.isEmpty()) return problem;
+    if (busy_) {
+        const auto file = held();
+        return file.isEmpty() ? running() : running() + QStringLiteral(" · ") + file;
+    }
+    if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
+    return tr("Watch history is saved in the project.");
+}
+QString WatchRecording::running() const
+{
     if (starting()) return tr("Preparing project recording…");
-    if (busy_ && interrupted()) {
+    if (interrupted()) {
         const auto& reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : store_.progress().error;
         return tr("Recording stopped: %1 Saving the reads already taken…").arg(sentence(reason));
     }
-    if (busy_ && stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
-    if (busy_ && sessionKey_ > 1)
+    if (stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
+    if (sessionKey_ > 1)
         return tr("Recording continues as session %1 from %2: the Watchlist changed · %3 saved / %4 accepted")
             .arg(sessionKey_).arg(clock(splitUtcMs_), committed(), accepted());
-    if (busy_) return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
-    if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
-    return tr("Watch history is saved in the project.");
+    return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
+}
+QString WatchRecording::held() const
+{
+    return heldUntilUtcMs_ ? tr("Another program holds the recording's file. It is tried again until %1.").arg(clock(heldUntilUtcMs_))
+                           : QString();
 }
 bool WatchRecording::current() const
 {
@@ -538,6 +550,11 @@ void WatchRecording::update()
     const auto progress = store_.progress();
     for (; !unsettled_.empty() && unsettled_.front().first <= progress.lastCommitted; unsettled_.pop_front())
         savedUtcMs_ = std::max(savedUtcMs_, unsettled_.front().second);
+    // One wait has one end, whenever it is asked about; a shorter one than before is another.
+    if (!progress.lockedMs) heldUntilUtcMs_ = 0;
+    else if (!heldUntilUtcMs_ || progress.lockedMs < heldMs_)
+        heldUntilUtcMs_ = QDateTime::currentMSecsSinceEpoch() + std::max<qint64>(0, limits_.lockedMs - progress.lockedMs);
+    heldMs_ = progress.lockedMs;
     if (busy_) {
         // The store says why itself, in its progress.
         if (progress.state == RecordingStore::State::Failed && provider_ && provider_->watchActive()) halt({}, End::ByItself);

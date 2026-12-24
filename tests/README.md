@@ -42,6 +42,11 @@ taken out one by one under polling, which begins a few sessions and not sixty), 
 `what-is-missing` (the sentence for each condition Start lacks), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
 really can't keep up, with a small queue and a short wait set by the check).
+`--close-while-saving-check wait`, `now` and `lost` close the real window while a second connection
+holds the recording's file: the status line and the question say so and until when, Cancel keeps
+the window, the project's refusal names it, and the window closes by itself with every read
+saved once the file is free, or at once on *Close now*; when the file is not given back in time it
+stays open and says which reads were lost.
 
 ## Projects
 

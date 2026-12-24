@@ -7,4 +7,6 @@ class QQuickWindow;
 namespace telemetry_client { class App; }
 bool runRecordingWindowCheck(telemetry_client::App&, QQuickWindow&,
     const QString& artifactRoot, const QString& screenshot);
+bool runCloseWhileSavingCheck(telemetry_client::App&, QQuickWindow&, const QString& artifactRoot,
+    const QString& screenshot, const QString& ending);
 #endif

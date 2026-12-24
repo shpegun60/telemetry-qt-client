@@ -157,9 +157,17 @@ can still refuse a terminal frame and must be reported by the host.
 **A file another program holds locked** is asked for again for 30 s, at the start
 of each transaction, and then the recording ends with SQLite's words. The time is
 not the queue's: at a slow rate that would be a quarter of an hour in which nothing
-is saved and nobody is told, all of it lost if the program ended. A Stop
-waits as long for its last transaction (*Stopping…*). Opening the file waits 1 s:
+is saved, all of it lost if the program ended. Opening the file waits 1 s:
 nothing is lost there yet.
+
+From the first second on the status line and the Trend's tag say it: *Another program
+holds the recording's file. It is tried again until 21:07:42.* A Stop waits as long for
+its last transaction. The window stays usable meanwhile; another project can be opened,
+or this one closed, when the recording has ended, and one asked for earlier is refused
+with these words. Closing the window waits too: after a second it says how many
+reads are in the file and what it waits for, and offers *Wait for it to end*, *Close
+now* and *Cancel*. *Close now* gives the file one more second and loses what is not in it then.
+When the 30 s pass and reads were lost, the window stays open and says which.
 
 Accepted is distinct from committed. Transactions contain at most 1,024 frames and
 commit as soon as nothing waits. WAL and `synchronous=FULL` are checked. Stop is requested
@@ -242,7 +250,8 @@ Boolean and enum plot ranges bypass that envelope, retaining their bounded
 ordered observations and reporting partial data when the cap is reached.
 
 The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
-matching rows. Catalogue results have at most 8,192 series, one session of a full Watchlist. Truncation and errors
+matching rows. Catalogue results have at most 8,192 series, one session of a full Watchlist,
+the newest session first: after one of that size the Trend offers no older run. Truncation and errors
 are explicit. These are result/decoding bounds, not a constant-time guarantee
 for SQLite's internal scans or a slow filesystem. The window asks for at most
 2,048 historical points and adds at most one visual break per point.

@@ -7,7 +7,8 @@ Recording and large lists.
 - **A short pause of the disk no longer stops a recording.** 1.2.0 ended it when 128 requests waited, a tenth of
   a second at the highest rate, or when another program held the file for longer than a second. Now up to 32 MiB
   wait: 24 s of 2,048 values read as fast as the device answers, a quarter of an hour of 1,024 values read once a
-  second. A file that another program holds locked is waited for 30 s. What waited is written several times
+  second. A file that another program holds locked is waited for 30 s: the
+  status line says so and until when, and closing the window meanwhile asks whether to wait or to *Close now*. What waited is written several times
   faster than before, so the recording catches up while the polling goes on. A disk that is slower than the reads still
   ends the recording, with the same words and the time of the last read that is saved.
 - **A recording takes the whole Watchlist**, 8,192 values, with long paths too. It took 3,640, and 1,820 with paths
@@ -25,8 +26,11 @@ Recording and large lists.
   already on, Details reading, a Batch running, a value that can't be recorded, by its name. It was one
   sentence for all of them, *Open a project, connect and choose watched Fields before recording.*
 
-A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. The Trend of 1.2.0 lists at most 4,096 values of a recording
-made by 1.2.1; the rest are in the file.
+A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0 opens a recording made by 1.2.1 as well, and
+records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says
+*Only the newest 4,096 recorded series are listed*: of a run with more it offers neither the others nor the
+older runs. They stay in the file. The Trend of 1.2.1 lists 8,192 in the same way, so after a run of a full Watchlist
+it offers that run alone.
 
 ## 1.2.0 (December 2026)
 

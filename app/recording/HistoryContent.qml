@@ -109,6 +109,9 @@ Pane {
                     const parts = content.interrupted ? [content.recorder.status] : []
                     parts.push(content.recorder.busy && !content.interrupted ? qsTr("Recording · %1").arg(saved)
                                                                              : qsTr("Last recording: %1").arg(saved))
+                    // An interrupted one says it in its status.
+                    if (content.recorder.held && !content.interrupted)
+                        parts.push(content.recorder.held)
                     if (content.recorder.unrecorded !== "0")
                         parts.push(content.recorder.unrecorded === "1" ? qsTr("1 response could not be queued for saving.")
                                    : qsTr("%1 responses could not be queued for saving.").arg(content.grouped(content.recorder.unrecorded)))

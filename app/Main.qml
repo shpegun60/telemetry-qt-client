@@ -178,6 +178,16 @@ ApplicationWindow {
         hostWindow: window
     }
 
+    CloseWhileSaving {
+        id: closeWhileSaving
+        recorder: watchRecording
+        onStayRequested: window.closingAfterRecording = false
+        onCloseNowRequested: {
+            window.closingAfterRecording = false
+            window.recordingCutAccepted = true
+            Qt.callLater(window.close)
+        }
+    }
     ClearRecordings {
         id: clearRecordings
         recordings: projectRecordings
@@ -311,6 +321,7 @@ ApplicationWindow {
         problems: window.problemsModel
         transfers: fileTransfers
         zoom: uiZoom
+        lasting: watchRecording.held
         onProblemsRequested: workspaceActions.problemsAction.trigger()
         onTransfersRequested: window.showDock(transfersDock)
     }
@@ -925,11 +936,20 @@ ApplicationWindow {
         }
         function onFinished(databasePath) {
             projectFiles.refresh()
-            if (window.closingAfterRecording) {
-                window.closingAfterRecording = false
-                Qt.callLater(window.close)
-            }
+            closeWhileSaving.end()
+            if (!window.closingAfterRecording) return
+            window.closingAfterRecording = false
+            // What could not be saved is said, and the window waits for that to be read.
+            if (watchRecording.accepted !== watchRecording.committed) window.projectProblem(watchRecording.error)
+            else Qt.callLater(window.close)
         }
+    }
+    // Why another project can't take the place of this one now.
+    function projectOccupied() {
+        if (!watchRecording.busy || device.watch.active)
+            return qsTr("Stop polling and wait for current operations and file transfers before changing the project.")
+        const saving = qsTr("The recording is still being saved. The project can be changed when that has ended.")
+        return watchRecording.held.length > 0 ? saving + " " + watchRecording.held : saving
     }
     function projectProblem(message) {
         projectError.message = message
@@ -992,14 +1012,14 @@ ApplicationWindow {
         if (projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
             forgetAfterProject()
-            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            projectProblem(projectOccupied())
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
             if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
                 window.forgetAfterProject()
-                window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+                window.projectProblem(window.projectOccupied())
                 return
             }
             if (project.active && !window.saveProjectThen(function() { window.activateProject(path, creating) })) return
@@ -1124,7 +1144,7 @@ ApplicationWindow {
     function saveProjectAs() {
         if (!project.active || projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
-            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            projectProblem(projectOccupied())
             return false
         }
         const ask = function() {
@@ -1139,7 +1159,7 @@ ApplicationWindow {
     }
     function copyProject(file, leaveRecordingsOut) {
         if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy) {
-            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            projectProblem(projectOccupied())
             return false
         }
         const state = captureProjectState()
@@ -1360,12 +1380,12 @@ ApplicationWindow {
     function closeProject(withoutSaving, after) {
         if (!project.active || projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
-            projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+            projectProblem(projectOccupied())
             return false
         }
         const finish = function() {
             if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
-                window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
+                window.projectProblem(window.projectOccupied())
                 return
             }
             if (withoutSaving !== true && !window.saveProjectThen(function() { window.closeProject(true, after) })) return
@@ -1971,6 +1991,8 @@ ApplicationWindow {
     // Refusing a close must leave every dock and unsaved editor in place.
     property bool closeDecisionPending: false
     property bool closingAfterRecording: false
+    // The user chose to close now, whatever of the recording is not saved.
+    property bool recordingCutAccepted: false
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
     // The user chose to wait for a write to the device to end, then close:
@@ -2017,8 +2039,12 @@ ApplicationWindow {
         commandPalette.dismiss()
         if (window.quitting)
             return true
-        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterRecording || closingAfterCopy ||
-                closingAfterWrite) return false
+        // Asked again while the recording is being saved: what it waits for, and the ways out.
+        if (closingAfterRecording) {
+            closeWhileSaving.open()
+            return false
+        }
+        if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterCopy || closingAfterWrite) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
             return false
@@ -2032,6 +2058,8 @@ ApplicationWindow {
         // "Close now" approves this one close attempt, and is used up by it.
         const cutApproved = window.writeCutAccepted
         window.writeCutAccepted = false
+        const recordingCut = window.recordingCutAccepted
+        window.recordingCutAccepted = false
         if (!cutApproved && window.writingToDevice()) {
             closeDuringWrite.open()
             return false
@@ -2050,8 +2078,9 @@ ApplicationWindow {
             return false
         }
         const finishRecording = function() {
-            if (!watchRecording.busy) return true
+            if (!watchRecording.busy || recordingCut) return true
             window.closingAfterRecording = true
+            closeWhileSaving.begin()
             watchRecording.stop()
             return false
         }
