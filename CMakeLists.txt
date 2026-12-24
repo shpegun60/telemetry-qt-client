@@ -35,11 +35,11 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS
     QuickPrivate)
 
 option(TELEMETRY_CLIENT_EMULATED_DEVICE
-    "Build the emulated device into the client (it appears in the device list)" ON)
+    "Build the emulated device into the client (it appears in the device list), and as telemetry-demo-device" ON)
 option(TELEMETRY_CLIENT_SERIAL
     "Build the Serial connection method (needs Qt Serial Port)" ON)
 option(TELEMETRY_CLIENT_BUILD_CHECKS
-    "Build the client's checks and the windowless emulated device they use" OFF)
+    "Build the client's checks, and telemetry-demo-device with the load profile they use" OFF)
 
 if(TELEMETRY_CLIENT_SERIAL)
     # Said here and in words: the library's own search would name a CMake file.

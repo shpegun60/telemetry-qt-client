@@ -1,6 +1,6 @@
 # The emulated device: a library the client builds in (it appears in the device
-# list), and a windowless executable only for checks that need the device in a
-# separate process. The user never starts either directly.
+# list), and telemetry-demo-device, the same device without a window in a process
+# of its own, for a client written against it and for the checks.
 set(demo_device_sources
     Device.cpp Device.hpp BasicTree.hpp
     RichProfile.cpp LargeProfile.cpp
@@ -29,21 +29,29 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
+qt_add_executable(telemetry-demo-device main.cpp)
+target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
+target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
+
+# The load profile of the checks (WL-6), minutes to compile: only they link it,
+# and the default build leaves it out. A target in every build all the same, or
+# Qt Creator would show its files grey, as part of no project.
+add_library(telemetry_demo_load_profile STATIC EXCLUDE_FROM_ALL LoadProfile.cpp LoadProfile.hpp)
+target_link_libraries(telemetry_demo_load_profile PUBLIC telemetry_demo_device)
+target_compile_definitions(telemetry_demo_load_profile
+    PRIVATE QT_NO_KEYWORDS
+    INTERFACE TELEMETRY_DEMO_LOAD_PROFILE=1)
+# Its 8192 values (WL-7) are packed into a descriptor at compile time, past the
+# compilers' default constexpr budget; only this test file needs more.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-ops-limit=4294967296")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-steps=4294967295")
+endif()
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES main.cpp LoadProfile.cpp LoadProfile.hpp)
+
 if(TELEMETRY_CLIENT_BUILD_CHECKS)
-    # The load profile (WL-6) only here: the client's own emulated device is
-    # unchanged.
-    set(demo_device_main_sources main.cpp LoadProfile.cpp LoadProfile.hpp)
-    qt_add_executable(telemetry-demo-device ${demo_device_main_sources})
-    source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_device_main_sources})
-    target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device)
-    target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
-    # Its 8192 values (WL-7) are packed into a descriptor at compile time, past
-    # the compilers' default constexpr budget; only this test file needs more.
-    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-ops-limit=4294967296")
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-        set_source_files_properties(LoadProfile.cpp PROPERTIES COMPILE_OPTIONS "-fconstexpr-steps=4294967295")
-    endif()
+    target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_load_profile)
     add_test(NAME demo-device-model COMMAND telemetry-demo-device --self-test)
     add_test(NAME demo-device-load-profile COMMAND telemetry-demo-device --self-test --watch-load)
 endif()

@@ -1,7 +1,6 @@
-// telemetry-demo-device: the demo device without a window, for the client's
-// checks that need the device in another process (a peer that exits after a
-// Command, a second TCP client). Not part of the program the user runs. MIT.
-#include "LoadProfile.hpp"
+// telemetry-demo-device: the demo device without a window, in a process of its
+// own: for a client written against it, and for the client's checks (a peer that
+// exits after a Command, a second TCP client). MIT.
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
@@ -11,7 +10,22 @@
 #include <QtCore/QTextStream>
 #include <QtCore/QTimer>
 
+#include <cstdint>
 #include <utility>
+
+// The load profile comes with the checks (CMakeLists.txt). Without it there is no
+// --watch-load, and the summary still gives loadReads, as 0.
+#ifdef TELEMETRY_DEMO_LOAD_PROFILE
+#include "LoadProfile.hpp"
+constexpr bool hasLoadProfile = true;
+#else
+constexpr bool hasLoadProfile = false;
+namespace emulator::load {
+void install() noexcept {}
+std::uint64_t reads() noexcept { return 0; }
+bool selfTest() { return false; }
+} // namespace emulator::load
+#endif
 
 int main(int argc, char** argv)
 {
@@ -30,8 +44,9 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("no-read-many"), QStringLiteral(
         "Advertise neither ReadMany nor Mixed Batch: one Field per read, the session bound by the first request "
         "(--profile basic only)")});
-    options.addOption({QStringLiteral("watch-load"), QStringLiteral(
-        "Serve the Watchlist load profile instead of the demo's: 1024 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
+    if (hasLoadProfile)
+        options.addOption({QStringLiteral("watch-load"), QStringLiteral(
+            "Serve the Watchlist load profile instead of the demo's: 8192 f32 values, 16 structs, 8 arrays and one 6 KiB array (checks only)")});
     options.addOption({QStringLiteral("pause"), QStringLiteral("Start with the simulated Counter paused")});
     options.addOption({QStringLiteral("push-frame-bytes"),
                        QStringLiteral("Push frames of at most this many bytes (at least 34), though subscribe.bin "
@@ -42,11 +57,11 @@ int main(int argc, char** argv)
     options.addOption({QStringLiteral("device-id"), QStringLiteral("The id its identity file gives (default: derived from this computer)"), QStringLiteral("id")});
     options.addOption({QStringLiteral("device-name"), QStringLiteral("The name its identity file gives"), QStringLiteral("name"), QStringLiteral("Emulated device")});
     options.process(app);
+    const bool watchLoad = hasLoadProfile && options.isSet(QStringLiteral("watch-load"));
     if (options.isSet(QStringLiteral("self-test"))) {
-        const bool passed = options.isSet(QStringLiteral("watch-load")) ? emulator::load::selfTest()
-                                                                          : emulator::modelSelfTest();
+        const bool passed = watchLoad ? emulator::load::selfTest() : emulator::modelSelfTest();
         // Each model's size, as a client receives it.
-        if (!options.isSet(QStringLiteral("watch-load")))
+        if (!watchLoad)
             for (const auto& [model, name] : {std::pair{emulator::Profile::Basic, "basic"},
                                               std::pair{emulator::Profile::Rich, "rich"},
                                               std::pair{emulator::Profile::Large, "large"}}) {
@@ -67,21 +82,22 @@ int main(int argc, char** argv)
     const bool modelKnown = model == QStringLiteral("rich") || model == QStringLiteral("basic") ||
                             model == QStringLiteral("large");
     const bool noReadMany = options.isSet(QStringLiteral("no-read-many"));
-    if (!modelKnown || (modelChosen && options.isSet(QStringLiteral("watch-load"))) ||
+    if (!modelKnown || (modelChosen && watchLoad) ||
         (options.isSet(QStringLiteral("config-file")) && model != QStringLiteral("basic")) ||
         (noReadMany && (model != QStringLiteral("basic") || options.isSet(QStringLiteral("read-many-only"))))) {
-        QTextStream(stderr) << "--profile takes rich, basic or large; it does not combine with --watch-load; "
-                               "--config-file and --no-read-many need --profile basic; --no-read-many does not "
+        QTextStream(stderr) << "--profile takes rich, basic or large; "
+                            << (hasLoadProfile ? "it does not combine with --watch-load; " : "")
+                            << "--config-file and --no-read-many need --profile basic; --no-read-many does not "
                                "combine with --read-many-only" << Qt::endl;
         return 2;
     }
     if (!portOk || port > 65535 || !timeoutOk || quitAfter < 0 ||
-        (options.isSet(QStringLiteral("config-file")) && options.isSet(QStringLiteral("watch-load"))) ||
+        (options.isSet(QStringLiteral("config-file")) && watchLoad) ||
         (options.isSet(QStringLiteral("config-file")) && options.value(QStringLiteral("config-file")).isEmpty())) {
         QTextStream(stderr) << "Invalid port/timeout/configuration path or conflicting profiles" << Qt::endl;
         return 2;
     }
-    if (options.isSet(QStringLiteral("watch-load")))
+    if (watchLoad)
         emulator::load::install();
     demo::DemoDevice device;
     demo::DemoDevice::Options settings;

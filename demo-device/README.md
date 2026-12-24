@@ -13,14 +13,18 @@ writing your own client, without a board. In the program it is the
 
 The values are simulated, not readings from an instrument.
 
-The same code builds twice:
+The same code builds into three targets:
 
 - `telemetry_demo_device`, a library the program links (`DemoDevice` is its Qt
   front; `Device`, `ConfigStore` and `DeviceServer` are the device; the Rich and
   Large models are under `rich/`).
-- `telemetry-demo-device`, a windowless executable, built only with the checks
-  (`TELEMETRY_CLIENT_BUILD_CHECKS`), for the checks that need the device in another
-  process.
+- `telemetry-demo-device`, the device without a window in a process of its own,
+  built beside the program: `telemetry-demo-device --port 5577` serves the Rich
+  model at `127.0.0.1:5577` for a client you write, and the checks start it the
+  same way. `--help` lists its options.
+- `telemetry_demo_load_profile`, 8192 values for the Watchlist's checks
+  (`--watch-load`). It takes minutes to compile, so `telemetry-demo-device` has it
+  only when the checks are built (`TELEMETRY_CLIENT_BUILD_CHECKS`).
 
 In the program the device runs on a thread of its own (`DemoEngine`: simulation clock, server, files), so a busy window - a project opening, Plots repainting under a drag - does not stop it producing and pushing values (rows a client polls still wait for the window, and a very long stall makes the device skip pushes by design). The window reaches it only through `DemoDevice`, by queued calls it waits for; nothing the device owns is touched from the window's thread, and `DeviceStats` (atomics) is what a check reads. Disconnect and exit stop the device, hand the engine back, then quit and wait for the thread. `Options::ownThread = false` keeps it on the calling thread, as the windowless executable and the one check that steps between a request and its reply do. It listens on localhost only and accepts one client. It keeps its configuration
 across reconnects.

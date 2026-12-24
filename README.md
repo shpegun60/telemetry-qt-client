@@ -253,7 +253,7 @@ One CMake project, in subdirectories:
 | `app/watch/` | The Watchlist, the Plots, the polling chip, the range warning |
 | `app/diagnostics/` | Log, Problems and the status bar's counts |
 | `app/TelemetryControls/` | The program's own controls, the QML module of that name |
-| `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, a windowless copy used only by checks that need the device in another process |
+| `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, the same device without a window in a process of its own, for a client you write and for the checks |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device. The C++ checks and QML fixtures lie in directories by the same topics |
 | `third-party/` | Permanent, versioned SDK, UX, KDDockWidgets and COBS source checkouts; see [dependency development](third-party/README.md) |
 | `cmake/` | The libraries (`TelemetryDeps.cmake`), the docking (`KDDockWidgets.cmake`) and the Windows build-path check (`BuildPathLength.cmake`) |
@@ -288,13 +288,15 @@ checkouts can still be connected with the explicit overrides below.
 
 Options:
 
-- `TELEMETRY_CLIENT_EMULATED_DEVICE` (ON) — build the emulated device in. OFF
-  leaves no device code in the program, and the device list has no entry for it.
+- `TELEMETRY_CLIENT_EMULATED_DEVICE` (ON) — build the emulated device in, and
+  `telemetry-demo-device` beside the program. OFF leaves no device code in the
+  program, and the device list has no entry for it.
 - `TELEMETRY_CLIENT_SERIAL` (ON) — the Serial connection method. It needs the
   kit's Qt Serial Port module; without that module configuring stops and says so.
   OFF leaves the method and the module out, and the device list has no entry for it.
-- `TELEMETRY_CLIENT_BUILD_CHECKS` (OFF) — the checks and the windowless device;
-  enable it in a separate verification build.
+- `TELEMETRY_CLIENT_BUILD_CHECKS` (OFF) — the checks, and the load profile of
+  `telemetry-demo-device` they use, minutes to compile; enable it in a separate
+  verification build.
 - `FETCHCONTENT_SOURCE_DIR_TELEMETRYSDK`, `FETCHCONTENT_SOURCE_DIR_TELEMETRYUX` —
   use different explicit local checkouts instead of the submodules.
 - `FETCHCONTENT_SOURCE_DIR_KDDOCKWIDGETS` — a local KDDockWidgets source.

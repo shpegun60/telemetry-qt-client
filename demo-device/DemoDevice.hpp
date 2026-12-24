@@ -1,8 +1,8 @@
 // The demo device: a simulated Telemetry device served on 127.0.0.1 inside the
 // process that owns it. The client starts it when the user connects to the
 // emulated device and stops it on Disconnect; its settings window changes the
-// simulated inputs. The windowless telemetry-demo-device serves it for checks
-// that need the device in another process. MIT.
+// simulated inputs. The windowless telemetry-demo-device serves it in a process
+// of its own. MIT.
 #ifndef TELEMETRY_CLIENT_DEMO_DEVICE_HPP
 #define TELEMETRY_CLIENT_DEMO_DEVICE_HPP
 #pragma once
