@@ -58,7 +58,7 @@ In the window, `--project-check` drives New project with typed keys (the
 preview and every refusal), Project settings' rename, the hidden project file,
 the conversion question (Cancel, then Convert and open, and the Log's line), a
 file opened without its folder, Recent projects (a file gone and Project not
-found, Remove, ×, a row that opens), Close project and its released lock, the
+found, Remove, × by a click and by Enter, a row that opens), Close project and its released lock, the
 Start card's and Files' recent rows, Project file missing with Close without
 saving, and the connection the project keeps (made to the emulated device,
 selected again on open, never connected), and Save project as: its proposal and
