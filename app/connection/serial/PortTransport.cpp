@@ -24,6 +24,8 @@ qt::LinkTransport::Options options(const QString& port, qint32 baud)
     qt::LinkTransport::Options options;
     options.discoveryTimeoutMs = PortTransport::discoveryMs(baud);
     options.deviceListsProfiles = true;
+    // What the device still sends to the connection before is dropped.
+    options.sharedLine = true;
     // The transport's text for a lost exchange is this and " exchange timed out".
     options.medium = PortWords::stoppedAnswering(port);
     const auto wrong = PortWords::notTelemetry(port, baud);

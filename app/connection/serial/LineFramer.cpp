@@ -1,4 +1,4 @@
-// Old connections' frames, and lists that must not start a new one. MIT.
+// Lists of the files that must not start a new connection. MIT.
 #include "LineFramer.hpp"
 
 #include <resource/protocol/Packets.hpp>
@@ -42,14 +42,9 @@ link::Feed LineFramer::feed(Input bytes) noexcept
     const auto fed = framer_.feed(bytes);
     if (fed.status != link::Status::Ready)
         return fed;
+    // Values pushed, or a late reply to the connection before, are no list.
     const auto frame = framer_.frame();
-    const bool pushed = encoded::subscribe::isPush(frame);
-    if (fresh_ && (pushed || encoded::parse(frame))) {
-        framer_.release();
-        return {link::Status::NeedMore, fed.consumed};
-    }
-    fresh_ = false;
-    if (!pushed)
+    if (!encoded::subscribe::isPush(frame) && !encoded::parse(frame))
         readList();
     return fed;
 }
@@ -99,7 +94,6 @@ void LineFramer::close() noexcept
 void LineFramer::reset() noexcept
 {
     framer_.reset();
-    fresh_ = true;
     list_ = List::None;
     first_.clear();
     whole_.clear();

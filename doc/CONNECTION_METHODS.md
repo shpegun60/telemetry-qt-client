@@ -63,25 +63,26 @@ Windows `com6` and `COM6` are one target; on Linux a path keeps its case.
 | `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
 | `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
 | `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |
-| `LineFramer` | The SDK's COBS framer, with the two rules of a line below |
+| `LineFramer` | The SDK's COBS framer, with the rule for a list of files below |
 | `PortWords` | Every sentence, in one place |
 
 The SDK's own `SerialTransport` opens the port on the caller's thread and reports a
 failure as Qt's text, so the method does not use it.
 
 **A line keeps no connections apart.** TCP gives each connection a stream; a serial
-line only goes on. Two things follow, both in `LineFramer`:
+line only goes on. Two things follow:
 
-- After a break the device may still be sending values it was asked to push. Until
-  the first answer of a new connection, frames of the Encoded protocol belong to the
-  old one and are dropped.
-- The SDK's device server takes a list of files from the start (LIST, cursor 0) for a
-  new connection and drops the session it has; it is the only sign a line gives. The
-  Files panel sends the same request on every refresh, which ended the connection it
-  ran on. So a later list is asked for from the second file on, and the first file,
-  known from the connection's own list, is put back before the reply. A device whose
-  first file changes while connected would show the old name until it reconnects; the
-  SDK's devices keep their protocol files first. The sign itself belongs to the SDK.
+- After a break the device may still be sending values it was asked to push. Until a
+  new connection has its session, frames of the Encoded protocol belong to the old one
+  and are dropped. The SDK's transport does it, by `LinkTransport::Options::sharedLine`.
+- A firmware built with an SDK before 1.1.0 takes a list of files from the start (LIST,
+  cursor 0) for a new connection and drops the session it has. The Files panel sends the
+  same request on every refresh, which ended the connection it ran on. So `LineFramer`
+  asks for a later list from the second file on, and puts the first file, known from the
+  connection's own list, back before the reply. A device whose first file changes while
+  connected would show the old name until it reconnects; the SDK's devices keep their
+  protocol files first. From SDK 1.1.0 on the second write of `session.bin` is the sign
+  of a new connection, and a list may be asked for at any time.
 
 **An interrupted request.** When a connection ends with a request in flight, the
 session may connect again only to the same device, to settle that request's

@@ -1,5 +1,5 @@
-// The frames of a line that knows no connections: an old connection's frames
-// before the first answer of a new one, and lists asked for again. MIT.
+// The lists of a line that knows no connections: the first of a connection, and
+// those asked for again, among frames that are no list. MIT.
 #include "Checks.hpp"
 #include "connection/serial/LineFramer.hpp"
 
@@ -107,10 +107,9 @@ void checkFramer(Tally& check)
     for (const auto& frame : {late, push, first})
         append(old, encode(device, frame));
     const auto answered = read(line, old);
-    check(answered.size() == 1 && answered[0] == first)
-          .says(QStringLiteral("an earlier connection's pushes and late replies are dropped before the first answer"));
-    const auto pushed = read(line, encode(device, push));
-    check(pushed.size() == 1 && pushed[0] == push).says(QStringLiteral("a push after it is delivered"));
+    // The transport drops the frames of the connection before; here they are not taken for the list.
+    check(answered == std::vector<Bytes>{push, late, push, first})
+          .says(QStringLiteral("an earlier connection's pushes and late replies are left as they are, and the list after them"));
 
     const auto again = read(device, encode(line, listRequest(0)));
     check(again.size() == 1 && again[0] == listRequest(1))
