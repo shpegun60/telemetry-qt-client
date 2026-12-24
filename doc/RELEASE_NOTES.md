@@ -34,6 +34,26 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
   tree, the Watchlist or the Plot.
 - **The Plot glides** while it follows, instead of stepping with every reading. *Move smoothly* in its
   menu turns that off and gives the processor time back.
+- **A project that did not open starts nothing later.** Polling asked for a project, and the one chosen was
+  gone, was refused or was cancelled: the next project opened, however much later, lost its saved Watchlist
+  and began to poll and record by itself. It opens as it was saved now.
+- **A recording that stopped by itself says so.** *Recording stopped: The storage could not keep up with the
+  reads. Saved up to 24 Dec 15:22:51.* A lost connection, a storage that fell behind and polling that failed
+  read *History saved* before, like a Stop. Now Problems, Trend and the status give the reason and the day
+  and time of the last read that is in the file, or *No values were saved.* Stop, Disconnect and closing the
+  project or the window end a recording as before.
+- **A new project starts clean.** One made after another project was closed, or while one was open, took over
+  its limits, number formats, columns, sort, folds, tree and interval, and saved them as its own; made from
+  an open one it took the Watchlist and the curves too. Fields chosen with no project open still go into the
+  project made for them.
+- **An import cut off leaves nothing behind.** When the program was killed or the power went while a file was
+  imported, the part already copied stayed in the project's `.telemetry` folder for good, and *Save project
+  as* copied it. The project removes it when it is next opened.
+- **More values than a recording takes are refused in numbers.** *8,192 values are watched, and a recording
+  takes the first 3,640 of them. Remove 4,552 values from the Watchlist to read or poll it.* Read and Start
+  polling record what they read, so such a list was refused before too, as *Invalid or excessive recording
+  context/limits*; one that grew too long while it was polled lost a read. The Watchlist itself holds 8192
+  values; the number a recording takes is lower when their paths are long.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
@@ -179,7 +199,9 @@ everything it shows comes from the descriptor the device serves at connection.
   Services, with a kind glyph and kind word on every row, find by name, path or
   type, and live values on request. Details shows any endpoint, with its ID,
   path and a copy of its request.
-- **Watch.** The Watchlist holds up to 8192 values. They are polled in portions
+- **Watch.** The Watchlist holds up to 8192 values. Reading or polling them
+  records them, and a recording takes fewer: 3640 with paths of up to 64
+  characters, less with longer ones. They are polled in portions
   or pushed by the device. The Watchlist has List and Tree views,
   Original/Dec/Hex forms, user limits, saved parameter sets, and Min, Max,
   Mean, Age, Range and Default columns.

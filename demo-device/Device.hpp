@@ -100,8 +100,8 @@ bool modelSelfTest();
 // Descriptor, fingerprint and values file, the number of its Fields and the
 // Service the server answers slowly. The Rich and Large models are two; a
 // check's is the third (LoadProfile.cpp, --watch-load), which only the
-// standalone device installs, before opening a listener, and which wins over
-// the chosen model.
+// standalone device and the recording check install, before opening a
+// listener, and which wins over the chosen model.
 struct ProfileOverride {
     const telemetry::ModelView* model = nullptr;
     telemetry::Workspace* workspace = nullptr;

@@ -81,8 +81,11 @@ this program cannot read is opened, changed and saved, and its file's Watchlist,
 open documents and Plot are still as written; Close project leaves no undo step;
 a New project made without a device keeps its Watchlist at the first connection;
 a row removed offline is removed from the saved project; opening a project offline
-does not show the earlier project's rows; Save project as leaves the original's
-Trend view; a saved layout without a newer panel is kept and the panel stays
+does not show the earlier project's rows; after Start asked for a project and none
+was opened - missing, refused, broken, declined or cancelled - the next project
+opens as it was saved and nothing polls; limits, formats, columns, sort, tree, folds,
+interval and curves of a project go into no project made after it or from it, and
+come back with it (the folds apart); Save project as leaves the original's Trend view; a saved layout without a newer panel is kept and the panel stays
 closed; device names Windows refuses are kept under a name it accepts; and a
 project file that cannot be written asks "Close without saving" instead of only
 refusing the close. `--close-during-write-check` starts a write to the device and

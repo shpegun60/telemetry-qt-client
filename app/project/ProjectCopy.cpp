@@ -45,9 +45,10 @@ bool recording(const QString& relative)
 bool leftOut(const QString& relative, const QString& projectFile)
 {
     const auto name = relative.section(QLatin1Char('/'), -1);
+    const auto folder = relative.section(QLatin1Char('/'), 0, -2);
     return relative.compare(projectFile, pathCase) == 0 || name.endsWith(QLatin1String(".lock"), Qt::CaseInsensitive) ||
            name.endsWith(QLatin1String("-shm"), Qt::CaseInsensitive) ||
-           (relative.startsWith(QLatin1String(".telemetry/import-"), pathCase) && name.endsWith(QLatin1String(".part")));
+           (folder.compare(QLatin1String(".telemetry"), pathCase) == 0 && ProjectState::isImportStaging(name));
 }
 
 struct Listing {

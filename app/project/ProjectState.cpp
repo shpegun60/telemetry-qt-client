@@ -10,6 +10,7 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QLockFile>
+#include <QtCore/QRegularExpression>
 #include <QtCore/QSaveFile>
 #include <QtCore/QSysInfo>
 #include <QtCore/QThread>
@@ -104,6 +105,12 @@ QString ProjectState::name() const
 QString ProjectState::documentsRoot() const { return filePath(QStringLiteral("files")); }
 QString ProjectState::deviceFilesRoot() const { return filePath(QStringLiteral("devices")); }
 QString ProjectState::stateRoot() const { return filePath(stateFolder); }
+
+bool ProjectState::isImportStaging(const QString& name)
+{
+    static const QRegularExpression staging(QStringLiteral("\\Aimport-.+\\.part(\\.[A-Za-z0-9]{6})?\\z"));
+    return staging.match(name).hasMatch();
+}
 
 bool ProjectState::isProjectFile(const QString& path)
 {
@@ -561,8 +568,9 @@ bool ProjectState::open(const QString& path)
     // left by a program that was killed mid-import is never used again.
     const auto leftOver = checkedPath(target.folder, stateFolder);
     if (!leftOver.isEmpty())
-        for (const auto& name : QDir(leftOver).entryList({QStringLiteral("import-*.part")}, QDir::Files))
-            QFile::remove(QDir(leftOver).filePath(name));
+        for (const auto& name : QDir(leftOver).entryList({QStringLiteral("import-*")}, QDir::Files | QDir::Hidden))
+            if (isImportStaging(name))
+                QFile::remove(QDir(leftOver).filePath(name));
     for (const auto* child : {"files", "devices", "imports"}) {
         const auto folder = checkedPath(target.folder, QLatin1String(child));
         if (folder.isEmpty() || !QDir().mkpath(folder))

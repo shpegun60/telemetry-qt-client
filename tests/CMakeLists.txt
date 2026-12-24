@@ -107,6 +107,7 @@ target_compile_features(telemetry-watch-recording-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-watch-recording-checks PRIVATE TelemetryUX::qml_recording
     TelemetryUX::qt_connection
     telemetry_demo_device
+    telemetry_demo_load_profile
     Qt6::Core
     Qt6::Sql)
 add_test(NAME watch-recording COMMAND telemetry-watch-recording-checks
