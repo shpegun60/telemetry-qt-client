@@ -4,6 +4,7 @@
 #include "PortWords.hpp"
 
 #include <integration/qt/SerialTransport.hpp>
+#include <telemetry/type/WireTypes.hpp>
 #include <wire/EncodedWire.hpp>
 
 #include <algorithm>
@@ -21,9 +22,7 @@ constexpr int backstopMs = 1000;
 qt::LinkTransport::Options options(const QString& port, qint32 baud)
 {
     qt::LinkTransport::Options options;
-    // The largest descriptor takes a while at a low rate; a device that stops
-    // answering is found by each request's own time.
-    options.discoveryTimeoutMs = 180000;
+    options.discoveryTimeoutMs = PortTransport::discoveryMs(baud);
     options.deviceListsProfiles = true;
     // The transport's text for a lost exchange is this and " exchange timed out".
     options.medium = PortWords::stoppedAnswering(port);
@@ -103,6 +102,13 @@ bool PortTransport::sendStaged()
 QString PortTransport::refusal(const telemetry::client::Packet& packet) const
 {
     return packetTimeoutMs(packet) == 0 ? PortWords::tooLarge(profile::maxBodyBytes) : QString{};
+}
+
+int PortTransport::discoveryMs(qint32 baud) noexcept
+{
+    constexpr qint64 replies = telemetry::Limits::maxDescriptorBytes / profile::maxBodyBytes + 1;
+    const qint64 each = qt::SerialTransport::exchangeTimeoutMs(profile::maxBodyBytes, profile::maxBodyBytes, quint32(baud), answerMs);
+    return int(std::clamp<qint64>(replies * each, 1, std::numeric_limits<int>::max()));
 }
 
 int PortTransport::lineMs(std::size_t requestBytes, std::size_t replyBytes) const noexcept

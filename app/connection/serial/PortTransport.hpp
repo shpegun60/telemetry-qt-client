@@ -25,6 +25,10 @@ public:
     bool stage(telemetry::client::Packet packet) override;
     bool sendStaged() override;
     QString refusal(const telemetry::client::Packet& packet) const override;
+    // How long finding out what the device is may take in all: as long as its
+    // requests may, for the largest descriptor there can be. A device that
+    // stops answering is found by the time of the one request.
+    static int discoveryMs(qint32 baud) noexcept;
 
 protected:
     int discoveryExchangeTimeoutMs(std::size_t requestBytes) const noexcept override;

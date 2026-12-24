@@ -823,6 +823,9 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
                     usedRow && usedRow->property("visible").toBool(), app.device().watchCount(), app.connection().ready());
     check(usedShown && !app.connection().ready() && !app.connection().connecting(),
           "opening selects it, first on the Start card as Used with Voltage bench, and connects nothing");
+    // A method without a target is named alone, with no separator after it.
+    check(usedRow && usedRow->property("caption").toString() == QStringLiteral("Emulated device"),
+          "its row says the emulated device by its name alone");
 
     // Save project as: the same dialog, a new folder always, the copy opened.
     auto* recordingsBox = named(root, "saveAsLeaveRecordings");

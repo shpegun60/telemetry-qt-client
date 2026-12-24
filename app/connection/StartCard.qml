@@ -216,8 +216,8 @@ Rectangle {
                 visible: card.usedShown
                 key: "project"
                 caption: card.usedShown
-                         ? qsTr("%1 · %2").arg(card.controller.methodById(card.projectConnection.method).title)
-                                         .arg(card.projectConnection.label)
+                         ? card.controller.textFor(card.controller.methodById(card.projectConnection.method),
+                                                   card.projectConnection.settings)
                          : ""
                 detail: ""
                 Layout.bottomMargin: card.usedShown ? 10 : 0
@@ -241,7 +241,7 @@ Rectangle {
                     required property int index
                     objectName: "startRecent_" + index
                     key: "recent:" + index
-                    caption: qsTr("%1 · %2").arg(card.controller.methodById(modelData.method).title).arg(modelData.label)
+                    caption: card.controller.textFor(card.controller.methodById(modelData.method), modelData.settings)
                     detail: Format.whenText(modelData.time)
                     onClicked: activated()
                     onActivated: {

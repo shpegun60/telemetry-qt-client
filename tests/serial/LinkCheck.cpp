@@ -4,10 +4,12 @@
 #include "Checks.hpp"
 #include "SerialBench.hpp"
 #include "connection/serial/PortLink.hpp"
+#include "connection/serial/PortTransport.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
 #include <resource/protocol/Packets.hpp>
+#include <telemetry/type/WireTypes.hpp>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QTimer>
 #include <algorithm>
@@ -103,6 +105,14 @@ void checkLink(Tally& check)
     bench.plug(board, {.baud = 9600});
     says(attempt(settings(name)), QStringLiteral("No answer on %1").arg(name));
     session.disconnect();
+
+    // The largest descriptor there can be, at ten bits a byte, has time to come.
+    for (const int baud : {1200, 9600, 115200, 4000000}) {
+        const auto lineMs = qint64(telemetry::Limits::maxDescriptorBytes) * 10000 / baud;
+        const auto allowed = serial::PortTransport::discoveryMs(baud);
+        check(allowed > lineMs).says(QStringLiteral("at %1 baud the largest descriptor takes %2 s and has %3 s")
+                                         .arg(baud).arg(lineMs / 1000).arg(allowed / 1000));
+    }
 
     // A device, and the same port again at once: the connection before it lets go first.
     bench.plug(board);
