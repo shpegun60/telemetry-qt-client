@@ -2,7 +2,7 @@
 
 ## After 1.1.0 (December 2026)
 
-On SDK 1.0.2 (`976e6b0`) and UX 1.1.1; what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MIGRATION.md.
 
 - **A device on a serial port.** *Serial* stands beside TCP in the device list: the ports present with
   their descriptions, or one typed, and the baud rate, 115,200 by default. A port that is taken, absent,
@@ -16,6 +16,12 @@ On SDK 1.0.2 (`976e6b0`) and UX 1.1.1; what changed for a host is in the UX's MI
   a value will stand. A picked Field is read once by itself; nothing is written or executed by
   itself. A value once read stays, muted and with its time, when a later read fails or something may
   have changed it.
+- **Details uses the room it has, and its buttons stay where they are.** The table runs over the whole pane;
+  what the endpoint is, its size, ID and Modbus registers, stands beside it from about 700 pixels. Read,
+  Execute and Call keep their place in every state, and the status has a line of its own under the title.
+- **A lost link loses nothing on the screen.** Details and the Batch keep the values with the time they were
+  read. An edit not applied waits. A write that was sent and never answered says so, *Unknown: sent 21:07:12,
+  no answer. Read to see what the device holds*, and is not sent again by itself.
 - **Refused is not failed.** Done, refused, failed and unknown are four outcomes with one set of
   words, in Details and in the Batch.
 - **A Batch that stopped says where.** What was refused, what was not sent; *Execute items* sends only

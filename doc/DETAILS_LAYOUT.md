@@ -101,6 +101,20 @@ picture is asked for, the result is shown as screenshots of the program. Added b
 3. "device holds" only after a real read, else "last read".
 4. In the Batch, words that say whether the item was sent, instead of "never sent again".
 
+## Built
+
+UX 1.2.0, [#270](https://github.com/shpegun60/telemetry-ux/pull/270). Pictures of the program: a Field at
+[1,100](evidence/details-layout-2026-12-24/program-field-1100.png) and
+[700 pixels](evidence/details-layout-2026-12-24/program-field-700.png),
+[a Command and a Service](evidence/details-layout-2026-12-24/program-calls-700.png),
+[the Batch's item](evidence/details-layout-2026-12-24/program-batch-1100.png). Where it differs from the drawing:
+
+- Value is as wide as its **type** needs, not the value on show: by the drawing's rule the first read moved Range and Type by 22 px. At 1,100 px Config's Range starts 35 px further right than drawn.
+- The Modbus facts of a Command and a Service take up to eight lines, not three: what a master writes, then what it reads back.
+- What is said under a value starts under the name, not at the Range column.
+- Below about 336 px Read goes; below about 650 px the notice that changes are off has a row of its own. Long names (Settings) have the facts beside them from about 960 px.
+- "Connection dropped" is said after a Disconnect by hand too.
+
 ## Check -> decision
 
 | Check (skill) | Decision |
