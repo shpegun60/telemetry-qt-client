@@ -109,7 +109,6 @@ ApplicationWindow {
             { key: "log", name: qsTr("Log"), menuText: qsTr("&Log"), dock: logDock },
             { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
             { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
-            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true },
             { key: "plot2", name: qsTr("Plot 2"), menuText: qsTr("Plot &2"), dock: plotDock2, advanced: true },
             { key: "plot3", name: qsTr("Plot 3"), menuText: qsTr("Plot &3"), dock: plotDock3, advanced: true },
             { key: "plot4", name: qsTr("Plot 4"), menuText: qsTr("Plot &4"), dock: plotDock4, advanced: true },
@@ -366,6 +365,7 @@ ApplicationWindow {
         provider: device
         viewerFiles: openFiles
         deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
+        projectFolder: project.rootPath
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
         onWriteStarted: window.showPanelByName("transfers")
@@ -398,7 +398,6 @@ ApplicationWindow {
         TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
         DetailsDock { id: endpointDock; host: window }
         BatchDock { id: batchDock; host: window }
-        OwnPanelDock { id: exampleDock; host: window }
         LogDock { id: logDock; host: window }
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
@@ -602,7 +601,6 @@ ApplicationWindow {
             for (const extra of window.extraPlots)
                 extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
-            endpointDock.addDockWidgetAsTab(exampleDock)
             // These are tabs of Watchlist, not a second bottom row. Hidden
             // tabs keep their places for explicit View/status activation.
             watchDock.addDockWidgetAsTab(problemsDock)
@@ -610,7 +608,6 @@ ApplicationWindow {
             watchDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
-            exampleDock.close()
             logDock.close()
             transfersDock.close()
             problemsDock.close()
@@ -1937,7 +1934,8 @@ ApplicationWindow {
     property bool closingAfterRecording: false
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
-    // The user chose to wait for a write to the device to end, then close.
+    // The user chose to wait for a write to the device to end, then close:
+    // only when it was written. Any other end leaves the window open.
     property bool closingAfterWrite: false
     // The user chose to close now, cutting the write.
     property bool writeCutAccepted: false
@@ -1951,12 +1949,30 @@ ApplicationWindow {
     }
     Connections {
         target: fileTransfers
+        // The summary changes before the end is told: the close waits a turn.
         function onSummaryChanged() {
-            if (window.closingAfterWrite && !window.writingToDevice()) {
-                window.closingAfterWrite = false
-                Qt.callLater(window.close)
-            }
+            if (window.closingAfterWrite && !window.writingToDevice())
+                Qt.callLater(window.closeAfterWrite)
         }
+        function onFinished(row, state) {
+            // 6: Written. A row without an outcome is a download.
+            if (state === 6 || fileTransfers.outcomeAt(row) === 0)
+                return
+            const waited = window.closingAfterWrite
+            window.closingAfterWrite = false
+            if (!window.writingToDevice())
+                closeDuringWrite.close()
+            // Tried again from its row in Transfers, it has no question of its
+            // own: the row says what happened.
+            if (waited)
+                Qt.callLater(function() { if (!deviceWriter.asking) window.showDock(transfersDock) })
+        }
+    }
+    function closeAfterWrite() {
+        if (!window.closingAfterWrite || window.writingToDevice())
+            return
+        window.closingAfterWrite = false
+        window.close()
     }
     function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()

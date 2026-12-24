@@ -47,6 +47,8 @@ PortTransport::PortTransport(const PortSystem& system, const QString& port, qint
       port_(port), baud_(baud)
 {
     answer_.setSingleShot(true);
+    // A coarse timer may be 5 % late: 1.5 s at 30 s, past the request's limit.
+    answer_.setTimerType(Qt::PreciseTimer);
     connect(&answer_, &QTimer::timeout, this, [this] {
         if (!ready() && !filesOnly())
             reportLater(heard_ ? PortWords::notTelemetry(port_, baud_) : PortWords::noAnswer(port_, baud_));

@@ -21,6 +21,7 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtGui/QKeyEvent>
+#include <QtGui/QKeySequence>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
 #include <QtQml/QQmlEngine>
@@ -762,6 +763,37 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
           !recentPaths().contains(gone), "Remove from the list takes it off");
     check(press(rowIn(rowIn(startRecent, QStringLiteral("recentProject_3")), QStringLiteral("recentProjectRemove"))) &&
           recentPaths().size() == 3, "the row's own × takes a project off the list");
+    // The same with the keyboard: Enter on the × is the ×, not the row.
+    const auto settle = [] {
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 120) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            QThread::msleep(1);
+        }
+    };
+    window.requestActivate();
+    (void)await([&] { return window.isActive(); });
+    for (const auto key : {Qt::Key_Return, Qt::Key_Enter, Qt::Key_Space}) {
+        const auto extra = home + QStringLiteral("/gone/extra.tproj");
+        recent.add(extra);
+        check(await([&] { return recentPaths().value(0) == extra && rowIn(startRecent, QStringLiteral("recentProject_0")); }),
+              "one more recent project");
+        settle();
+        auto* remove = rowIn(rowIn(startRecent, QStringLiteral("recentProject_0")), QStringLiteral("recentProjectRemove"));
+        if (remove) remove->forceActiveFocus(Qt::TabFocusReason);
+        const bool focused = remove && remove->hasActiveFocus();
+        QTest::keyClick(&window, key);
+        settle();
+        check(focused && !recentPaths().contains(extra) && recentPaths().size() == 3 && !notFound->property("visible").toBool() &&
+              !app.project().active(),
+              qPrintable(QStringLiteral("%1 on the × of a recent project removes the entry and opens nothing")
+                             .arg(QKeySequence(key).toString())));
+        // As it was, for the next key and the checks below.
+        QMetaObject::invokeMethod(notFound, "close");
+        recent.remove(extra);
+        settle();
+    }
     // A click on a recent row opens it.
     check(press(rowIn(startRecent, QStringLiteral("recentProject_0"))) &&
           await([&] { return changed() && app.project().file() == canonical(renamedFile); }) &&

@@ -32,6 +32,85 @@ bool listOpen(const QString& field)
 }
 } // namespace
 
+// The form opened again, the ports known by now: the one it offers is the one
+// Connect uses, and nothing is offered once the user has had a say.
+void checkOffer(Tally& check)
+{
+    const auto board = ownNamed("COM6", "/dev/ttyACM0");
+    SerialBench bench;
+    Options options;
+    options.saveLayoutOnClose = false;
+    options.startMethod = QStringLiteral("serial");
+    App app(options);
+    auto* method = qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")));
+    if (!check(method != nullptr).says(QStringLiteral("the program has the Serial method")))
+        return;
+    method->setSystem(bench.system());
+    if (!check(app.load()).says(QStringLiteral("the window opens")))
+        return;
+    auto& window = *app.window();
+    window.resize(1100, 700);
+    window.show();
+    settle(400);
+    auto* root = app.root();
+    const auto text = [](const char* field) {
+        const auto* item = findItem(QString::fromLatin1(field));
+        return item ? item->property("text").toString() : QStringLiteral("(not there)");
+    };
+    const auto problem = [&] { return root->property("selectionProblem").toString(); };
+    const auto selection = [&] { return root->property("selectionText").toString(); };
+    const auto connectOn = [] {
+        const auto* button = findItem(QStringLiteral("connectButton"));
+        return button && button->isEnabled();
+    };
+    const auto open = [&] {
+        const bool opened = click(QStringLiteral("connectionSelector")) && await([] { return findItem(QStringLiteral("serialPort")) != nullptr; }, 3000);
+        settle(200);
+        return opened;
+    };
+    const auto close = [&] {
+        QTest::keyClick(&window, Qt::Key_Escape);
+        return await([] { return findItem(QStringLiteral("serialPort")) == nullptr; }, 3000);
+    };
+
+    // Opened once with no port present; only the baud rate is given.
+    check(open() && await([&] { return method->portsKnown(); }, 3000) && text("serialPort").isEmpty())
+          .says(QStringLiteral("the form opens, no port present"));
+    type(findItem(QStringLiteral("serialBaud")), QStringLiteral("57600"));
+    check(close()).says(QStringLiteral("Escape closes it"));
+    bench.plug({board, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true});
+    method->findPorts();
+    check(await([&] { return method->likelyPort() == board; }, 3000)).says(QStringLiteral("the board is plugged in, the form closed"));
+    check(open() && text("serialPort") == board && text("serialBaud") == QStringLiteral("57600"))
+          .says(QStringLiteral("opened again, the form offers the port: \"%1\"").arg(text("serialPort")));
+    check(problem().isEmpty() && selection() == QStringLiteral("Serial · %1 at 57,600 baud").arg(board) && connectOn())
+          .says(QStringLiteral("and Connect can use it: \"%1\", \"%2\"").arg(selection(), problem()));
+    check(close() && open() && text("serialPort") == board && connectOn()).says(QStringLiteral("it is still there the next time"));
+    // A form made anew with the ports known, and settings that name none, as a
+    // project's may: offered while the form is made, it must still be told.
+    check(close() && QMetaObject::invokeMethod(root, "select", Q_ARG(QVariant, QStringLiteral("serial")),
+                                               Q_ARG(QVariant, QVariantMap({{QStringLiteral("baud"), 57600}}))) &&
+          problem() == QStringLiteral("Choose a port"))
+          .says(QStringLiteral("the method chosen again, its settings without a port"));
+    check(open() && text("serialPort") == board && problem().isEmpty() && connectOn())
+          .says(QStringLiteral("the port in the field is the one Connect uses: \"%1\", \"%2\"").arg(text("serialPort"), problem()));
+
+    // Cleared by the user: the field stays empty, now and when opened again.
+    type(findItem(QStringLiteral("serialPort")), QString());
+    check(close() && open()).says(QStringLiteral("cleared, closed and opened again"));
+    settle(2300); // the ports are looked for again meanwhile
+    check(text("serialPort").isEmpty() && problem() == QStringLiteral("Choose a port") && !connectOn())
+          .says(QStringLiteral("a field the user cleared stays empty, and Connect says why: \"%1\", \"%2\"").arg(text("serialPort"), problem()));
+    // Opened and closed at once, before the offer has its turn.
+    for (int i = 0; i < 5; ++i) {
+        (void)click(QStringLiteral("connectionSelector"));
+        QTest::keyClick(&window, Qt::Key_Escape);
+    }
+    settle(200);
+    check(bench.openCount() == 0 && !app.connection().connecting()).says(QStringLiteral("offered, never connected by itself"));
+    check(app.warnings() == 0 && app.errors().isEmpty()).says(QStringLiteral("no QML warning: %1").arg(app.errors().join(QLatin1Char('\n'))));
+}
+
 bool checkForm(Tally& check, const QString& pictures)
 {
     const auto board = ownNamed("COM6", "/dev/ttyACM0"), other = ownNamed("COM3", "/dev/ttyS0"),

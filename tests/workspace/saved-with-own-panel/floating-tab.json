@@ -1,0 +1,747 @@
+{
+    "allDockWidgets": [
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.viewer"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 3,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.transfers"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 3,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.problems"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 0,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.files"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 3,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 3,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.log"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 2,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    },
+                    {
+                        "indexOfFloatingWindow": 0,
+                        "isFloatingWindow": true,
+                        "itemIndex": 0
+                    }
+                ],
+                "tabIndex": 1,
+                "wasFloating": false
+            },
+            "uniqueName": "example.own"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 2,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    },
+                    {
+                        "indexOfFloatingWindow": 0,
+                        "isFloatingWindow": true,
+                        "itemIndex": 0
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.batch"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 2,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.endpoint"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.trend"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.plot.5"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.plot.4"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.plot.3"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": 2,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.plot.2"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 1,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.plot"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 0,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.tree"
+        },
+        {
+            "lastCloseReason": 0,
+            "lastPosition": {
+                "lastFloatingGeometry": {
+                    "height": 0,
+                    "width": 0,
+                    "x": 0,
+                    "y": 0
+                },
+                "lastOverlayedGeometries": [],
+                "placeholders": [
+                    {
+                        "isFloatingWindow": false,
+                        "itemIndex": 3,
+                        "mainWindowUniqueName": "telemetry-qt-client"
+                    }
+                ],
+                "tabIndex": -1,
+                "wasFloating": false
+            },
+            "uniqueName": "telemetry.watch"
+        }
+    ],
+    "closedDockWidgets": [
+        "telemetry.viewer",
+        "telemetry.transfers",
+        "telemetry.problems",
+        "telemetry.files",
+        "telemetry.log",
+        "telemetry.batch",
+        "telemetry.trend",
+        "telemetry.plot.5",
+        "telemetry.plot.4",
+        "telemetry.plot.3",
+        "telemetry.plot.2"
+    ],
+    "floatingWindows": [
+        {
+            "flags": 32,
+            "geometry": {
+                "height": 488,
+                "width": 410,
+                "x": 390,
+                "y": 54
+            },
+            "isVisible": true,
+            "multiSplitterLayout": {
+                "frames": {
+                    "4979": {
+                        "currentTabIndex": 1,
+                        "dockWidgets": [
+                            "telemetry.batch",
+                            "example.own"
+                        ],
+                        "geometry": {
+                            "height": 480,
+                            "width": 402,
+                            "x": 0,
+                            "y": 0
+                        },
+                        "id": "4979",
+                        "isNull": false,
+                        "mainWindowUniqueName": "",
+                        "objectName": "example.own",
+                        "options": 0
+                    }
+                },
+                "layout": {
+                    "children": [
+                        {
+                            "guestId": "4979",
+                            "isContainer": false,
+                            "isVisible": true,
+                            "sizingInfo": {
+                                "geometry": {
+                                    "height": 480,
+                                    "width": 402,
+                                    "x": 0,
+                                    "y": 0
+                                },
+                                "maxSizeHint": {
+                                    "height": 16777215,
+                                    "width": 16777215
+                                },
+                                "minSize": {
+                                    "height": 141,
+                                    "width": 80
+                                },
+                                "percentageWithinParent": 1.0
+                            }
+                        }
+                    ],
+                    "isContainer": true,
+                    "isVisible": false,
+                    "orientation": 2,
+                    "sizingInfo": {
+                        "geometry": {
+                            "height": 480,
+                            "width": 402,
+                            "x": 0,
+                            "y": 0
+                        },
+                        "maxSizeHint": {
+                            "height": 16777215,
+                            "width": 16777215
+                        },
+                        "minSize": {
+                            "height": 90,
+                            "width": 80
+                        },
+                        "percentageWithinParent": 0.0
+                    }
+                }
+            },
+            "normalGeometry": {
+                "height": 488,
+                "width": 410,
+                "x": 390,
+                "y": 54
+            },
+            "parentIndex": 0,
+            "parentMainWindowName": "telemetry-qt-client",
+            "screenIndex": 0,
+            "screenSize": {
+                "height": 800,
+                "width": 800
+            },
+            "windowState": 0
+        }
+    ],
+    "mainWindows": [
+        {
+            "affinities": null,
+            "geometry": {
+                "height": 860,
+                "width": 1360,
+                "x": 2,
+                "y": 2
+            },
+            "isVisible": true,
+            "multiSplitterLayout": {
+                "frames": {
+                    "4555": {
+                        "currentTabIndex": 0,
+                        "dockWidgets": [
+                            "telemetry.plot",
+                            "telemetry.trend"
+                        ],
+                        "geometry": {
+                            "height": 514,
+                            "width": 442,
+                            "x": 501,
+                            "y": 0
+                        },
+                        "id": "4555",
+                        "isNull": false,
+                        "mainWindowUniqueName": "telemetry-qt-client",
+                        "objectName": "telemetry.plot",
+                        "options": 0
+                    },
+                    "4609": {
+                        "currentTabIndex": 0,
+                        "dockWidgets": [
+                            "telemetry.endpoint"
+                        ],
+                        "geometry": {
+                            "height": 514,
+                            "width": 412,
+                            "x": 948,
+                            "y": 0
+                        },
+                        "id": "4609",
+                        "isNull": false,
+                        "mainWindowUniqueName": "telemetry-qt-client",
+                        "objectName": "telemetry.endpoint",
+                        "options": 0
+                    },
+                    "4633": {
+                        "currentTabIndex": 0,
+                        "dockWidgets": [
+                            "telemetry.tree",
+                            "telemetry.files"
+                        ],
+                        "geometry": {
+                            "height": 786,
+                            "width": 496,
+                            "x": 0,
+                            "y": 0
+                        },
+                        "id": "4633",
+                        "isNull": false,
+                        "mainWindowUniqueName": "telemetry-qt-client",
+                        "objectName": "telemetry.tree",
+                        "options": 0
+                    },
+                    "4686": {
+                        "currentTabIndex": 0,
+                        "dockWidgets": [
+                            "telemetry.watch"
+                        ],
+                        "geometry": {
+                            "height": 267,
+                            "width": 859,
+                            "x": 501,
+                            "y": 519
+                        },
+                        "id": "4686",
+                        "isNull": false,
+                        "mainWindowUniqueName": "telemetry-qt-client",
+                        "objectName": "telemetry.watch",
+                        "options": 0
+                    }
+                },
+                "layout": {
+                    "children": [
+                        {
+                            "guestId": "4633",
+                            "isContainer": false,
+                            "isVisible": true,
+                            "sizingInfo": {
+                                "geometry": {
+                                    "height": 786,
+                                    "width": 496,
+                                    "x": 0,
+                                    "y": 0
+                                },
+                                "maxSizeHint": {
+                                    "height": 16777215,
+                                    "width": 16777215
+                                },
+                                "minSize": {
+                                    "height": 271,
+                                    "width": 300
+                                },
+                                "percentageWithinParent": 0.36605166051660515
+                            }
+                        },
+                        {
+                            "children": [
+                                {
+                                    "children": [
+                                        {
+                                            "guestId": "4555",
+                                            "isContainer": false,
+                                            "isVisible": true,
+                                            "sizingInfo": {
+                                                "geometry": {
+                                                    "height": 514,
+                                                    "width": 442,
+                                                    "x": 0,
+                                                    "y": 0
+                                                },
+                                                "maxSizeHint": {
+                                                    "height": 16777215,
+                                                    "width": 16777215
+                                                },
+                                                "minSize": {
+                                                    "height": 271,
+                                                    "width": 320
+                                                },
+                                                "percentageWithinParent": 0.5175644028103045
+                                            }
+                                        },
+                                        {
+                                            "guestId": "4609",
+                                            "isContainer": false,
+                                            "isVisible": true,
+                                            "sizingInfo": {
+                                                "geometry": {
+                                                    "height": 514,
+                                                    "width": 412,
+                                                    "x": 447,
+                                                    "y": 0
+                                                },
+                                                "maxSizeHint": {
+                                                    "height": 16777215,
+                                                    "width": 16777215
+                                                },
+                                                "minSize": {
+                                                    "height": 227,
+                                                    "width": 300
+                                                },
+                                                "percentageWithinParent": 0.48243559718969553
+                                            }
+                                        }
+                                    ],
+                                    "isContainer": true,
+                                    "isVisible": false,
+                                    "orientation": 1,
+                                    "sizingInfo": {
+                                        "geometry": {
+                                            "height": 514,
+                                            "width": 859,
+                                            "x": 0,
+                                            "y": 0
+                                        },
+                                        "maxSizeHint": {
+                                            "height": 16777215,
+                                            "width": 16777215
+                                        },
+                                        "minSize": {
+                                            "height": 271,
+                                            "width": 625
+                                        },
+                                        "percentageWithinParent": 0.6581306017925737
+                                    }
+                                },
+                                {
+                                    "guestId": "4686",
+                                    "isContainer": false,
+                                    "isVisible": true,
+                                    "sizingInfo": {
+                                        "geometry": {
+                                            "height": 267,
+                                            "width": 859,
+                                            "x": 0,
+                                            "y": 519
+                                        },
+                                        "maxSizeHint": {
+                                            "height": 16777215,
+                                            "width": 16777215
+                                        },
+                                        "minSize": {
+                                            "height": 267,
+                                            "width": 400
+                                        },
+                                        "percentageWithinParent": 0.3418693982074264
+                                    }
+                                }
+                            ],
+                            "isContainer": true,
+                            "isVisible": false,
+                            "orientation": 2,
+                            "sizingInfo": {
+                                "geometry": {
+                                    "height": 786,
+                                    "width": 859,
+                                    "x": 501,
+                                    "y": 0
+                                },
+                                "maxSizeHint": {
+                                    "height": 16777215,
+                                    "width": 16777215
+                                },
+                                "minSize": {
+                                    "height": 543,
+                                    "width": 625
+                                },
+                                "percentageWithinParent": 0.6339483394833948
+                            }
+                        }
+                    ],
+                    "isContainer": true,
+                    "isVisible": false,
+                    "orientation": 1,
+                    "sizingInfo": {
+                        "geometry": {
+                            "height": 786,
+                            "width": 1360,
+                            "x": 0,
+                            "y": 0
+                        },
+                        "maxSizeHint": {
+                            "height": 16777215,
+                            "width": 16777215
+                        },
+                        "minSize": {
+                            "height": 90,
+                            "width": 80
+                        },
+                        "percentageWithinParent": 0.0
+                    }
+                }
+            },
+            "normalGeometry": {
+                "height": 860,
+                "width": 1360,
+                "x": 2,
+                "y": 2
+            },
+            "options": 0,
+            "screenIndex": 0,
+            "screenSize": {
+                "height": 800,
+                "width": 800
+            },
+            "uniqueName": "telemetry-qt-client",
+            "windowState": 0
+        }
+    ],
+    "screenInfo": [
+        {
+            "devicePixelRatio": 1.0,
+            "geometry": {
+                "height": 800,
+                "width": 800,
+                "x": 0,
+                "y": 0
+            },
+            "index": 0,
+            "name": ""
+        }
+    ],
+    "serializationVersion": 3
+}

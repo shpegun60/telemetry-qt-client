@@ -61,7 +61,8 @@ SerialMethod::~SerialMethod()
 
 QVariantMap SerialMethod::defaults() const
 {
-    return {{QStringLiteral("port"), QString()}, {QStringLiteral("baud"), defaultBaud}};
+    // No port: nobody has given one, which an empty text would not say.
+    return {{QStringLiteral("baud"), defaultBaud}};
 }
 
 QString SerialMethod::problem(const QVariantMap& settings) const

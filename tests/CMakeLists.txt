@@ -7,6 +7,7 @@ qt_add_executable(telemetry-qt-client-checks
     checks.cpp
     connection/SmokeTest.cpp connection/SmokeTest.hpp
     connection/Lifecycle.cpp connection/Lifecycle.hpp
+    connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
     files/WideValues.cpp files/WideValues.hpp
@@ -15,6 +16,7 @@ qt_add_executable(telemetry-qt-client-checks
     workspace/LogLines.cpp workspace/LogLines.hpp
     files/FileLifecycle.cpp files/FileLifecycle.hpp
     workspace/Perspectives.cpp workspace/Perspectives.hpp
+    workspace/RetiredPanels.cpp workspace/RetiredPanels.hpp
     workspace/CommandPalette.cpp workspace/CommandPalette.hpp
     workspace/KeyboardWalk.cpp workspace/KeyboardWalk.hpp
     workspace/ScreenContrast.cpp workspace/ScreenContrast.hpp
@@ -25,6 +27,7 @@ qt_add_executable(telemetry-qt-client-checks
     device/EndpointSelectionCheck.cpp device/EndpointSelectionCheck.hpp
     recording/RecordingWindowCheck.cpp recording/RecordingWindowCheck.hpp
     files/ProjectFiles.cpp files/ProjectFiles.hpp
+    files/WriteQuestions.cpp files/WriteQuestions.hpp
     project/ProjectWorkflow.cpp project/ProjectWorkflow.hpp
     project/ProjectPresentationCheck.cpp project/ProjectPresentationCheck.hpp
     project/ChangedDescriptor.cpp project/ChangedDescriptor.hpp
@@ -46,6 +49,13 @@ qt_import_qml_plugins(telemetry-qt-client-checks)
 set(history_content_fixture recording/HistoryContentFixture.qml)
 set(history_multi_fixture recording/MultiHistoryWindowFixture.qml)
 set(details_ui_fixture device/DetailsWindowFixture.qml)
+set(write_to_device_fixture files/WriteToDeviceFixture.qml)
+qt_add_resources(telemetry-qt-client-checks write-to-device-fixture
+    PREFIX "/" BASE files FILES ${write_to_device_fixture}
+    OUTPUT_TARGETS write_to_device_fixture_helpers)
+if(write_to_device_fixture_helpers)
+    set_target_properties(${write_to_device_fixture_helpers} PROPERTIES FOLDER "Generated")
+endif()
 
 # Storage checks have their own QtCore event loop and no window/device.
 qt_add_executable(telemetry-project-state-checks project/ProjectStateCheck.cpp
@@ -250,10 +260,11 @@ if(TELEMETRY_CLIENT_SERIAL)
     add_test(NAME serial-method COMMAND telemetry-serial-checks method)
     add_test(NAME serial-link COMMAND telemetry-serial-checks link)
     add_test(NAME serial-form COMMAND telemetry-serial-checks form)
+    add_test(NAME serial-offer COMMAND telemetry-serial-checks offer)
     add_test(NAME serial-session COMMAND telemetry-serial-checks session)
     add_test(NAME serial-pushes COMMAND telemetry-serial-checks pushes)
     add_test(NAME serial-slow COMMAND telemetry-serial-checks slow)
-    set_tests_properties(serial-method serial-link serial-form serial-session serial-pushes serial-slow PROPERTIES
+    set_tests_properties(serial-method serial-link serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
         TIMEOUT 300)
     if(LINUX)
         add_test(NAME serial-pty COMMAND telemetry-serial-checks pty)
@@ -265,7 +276,7 @@ endif()
 # directory by its own sources. Sources of ../app belong to app/ and the
 # generated ones to the build.
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
-    ${history_content_fixture} ${history_multi_fixture} ${details_ui_fixture})
+    ${history_content_fixture} ${history_multi_fixture} ${details_ui_fixture} ${write_to_device_fixture})
 get_property(client_check_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS client_check_targets)
     get_target_property(sources ${target} SOURCES)

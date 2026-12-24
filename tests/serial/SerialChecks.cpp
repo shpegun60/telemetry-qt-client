@@ -27,7 +27,7 @@ int main(int argc, char** argv)
     checks::NativeWarnings warnings;
     std::printf("platform: %s\n", qPrintable(QGuiApplication::platformName()));
     QCommandLineParser arguments;
-    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, link, form, session, pushes, slow, pty or board"));
+    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, link, form, offer, session, pushes, slow, pty or board"));
     arguments.addOption({QStringLiteral("pictures"), QStringLiteral("Save pictures of the window here."), QStringLiteral("folder")});
     arguments.addOption({QStringLiteral("port"), QStringLiteral("The part board: the port the board is on."), QStringLiteral("name")});
     arguments.addOption({QStringLiteral("baud"), QStringLiteral("The part board: its baud rate, 115200 unless said."), QStringLiteral("rate"), QStringLiteral("115200")});
@@ -58,6 +58,7 @@ int main(int argc, char** argv)
         checks::checkLink(check);
     });
     part("form", [&] { checks::checkForm(check, pictures); });
+    part("offer", [&] { checks::checkOffer(check); });
     part("session", [&] { checks::checkSession(check, pictures, false); });
     part("pushes", [&] { checks::checkSession(check, pictures, true); });
     if (arguments.isSet(homeOption))

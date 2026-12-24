@@ -4,6 +4,7 @@
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
 #include "connection/Lifecycle.hpp"
+#include "connection/EmulatedInputs.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include "connection/serial/SerialMethod.hpp"
 #endif
@@ -12,8 +13,10 @@
 #include "files/WideValues.hpp"
 #include "files/FileLifecycle.hpp"
 #include "files/FilesOnly.hpp"
+#include "files/WriteQuestions.hpp"
 #include "workspace/LogLines.hpp"
 #include "workspace/Perspectives.hpp"
+#include "workspace/RetiredPanels.hpp"
 #include "workspace/CommandPalette.hpp"
 #include "workspace/KeyboardWalk.hpp"
 #include "workspace/KindWords.hpp"
@@ -333,7 +336,6 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("transfers"), QStringLiteral("telemetry.transfers")},
         {QStringLiteral("viewer"), QStringLiteral("telemetry.viewer")},
         {QStringLiteral("batch"), QStringLiteral("telemetry.batch")},
-        {QStringLiteral("own"), QStringLiteral("example.own")},
         {QStringLiteral("log"), QStringLiteral("telemetry.log")},
         {QStringLiteral("plot2"), QStringLiteral("telemetry.plot.2")},
         {QStringLiteral("plot3"), QStringLiteral("telemetry.plot.3")},
@@ -341,7 +343,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("plot5"), QStringLiteral("telemetry.plot.5")}};
     QVariant keys = call(views, "keys");
     if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
-    expect(keys.toList().size() == names.size(), "the registry exposes the sixteen stable panel keys, Plot 2 to Plot 5 among them");
+    expect(keys.toList().size() == names.size(), "the registry exposes the fifteen stable panel keys, Plot 2 to Plot 5 among them");
     for (auto i = names.cbegin(); i != names.cend(); ++i) {
         auto* panel = dock(root, i.value());
         auto* item = panelMenuItem(root, i.key());
@@ -1055,8 +1057,11 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("project-data-check"), QStringLiteral("Check that a project that was not restored keeps its file's state, Save as and Close project, the Watchlist offline, and a close that cannot write")});
     arguments.addOption({QStringLiteral("close-during-write-check"), QStringLiteral("Check that closing the window during a write to the device asks and waits")});
+    arguments.addOption({QStringLiteral("write-questions-check"), QStringLiteral("Check that writes to the device that end with a question ask one at a time, each about its own file, and say when their connection or project is gone")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
     arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
+    arguments.addOption({QStringLiteral("retired-panel-check"), QStringLiteral("Check that the program, started with copies of this saved layout, opens it without --retired-panel and with every other panel in place"), QStringLiteral("path")});
+    arguments.addOption({QStringLiteral("retired-panel"), QStringLiteral("The unique name of a panel the program no longer has"), QStringLiteral("name")});
     arguments.addOption({QStringLiteral("expect-perspective"), QStringLiteral("Restart check: restore the saved Files perspective"), QStringLiteral("key")});
     arguments.addOption({QStringLiteral("expect-perspective-fallback"), QStringLiteral("Restart check: a damaged Files layout falls back with one warning"), QStringLiteral("key")});
     arguments.addOption({QStringLiteral("files-check"), QStringLiteral("Device files on the emulated device: the list, Open as a table and as hex in the Viewer, Download of every file")});
@@ -1103,6 +1108,8 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-data-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-write-check"))) +
+                      int(arguments.isSet(QStringLiteral("write-questions-check"))) +
+                      int(arguments.isSet(QStringLiteral("retired-panel-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check"))) +
                       int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
@@ -1181,7 +1188,7 @@ int main(int argc, char** argv)
         stored.sync();
     }
     if (arguments.isSet(QStringLiteral("project-close-check")) || arguments.isSet(QStringLiteral("project-data-check")) ||
-        arguments.isSet(QStringLiteral("close-during-write-check"))) {
+        arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check"))) {
         options.layoutFile.clear();
         options.settingsFile.clear();
     }
@@ -1251,11 +1258,16 @@ int main(int argc, char** argv)
             return runProjectDataCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("close-during-write-check")))
             return runCloseDuringWriteCheck(app, window, temporary.path());
+        if (arguments.isSet(QStringLiteral("write-questions-check")))
+            return runWriteQuestionsCheck(app, window, temporary.path());
         if (perspectivesCheck)
             return runPerspectivesCheck(app, window,
                 app.project().active() ? app.project().documentsRoot() : temporary.path(),
                 app.project().active() ? app.project().filePath(QStringLiteral(".telemetry/ui.ini")) : options.settingsFile,
                 arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("retired-panel-check")))
+            return runRetiredPanelCheck(app, arguments.value(QStringLiteral("retired-panel-check")),
+                                        arguments.value(QStringLiteral("retired-panel")));
         if (!expectedPerspective.isEmpty())
             return expectPerspective(app, window, expectedPerspective);
         if (!fallbackPerspective.isEmpty())
@@ -2554,6 +2566,7 @@ int main(int argc, char** argv)
                      emulated->property("gain").toDouble()) < 1e-3;
             std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
                         settingsOpen, inputReaches);
+            const bool inputsTyped = checkEmulatedInputs(app.engine(), method);
             // The Device tree (T-1): closed when it arrives, the user opens it.
             // A group's box watches every Field under it at once and says so,
             // with Undo; a box shows all, some or none; unticked, the Fields go.
@@ -3077,7 +3090,7 @@ int main(int argc, char** argv)
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
             probe("at the check's end");
-            return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
+            return connected && settingsOpen && inputReaches && inputsTyped && treeClosed && groupWatched && groupStates &&
                    undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && closingSaid && quiet && anotherTarget && reconnectedQuiet && boxesBackQuiet && pollingAgain && namesRecovery && reconnected && boxesBack && closed &&
                    remembered && richServed && richServices && largeServed && basicAgain;
         }
@@ -3213,7 +3226,6 @@ int main(int argc, char** argv)
                 QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
                 QStringLiteral("New Pl&ot"), QStringLiteral("&Advanced"),
                 QStringLiteral("&Batch"),
-                QStringLiteral("&Your own panel"),
                 QStringLiteral("Plot &2"), QStringLiteral("Plot &3"), QStringLiteral("Plot &4"), QStringLiteral("Plot &5"),
                 QStringLiteral("&Perspectives"), QStringLiteral("&Measure"), QStringLiteral("&Files"), QStringLiteral("&Diagnose"),
                 QStringLiteral("Command &palette…"),
