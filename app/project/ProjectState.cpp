@@ -17,7 +17,6 @@
 
 namespace telemetry_client {
 namespace {
-constexpr qint64 maxFileBytes = 1024 * 1024;
 constexpr int maxNameLength = 120;
 constexpr QLatin1StringView stateFolder{".telemetry"};
 #ifdef Q_OS_WIN
@@ -275,7 +274,7 @@ bool ProjectState::readFile(const QString& root, const QString& file, QVariantMa
     const QFileInfo info(path);
     if (path.isEmpty() || path.compare(QDir::cleanPath(file), pathCase) != 0 || !info.isFile() || info.size() <= 0 ||
         info.size() > maxFileBytes) {
-        error = fileError(file, tr("a regular project file of at most 1 MiB is required"));
+        error = fileError(file, tr("a regular project file of at most %1 MiB is required").arg(maxFileBytes / (1024 * 1024)));
         return false;
     }
     QFile input(path);
@@ -315,7 +314,7 @@ bool ProjectState::writeFile(const QString& root, const QString& file, const QVa
     const QJsonObject object{{QStringLiteral("format"), QStringLiteral("telemetry-project")},
                              {QStringLiteral("version"), 2},
                              {QStringLiteral("state"), QJsonObject::fromVariantMap(state)}};
-    const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Indented);
+    const auto bytes = QJsonDocument(object).toJson(QJsonDocument::Compact);
     const auto path = checkedPath(root, QFileInfo(file).fileName());
     if (bytes.size() > maxFileBytes || path.isEmpty() || path.compare(QDir::cleanPath(file), pathCase) != 0) {
         error = fileError(file, tr("the project state is too large or its path leaves the project"));

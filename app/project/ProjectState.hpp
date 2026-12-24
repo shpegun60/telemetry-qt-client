@@ -91,9 +91,14 @@ public:
     // What is wrong with name as a project's name, in the user's words; empty when nothing.
     static QString nameProblem(const QString& name);
 
+    // What a project's state may weigh as JSON, wherever it is written, read,
+    // converted or put into the window: a full Watchlist, 8,192 values under
+    // paths of 200 characters, is half of it with a format for each value.
+    static constexpr qint64 maxFileBytes = 8 * 1024 * 1024;
     // The project file's format, version 2: {"format": "telemetry-project",
-    // "version": 2, "state": {...}}, at most 1 MiB. The migration writes and
-    // reads its conversion back through these.
+    // "version": 2, "state": {...}}, written without line breaks and indents,
+    // read with them too. The migration writes and reads its conversion back
+    // through these.
     static bool readFile(const QString& root, const QString& file, QVariantMap& state, QString& error);
     static bool writeFile(const QString& root, const QString& file, const QVariantMap& state, QString& error);
     // The .tproj files directly in folder, by name.

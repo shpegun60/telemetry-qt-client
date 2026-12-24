@@ -40,7 +40,9 @@ public:
     QStringList waiting() const { return waiting_; }
     QStringList unavailableDocuments() const;
     QStringList notFound() const { return notFound_; }
-    QString error() const { return error_; }
+    // Why the last call was refused, or, of a restore that was not, what of
+    // the saved state was left out: one line either way.
+    QString error() const { return error_.isEmpty() ? viewProblem_ : error_; }
     // A saved Watchlist path this device lacks is a row of the Watchlist
     // itself (WL-4c), so only documents are counted here.
     int unavailableCount() const { return int(missingDocuments_.size()); }
@@ -57,7 +59,9 @@ public:
     // without restoring defaults or sending a request. Not a reconnect path.
     Q_INVOKABLE bool adoptCurrentWatch();
     // Accepted while disconnected; watch bindings resolve at the next admission.
-    // Invalid input or an active watch/foreground operation changes nothing.
+    // Invalid input or an active watch/foreground operation changes nothing -
+    // but how the Watchlist was shown (its view) costs that alone: a view that
+    // is invalid or too long is left out, the rest opens, and error() says so.
     Q_INVOKABLE bool restore(const QVariantMap& saved);
     // What a project that is gone left in the provider: how its Watchlist was
     // shown (folds, sort, tree, columns, limits, number formats) and read
@@ -92,7 +96,8 @@ private:
     QPointer<telemetry::ux::DynamicConfiguratorProvider> provider_;
     QPointer<telemetry::ux::OpenFiles> files_;
     QPointer<telemetry::integration::qt::ConnectionSession> session_;
-    QString root_, error_;
+    // viewProblem_: the restored project's view was left out.
+    QString root_, error_, viewProblem_;
     QVariantMap watch_;
     QVariantList documents_, missingDocuments_;
     QStringList unresolved_, waiting_, notFound_;

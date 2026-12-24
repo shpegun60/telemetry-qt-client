@@ -11,7 +11,7 @@
 
 namespace telemetry_client::migration {
 namespace {
-constexpr qint64 maxManifestBytes = 1024 * 1024;
+constexpr qint64 maxManifestBytes = ProjectState::maxFileBytes;
 constexpr QLatin1StringView manifest{".telemetry/project.json"};
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
@@ -41,7 +41,7 @@ bool readManifest(const QString& root, QVariantMap& state, QString& alias, QStri
         return false;
     };
     if (path.isEmpty() || !info.isFile() || info.size() <= 0 || info.size() > maxManifestBytes)
-        return refuse(tr("a regular .telemetry/project.json of at most 1 MiB is required"));
+        return refuse(tr("a regular .telemetry/project.json of at most %1 MiB is required").arg(maxManifestBytes / (1024 * 1024)));
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
         return refuse(file.errorString());

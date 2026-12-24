@@ -50,8 +50,7 @@ constexpr int columnsLimit = 16;
 // A value's limits (S4-H), by path: {"device/Config.Gain": {"low": 0,
 // "high": 50}}; absent is none.
 constexpr QLatin1StringView limitsKey{"limits"};
-constexpr int limitsLimit = 4096;
-constexpr int foldLimit = 4096;
+constexpr int limitsLimit = 4096; // as many as the provider keeps
 // How its numbers are shown (WL-3): the Watchlist's form, and the rows' own
 // by path, {"device/Config.Gain": "hex"}.
 constexpr QLatin1StringView formatKey{"format"};
@@ -60,6 +59,49 @@ bool validFormat(const QVariant& value)
 {
     return value.metaType().id() == QMetaType::QString &&
            (value == QStringLiteral("original") || value == QStringLiteral("dec") || value == QStringLiteral("hex"));
+}
+// Whether a saved view can be put into the window whole. Its bounds are those
+// of what keeps it there, so a view this Client saved is always one; the folds
+// have none but the file's own size, there and here.
+bool validView(const QVariant& saved)
+{
+    if (!map(saved)) return false;
+    const auto view = saved.toMap();
+    const auto folded = view.value(foldedKey);
+    if (!QJsonValue::fromVariant(view.value(treeKey)).isBool() ||
+        !(list(folded) || folded.metaType().id() == QMetaType::QStringList)) return false;
+    for (const auto paths = folded.toList(); const auto& path : paths)
+        if (!string(path)) return false;
+    // The number formats are newer than the view: absent is Original.
+    const auto format = view.value(formatKey);
+    const auto rowFormats = view.value(rowFormatsKey);
+    if ((format.isValid() && !validFormat(format)) || (rowFormats.isValid() && !map(rowFormats))) return false;
+    const auto formats = rowFormats.toMap();
+    if (formats.size() > ux::WatchlistModel::formatLimit) return false;
+    for (auto at = formats.cbegin(); at != formats.cend(); ++at)
+        if (at.key().isEmpty() || !validFormat(at.value())) return false;
+    // The sort is newer still: absent is the order added.
+    const auto sorted = view.value(sortedKey);
+    if (sorted.isValid() && !QJsonValue::fromVariant(sorted).isBool()) return false;
+    // The optional columns are newer again: absent is none.
+    const auto columns = view.value(columnsKey);
+    if (columns.isValid() && (!list(columns) || columns.toList().size() > columnsLimit)) return false;
+    for (const auto keys = columns.toList(); const auto& column : keys)
+        if (!string(column)) return false;
+    // Limits: by path, each a low, a high or both, low below high.
+    const auto limits = view.value(limitsKey);
+    if (limits.isValid() && (!map(limits) || limits.toMap().size() > limitsLimit)) return false;
+    const auto limitMap = limits.toMap();
+    for (auto at = limitMap.cbegin(); at != limitMap.cend(); ++at) {
+        const auto limit = at.value().toMap();
+        const bool below = limit.contains(QStringLiteral("low")), above = limit.contains(QStringLiteral("high"));
+        const auto low = QJsonValue::fromVariant(limit.value(QStringLiteral("low")));
+        const auto high = QJsonValue::fromVariant(limit.value(QStringLiteral("high")));
+        if (at.key().isEmpty() || !map(at.value()) || limit.isEmpty() || limit.size() != int(below) + int(above) ||
+            (below && !low.isDouble()) || (above && !high.isDouble()) ||
+            (below && above && low.toDouble() >= high.toDouble())) return false;
+    }
+    return true;
 }
 // A saved row: {group, name} for a whole Field, {group, name, member} for a
 // value inside one ("Gain", "[3]", "Phase[2].Offset"); the member is saved
@@ -124,6 +166,7 @@ void ProjectPresentation::projectChanged()
     unresolved_.clear();
     waiting_.clear();
     error_.clear();
+    viewProblem_.clear();
     interval_ = -1;
     membership_ = 0;
     applyPending_ = true;
@@ -301,9 +344,10 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     if (!usable()) return fail(tr("Open a project before restoring its workspace."));
     if (provider_->busy() || provider_->watchActive() || provider_->watchWriting() || provider_->batchPending())
         return fail(tr("Finish or stop the current operation before restoring the workspace."));
-    if (QJsonDocument(QJsonObject::fromVariantMap(saved)).toJson(QJsonDocument::Compact).size() > 1024 * 1024)
+    if (QJsonDocument(QJsonObject::fromVariantMap(saved)).toJson(QJsonDocument::Compact).size() > ProjectState::maxFileBytes)
         return fail(tr("The project workspace is too large."));
     auto watch = defaults(provider_->watchIntervalMs(), provider_->watchIndividual());
+    QString viewProblem;
     if (saved.contains(QStringLiteral("watchlist"))) {
         const auto value = saved.value(QStringLiteral("watchlist"));
         if (!map(value)) return fail(tr("watchlist must be an object."));
@@ -328,45 +372,11 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
                 seen.contains(entry)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
             seen.push_back(entry);
         }
-        if (watch.contains(viewKey)) {
-            const auto view = watch.value(viewKey);
-            const auto folded = view.toMap().value(foldedKey);
-            bool valid = map(view) && QJsonValue::fromVariant(view.toMap().value(treeKey)).isBool() &&
-                         (list(folded) || folded.metaType().id() == QMetaType::QStringList) &&
-                         folded.toList().size() <= foldLimit;
-            for (const auto paths = folded.toList(); const auto& path : paths)
-                valid = valid && string(path);
-            // The number formats are newer than the view: absent is Original.
-            const auto format = view.toMap().value(formatKey);
-            const auto rowFormats = view.toMap().value(rowFormatsKey);
-            valid = valid && (!format.isValid() || validFormat(format)) &&
-                    (!rowFormats.isValid() || (map(rowFormats) && rowFormats.toMap().size() <= foldLimit));
-            const auto formats = rowFormats.toMap();
-            for (auto at = formats.cbegin(); valid && at != formats.cend(); ++at)
-                valid = !at.key().isEmpty() && validFormat(at.value());
-            // The sort is newer still: absent is the order added.
-            const auto sorted = view.toMap().value(sortedKey);
-            valid = valid && (!sorted.isValid() || QJsonValue::fromVariant(sorted).isBool());
-            // The optional columns are newer again: absent is none.
-            const auto columns = view.toMap().value(columnsKey);
-            valid = valid && (!columns.isValid() || (list(columns) && columns.toList().size() <= columnsLimit));
-            for (const auto keys = columns.toList(); const auto& column : keys)
-                valid = valid && string(column);
-            // Limits: by path, each a low, a high or both, low below high.
-            const auto limits = view.toMap().value(limitsKey);
-            valid = valid && (!limits.isValid() || (map(limits) && limits.toMap().size() <= limitsLimit));
-            const auto limitMap = limits.toMap();
-            for (auto at = limitMap.cbegin(); valid && at != limitMap.cend(); ++at) {
-                const auto limit = at.value().toMap();
-                const auto low = QJsonValue::fromVariant(limit.value(QStringLiteral("low")));
-                const auto high = QJsonValue::fromVariant(limit.value(QStringLiteral("high")));
-                valid = !at.key().isEmpty() && map(at.value()) && !limit.isEmpty() &&
-                        (limit.size() == int(limit.contains(QStringLiteral("low"))) + int(limit.contains(QStringLiteral("high")))) &&
-                        (!limit.contains(QStringLiteral("low")) || low.isDouble()) &&
-                        (!limit.contains(QStringLiteral("high")) || high.isDouble()) &&
-                        (!low.isDouble() || !high.isDouble() || low.toDouble() < high.toDouble());
-            }
-            if (!valid) return fail(tr("The saved Watchlist view is invalid."));
+        // How the list was shown is not worth its values, the documents or the Plots.
+        if (watch.contains(viewKey) && !validView(watch.value(viewKey))) {
+            watch.remove(viewKey);
+            viewProblem = tr("The saved view of the Watchlist (folds, sort, columns, limits, number formats) can't be used. "
+                             "Its values are all here, shown as in a new project.");
         }
     }
     QVariantList documents;
@@ -403,6 +413,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     unresolved_.clear();
     waiting_.clear();
     error_.clear();
+    viewProblem_ = viewProblem;
     applyPending_ = true;
     // A Watchlist restored anew: the values an earlier one lacked are not
     // looked for any more.
