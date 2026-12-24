@@ -73,6 +73,10 @@ What could record the wrong thing, lose work or say what is not so, corrected:
 - **Enter on the × of a recent project** removes it from the list; it opened the project.
 - *Your own panel*, an empty place for a program of one's own, is gone: this client stays the tool that checks a
   device. A layout saved with it opens with everything else in its place.
+- **The emulated device without a window** is built beside the program: `telemetry-demo-device --port 5577`. In
+  Qt Creator the project's tree follows the folders on the disk, and Run offers the client alone. The CMake
+  targets `telemetry_qt_client_app` and `telemetry_demo_device` are now `telemetry_qt_client_lib` and
+  `telemetry_demo_device_lib`.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
