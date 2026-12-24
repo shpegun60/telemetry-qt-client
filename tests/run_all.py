@@ -134,6 +134,8 @@ def main() -> int:
              '--output-dir', output / 'dependencies']),
         ('Configuration: no CMake warning, ours or a library\'s',
             [python, HERE / 'check_configure.py', '--cmake', cmake, '--build', arguments.build]),
+        ('Project tree in Qt Creator follows the disk; the load profile only with the checks',
+            [python, HERE / 'check_project_tree.py', '--cmake', cmake, '--build', arguments.build]),
         ('Lifecycle: the device exits after a Command',
             [python, HERE / 'check_process_lifecycle.py', '--emulator', device, '--client', checks, '--output-dir', output / 'lifecycle']),
         ('Lifecycle: the device exits after a Batch',
