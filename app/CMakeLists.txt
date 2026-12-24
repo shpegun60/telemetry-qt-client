@@ -149,4 +149,8 @@ qt_add_executable(telemetry-qt-client main.cpp)
 # The one place the version is written: --version and About show it.
 target_compile_definitions(telemetry-qt-client PRIVATE TELEMETRY_CLIENT_VERSION="${PROJECT_VERSION}")
 target_link_libraries(telemetry-qt-client PRIVATE telemetry_qt_client_app)
+# Qt Creator offers a program so marked in Run, and only those: without it the
+# first by name, telemetry-demo-device, would be the one Run starts. It is no
+# folder of the tree.
+set_target_properties(telemetry-qt-client PROPERTIES FOLDER "qtc_runnable")
 qt_import_qml_plugins(telemetry-qt-client)
