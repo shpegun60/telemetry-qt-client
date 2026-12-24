@@ -4,6 +4,7 @@
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
 #include "connection/Lifecycle.hpp"
+#include "connection/EmulatedInputs.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include "connection/serial/SerialMethod.hpp"
 #endif
@@ -2559,6 +2560,7 @@ int main(int argc, char** argv)
                      emulated->property("gain").toDouble()) < 1e-3;
             std::printf("settings window: offered=%d open=%d input reaches the device=%d\n", menuOffered,
                         settingsOpen, inputReaches);
+            const bool inputsTyped = checkEmulatedInputs(app.engine(), method);
             // The Device tree (T-1): closed when it arrives, the user opens it.
             // A group's box watches every Field under it at once and says so,
             // with Undo; a box shows all, some or none; unticked, the Fields go.
@@ -3082,7 +3084,7 @@ int main(int argc, char** argv)
             std::printf("emulated device: connected=%d closed on disconnect=%d last, not in Recent=%d\n", connected,
                         closed, remembered);
             probe("at the check's end");
-            return connected && settingsOpen && inputReaches && treeClosed && groupWatched && groupStates &&
+            return connected && settingsOpen && inputReaches && inputsTyped && treeClosed && groupWatched && groupStates &&
                    undone && allAndNone && scrollsEverywhere && rowsAgree && pollingSaid && watching && polling && closingSaid && quiet && anotherTarget && reconnectedQuiet && boxesBackQuiet && pollingAgain && namesRecovery && reconnected && boxesBack && closed &&
                    remembered && richServed && richServices && largeServed && basicAgain;
         }

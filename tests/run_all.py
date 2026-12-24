@@ -162,7 +162,7 @@ def main() -> int:
             [python, HERE / 'check_build_paths.py', '--build', arguments.build]),
         run('Native diagnostics: failed QML incubation is rejected even at Info severity',
             [program(arguments.build, 'telemetry-native-warnings-checks')]),
-        run('Emulated device: start card, connect, its window, close on disconnect', [checks, '--demo-device-check']),
+        run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
         run('Bottom panel: Problems, Log filtering and captured export, one connection-failure report',
             [checks, '--bottom-panel-check']),
         run('Log lines: the start-up warning and its resolution, a Command, a refused write, a Service; severity never from words',
