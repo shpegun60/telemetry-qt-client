@@ -262,25 +262,29 @@ One CMake project, in subdirectories:
 ### Editing the program in Qt Creator
 
 The Projects view follows the disk: each target stands in the directory of its
-`CMakeLists.txt`, and its files stand in their directories below it, so `app/`
-shows the topics of the table above. The program's targets have no virtual
-folders, and neither do the dependencies, which appear under `third-party/`;
-only generated helpers are grouped, as **Generated**. Two exceptions come from
-Qt and CMake: Qt puts a `.qml` file that lies beside its `CMakeLists.txt`
-(`app/Main.qml`, the files of `app/TelemetryControls/`) under **Source Files**,
-and a check that compiles sources of `app/` shows them under
+`CMakeLists.txt`, and its files stand in their directories below it.
+`telemetry_qt_client_lib` in `app/` is the program itself, by the topics of the
+table above; it is a library because the checks link it too, and
+`telemetry-qt-client` beside it adds `main.cpp`. The dependencies appear under
+`third-party/`. A check that compiles sources of `app/` shows them under
 **Other Locations**. These are the actual editable source files, not copies
 from a generated build.
+
+`tests/` is in this view only in a build with the checks
+(`TELEMETRY_CLIENT_BUILD_CHECKS`), and its Python files are in no target: the
+**File System** view shows them all in any build.
 
 `app/main.cpp` is the executable entry point; `app/App.cpp` assembles the
 program, and `app/Main.qml` defines the window's content.
 
-After changing C++ or QML, **Build** (Ctrl+B), then **Run** (Ctrl+R). QML is
-embedded as resources, so a source change needs a rebuild. A new file goes into
-the directory of its topic and into `app/CMakeLists.txt`: C++ in
-`client_app_sources`, QML in `client_module_qml`; connection methods have
-`client_methods_sources` and `client_methods_qml`. Its resource path is its path
-below `app/`. CMake then updates the IDE tree and the executable resources.
+After changing C++ or QML, **Build** (Ctrl+B), then **Run** (Ctrl+R), which
+offers the client alone; add `telemetry-demo-device` or a check under
+**Projects > Run Settings > Add**. QML is embedded as resources, so a source
+change needs a rebuild. A new file goes into the directory of its topic and into
+`app/CMakeLists.txt`: C++ in `client_app_sources`, QML in `client_module_qml`;
+connection methods have `client_methods_sources` and `client_methods_qml`. Its
+resource path is its path below `app/`. CMake then updates the IDE tree and the
+executable resources.
 Library sources are editable under `third-party/`, with independent Git histories.
 Create a branch in the relevant submodule before changing it; commit the library
 first, then update its recorded revision in the client. Existing independent
