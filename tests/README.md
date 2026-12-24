@@ -293,6 +293,8 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
   window's thread must not stand still for 500 ms in any of it.
 - `form`: the list found again on opening, the only USB port offered once and never
   over what was typed, both fields by mouse and by keys, a wrong baud rate, no port.
+- `offer`: the form opened again once the ports are known. The port it offers is the one
+  Connect uses, and a field the user cleared stays empty.
 - `session` and `pushes`: the window from Connect to Disconnect - the tree, Details, a
   write, one the device takes a second to answer, the cable out before such an answer,
   the Watchlist, a file, Batch, the cable out and in, Recent, the project opened by the

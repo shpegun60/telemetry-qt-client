@@ -258,10 +258,11 @@ if(TELEMETRY_CLIENT_SERIAL)
     add_test(NAME serial-method COMMAND telemetry-serial-checks method)
     add_test(NAME serial-link COMMAND telemetry-serial-checks link)
     add_test(NAME serial-form COMMAND telemetry-serial-checks form)
+    add_test(NAME serial-offer COMMAND telemetry-serial-checks offer)
     add_test(NAME serial-session COMMAND telemetry-serial-checks session)
     add_test(NAME serial-pushes COMMAND telemetry-serial-checks pushes)
     add_test(NAME serial-slow COMMAND telemetry-serial-checks slow)
-    set_tests_properties(serial-method serial-link serial-form serial-session serial-pushes serial-slow PROPERTIES
+    set_tests_properties(serial-method serial-link serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
         TIMEOUT 300)
     if(LINUX)
         add_test(NAME serial-pty COMMAND telemetry-serial-checks pty)
