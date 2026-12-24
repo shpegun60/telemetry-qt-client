@@ -116,9 +116,12 @@ if(client_module_helpers)
 endif()
 # Qt Creator shows the files as they lie on the disk; this is no list to keep,
 # it is the lists the target is built from.
-# (Qt itself files a .qml beside this file under "Source Files"; that stays.)
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
     main.cpp ${client_app_sources} ${client_module_qml} ${client_methods_qml})
+# Main.qml lies beside this file, so it has no directory to be grouped by, and
+# Qt would file it under "Source Files". Qt Creator shows a group named TREE as
+# the target itself; the slash keeps CMake from reading its own keyword TREE.
+source_group("/TREE" FILES Main.qml)
 target_include_directories(telemetry_qt_client_app PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(telemetry_qt_client_app PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_app PUBLIC

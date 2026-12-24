@@ -14,5 +14,6 @@ qt_add_qml_module(client_controls
 if(client_controls_helpers)
     set_target_properties(${client_controls_helpers} PROPERTIES FOLDER "Generated")
 endif()
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${client_controls_qml})
+# Directly under the target in Qt Creator, as Main.qml (../CMakeLists.txt).
+source_group("/TREE" FILES ${client_controls_qml})
 target_link_libraries(client_controls PUBLIC TelemetryUX::configurator Qt6::Quick Qt6::QuickControls2)
