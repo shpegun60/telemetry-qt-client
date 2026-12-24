@@ -1,6 +1,6 @@
 # Release notes
 
-## After 1.1.0 (December 2026)
+## 1.2.0 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MIGRATION.md.
 
@@ -34,6 +34,12 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
   tree, the Watchlist or the Plot.
 - **The Plot glides** while it follows, instead of stepping with every reading. *Move smoothly* in its
   menu turns that off and gives the processor time back.
+
+What could record the wrong thing, lose work or say what is not so, corrected:
+
+- **A number refused in an array left a part of itself.** With 300 typed into a cell of a `u8` array, a click on
+  another cell kept 30, and Apply would have written it. The value from before the edit stands again, and a line
+  under the cells says why, and stays: *[3] not changed: “300” · u8 takes 0 to 255.*
 - **A project that did not open starts nothing later.** Polling asked for a project, and the one chosen was
   gone, was refused or was cancelled: the next project opened, however much later, lost its saved Watchlist
   and began to poll and record by itself. It opens as it was saved now.
@@ -54,6 +60,19 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MI
   polling record what they read, so such a list was refused before too, as *Invalid or excessive recording
   context/limits*; one that grew too long while it was polled lost a read. The Watchlist itself holds 8192
   values; the number a recording takes is lower when their paths are long.
+- **Writes to the device that end together ask one at a time**, each about its own file: the answer to one could
+  go to the file of another. When the connection or the project a question belongs to is gone, it says so and
+  writes nothing.
+- **"Wait for it to end" closes the window only when the file was written.** It closed after a write that failed
+  or stopped part way too, before anybody could read that.
+- **Serial connects to the port its field shows.** The likely port stood in the field while the window said
+  *Choose a port*, and a field that was cleared was filled again. A device that falls silent is named before
+  the request's own limit.
+- **The emulated device takes 23.5 and 23,5 as the same number** whatever the system's locale. With a decimal
+  comma in Windows 23.5 was taken as 235. Any other text is refused in words, and the value stays.
+- **Enter on the × of a recent project** removes it from the list; it opened the project.
+- *Your own panel*, an empty place for a program of one's own, is gone: this client stays the tool that checks a
+  device. A layout saved with it opens with everything else in its place.
 - Repaired: a table of Details could begin with a gap; an item chosen before the Batch was opened
   showed its values twice; a draft that was not written could pass for the device's value; a click on a
   dialog's button was lost when the mouse moved a little over a tree, the Watchlist or the Batch.
