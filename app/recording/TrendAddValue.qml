@@ -276,7 +276,7 @@ Button {
                 visible: add.history.catalogLimited
                 Layout.fillWidth: true
                 leftPadding: Type.tight
-                text: qsTr("Only the newest 4,096 recorded series are listed.")
+                text: qsTr("Only the newest 8,192 recorded series are listed.")
                 color: Theme.textMuted
                 font.pointSize: Type.caption
                 wrapMode: Text.Wrap
