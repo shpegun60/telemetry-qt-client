@@ -10,7 +10,9 @@
 #include <integration/qt/ConnectionSession.hpp>
 #include <resource/protocol/Packets.hpp>
 #include <telemetry/type/WireTypes.hpp>
+#include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QEvent>
 #include <QtCore/QTimer>
 #include <algorithm>
 #include <array>
@@ -40,6 +42,25 @@ private:
     QTimer timer_;
     QElapsedTimer since_;
     qint64 longest_ = 0;
+};
+
+// The timers of one interval that went off, by their type.
+class Alarms final : public QObject {
+public:
+    explicit Alarms(int milliseconds) : interval_(milliseconds) { QCoreApplication::instance()->installEventFilter(this); }
+    int precise = 0, coarse = 0;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (event->type() == QEvent::Timer)
+            if (const auto* timer = qobject_cast<QTimer*>(watched); timer && timer->interval() == interval_)
+                ++(timer->timerType() == Qt::PreciseTimer ? precise : coarse);
+        return false;
+    }
+
+private:
+    const int interval_;
 };
 
 struct Reply {
@@ -214,11 +235,16 @@ void checkLink(Tally& check)
     // request that meets it ends the connection, and says of which port.
     (void)await([&] { return session.pushSupported() && !session.busy(); }, 5000);
     bench.setReplyAfter(name, 60000);
+    // It has to come 150 ms before the request's own limit, up to a minute away: a
+    // coarse timer may be 5 % off, more than that from 3 s on.
+    Alarms alarms(1000 - 150);
     const auto silent = ask(1000);
     check(silent.sent && silent.came && silent.status != telemetry::client::Status::Ok &&
           await([&] { return !session.ready(); }, 3000) &&
           session.lastError().startsWith(QStringLiteral("The device on %1 stopped answering").arg(name)))
           .says(QStringLiteral("a device that falls silent is said (%1): \"%2\"").arg(int(silent.status)).arg(session.lastError()));
+    check(alarms.precise == 1 && alarms.coarse == 0)
+          .says(QStringLiteral("a precise timer gave it up, 150 ms before the request's limit (precise %1, coarse %2)").arg(alarms.precise).arg(alarms.coarse));
     check(session.recoveryRequired()).says(QStringLiteral("the request that was not answered waits to be settled"));
     bench.unplug(name);
     bench.plug(board, {.peer = {.pushes = true}});

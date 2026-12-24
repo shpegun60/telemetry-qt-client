@@ -37,8 +37,11 @@ Start and F5 actions do require one.
    "Older Telemetry project (project.json)", finds a project an earlier version
    made (see [Projects from earlier versions](#projects-from-earlier-versions)).
 5. **File > Close project** saves it, closes its documents and leaves the window
-   as without a project: the Watchlist, the Plot's curves and the history go with
-   the project; a connected device stays connected.
+   as without a project: the Watchlist, how it was shown and read, the Plot's
+   curves and the history go with the project; a connected device stays
+   connected. A project made while another is open starts just as clean. Fields
+   chosen with no project open are different: a new project keeps them as they
+   are shown, and an existing one opened by Start polls them under its own view.
 6. **File > Save project as…** copies the project, never moves it (see
    [Save as](#save-as)).
 
@@ -201,10 +204,12 @@ The `.tproj` lives inside its folder, as a KiCad, Qt Creator or Visual Studio
 project does: the folder is the root every project path is relative to, and the
 project moves as one item. `.telemetry/` is like Visual Studio's `.vs/`.
 
-Conflict copies and import staging also remain inside this project. The normal
-working path has no fallback beside the executable, in application data or in an
-application-created temporary project. With no project, the default layout is
-kept in memory; an explicit `--layout-file` remains a separate host/test option.
+Conflict copies and import staging also remain inside this project; what a
+killed import left of its staging is removed when the project is next opened.
+The normal working path has no fallback beside the executable, in application
+data or in an application-created temporary project. With no project, the default
+layout is kept in memory; an explicit `--layout-file` remains a separate
+host/test option.
 
 The Project tree hides the root `.telemetry` directory and the project's own
 `.tproj`. User dotfiles, a nested user directory named `.telemetry` and a `.tproj`
@@ -256,11 +261,14 @@ Watchlist like any other row. The Watchlist keeps its rows across a
 disconnect and finds them again on the next device itself, so an admission
 changes it only while a restored Watchlist still waits for its first device.
 An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
-user starts it*. A Watchlist holds up to 1 024 rows (scalar Fields and values
+user starts it*. A Watchlist holds up to 8 192 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
-portions; a saved list does not create a new client or FIFO. The Watchlist's
-`version` is 1 while it holds whole Fields only, and 2 once it holds a value
-inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
+portions; a saved list does not create a new client or FIFO. A project saves
+them all, but reading or polling them records them, and a recording takes fewer:
+3 640 with paths of up to 64 characters, less with longer ones
+([What a recording takes](WATCHLIST_SCALE.md#what-a-recording-takes)). The
+Watchlist's `version` is 1 while it holds whole Fields only, and 2 once it holds
+a value inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
 Version 1 entries have two keys; version 2 entries two or three, the member a
 non-empty string.
 

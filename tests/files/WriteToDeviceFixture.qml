@@ -1,0 +1,108 @@
+// WriteToDevice over stand-ins for the transfers, the session and the viewers:
+// a write ends when a check says so, in any order, and what was asked of the
+// transfers is written down in `asked`. Nothing is sent anywhere. MIT.
+import QtQuick
+import TelemetryClient
+
+Item {
+    id: fixture
+    property alias writer: writer
+    property var asked: []
+    // The copies whose tabs are open: their name, and what their record says.
+    property var tabs: ({})
+
+    function write(name) {
+        writer.start(viewerOf(name))
+    }
+    function open(name, label) {
+        const next = Object.assign({}, tabs)
+        next[name] = { content: { localFile: "copies/" + name, devicePath: "/cfg/" + name, modified: false, editing: false,
+                                  live: null, hasReference: label.length > 0, referenceLabel: label,
+                                  history: { noteIrreversible: function(words) {} } } }
+        tabs = next
+    }
+    function closeTab(name) {
+        const next = Object.assign({}, tabs)
+        delete next[name]
+        tabs = next
+    }
+    function viewerOf(name) {
+        return tabs[name] !== undefined ? tabs[name] : null
+    }
+    // The running write of that copy ends so.
+    function end(name, outcome, state, words) {
+        for (let row = transfers.rows.length - 1; row >= 0; --row) {
+            const job = transfers.rows[row]
+            if (job.file !== "copies/" + name || job.outcome !== 0)
+                continue
+            job.outcome = outcome
+            transfers.finished(row, state, words)
+            return true
+        }
+        return false
+    }
+    // "Write anyway" on its row in Transfers.
+    function retryRow(name) {
+        for (let row = transfers.rows.length - 1; row >= 0; --row)
+            if (transfers.rows[row].file === "copies/" + name)
+                return transfers.retry(row, true)
+        return false
+    }
+    function clearRows() { transfers.rows = transfers.rows.filter(job => job.outcome === 0) }
+    function disconnect() { session.ready = false }
+    // Another connection, to the same device or to another one.
+    function connectAgain() {
+        ++transfers.connection
+        session.ready = true
+    }
+
+    QtObject {
+        id: transfers
+        property var rows: []
+        property int last: 0
+        property int connection: 1
+        signal finished(int row, int state, string result)
+        function rowCount() { return rows.length }
+        function localFileAt(row) { return rows[row] ? rows[row].file : "" }
+        function outcomeAt(row) { return rows[row] ? rows[row].outcome : 0 }
+        function idAt(row) { return rows[row] ? rows[row].id : "" }
+        function rowOfId(id) { return rows.findIndex(job => job.id === id) }
+        function upload(path, index, file, folder, overwrite, viewer) {
+            rows = rows.concat([{ id: String(++last), file: file, outcome: 0, connection: connection }])
+            fixture.asked.push("write " + file.substring(7))
+            return rows.length - 1
+        }
+        // Refused as DeviceFileTransfers does it: another connection's row.
+        function retry(row, overwrite) {
+            const job = rows[row]
+            if (!session.ready || job.connection !== connection) {
+                fixture.asked.push("refused " + job.file.substring(7))
+                return false
+            }
+            job.outcome = 0
+            fixture.asked.push("again " + job.file.substring(7))
+            return true
+        }
+    }
+    QtObject {
+        id: session
+        property bool ready: true
+        property bool filesOnly: false
+    }
+    QtObject {
+        id: files
+        function indexOfPath(path) { return path }
+        function fileAt(index) { return { path: index, fileIndex: 3 } }
+        function formatSize(bytes) { return String(bytes) }
+    }
+    WriteToDevice {
+        id: writer
+        transfers: transfers
+        files: files
+        session: session
+        provider: session
+        viewerFiles: files
+        onDeviceVersionRequested: devicePath => fixture.asked.push("open " + devicePath)
+        viewerFor: localFile => fixture.viewerOf(localFile.substring(7))
+    }
+}

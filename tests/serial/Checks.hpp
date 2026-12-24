@@ -48,6 +48,7 @@ void checkMethod(Tally& check);
 void checkFramer(Tally& check);
 void checkLink(Tally& check);
 bool checkForm(Tally& check, const QString& pictures);
+void checkOffer(Tally& check);
 bool checkSession(Tally& check, const QString& pictures, bool pushes);
 // What checkSession left in its folder, by the program started again.
 void checkReopened(Tally& check, const QString& home);

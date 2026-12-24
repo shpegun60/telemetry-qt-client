@@ -58,7 +58,7 @@ In the window, `--project-check` drives New project with typed keys (the
 preview and every refusal), Project settings' rename, the hidden project file,
 the conversion question (Cancel, then Convert and open, and the Log's line), a
 file opened without its folder, Recent projects (a file gone and Project not
-found, Remove, ×, a row that opens), Close project and its released lock, the
+found, Remove, × by a click and by Enter, a row that opens), Close project and its released lock, the
 Start card's and Files' recent rows, Project file missing with Close without
 saving, and the connection the project keeps (made to the emulated device,
 selected again on open, never connected), and Save project as: its proposal and
@@ -81,14 +81,24 @@ this program cannot read is opened, changed and saved, and its file's Watchlist,
 open documents and Plot are still as written; Close project leaves no undo step;
 a New project made without a device keeps its Watchlist at the first connection;
 a row removed offline is removed from the saved project; opening a project offline
-does not show the earlier project's rows; Save project as leaves the original's
-Trend view; a saved layout without a newer panel is kept and the panel stays
+does not show the earlier project's rows; after Start asked for a project and none
+was opened - missing, refused, broken, declined or cancelled - the next project
+opens as it was saved and nothing polls; limits, formats, columns, sort, tree, folds,
+interval and curves of a project go into no project made after it or from it, and
+come back with it (the folds apart); Save project as leaves the original's Trend view; a saved layout without a newer panel is kept and the panel stays
 closed; device names Windows refuses are kept under a name it accepts; and a
 project file that cannot be written asks "Close without saving" instead of only
 refusing the close. `--close-during-write-check` starts a write to the device and
 closes the window: it asks, its default is to wait, and the window closes only when
-the write has ended. `--project-presentation-check` also holds the same contract
+the file is written. A write that stops part way, or ends with a question, leaves it
+open with that on the screen. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
+
+`--write-questions-check` ends several writes to the device together, with stand-ins
+for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
+one question at a time, each with its own file, path and words, and Write anyway writes
+that file. Once the connection ended or another project is open, a question that waited
+still comes, says so, and offers nothing that would write.
 
 ## The emulated device's Modbus map
 
@@ -263,6 +273,12 @@ with mouse and key events.
   still opens as saved, without that dock and without a warning, and is saved
   again without it (CD-1); a layout naming a panel that never existed still
   falls back to the default.
+- `check_retired_panels.py` starts the program with layouts that an earlier one
+  saved while it had "Your own panel" (`workspace/saved-with-own-panel/`): closed,
+  a tab in front or behind, docked by itself, floating alone or with Batch. As the
+  start's arrangement and as another perspective's, without a project and in one,
+  every other panel must be in its place with the same tab in front, no empty
+  place or window may stay, and the next save no longer names the panel.
 
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,
@@ -283,9 +299,13 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
   again), then the transport under a real session: absent, taken, forbidden, silent,
   talking something else, another baud rate, two seconds to open, a driver that does
   not answer, the cable, a device that still pushes and one that falls silent. The
-  window's thread must not stand still for 500 ms in any of it.
+  timer that gives a request up 150 ms before its own limit must be a precise one:
+  another may be 5 % late. The window's thread must not stand still for 500 ms in any
+  of it.
 - `form`: the list found again on opening, the only USB port offered once and never
   over what was typed, both fields by mouse and by keys, a wrong baud rate, no port.
+- `offer`: the form opened again once the ports are known. The port it offers is the one
+  Connect uses, and a field the user cleared stays empty.
 - `session` and `pushes`: the window from Connect to Disconnect - the tree, Details, a
   write, one the device takes a second to answer, the cable out before such an answer,
   the Watchlist, a file, Batch, the cable out and in, Recent, the project opened by the

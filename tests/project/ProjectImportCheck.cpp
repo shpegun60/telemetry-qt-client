@@ -1,4 +1,5 @@
 // QtCore worker responsiveness, cancellation, publication and lifetime checks. MIT.
+#include "project/ProjectCopy.hpp"
 #include "project/ProjectImport.hpp"
 #include "project/ProjectState.hpp"
 #include <QtCore/QCoreApplication>
@@ -127,6 +128,42 @@ int main(int argc, char** argv)
     check(await([&] { return !importer.active(); }) && finished == count + 1 && local.isEmpty() && !error.isEmpty() &&
           !QFileInfo::exists(project.filePath(QStringLiteral("imports/large.bin"))) && noStaging(project),
           "cancellation before publication removes partial and final copies");
+
+    // The name an import has on the disk while it is copied, and all a killed program leaves of it.
+    const auto staged = [&] {
+        return QDir(project.stateRoot()).entryList({QStringLiteral("import-*")}, QDir::Files | QDir::Hidden);
+    };
+    check(importer.start(big), "large import starts again");
+    QStringList running;
+    for (QElapsedTimer wait; running.isEmpty() && importer.active();) {
+        if (!wait.isValid()) wait.start();
+        if (wait.elapsed() > 15000) break;
+        running = staged();
+    }
+    {
+        // Another window has no part in it: the project is this one's.
+        telemetry_client::ProjectState other;
+        check(running.size() == 1 && !other.open(project.file()) && staged() == running,
+              "another window refused the project leaves a running import's file");
+    }
+    importer.cancel();
+    check(await([&] { return !importer.active(); }) && noStaging(project), "it is cancelled");
+    if (running.isEmpty()) return 1;
+    std::printf("an import is copied as %s\n", qPrintable(running.first()));
+    const auto leftOver = QDir(project.stateRoot()).filePath(running.first());
+    check(write(leftOver, "half a copy"), "a killed program leaves it");
+    {
+        telemetry_client::ProjectCopy copier(&project);
+        bool done = false;
+        QObject::connect(&copier, &telemetry_client::ProjectCopy::finished, &app, [&] { done = true; });
+        const auto copy = fixture.filePath(QStringLiteral("copy"));
+        check(copier.start(copy + QStringLiteral("/copy.tproj"), project.state(), false) && await([&] { return done; }) &&
+              QFileInfo::exists(copy + QStringLiteral("/copy.tproj")) &&
+              !QFileInfo::exists(copy + QStringLiteral("/.telemetry/") + running.first()), "Save as leaves it out");
+    }
+    const auto own = project.file();
+    check(project.close() && project.open(own) && !QFileInfo::exists(leftOver) && noStaging(project),
+          "and the project removes it when it is opened");
 
     const auto responsive = fixture.filePath(QStringLiteral("responsive.bin"));
     check(write(responsive, QByteArray(16 * 1024 * 1024, 'r')), "prepare actual responsiveness source");

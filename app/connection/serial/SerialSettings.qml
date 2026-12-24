@@ -24,13 +24,18 @@ GridLayout {
     readonly property var chosenPort: form.ports.find(entry => entry.name === form.typedPort) ?? null
 
     // A field tells of an edit before what is bound to its text follows, so
-    // both are read from the fields.
+    // both are read from the fields. A port nobody has given yet is left out,
+    // so the form opened again still knows that it may offer one.
     function report() {
-        form.edited({ port: form.method ? form.method.portName(port.text) : port.text.trim(),
-                      baud: baud.text.length > 0 ? Number(baud.text) : 0 })
+        const given = { baud: baud.text.length > 0 ? Number(baud.text) : 0 }
+        if (!form.mayOffer)
+            given.port = form.method ? form.method.portName(port.text) : port.text.trim()
+        form.edited(given)
     }
     // The one port on USB is likely the device: put in the empty field once,
-    // and never after the user had a say there. Connecting stays the user's.
+    // and never after the user had a say there, in this form or an earlier
+    // one: the settings hold a port then, an empty one when it was cleared.
+    // Connecting stays the user's.
     property bool mayOffer: false
     function offerLikely() {
         if (!form.mayOffer || form.method.likelyPort.length === 0)
@@ -52,8 +57,10 @@ GridLayout {
         baud.text = typeof form.settings.baud === "number" ? String(form.settings.baud) : ""
         if (!form.method)
             return
-        form.mayOffer = true
-        form.offerLikely()
+        form.mayOffer = typeof form.settings.port !== "string"
+        // In the next turn: whoever listens to edited() has the form only
+        // once it is complete.
+        Qt.callLater(form.offerLikely)
         form.method.findPorts()
     }
     // A device plugged in, or out, while the form is on screen.

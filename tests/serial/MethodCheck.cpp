@@ -30,7 +30,7 @@ void checkMethod(Tally& check)
               method.description() == QStringLiteral("Port and baud rate"))
           .says(QStringLiteral("the method's id, title and description"));
     const auto defaults = method.defaults();
-    check(defaults.value(QStringLiteral("port")) == QString() && defaults.value(QStringLiteral("baud")) == 115200)
+    check(!defaults.contains(QStringLiteral("port")) && defaults.value(QStringLiteral("baud")) == 115200)
           .says(QStringLiteral("no port and 115,200 baud to begin with"));
 
     // One port, however it is spelt.

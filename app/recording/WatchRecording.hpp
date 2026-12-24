@@ -8,7 +8,9 @@
 #include <QtCore/QHash>
 #include <QtCore/QSet>
 #include <QtCore/QPointer>
+#include <deque>
 #include <optional>
+#include <utility>
 
 namespace telemetry::integration::qt { class ConnectionSession; }
 namespace telemetry::ux { class DynamicConfiguratorProvider; }
@@ -18,12 +20,15 @@ class ProjectState;
 // GUI-thread owner. Only the existing provider sends reads. Its owned terminal
 // signal is enqueued directly; Qt signals never contain a SQL connection/view.
 // A run ends at Stop/disconnect/admission change, never resumes automatically.
+// An end nobody asked for - the storage fell behind, the connection was lost,
+// polling failed - says so, why, and up to when its values are saved.
 class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool starting READ starting NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
     Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
     Q_PROPERTY(QString runId READ runId NOTIFY changed)
     Q_PROPERTY(QString accepted READ accepted NOTIFY changed)
@@ -37,7 +42,12 @@ public:
     bool busy() const { return busy_; }
     bool starting() const { return busy_ && !started_ && !stopping_; }
     QString status() const;
+    // Why begin() was refused, or what a run that did not end as asked says
+    // of itself; settled, and empty until then, once its last accepted read
+    // is in the file or reported lost.
     QString error() const;
+    // The run is ending, or has ended, by itself, or lost a read.
+    bool interrupted() const;
     QString databasePath() const { return store_.progress().databasePath; }
     QString runId() const { return runId_; }
     QString accepted() const { return QString::number(store_.progress().accepted); }
@@ -53,8 +63,8 @@ public:
     Q_INVOKABLE bool begin(bool polling);
     Q_INVOKABLE void stop();
     // The last run's path and counters, once its file was removed (Clear
-    // recordings). Not while recording. An unsaved response stays, and so
-    // does the problem that says why it was not saved.
+    // recordings) or another project is open. Not while recording. An unsaved
+    // response stays, and so does the problem that says why it was not saved.
     bool forgetFinished();
     RecordingStore::Progress progress() const { return store_.progress(); }
 Q_SIGNALS:
@@ -71,6 +81,11 @@ private:
         QHash<quint64, telemetry::ux::WatchValueType> types;
     };
     std::optional<Described> describe() const;
+    // A session of this connection that begins now, for the caller's values.
+    RecordedSession sessionNow(qint64 key) const;
+    // What to say of a session with more values than the store takes, with
+    // how many it takes of these; empty when that is not its trouble.
+    static QString tooMany(const RecordedSession& session);
     // The Watchlist changed while recording: its rows are described now, and
     // become a new session when a read of them first arrives.
     void follow();
@@ -79,13 +94,26 @@ private:
     void capture(const telemetry::ux::WatchFrame& frame);
     void queueUpdate();
     void update();
-    void halt(const QString& reason);
+    // Who ended the run: the user or the program (Stop, Disconnect, another
+    // project, the window), or nobody.
+    enum class End { Asked, ByItself };
+    // Stops polling and lets the store write out what it holds. The first
+    // reason stays: what follows from an end is not its cause.
+    void halt(const QString& reason, End end);
+    // Why the first read cannot be sent now; empty when it can.
+    QString notReady() const;
 
     QPointer<ProjectState> project_;
     QPointer<telemetry::ux::DynamicConfiguratorProvider> provider_;
     QPointer<telemetry::integration::qt::ConnectionSession> session_;
     RecordingStore store_;
-    QString projectRoot_, error_, stopReason_, runId_;
+    // refusal_: why begin() was not taken. interruption_: why the run ended by
+    // itself. loss_: a read that never reached the store.
+    QString projectRoot_, refusal_, interruption_, loss_, stopReason_, runId_;
+    // The accepted reads that brought values, {sequence, UTC ms}, until the
+    // store has committed them; then the latest time among those.
+    std::deque<std::pair<qint64, qint64>> unsettled_;
+    qint64 savedUtcMs_ = 0;
     // By series: a whole Field's id, or a value's key (id | (1 + leaf) << 32).
     QHash<quint64, telemetry::ux::WatchValueType> fields_;
     telemetry::ux::WatchSourceSnapshot source_;

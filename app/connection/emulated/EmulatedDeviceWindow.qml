@@ -49,20 +49,50 @@ Window {
         // The words select their model too.
         TapHandler { onTapped: if (!summaryLabel.choice.checked) summaryLabel.choice.click() }
     }
-    // A decimal input that writes on Enter or when it loses focus.
+    // A decimal input that writes on Enter or when it loses focus. 23.5 and
+    // 23,5 are one number under any system locale, so no sign can stand for
+    // thousands: 1,234.5 is refused, and refused text is named below it.
     component DecimalField: TextField {
         id: field
         required property real value
+        required property string name
         property string unit
+        // Why the last text was not taken, until the next edit.
+        property string refusal
+        property bool typed: false
         signal edited(real value)
+        function showValue() { text = Qt.binding(() => Number(field.value).toFixed(3)) }
+        function take() {
+            if (!typed)
+                return
+            const entry = text.trim()
+            const number = Number(entry.replace(",", "."))
+            if (/^(\d+[.,]?|\d*[.,]\d{1,3})$/.test(entry) && number <= 1000) {
+                typed = false
+                field.edited(number)
+                showValue()
+            } else {
+                refusal = entry.length === 0
+                    ? qsTr("Not changed: the field was empty · %1 takes 0 to 1000, with up to 3 decimals.").arg(name)
+                    : qsTr("Not changed: “%2” · %1 takes 0 to 1000, with up to 3 decimals.").arg(name).arg(entry)
+            }
+        }
         text: Number(value).toFixed(3)
-        validator: DoubleValidator { bottom: 0; top: 1000; decimals: 3; notation: DoubleValidator.StandardNotation }
+        inputMethodHints: Qt.ImhFormattedNumbersOnly
         horizontalAlignment: TextInput.AlignRight
         font.family: Type.fixedFamily
         Layout.fillWidth: true
-        onEditingFinished: if (acceptableInput) field.edited(Number(text))
+        onTextEdited: {
+            typed = true
+            refusal = ""
+        }
+        onEditingFinished: take()
         // Leaving the field shows the device's value again, still bound to it.
-        onActiveFocusChanged: if (!activeFocus) text = Qt.binding(() => Number(field.value).toFixed(3))
+        onActiveFocusChanged: if (!activeFocus) {
+            take()
+            typed = false
+            showValue()
+        }
         Label {
             anchors.right: parent.right
             anchors.rightMargin: -width - 6
@@ -70,6 +100,19 @@ Window {
             text: field.unit
             color: Theme.textSecondary
         }
+    }
+    component Refusal: Label {
+        required property DecimalField field
+        visible: text.length > 0
+        text: field.refusal
+        textFormat: Text.PlainText
+        color: Theme.error
+        wrapMode: Text.Wrap
+        maximumLineCount: 4
+        elide: Text.ElideRight
+        Layout.columnSpan: 2
+        Layout.fillWidth: true
+        Accessible.role: Accessible.AlertMessage
     }
 
     // The whole page scrolls when the window is shorter than its sections;
@@ -201,17 +244,29 @@ Window {
                 Layout.rightMargin: 24
                 Caption { text: qsTr("Voltage") }
                 DecimalField {
+                    id: voltage
                     objectName: "emulatedVoltage"
+                    name: qsTr("Voltage")
                     value: settings.device.voltage
                     unit: qsTr("V")
                     onEdited: function(v) { settings.device.voltage = v }
                 }
+                Refusal {
+                    objectName: "emulatedVoltageRefusal"
+                    field: voltage
+                }
                 Caption { text: qsTr("Current") }
                 DecimalField {
+                    id: current
                     objectName: "emulatedCurrent"
+                    name: qsTr("Current")
                     value: settings.device.current
                     unit: qsTr("A")
                     onEdited: function(v) { settings.device.current = v }
+                }
+                Refusal {
+                    objectName: "emulatedCurrentRefusal"
+                    field: current
                 }
             }
             Switch {

@@ -4,7 +4,7 @@ The owner, 14 December 2026, after the QML elements were built (DQ-1): "I would 
 to use all of this - I want to bring all these libraries into a normal shape." No new
 features until this is done, and **no API is frozen before its last step** (S2-B and
 API-2 wait for it). Since AC-1i's freeze the SDK and the UX hold their 1.0.0 APIs;
-the client is 1.1.0.
+the client is 1.2.0.
 
 Its rule: a defect is shown by a check that fails first, then repaired where it begins,
 once for everyone it concerns, not in the place it was seen.

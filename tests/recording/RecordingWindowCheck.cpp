@@ -8,6 +8,7 @@
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
+#include <QtCore/QLocale>
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
 #include <QtGui/QImage>
@@ -299,13 +300,41 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         click(popupButton(projectError, QStringLiteral("OK"))) &&
         await([&] { return !projectError->property("visible").toBool(); }),
         "project refusal is visible and its real OK button dismisses the explanation");
+    // The device goes away while it is recorded: Problems and the Trend say that the recording stopped, why, and
+    // up to when its values are saved; the next recording takes both back.
+    const auto problem = [&] {
+        return expression(root, QStringLiteral("problemsModel.has('recording.storage') ? watchRecording.error : ''")).toString();
+    };
+    auto* tag = root->findChild<QObject*>(QStringLiteral("historyRecordingProgress"));
+    const auto tagSays = [&](const char* name) { return tag ? tag->property(name).toString() : QString(); };
+    REQUIRE(tag && problem().isEmpty() && tagSays("text") == QStringLiteral("Recording"), "while recording, the Trend's tag says so and Problems holds nothing of it");
+    REQUIRE(await([&] { return recording.progress().committed > 0; }), "values are saved");
+    options.port = peer.port(); // the same address again: a lost request is settled with the device it was sent to
+    peer.stop();
+    REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }), "the device goes away and the recording ends");
+    std::printf("Recording UI says: %s\n", qPrintable(problem()));
+    REQUIRE(problem().startsWith(QStringLiteral("Recording stopped: The connection to the device was lost. Saved up to ") +
+                                 QLocale().toString(QDate::currentDate(), QStringLiteral("d MMM"))),
+        "Problems says that the recording stopped, why, and up to when it is saved");
+    const auto row = expression(root, QStringLiteral("problemsModel.text([...Array(problemsModel.count).keys()])")).toString();
+    REQUIRE(row.contains(problem()), "in the words its list shows");
+    REQUIRE(tagSays("text") == QStringLiteral("Recording stopped") && tagSays("detail").startsWith(problem()) &&
+        !tagSays("detail").contains(QStringLiteral("History saved")), "the Trend's tag says the same, not that the history is saved");
+    REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
+            app.deviceFiles().available() && !app.deviceFiles().loading() &&
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }), "the device is back");
+    REQUIRE(!recording.busy() && !provider.watchActive() &&
+        click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&
+        await([&] { return recording.busy() && provider.watchActive(); }) && problem().isEmpty() &&
+        tagSays("text") == QStringLiteral("Recording"), "nothing starts by itself; the next Start takes the problem back");
     REQUIRE(await([&] { return provider.watchPending(); }), "a real accepted Watch request is pending before native Close");
     REQUIRE(!window.close() && window.isVisible() && root->property("closingAfterRecording").toBool(),
         "native Close is vetoed while the accepted request and recording still need draining");
     REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
         "the real window hides only after the final terminal result and worker flush complete");
-    REQUIRE(finishes == 2 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
-        closedRuns(database, 1), "the run after Clear recordings is durably closed, alone in a new file, before window teardown");
+    REQUIRE(finishes == 3 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
+        closedRuns(database, 2), "the runs after Clear recordings are durably closed, alone in a new file, before window teardown");
     const auto stoppedAt = peer.requests();
     QCoreApplication::processEvents();
     REQUIRE(peer.requests() == stoppedAt && !provider.watchActive(), "close does not replay or automatically restart Watch");

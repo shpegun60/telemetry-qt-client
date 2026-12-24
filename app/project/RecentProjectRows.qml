@@ -71,6 +71,9 @@ ColumnLayout {
                     text: qsTr("Remove from the list")
                     opacity: row.hovered || row.visualFocus || hovered || activeFocus ? 1 : 0
                     onClicked: rows.projects.remove(row.modelData.path)
+                    // Else Enter goes on to the row, which opens the project.
+                    Keys.onReturnPressed: click()
+                    Keys.onEnterPressed: click()
                 }
             }
         }

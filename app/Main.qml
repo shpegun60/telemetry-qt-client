@@ -109,7 +109,6 @@ ApplicationWindow {
             { key: "log", name: qsTr("Log"), menuText: qsTr("&Log"), dock: logDock },
             { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
             { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
-            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true },
             { key: "plot2", name: qsTr("Plot 2"), menuText: qsTr("Plot &2"), dock: plotDock2, advanced: true },
             { key: "plot3", name: qsTr("Plot 3"), menuText: qsTr("Plot &3"), dock: plotDock3, advanced: true },
             { key: "plot4", name: qsTr("Plot 4"), menuText: qsTr("Plot &4"), dock: plotDock4, advanced: true },
@@ -366,6 +365,7 @@ ApplicationWindow {
         provider: device
         viewerFiles: openFiles
         deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
+        projectFolder: project.rootPath
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
         onWriteStarted: window.showPanelByName("transfers")
@@ -398,7 +398,6 @@ ApplicationWindow {
         TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
         DetailsDock { id: endpointDock; host: window }
         BatchDock { id: batchDock; host: window }
-        OwnPanelDock { id: exampleDock; host: window }
         LogDock { id: logDock; host: window }
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
@@ -602,7 +601,6 @@ ApplicationWindow {
             for (const extra of window.extraPlots)
                 extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
-            endpointDock.addDockWidgetAsTab(exampleDock)
             // These are tabs of Watchlist, not a second bottom row. Hidden
             // tabs keep their places for explicit View/status activation.
             watchDock.addDockWidgetAsTab(problemsDock)
@@ -610,7 +608,6 @@ ApplicationWindow {
             watchDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
-            exampleDock.close()
             logDock.close()
             transfersDock.close()
             problemsDock.close()
@@ -899,6 +896,13 @@ ApplicationWindow {
     // The continuation starts polling: the project, new or opened, takes the
     // Fields already chosen instead of its saved Watchlist.
     property bool afterProjectKeepsWatch: false
+    // No project came of it - cancelled, refused or not opened: what waited
+    // for one is forgotten, or the next project opened, however much later,
+    // would lose its saved Watchlist and start polling by itself.
+    function forgetAfterProject() {
+        afterProjectOpened = null
+        afterProjectKeepsWatch = false
+    }
     function startRecordedWatch(polling) {
         if (watchRecording.busy || projectChanging) return
         if (watchRecording.hasUnsavedTerminal) {
@@ -984,22 +988,27 @@ ApplicationWindow {
         return activateProject(path, false)
     }
     function activateProject(path, creating) {
+        // Another project is on its way in: what waits is waiting for that one.
         if (projectChanging) return false
         if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+            forgetAfterProject()
             projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
             if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+                window.forgetAfterProject()
                 window.projectProblem(qsTr("Stop polling and wait for current operations and file transfers before changing the project."))
                 return
             }
             if (project.active && !window.saveProjectThen(function() { window.activateProject(path, creating) })) return
             window.projectChanging = true
+            const another = project.active
             const opened = creating ? project.create(path) : project.open(path)
             if (!opened) {
                 window.projectChanging = false
+                window.forgetAfterProject()
                 window.projectProblem(project.error)
                 return
             }
@@ -1013,6 +1022,10 @@ ApplicationWindow {
             // one while its own values wait for a device: they go with it.
             if (!creating && !connection.ready)
                 device.watch.clear()
+            // One made while another was open starts clean. With none open
+            // the window holds what the user chose for it.
+            if (creating && another)
+                clearProjectView()
             workspaceHistory.clear()
             if (lost)
                 statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
@@ -1253,7 +1266,7 @@ ApplicationWindow {
             // connected or not. It must not clear them in the middle of
             // Start -> Choose project.
             if (!projectPresentation.adoptCurrentWatch()) {
-                afterProjectOpened = null
+                forgetAfterProject()
                 projectProblem(projectPresentation.error)
             }
         } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true))) {
@@ -1282,7 +1295,7 @@ ApplicationWindow {
         }
         projectChanging = false
         const continuation = afterProjectOpened
-        afterProjectOpened = null
+        forgetAfterProject()
         if (continuation) Qt.callLater(continuation)
     }
     // A project opened to start polling: its files come back, and the
@@ -1292,7 +1305,17 @@ ApplicationWindow {
             return state
         // Not capture(): the project is not restored yet, and the user's choice wins.
         const live = projectPresentation.chosenWatch()
-        return live.fields ? Object.assign({}, state, { watchlist: live }) : state
+        if (!live.fields)
+            return state
+        // The values are the user's; how the project shows its Watchlist stays
+        // its own, with the limits and formats set on the chosen ones added.
+        const own = state.watchlist && state.watchlist.view
+        if (own && live.view)
+            live.view = Object.assign({}, live.view, own, {
+                limits: Object.assign({}, own.limits, live.view.limits),
+                rowFormats: Object.assign({}, own.rowFormats, live.view.rowFormats)
+            })
+        return Object.assign({}, state, { watchlist: live })
     }
     // The connection last made with the open project: {method, settings,
     // label}, saved with it and selected when it opens; nothing connects.
@@ -1322,6 +1345,14 @@ ApplicationWindow {
                 window.projectConnection = { method: method, settings: settings, label: label }
         }
     }
+    // The open project's values, how they were shown and read, and its Plots
+    // go with it: the next project is not to start with them.
+    function clearProjectView() {
+        device.watch.clear()
+        projectPresentation.resetView()
+        restoreLivePlot(({}))
+        restoreExtraPlots([])
+    }
     // Close project: the window as without one. Its documents close and its
     // Watchlist, Plot and history go with it; a connected device stays.
     // withoutSaving: its file is gone (Project file missing). after: what
@@ -1344,9 +1375,7 @@ ApplicationWindow {
             window.externalPending = ({})
             window.chosenDownloadFolder = ""
             project.close()
-            device.watch.clear()
-            restoreLivePlot(({}))
-            restoreExtraPlots([])
+            clearProjectView()
             restoreDevicePreviews(({}))
             filesDock.explorer.restoreState(({}))
             window.projectConnection = null
@@ -1380,7 +1409,7 @@ ApplicationWindow {
             window.copyProject(file, leaveRecordingsOut)
         }
         onOpenRequested: function(path) { window.openProject(path) }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     FileDialog {
         id: openProjectDialog
@@ -1390,7 +1419,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Telemetry project (*.tproj)"), qsTr("Older Telemetry project (project.json)")]
         onAccepted: window.openProject(fileTransfers.localFileOf(selectedFile))
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     Dialog {
         id: convertProject
@@ -1425,7 +1454,13 @@ ApplicationWindow {
                 onClicked: convertProject.reject()
             }
         }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
+    }
+    // The question about edits not saved, cancelled: the project it stood
+    // before is not opened.
+    Connections {
+        target: unsavedChanges
+        function onRejected() { window.forgetAfterProject() }
     }
     // Polling and files need a project: which one, naming what waits for it.
     Dialog {
@@ -1458,10 +1493,10 @@ ApplicationWindow {
         footer: DialogButtonBox {
             Button { text: qsTr("New project…"); onClicked: window.chooseProject(true) }
             Button { text: qsTr("Open project…"); onClicked: window.chooseProject(false) }
-            Button { text: qsTr("Cancel"); onClicked: { window.afterProjectOpened = null; projectRequired.close() } }
+            Button { text: qsTr("Cancel"); onClicked: { window.forgetAfterProject(); projectRequired.close() } }
         }
         onAboutToShow: recentProjects.check()
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     // A recent project whose file is not where it was.
     Dialog {
@@ -1500,6 +1535,7 @@ ApplicationWindow {
                 objectName: "projectNotFoundRemove"
                 text: qsTr("Remove from the list")
                 onClicked: {
+                    window.forgetAfterProject()
                     recentProjects.remove(projectNotFound.path)
                     projectNotFound.close()
                 }
@@ -1510,7 +1546,7 @@ ApplicationWindow {
                 onClicked: projectNotFound.reject()
             }
         }
-        onRejected: window.afterProjectOpened = null
+        onRejected: window.forgetAfterProject()
     }
     // The open project's file was renamed, moved or deleted: it cannot be
     // saved where it was, and saving never makes it again.
@@ -1563,7 +1599,7 @@ ApplicationWindow {
         }
         onRejected: {
             after = null
-            window.afterProjectOpened = null
+            window.forgetAfterProject()
         }
     }
     Dialog {
@@ -1937,7 +1973,8 @@ ApplicationWindow {
     property bool closingAfterRecording: false
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
-    // The user chose to wait for a write to the device to end, then close.
+    // The user chose to wait for a write to the device to end, then close:
+    // only when it was written. Any other end leaves the window open.
     property bool closingAfterWrite: false
     // The user chose to close now, cutting the write.
     property bool writeCutAccepted: false
@@ -1951,12 +1988,30 @@ ApplicationWindow {
     }
     Connections {
         target: fileTransfers
+        // The summary changes before the end is told: the close waits a turn.
         function onSummaryChanged() {
-            if (window.closingAfterWrite && !window.writingToDevice()) {
-                window.closingAfterWrite = false
-                Qt.callLater(window.close)
-            }
+            if (window.closingAfterWrite && !window.writingToDevice())
+                Qt.callLater(window.closeAfterWrite)
         }
+        function onFinished(row, state) {
+            // 6: Written. A row without an outcome is a download.
+            if (state === 6 || fileTransfers.outcomeAt(row) === 0)
+                return
+            const waited = window.closingAfterWrite
+            window.closingAfterWrite = false
+            if (!window.writingToDevice())
+                closeDuringWrite.close()
+            // Tried again from its row in Transfers, it has no question of its
+            // own: the row says what happened.
+            if (waited)
+                Qt.callLater(function() { if (!deviceWriter.asking) window.showDock(transfersDock) })
+        }
+    }
+    function closeAfterWrite() {
+        if (!window.closingAfterWrite || window.writingToDevice())
+            return
+        window.closingAfterWrite = false
+        window.close()
     }
     function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()

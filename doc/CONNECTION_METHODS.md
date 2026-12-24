@@ -55,7 +55,9 @@ program reads the new descriptor.
 
 **Serial** (`app/connection/serial/`) is the third. Its settings are `port` and
 `baud`; stored ones of a wrong kind are refused in words, never converted. On
-Windows `com6` and `COM6` are one target; on Linux a path keeps its case.
+Windows `com6` and `COM6` are one target; on Linux a path keeps its case. No
+`port` at all means that nobody has given one: only then does the form offer the
+one on USB. An empty `port` is a field the user cleared, and stays empty.
 
 | Part | What it does |
 | --- | --- |

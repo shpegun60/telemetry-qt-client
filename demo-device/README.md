@@ -33,9 +33,9 @@ across reconnects.
 
 | Model | What it serves | Fields | Descriptor |
 | --- | --- | ---: | ---: |
-| **Rich**, the default | the Basic tree, then `power`, `types`, `actions`, `edge` and `waves` | 295 | 12,640 bytes |
-| **Basic** | the original tree: `measure`, `device`, `signals`, `control`, `demo` | 72 | 3,437 bytes |
-| **Large** | Rich, then `scale`: eleven banks of 64 values and one 6 KiB array | 1,000 | 32,110 bytes |
+| **Rich**, the default | the Basic tree, then `power`, `types`, `actions`, `edge` and `waves` | 295 | 12,859 bytes |
+| **Basic** | the original tree: `measure`, `device`, `signals`, `control`, `demo` | 72 | 3,656 bytes |
+| **Large** | Rich, then `scale`: eleven banks of 64 values and one 6 KiB array | 1,000 | 32,329 bytes |
 
 - **Every model starts with the Basic tree**, and the others mount their groups
   after it, so a path and an ID the Basic tree has are the same in all three:

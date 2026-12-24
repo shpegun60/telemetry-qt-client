@@ -12,6 +12,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QLocale>
 #include <QtCore/QUuid>
 #include <QtCore/QtEndian>
 #include <algorithm>
@@ -23,6 +24,39 @@ using Session = telemetry::integration::qt::ConnectionSession;
 bool terminal(RecordingStore::State state)
 {
     return state == RecordingStore::State::Finished || state == RecordingStore::State::Failed;
+}
+QString clock(qint64 utcMs) { return QDateTime::fromMSecsSinceEpoch(utcMs).toString(QStringLiteral("HH:mm:ss")); }
+// With its day: what is said of an ended run may be read days later.
+QString dayAndClock(qint64 utcMs)
+{
+    return QLocale().toString(QDateTime::fromMSecsSinceEpoch(utcMs), QStringLiteral("d MMM HH:mm:ss"));
+}
+// A reason as a sentence: some come from below without their stop.
+QString sentence(QString text)
+{
+    text = text.trimmed();
+    if (!text.isEmpty() && !QStringLiteral(".!?…").contains(text.back())) text += u'.';
+    return text;
+}
+// Whether the store takes the first count values of session. Its limits - how
+// many there are, and the room their paths need - are its own and are asked,
+// not repeated here: a store given no folder refuses what is past them at
+// once, and what is not it finds no place to write.
+bool takes(const RecordedSession& session, qsizetype count)
+{
+    RecordingContext context;
+    context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    context.sourceId = QStringLiteral("limits");
+    context.sourceConfidence = QStringLiteral("connection-local");
+    context.initialSession = session;
+    if (count != session.fields.size()) {
+        // One by one, as describe() makes the list: its spare room counts too.
+        QVector<RecordedField> first;
+        for (qsizetype i = 0; i < count; ++i) first.push_back(session.fields.at(i));
+        context.initialSession.fields = std::move(first);
+    }
+    RecordingStore store;
+    return store.start(std::move(context));
 }
 } // namespace
 
@@ -36,17 +70,26 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
         connect(provider, &ux::DynamicConfiguratorProvider::watchCompleted, this, &WatchRecording::capture);
         connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, &WatchRecording::queueUpdate);
         connect(provider, &ux::DynamicConfiguratorProvider::stateChanged, this, &WatchRecording::follow);
-        connect(provider, &QObject::destroyed, this, [this] { halt(tr("Watchlist closed")); });
+        connect(provider, &QObject::destroyed, this, [this] { halt(tr("Watchlist closed"), End::Asked); });
     }
     if (session) {
-        connect(session, &Session::aboutToRetire, this, [this] { halt(tr("Connection ended")); });
-        connect(session, &Session::admissionChanged, this, [this] {
-            if (busy_ && !current()) halt(tr("Device session changed"));
+        // A session that failed holds why; one closed by hand, or by the
+        // program to open it again, holds nothing.
+        connect(session, &Session::aboutToRetire, this, [this] {
+            if (session_ && !session_->lastError().isEmpty())
+                halt(tr("The connection to the device was lost."), End::ByItself);
+            else halt(tr("Connection ended"), End::Asked);
         });
-        connect(session, &QObject::destroyed, this, [this] { halt(tr("Connection closed")); });
+        connect(session, &Session::admissionChanged, this, [this] {
+            if (busy_ && !current()) halt(tr("The connection to the device changed."), End::ByItself);
+        });
+        connect(session, &QObject::destroyed, this, [this] { halt(tr("Connection closed"), End::Asked); });
     }
     if (project) connect(project, &ProjectState::stateChanged, this, [this] {
-        if (busy_ && (!project_ || project_->rootPath() != projectRoot_)) halt(tr("Project changed"));
+        if (project_ && project_->rootPath() == projectRoot_) return;
+        if (busy_) halt(tr("Project changed"), End::Asked);
+        // What was said of the last run is no news of another project.
+        else if (!runId_.isEmpty()) (void)forgetFinished();
     });
 }
 
@@ -57,24 +100,37 @@ WatchRecording::~WatchRecording()
     if (provider_ && busy_) provider_->stopWatch();
 }
 
+bool WatchRecording::interrupted() const
+{
+    return refusal_.isEmpty() && (!interruption_.isEmpty() || !loss_.isEmpty() ||
+        store_.progress().state == RecordingStore::State::Failed);
+}
 QString WatchRecording::error() const
 {
+    if (!refusal_.isEmpty()) return refusal_;
+    if (busy_ || !interrupted()) return {};
     const auto progress = store_.progress();
-    auto problem = !error_.isEmpty() ? error_ : progress.error;
+    QStringList said;
+    for (const auto& reason : {sentence(interruption_), sentence(loss_), sentence(progress.error)})
+        if (!reason.isEmpty() && !said.contains(reason)) said.push_back(reason);
+    said.push_back(savedUtcMs_ ? tr("Saved up to %1.").arg(dayAndClock(savedUtcMs_)) : tr("No values were saved."));
     if (progress.failedFrom > 0)
-        problem += tr(" Accepted responses %1–%2 were not saved.")
-            .arg(QString::number(progress.failedFrom), QString::number(progress.failedThrough));
-    return problem;
+        said.push_back(tr("Accepted responses %1–%2 were not saved.")
+            .arg(QString::number(progress.failedFrom), QString::number(progress.failedThrough)));
+    return tr("Recording stopped: %1").arg(said.join(u' '));
 }
 QString WatchRecording::status() const
 {
-    if (!error().isEmpty()) return tr("Recording stopped: %1").arg(error());
+    if (const auto problem = error(); !problem.isEmpty()) return problem;
     if (starting()) return tr("Preparing project recording…");
+    if (busy_ && interrupted()) {
+        const auto& reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : store_.progress().error;
+        return tr("Recording stopped: %1 Saving the reads already taken…").arg(sentence(reason));
+    }
     if (busy_ && stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
     if (busy_ && sessionKey_ > 1)
         return tr("Recording continues as session %1 from %2: the Watchlist changed · %3 saved / %4 accepted")
-            .arg(sessionKey_).arg(QDateTime::fromMSecsSinceEpoch(splitUtcMs_).toString(QStringLiteral("HH:mm:ss")),
-                                  committed(), accepted());
+            .arg(sessionKey_).arg(clock(splitUtcMs_), committed(), accepted());
     if (busy_) return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
     if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
     return tr("Watch history is saved in the project.");
@@ -100,7 +156,8 @@ bool WatchRecording::prepare(RecordingContext& context)
     if (projectRoot_.isEmpty()) return false;
     membership_ = watched->membership();
     source_ = {storage->inspector.session(), storage->schema.fingerprint(), storage->schema.generation()};
-    const auto now = ux::WatchTimestamp::now();
+    context.initialSession = sessionNow(1);
+    auto& admission = context.initialSession;
     context.folder = projectRoot_;
     context.runId = runId_ = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const bool known = session_->identityState() == Session::IdentityState::Known;
@@ -108,16 +165,8 @@ bool WatchRecording::prepare(RecordingContext& context)
     context.sourceConfidence = known ? QStringLiteral("device") : QStringLiteral("connection-local");
     const auto token = QCryptographicHash::hash(context.sourceId.toUtf8(), QCryptographicHash::Sha256).toHex().left(24);
     context.file = QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token));
-    context.startedUtcMs = now.utcMs;
-    context.monotonicOriginNs = now.monotonicNs;
-    auto& admission = context.initialSession;
-    admission.key = 1;
-    admission.nativeSession = QString::number(source_.nativeSession);
-    admission.admission = QString::number(source_.schemaGeneration);
-    admission.fingerprint.resize(8);
-    qToLittleEndian<quint64>(source_.fingerprint, admission.fingerprint.data());
-    admission.utcMs = now.utcMs;
-    admission.monotonicNs = now.monotonicNs;
+    context.startedUtcMs = admission.utcMs;
+    context.monotonicOriginNs = admission.monotonicNs;
     const auto described = describe();
     if (!described) return false;
     admission.fields = described->fields;
@@ -155,16 +204,60 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
     return out;
 }
 
+RecordedSession WatchRecording::sessionNow(qint64 key) const
+{
+    const auto now = ux::WatchTimestamp::now();
+    RecordedSession out;
+    out.key = key;
+    out.nativeSession = QString::number(source_.nativeSession);
+    out.admission = QString::number(source_.schemaGeneration);
+    out.fingerprint.resize(8);
+    qToLittleEndian<quint64>(source_.fingerprint, out.fingerprint.data());
+    out.utcMs = now.utcMs;
+    out.monotonicNs = now.monotonicNs;
+    return out;
+}
+
+QString WatchRecording::tooMany(const RecordedSession& session)
+{
+    const auto count = session.fields.size();
+    if (takes(session, count)) return {};
+    qsizetype most = 0, over = count;
+    while (over - most > 1) {
+        const auto middle = most + (over - most) / 2;
+        (takes(session, middle) ? most : over) = middle;
+    }
+    // A value refused by itself is no matter of how many there are.
+    auto next = session;
+    next.fields = {session.fields.at(most)};
+    if (!most || !takes(next, 1)) return {};
+    return count - most == 1
+        ? tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+             "Remove 1 value from the Watchlist to read or poll it.").arg(count).arg(most)
+        : tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+             "Remove %L3 values from the Watchlist to read or poll it.").arg(count).arg(most).arg(count - most);
+}
+
 void WatchRecording::follow()
 {
-    if (!busy_ || stopping_ || !provider_) return;
+    // Without its connection the list cannot be described: the connection's
+    // own end is told by the session.
+    if (!busy_ || stopping_ || !current()) return;
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
     if (!watched || sessionOf_.contains(watched->membership()) || pending_.contains(watched->membership())) return;
     // An empty list reads nothing, so it needs no session.
     if (!watched->count()) return;
     const auto described = describe();
     if (!described) {
-        halt(tr("A watched value can't be recorded"));
+        halt(tr("A value added to the Watchlist can't be recorded."), End::ByItself);
+        return;
+    }
+    // Told now, before a read of the new list that no session can take.
+    auto next = sessionNow(sessionKey_ + 1);
+    next.reason = QStringLiteral("watchlist");
+    next.fields = described->fields;
+    if (const auto why = tooMany(next); !why.isEmpty()) {
+        halt(why, End::ByItself);
         return;
     }
     // A few lists may wait for their first read; older ones are never read.
@@ -192,20 +285,13 @@ qint64 WatchRecording::sessionFor(quint64 membership)
         sessionOf_.insert(membership, sessionKey_);
         return sessionKey_;
     }
-    const auto now = ux::WatchTimestamp::now();
-    RecordedSession next;
-    next.key = sessionKey_ + 1;
-    next.nativeSession = QString::number(source_.nativeSession);
-    next.admission = QString::number(source_.schemaGeneration);
-    next.fingerprint.resize(8);
-    qToLittleEndian<quint64>(source_.fingerprint, next.fingerprint.data());
-    next.utcMs = now.utcMs;
-    next.monotonicNs = now.monotonicNs;
+    auto next = sessionNow(sessionKey_ + 1);
+    const auto startsUtcMs = next.utcMs;
     next.reason = QStringLiteral("watchlist");
     next.fields = std::move(described.fields);
     if (!store_.beginSession(std::move(next))) return 0;
     ++sessionKey_;
-    splitUtcMs_ = now.utcMs;
+    splitUtcMs_ = startsUtcMs;
     sessionKeys_ = keys;
     for (auto type = described.types.cbegin(); type != described.types.cend(); ++type)
         fields_.insert(type.key(), type.value());
@@ -217,34 +303,50 @@ bool WatchRecording::begin(bool polling)
 {
     if (busy_ || updating_) return false;
     if (unsaved_) {
-        error_ = tr("Copy the unsaved response, then explicitly discard it before starting another recording.");
+        refusal_ = tr("Copy the unsaved response, then explicitly discard it before starting another recording.");
         Q_EMIT changed();
         return false;
     }
-    error_.clear();
+    refusal_.clear();
     RecordingContext context;
     if (!prepare(context)) {
-        error_ = tr("Open a project, connect and choose watched Fields before recording.");
+        refusal_ = tr("Open a project, connect and choose watched Fields before recording.");
         Q_EMIT changed();
         return false;
     }
+    interruption_.clear();
+    loss_.clear();
+    unsettled_.clear();
+    savedUtcMs_ = 0;
     busy_ = true;
     polling_ = polling;
     started_ = stopping_ = false;
     binding_ = unrecorded_ = 0;
     stopReason_ = QStringLiteral("watch completed");
     QPointer<WatchRecording> alive(this);
+    const auto admission = context.initialSession;
     const bool accepted = store_.start(std::move(context));
     if (!alive) return false;
-    if (!accepted) busy_ = false;
+    if (!accepted) {
+        busy_ = false;
+        refusal_ = tooMany(admission);
+        if (refusal_.isEmpty()) refusal_ = store_.progress().error;
+    }
     Q_EMIT changed();
     return accepted;
 }
+QString WatchRecording::notReady() const
+{
+    if (!current() || !provider_) return tr("The connection to the device changed.");
+    if (provider_->busy()) return tr("Another operation with the device was running.");
+    if (!store_.hasCapacity()) return tr("The storage was not ready.");
+    return {};
+}
 void WatchRecording::ready()
 {
-    if (!busy_) return;
-    if (stopping_ || !current() || !provider_ || provider_->busy() || !store_.hasCapacity()) {
-        halt(stopping_ ? stopReason_ : tr("The connection changed before recording was ready"));
+    if (!busy_ || stopping_) return;
+    if (const auto reason = notReady(); !reason.isEmpty()) {
+        halt(reason, End::ByItself);
         return;
     }
     QPointer<WatchRecording> alive(this);
@@ -252,8 +354,9 @@ void WatchRecording::ready()
     if (!alive) return;
     // Opening the history is a public notification. Its receiver can Stop or
     // retire the session before any device read has been submitted.
-    if (stopping_ || !current() || !provider_ || provider_->busy()) {
-        halt(stopping_ ? stopReason_ : tr("The connection changed before recording started"));
+    if (stopping_) return;
+    if (const auto reason = notReady(); !reason.isEmpty()) {
+        halt(reason, End::ByItself);
         return;
     }
     started_ = true;
@@ -261,15 +364,23 @@ void WatchRecording::ready()
     else provider_->refreshWatch();
     if (!alive) return;
     const bool accepted = current() && provider_ && (provider_->watchActive() || provider_->watchPending());
-    if (!accepted) halt(tr("The Watchlist did not accept the start"));
+    if (!accepted) {
+        // The provider's words name what to change, when there was a list to read.
+        const auto why = provider_ && provider_->watchCount() ? provider_->watchStatus() : QString{};
+        halt(why.isEmpty() ? tr("The Watchlist did not start reading.")
+                           : tr("The Watchlist did not start reading: %1").arg(why), End::ByItself);
+    }
     queueUpdate();
 }
-void WatchRecording::stop() { halt(tr("Stopped by user")); }
-void WatchRecording::halt(const QString& reason)
+void WatchRecording::stop() { halt(tr("Stopped by user"), End::Asked); }
+void WatchRecording::halt(const QString& reason, End end)
 {
     if (!busy_) return;
+    if (!stopping_) {
+        stopReason_ = reason;
+        if (end == End::ByItself) interruption_ = reason;
+    }
     stopping_ = true;
-    stopReason_ = reason;
     QPointer<WatchRecording> alive(this);
     if (provider_) provider_->stopWatch();
     if (!alive) return;
@@ -285,18 +396,18 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         frame.sourceBinding > 0 && (!binding_ || binding_ == frame.sourceBinding);
     if (!origin || frame.count < 1 || frame.count > 32) {
         if (!unsaved_) unsaved_ = frame;
-        error_ = tr("A completed Watch request could not be assigned to this recording.");
+        loss_ = tr("A completed Watch request could not be assigned to this recording.");
         ++unrecorded_;
-        halt(error_);
+        halt(loss_, End::ByItself);
         return;
     }
     // Each read goes to the session of the list it was asked for.
     const auto session = sessionFor(frame.membership);
     if (!session) {
         if (!unsaved_) unsaved_ = frame;
-        error_ = tr("A completed Watch request could not be assigned to this recording.");
+        loss_ = tr("A completed Watch request could not be assigned to this recording.");
         ++unrecorded_;
-        halt(error_);
+        halt(loss_, End::ByItself);
         return;
     }
     binding_ = frame.sourceBinding;
@@ -314,10 +425,14 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     if (accepted == RecordingStore::Submission::Refused) {
         if (!unsaved_) unsaved_ = frame;
         ++unrecorded_;
-        error_ = tr("Completed request %1 was not saved. Recording stopped; its response remains available to copy.").arg(out.sequence);
-        halt(error_);
-    } else if (accepted == RecordingStore::Submission::RetainedAtCapacity || !store_.hasCapacity()) {
-        halt(tr("Storage cannot keep up; accepted data is being saved"));
+        loss_ = tr("Completed request %1 was not saved; its response remains available to copy.").arg(out.sequence);
+        halt(loss_, End::ByItself);
+    } else {
+        bool values = false;
+        for (int i = 0; i < out.count; ++i) values = values || out.rows[size_t(i)].width > 0;
+        if (values) unsettled_.emplace_back(out.sequence, out.utcMs);
+        if (accepted == RecordingStore::Submission::RetainedAtCapacity || !store_.hasCapacity())
+            halt(tr("The storage could not keep up with the reads."), End::ByItself);
     }
     if (alive) queueUpdate(); // never finalize/drain from inside watchCompleted
 }
@@ -359,7 +474,11 @@ bool WatchRecording::forgetFinished()
     if (busy_ || updating_ || !store_.reset()) return false;
     runId_.clear();
     unrecorded_ = 0;
-    if (!unsaved_) error_.clear();
+    refusal_.clear();
+    if (!unsaved_) {
+        interruption_.clear();
+        loss_.clear();
+    }
     Q_EMIT changed();
     return true;
 }
@@ -382,10 +501,19 @@ void WatchRecording::update()
     updating_ = true;
     QPointer<WatchRecording> alive(this);
     const auto progress = store_.progress();
+    for (; !unsettled_.empty() && unsettled_.front().first <= progress.lastCommitted; unsettled_.pop_front())
+        savedUtcMs_ = std::max(savedUtcMs_, unsettled_.front().second);
     if (busy_) {
-        if (progress.state == RecordingStore::State::Failed && provider_ && provider_->watchActive()) halt(tr("Storage failed"));
+        // The store says why itself, in its progress.
+        if (progress.state == RecordingStore::State::Failed && provider_ && provider_->watchActive()) halt({}, End::ByItself);
         if (!alive) return;
         const bool pending = provider_ && (provider_->watchActive() || provider_->watchPending());
+        // Polling ends at Stop, which comes through halt(). Without it, it failed.
+        if (!pending && started_ && polling_ && !stopping_ && !terminal(progress.state)) {
+            const auto why = provider_ ? provider_->watchStatus() : QString{};
+            halt(why.isEmpty() ? tr("Polling ended.") : tr("Polling ended: %1").arg(why), End::ByItself);
+            if (!alive) return;
+        }
         if (!pending && (started_ || stopping_)) {
             if (!terminal(progress.state)) store_.stop(stopReason_);
             else {

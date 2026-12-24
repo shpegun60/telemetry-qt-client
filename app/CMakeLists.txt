@@ -48,7 +48,6 @@ set(client_module_qml
     workspace/CommandPalette.qml
     workspace/DockTabBar.qml
     workspace/DockTitleBar.qml
-    workspace/OwnPanelDock.qml
     workspace/StatusBar.qml
     workspace/WorkspaceActions.qml
     workspace/WorkspaceViews.qml

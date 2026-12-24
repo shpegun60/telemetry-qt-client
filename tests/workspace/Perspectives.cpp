@@ -75,8 +75,7 @@ const QStringList& dockNames()
     static const QStringList names{QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"),
         QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
         QStringLiteral("telemetry.viewer"), QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"),
-        QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch"),
-        QStringLiteral("example.own")};
+        QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch")};
     return names;
 }
 KDDockWidgets::QtQuick::DockWidget* actualDock(QObject* item)
@@ -129,8 +128,7 @@ bool insideViewport(QObject* root, QQuickWindow& host)
 }
 bool advancedClosed(QObject* root)
 {
-    return !opened(dock(root, QStringLiteral("telemetry.batch"))) &&
-        !opened(dock(root, QStringLiteral("example.own")));
+    return !opened(dock(root, QStringLiteral("telemetry.batch")));
 }
 bool measureGeometry(QObject* root)
 {
