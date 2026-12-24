@@ -90,6 +90,12 @@ closes the window: it asks, its default is to wait, and the window closes only w
 the write has ended. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
 
+`--write-questions-check` ends several writes to the device together, with stand-ins
+for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
+one question at a time, each with its own file, path and words, and Write anyway writes
+that file. Once the connection ended or another project is open, a question that waited
+still comes, says so, and offers nothing that would write.
+
 ## The emulated device's Modbus map
 
 `telemetry-demo-modbus-file-checks` starts the emulated device in each model and

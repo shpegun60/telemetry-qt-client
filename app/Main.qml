@@ -366,6 +366,7 @@ ApplicationWindow {
         provider: device
         viewerFiles: openFiles
         deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
+        projectFolder: project.rootPath
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
         onWriteStarted: window.showPanelByName("transfers")

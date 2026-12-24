@@ -12,6 +12,7 @@
 #include "files/WideValues.hpp"
 #include "files/FileLifecycle.hpp"
 #include "files/FilesOnly.hpp"
+#include "files/WriteQuestions.hpp"
 #include "workspace/LogLines.hpp"
 #include "workspace/Perspectives.hpp"
 #include "workspace/CommandPalette.hpp"
@@ -1055,6 +1056,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("project-data-check"), QStringLiteral("Check that a project that was not restored keeps its file's state, Save as and Close project, the Watchlist offline, and a close that cannot write")});
     arguments.addOption({QStringLiteral("close-during-write-check"), QStringLiteral("Check that closing the window during a write to the device asks and waits")});
+    arguments.addOption({QStringLiteral("write-questions-check"), QStringLiteral("Check that writes to the device that end with a question ask one at a time, each about its own file, and say when their connection or project is gone")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
     arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
     arguments.addOption({QStringLiteral("expect-perspective"), QStringLiteral("Restart check: restore the saved Files perspective"), QStringLiteral("key")});
@@ -1103,6 +1105,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-data-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-write-check"))) +
+                      int(arguments.isSet(QStringLiteral("write-questions-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check"))) +
                       int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
@@ -1181,7 +1184,7 @@ int main(int argc, char** argv)
         stored.sync();
     }
     if (arguments.isSet(QStringLiteral("project-close-check")) || arguments.isSet(QStringLiteral("project-data-check")) ||
-        arguments.isSet(QStringLiteral("close-during-write-check"))) {
+        arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check"))) {
         options.layoutFile.clear();
         options.settingsFile.clear();
     }
@@ -1251,6 +1254,8 @@ int main(int argc, char** argv)
             return runProjectDataCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("close-during-write-check")))
             return runCloseDuringWriteCheck(app, window, temporary.path());
+        if (arguments.isSet(QStringLiteral("write-questions-check")))
+            return runWriteQuestionsCheck(app, window, temporary.path());
         if (perspectivesCheck)
             return runPerspectivesCheck(app, window,
                 app.project().active() ? app.project().documentsRoot() : temporary.path(),

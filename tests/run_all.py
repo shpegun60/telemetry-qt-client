@@ -218,6 +218,8 @@ def main() -> int:
             [checks, '--project-data-check']),
         run('Close during a write to the device: asked first, and waits for the write to end',
             [checks, '--close-during-write-check']),
+        run('Writes to the device that end with a question: one at a time, each about its own file, none dropped in silence',
+            [checks, '--write-questions-check']),
         run('Perspectives: independent saved arrangements, failures and restart',
             [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',

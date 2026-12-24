@@ -1,7 +1,8 @@
 // Write to the device: why a copy cannot be written now, the question before
 // it is, its run as a row of the transfers, and what its end needs - the
 // conflict when the device's file changed after it was read, the warning
-// when a write stopped part way, the reason when nothing was written. MIT.
+// when a write stopped part way, the reason when nothing was written. Ends
+// that come together ask one at a time, each about its own file. MIT.
 //
 // The copy written is the one on disk: edits not saved are saved here first,
 // and a failed save stops it. The device's file is checked again inside the
@@ -20,6 +21,9 @@ Item {
     required property QtObject provider
     required property QtObject viewerFiles
     property string deviceName: ""
+    // The open project's folder, empty without one: an end is answered only
+    // while the project its copy belongs to is open.
+    property string projectFolder: ""
     // The connected device's folder; asked for when a write starts.
     property var deviceFolder: function() { return "" }
     // "Open the device's version": the host reads it into a tab of its own.
@@ -36,12 +40,19 @@ Item {
     readonly property int stateCancelled: 3
     readonly property int stateWritten: 6
 
+    // Which connection this is, counted: a write belongs to the one it was
+    // started on, and is never repeated on another, even to the same device.
+    readonly property bool connected: session.ready || session.filesOnly
+    property int connectionNumber: 0
+    onConnectedChanged: if (connected) ++connectionNumber
+
     // The writes this started, by the copy they write - rows move when
-    // finished ones are cleared - with the device's path each writes to.
+    // finished ones are cleared - each with the device's path it writes to,
+    // its connection and its project.
     property var running: ({})
     function remember(localFile, devicePath) {
         const next = running
-        next[localFile] = devicePath
+        next[localFile] = { localFile: localFile, devicePath: devicePath, connection: connectionNumber, project: projectFolder }
         running = next
     }
     function forget(localFile) {
@@ -49,21 +60,52 @@ Item {
         delete next[localFile]
         running = next
     }
-    // The latest upload row that writes localFile, now.
-    function uploadRowOf(localFile) {
-        for (let row = transfers.rowCount() - 1; row >= 0; --row)
-            if (transfers.localFileAt(row) === localFile && transfers.outcomeAt(row) !== 0)
-                return row
-        return -1
-    }
-    // Writes it again anyway, from its row as it is now.
-    function writeAgain(localFile, devicePath) {
-        const row = uploadRowOf(localFile)
-        remember(localFile, devicePath)
-        if (row < 0 || !transfers.retry(row, true))
-            forget(localFile)
-        else
+    // Writes it again anyway, from its own row wherever that is now.
+    function writeAgain(end) {
+        const row = transfers.rowOfId(end.id)
+        remember(end.localFile, end.devicePath)
+        if (whyOver(end).length === 0 && row >= 0 && transfers.retry(row, true)) {
             writeStarted()
+            return
+        }
+        forget(end.localFile)
+        askAbout({ devicePath: end.devicePath, outcome: 0,
+                   message: qsTr("It could not be started again. Write it to the device from its tab.") })
+    }
+
+    // The ends that wait for their dialog, the oldest first. Each keeps its
+    // own file, path and row; its words are made when it is shown.
+    property var ends: []
+    readonly property bool asking: question.visible || conflict.visible || partial.visible || notWritten.visible
+    function askAbout(end) {
+        ends = ends.concat([end])
+        showNext()
+    }
+    function showNext() {
+        while (!asking && ends.length > 0) {
+            const end = ends[0]
+            ends = ends.slice(1)
+            // Tried again from its row in Transfers while it waited: that is
+            // the answer, and what the question would say is no longer so.
+            const row = end.id !== undefined ? transfers.rowOfId(end.id) : -1
+            if (row >= 0 && transfers.outcomeAt(row) !== end.outcome)
+                continue
+            if (end.outcome === outcomeChanged || end.outcome === outcomeNotKnown)
+                conflict.show(end)
+            else if (end.outcome === outcomePartial)
+                partial.show(end)
+            else
+                notWritten.show(end)
+        }
+    }
+    // Why an end can no longer be acted on, empty while it can: nothing goes
+    // to another connection's device, or from a project that is not open.
+    function whyOver(end) {
+        if (end.project !== projectFolder)
+            return qsTr("Its project is no longer open, so nothing more is written from here.")
+        if (!connected || end.connection !== connectionNumber)
+            return qsTr("The connection it was started on has ended, so nothing more is written from here. Once connected, write it to the device again from its tab.")
+        return ""
     }
 
     function nameOf(path) {
@@ -147,39 +189,30 @@ Item {
             return
         }
         forget(content.localFile)
-        notWritten.devicePath = content.devicePath
-        notWritten.message = (!session.ready && !session.filesOnly
-                              ? qsTr("The connection ended before it started. The device's %1 is unchanged.")
-                              : qsTr("It is not a copy in the connected device's folder. The device's %1 is unchanged."))
-            .arg(nameOf(content.devicePath))
-        notWritten.open()
+        askAbout({ devicePath: content.devicePath, outcome: 0,
+                   message: (!connected
+                             ? qsTr("The connection ended before it started. The device's %1 is unchanged.")
+                             : qsTr("It is not a copy in the connected device's folder. The device's %1 is unchanged."))
+                       .arg(nameOf(content.devicePath)) })
     }
     Connections {
         target: writer.transfers
         function onFinished(row, state, result) {
             const localFile = writer.transfers.localFileAt(row)
             const outcome = writer.transfers.outcomeAt(row)
-            const path = writer.running[localFile]
-            if (path === undefined || outcome === 0)
+            const write = writer.running[localFile]
+            if (write === undefined || outcome === 0)
                 return
             writer.forget(localFile)
-            if (outcome === writer.outcomeChanged || outcome === writer.outcomeNotKnown) {
-                conflict.localFile = localFile
-                conflict.devicePath = path
-                conflict.known = outcome === writer.outcomeChanged
-                conflict.open()
-            } else if (outcome === writer.outcomePartial) {
-                partial.localFile = localFile
-                partial.devicePath = path
-                partial.message = result
-                partial.open()
+            const end = Object.assign({ id: writer.transfers.idAt(row), outcome: outcome, message: result }, write)
+            if (outcome === writer.outcomeChanged || outcome === writer.outcomeNotKnown || outcome === writer.outcomePartial) {
+                writer.askAbout(end)
             } else if (state !== writer.stateWritten && state !== writer.stateCancelled) {
                 const prefix = qsTr("Not written: ")
                 const reason = result.startsWith(prefix) ? result.substring(prefix.length) : result
-                notWritten.devicePath = path
-                notWritten.message = qsTr("%1. The device's %2 is unchanged.")
-                    .arg(reason.charAt(0).toUpperCase() + reason.substring(1)).arg(writer.nameOf(path))
-                notWritten.open()
+                end.message = qsTr("%1. The device's %2 is unchanged.")
+                    .arg(reason.charAt(0).toUpperCase() + reason.substring(1)).arg(writer.nameOf(end.devicePath))
+                writer.askAbout(end)
             }
         }
     }
@@ -239,6 +272,16 @@ Item {
             standardButton(Dialog.Cancel).forceActiveFocus(Qt.TabFocusReason)
         }
         onAccepted: writer.start(viewer)
+        onClosed: Qt.callLater(writer.showNext)
+    }
+
+    // What a dialog about an end says when nothing can follow any more.
+    component OverLabel: Label {
+        visible: text.length > 0
+        Layout.fillWidth: true
+        wrapMode: Text.Wrap
+        color: Theme.warning
+        Accessible.role: Accessible.AlertMessage
     }
 
     Dialog {
@@ -249,24 +292,42 @@ Item {
         // Three buttons, the longest "Open the device's version", side by side.
         width: Math.max(300, Math.min(640, (parent ? parent.width : 640) - 32))
         modal: true
-        property string localFile: ""
-        property string devicePath: ""
-        // Changed since it was read (true), or never read here (false).
-        property bool known: true
+        property var end: ({ devicePath: "", outcome: 0 })
+        // What the record of the copy says the device's file was; empty when
+        // it cannot be asked: the tab was closed while this waited.
         property string label: ""
+        readonly property string devicePath: end.devicePath
+        // Changed since it was read (true), or never read here (false).
+        readonly property bool known: end.outcome === writer.outcomeChanged
+        readonly property string over: visible ? writer.whyOver(end) : ""
+        function show(next) {
+            const viewer = writer.viewerFor(next.localFile)
+            end = next
+            label = viewer && viewer.content && viewer.content.hasReference ? viewer.content.referenceLabel : ""
+            open()
+        }
         title: known ? qsTr("The device's %1 has changed").arg(writer.nameOf(devicePath))
                      : qsTr("The device's %1 is not known in the project").arg(writer.nameOf(devicePath))
         ColumnLayout {
             width: parent.width
+            spacing: Type.padding
             Label {
+                readonly property bool still: conflict.over.length === 0
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: conflict.label.length > 0
-                      ? qsTr("%1 is different now from %2. Writing replaces the device's version with this copy.")
+                text: !conflict.known
+                      ? (still ? qsTr("Nothing in the project records what %1 was, so it cannot be compared. Writing replaces the device's version with this copy.")
+                               : qsTr("Nothing in the project records what %1 was, so nothing was written."))
+                            .arg(conflict.devicePath)
+                    : conflict.label.length > 0
+                      ? (still ? qsTr("%1 is different now from %2. Writing replaces the device's version with this copy.")
+                               : qsTr("%1 was different from %2, so nothing was written."))
                             .arg(conflict.devicePath).arg(conflict.label)
-                      : qsTr("Nothing in the project records what %1 was, so it cannot be compared. Writing replaces the device's version with this copy.")
+                      : (still ? qsTr("%1 has changed on the device since it was read. Writing replaces the device's version with this copy.")
+                               : qsTr("%1 had changed on the device since it was read, so nothing was written."))
                             .arg(conflict.devicePath)
             }
+            OverLabel { text: conflict.over }
         }
         footer: DialogButtonBox {
             // The safe way on is the primary one; writing over the device's
@@ -274,6 +335,7 @@ Item {
             Button {
                 objectName: "writeToDeviceOpenVersion"
                 text: qsTr("Open the device's version")
+                enabled: conflict.over.length === 0
                 primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
@@ -284,21 +346,19 @@ Item {
             Button {
                 objectName: "writeToDeviceAnyway"
                 text: qsTr("Write anyway")
+                enabled: conflict.over.length === 0
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: conflict.accept()
             }
             Button {
                 id: conflictCancel
-                text: qsTr("Cancel")
+                text: conflict.over.length === 0 ? qsTr("Cancel") : qsTr("Close")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
         }
-        onAboutToShow: {
-            const viewer = writer.viewerFor(localFile)
-            label = known && viewer && viewer.content && viewer.content.hasReference ? viewer.content.referenceLabel : ""
-        }
         onOpened: conflictCancel.forceActiveFocus(Qt.TabFocusReason)
-        onAccepted: writer.writeAgain(localFile, devicePath)
+        onAccepted: writer.writeAgain(end)
+        onClosed: Qt.callLater(writer.showNext)
     }
 
     Dialog {
@@ -308,24 +368,30 @@ Item {
         anchors.centerIn: parent
         width: Math.max(300, Math.min(500, (parent ? parent.width : 500) - 32))
         modal: true
-        property string localFile: ""
-        property string devicePath: ""
-        property string message: ""
-        title: qsTr("Writing %1 stopped part way").arg(writer.nameOf(devicePath))
+        property var end: ({ devicePath: "", message: "" })
+        readonly property string over: visible ? writer.whyOver(end) : ""
+        function show(next) {
+            end = next
+            open()
+        }
+        title: qsTr("Writing %1 stopped part way").arg(writer.nameOf(end.devicePath))
         ColumnLayout {
             width: parent.width
+            spacing: Type.padding
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: Theme.error
-                text: partial.message
+                text: partial.end.message
                 Accessible.role: Accessible.AlertMessage
             }
+            OverLabel { text: partial.over }
         }
         footer: DialogButtonBox {
             Button {
                 objectName: "writeToDeviceAgain"
                 text: qsTr("Write again")
+                enabled: partial.over.length === 0
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
             Button {
@@ -335,7 +401,8 @@ Item {
             }
         }
         onOpened: partialClose.forceActiveFocus(Qt.TabFocusReason)
-        onAccepted: writer.writeAgain(localFile, devicePath)
+        onAccepted: writer.writeAgain(end)
+        onClosed: Qt.callLater(writer.showNext)
     }
 
     Dialog {
@@ -345,17 +412,21 @@ Item {
         anchors.centerIn: parent
         width: Math.max(300, Math.min(500, (parent ? parent.width : 500) - 32))
         modal: true
-        property string message: ""
-        property string devicePath: ""
-        title: qsTr("%1 was not written").arg(writer.nameOf(devicePath))
+        property var end: ({ devicePath: "", message: "" })
+        function show(next) {
+            end = next
+            open()
+        }
+        title: qsTr("%1 was not written").arg(writer.nameOf(end.devicePath))
         standardButtons: Dialog.Close
         ColumnLayout {
             width: parent.width
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: notWritten.message
+                text: notWritten.end.message
             }
         }
+        onClosed: Qt.callLater(writer.showNext)
     }
 }
