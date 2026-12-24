@@ -5,6 +5,7 @@
 #include "App.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
+#include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
@@ -365,13 +366,15 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     demo::DemoDevice::Options options;
     options.paused = true;
     options.deviceId = QStringLiteral("CLOSE-DURING-WRITE");
-    REQUIRE(peer.start(options) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
-            await([&] { return connection.ready() && !connection.busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
-                connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }),
-            "a real localhost device with files is connected");
+    const auto connects = [&] {
+        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+               await([&] { return connection.ready() && !connection.busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
+                   connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; });
+    };
+    REQUIRE(peer.start(options) && connects(), "a real localhost device with files is connected");
     REQUIRE(call(root, "activateProject", QDir(folder).filePath(QStringLiteral("W/W.tproj")), true).toBool() &&
             await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }), "a project is open");
-    const auto listed = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/readme.txt")));
+    const auto listed = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/config/settings.csv")));
     const auto path = listed.value(QStringLiteral("path")).toString();
     const auto deviceFolder = call(root, "deviceFolder").toString();
     const auto local = transfers.localPathFor(deviceFolder, path);
@@ -390,6 +393,65 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
             "closing now and cancelling are explicit choices");
     QMetaObject::invokeMethod(asked, "reject");
     REQUIRE(await([&] { return !asked->property("visible").toBool(); }), "it closes");
+    // The user waits, and the write is not written: the window stays, with
+    // what happened on the screen, and closes only when asked again.
+    expression(root, QStringLiteral("workspaceActions.allowChangesAction.trigger()"));
+    const auto writes = [&](const QString& devicePath, bool changedOnDevice) {
+        const auto copy = transfers.localPathFor(deviceFolder, devicePath);
+        const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(devicePath));
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(file)), Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+        if (!await([&] { auto* opened = app.openFiles().contentFor(copy); return opened && opened->loaded() && transfers.activeCount() == 0; }))
+            return false;
+        auto* opened = app.openFiles().contentFor(copy);
+        auto known = read(copy);
+        opened->setEditing(true);
+        if (!opened->overwrite(0, QByteArray("Z")) || !opened->save().isEmpty()) return false;
+        if (changedOnDevice) {
+            known[1] = char(known[1] ^ 0x20);
+            (void)ux::DeviceBytes::keepBytes(deviceFolder, copy, devicePath, known, QDateTime::currentDateTime());
+        }
+        expression(root, QStringLiteral("deviceWriter.start(viewerPages.itemAt(openFiles.rowOf('%1')))").arg(copy));
+        return transfers.uploading(copy);
+    };
+    const auto choose = [&](const char* button) {
+        return QMetaObject::invokeMethod(footerButton(asked, QString::fromLatin1(button)), "clicked");
+    };
+    REQUIRE(writes(QStringLiteral("/data/capture.bin"), false) && !window.close() && asked->property("visible").toBool() &&
+            choose("Wait for it to end") && root->property("closingAfterWrite").toBool(), "a large file is being written, and the user waits");
+    {
+        QObject context;
+        bool dropped = false;
+        QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::progressed, &context, [&] {
+            const auto last = transfers.index(transfers.rowCount() - 1);
+            if (dropped || transfers.data(last, ux::DeviceFileTransfers::StepRole).toInt() != int(ux::DeviceFileTransfers::Step::Write) ||
+                transfers.data(last, ux::DeviceFileTransfers::ReceivedRole).toULongLong() == 0) return;
+            dropped = true;
+            QMetaObject::invokeMethod(&connection, [&] { connection.disconnect(); }, Qt::QueuedConnection);
+        });
+        REQUIRE(await([&] { return dropped && transfers.activeCount() == 0; }), "the connection is lost part way");
+    }
+    settle(400);
+    auto* partial = root->findChild<QObject*>(QStringLiteral("writeToDevicePartial"));
+    check(transfers.outcomeAt(transfers.rowCount() - 1) == int(ux::DeviceFileTransfers::Outcome::Partial) && window.isVisible() &&
+          !root->property("quitting").toBool(), "a write that stopped part way does not close the window");
+    REQUIRE(window.isVisible() && partial && partial->property("visible").toBool() &&
+            partial->property("title").toString() == QStringLiteral("Writing capture.bin stopped part way"), "what happened is on the screen");
+    check(!root->property("closingAfterWrite").toBool(), "and the wish to close is forgotten");
+    QMetaObject::invokeMethod(partial, "reject");
+    REQUIRE(connects(), "connected again");
+    // It ends otherwise while the question about closing still stands.
+    REQUIRE(writes(path, true) && !window.close() && asked->property("visible").toBool(), "another write, and the window is closed again");
+    auto* conflict = root->findChild<QObject*>(QStringLiteral("writeToDeviceConflict"));
+    REQUIRE(await([&] { return transfers.activeCount() == 0; }) && await([&] { return conflict && conflict->property("visible").toBool(); }),
+            "the device's file had changed: nothing was written, and that is asked");
+    settle();
+    check(!asked->property("visible").toBool(), "nothing is being written any more, so the question about closing goes");
+    if (auto* late = footerButton(asked, QStringLiteral("Wait for it to end"))) QMetaObject::invokeMethod(late, "clicked");
+    settle(300);
+    REQUIRE(window.isVisible() && conflict->property("visible").toBool(), "the window stays open with that question");
+    QMetaObject::invokeMethod(conflict, "reject");
+    settle();
+    root->setProperty("closingAfterWrite", false);
     // An unsaved editor, so a close that is approved to cut the write goes on to ask about it.
     const auto note = app.project().filePath(QStringLiteral("files/note.txt"));
     REQUIRE(put(note, QByteArray("original")) && call(root, "openLocalFile", note).toInt() >= 0 &&
@@ -430,7 +492,8 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     });
     REQUIRE(await([&] { return !window.isVisible(); }), "the window closes once the write has ended");
     QObject::disconnect(watcher);
-    REQUIRE(!whileWriting && transfers.activeCount() == 0, "and not before: nothing was cut");
+    REQUIRE(!whileWriting && transfers.activeCount() == 0 && transfers.stateAt(row) == int(ux::DeviceFileTransfers::State::Written),
+            "and not before: nothing was cut, and the file is written");
     std::printf("Close during write: %u checks\n", checks);
     return true;
 #undef REQUIRE

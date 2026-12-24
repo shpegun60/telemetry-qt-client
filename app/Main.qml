@@ -1938,7 +1938,8 @@ ApplicationWindow {
     property bool closingAfterRecording: false
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
-    // The user chose to wait for a write to the device to end, then close.
+    // The user chose to wait for a write to the device to end, then close:
+    // only when it was written. Any other end leaves the window open.
     property bool closingAfterWrite: false
     // The user chose to close now, cutting the write.
     property bool writeCutAccepted: false
@@ -1952,12 +1953,30 @@ ApplicationWindow {
     }
     Connections {
         target: fileTransfers
+        // The summary changes before the end is told: the close waits a turn.
         function onSummaryChanged() {
-            if (window.closingAfterWrite && !window.writingToDevice()) {
-                window.closingAfterWrite = false
-                Qt.callLater(window.close)
-            }
+            if (window.closingAfterWrite && !window.writingToDevice())
+                Qt.callLater(window.closeAfterWrite)
         }
+        function onFinished(row, state) {
+            // 6: Written. A row without an outcome is a download.
+            if (state === 6 || fileTransfers.outcomeAt(row) === 0)
+                return
+            const waited = window.closingAfterWrite
+            window.closingAfterWrite = false
+            if (!window.writingToDevice())
+                closeDuringWrite.close()
+            // Tried again from its row in Transfers, it has no question of its
+            // own: the row says what happened.
+            if (waited)
+                Qt.callLater(function() { if (!deviceWriter.asking) window.showDock(transfersDock) })
+        }
+    }
+    function closeAfterWrite() {
+        if (!window.closingAfterWrite || window.writingToDevice())
+            return
+        window.closingAfterWrite = false
+        window.close()
     }
     function prepareWindowClose(shouldSaveLayout) {
         commandPalette.dismiss()
