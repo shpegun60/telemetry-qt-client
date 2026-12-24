@@ -222,6 +222,8 @@ def main() -> int:
             [checks, '--write-questions-check']),
         run('Perspectives: independent saved arrangements, failures and restart',
             [python, HERE / 'check_perspectives.py', '--client', checks, '--output-dir', output / 'perspectives']),
+        run('Retired panel: layouts saved with "Your own panel" open without it, everything else in place',
+            [python, HERE / 'check_retired_panels.py', '--client', checks, '--output-dir', output / 'retired-panels']),
         run('Device files: the list, Open as a table and as hex in the Viewer, Download of every file',
             [checks, '--files-check']),
         run('File lifecycle: Files buttons say why not; descriptor in words; protocol files read-only; replace asked; state line and marks; firmware changed',

@@ -16,6 +16,7 @@ qt_add_executable(telemetry-qt-client-checks
     workspace/LogLines.cpp workspace/LogLines.hpp
     files/FileLifecycle.cpp files/FileLifecycle.hpp
     workspace/Perspectives.cpp workspace/Perspectives.hpp
+    workspace/RetiredPanels.cpp workspace/RetiredPanels.hpp
     workspace/CommandPalette.cpp workspace/CommandPalette.hpp
     workspace/KeyboardWalk.cpp workspace/KeyboardWalk.hpp
     workspace/ScreenContrast.cpp workspace/ScreenContrast.hpp

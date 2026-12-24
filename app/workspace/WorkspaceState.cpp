@@ -24,10 +24,49 @@ std::unique_ptr<QSettings> settings(const QString& file)
 }
 // Panels this program had and removed. A layout saved while one existed still
 // opens: the docking library leaves out a panel it does not know, quietly, and
-// the next save no longer names it. CD-1 removed the Compare dock.
+// the next save no longer names it. CD-1 removed the Compare dock; "Your own
+// panel" went in 1.2.0.
 bool retiredDock(const QString& name)
 {
-    return name == QStringLiteral("telemetry.compare");
+    return name == QStringLiteral("telemetry.compare") || name == QStringLiteral("example.own");
+}
+// The library finds a saved group's tab in front by its number. Without a
+// retired tab the numbers after it shift, and past the last one the group
+// opens blank, so it is taken out here. A group it had for itself stays: the
+// library removes that one and gives its room to its neighbours.
+QByteArray withoutRetiredTabs(const QByteArray& bytes)
+{
+    auto layout = QJsonDocument::fromJson(bytes).object();
+    bool changed = false;
+    for (const auto& kind : {QStringLiteral("mainWindows"), QStringLiteral("floatingWindows")}) {
+        auto windows = layout.value(kind).toArray();
+        for (qsizetype i = 0; i < windows.size(); ++i) {
+            auto window = windows.at(i).toObject();
+            auto area = window.value(QStringLiteral("multiSplitterLayout")).toObject();
+            auto groups = area.value(QStringLiteral("frames")).toObject();
+            for (auto group = groups.begin(); group != groups.end(); ++group) {
+                auto saved = group.value().toObject();
+                const auto tabs = saved.value(QStringLiteral("dockWidgets")).toArray();
+                const int front = saved.value(QStringLiteral("currentTabIndex")).toInt();
+                QJsonArray kept;
+                int before = 0;
+                for (qsizetype tab = 0; tab < tabs.size(); ++tab) {
+                    if (!retiredDock(tabs.at(tab).toString())) kept.append(tabs.at(tab));
+                    else if (tab < front) ++before;
+                }
+                if (kept.isEmpty() || kept.size() == tabs.size()) continue;
+                saved.insert(QStringLiteral("dockWidgets"), kept);
+                saved.insert(QStringLiteral("currentTabIndex"), qBound(0, front - before, int(kept.size()) - 1));
+                group.value() = saved;
+                changed = true;
+            }
+            area.insert(QStringLiteral("frames"), groups);
+            window.insert(QStringLiteral("multiSplitterLayout"), area);
+            windows.replace(i, window);
+        }
+        if (changed) layout.insert(kind, windows);
+    }
+    return changed ? QJsonDocument(layout).toJson() : bytes;
 }
 } // namespace
 
@@ -177,7 +216,7 @@ bool WorkspaceState::restore(const QByteArray& bytes, bool preserveWindow) const
                                        KDDockWidgets::RestoreOption_AbsoluteFloatingDockWindows)
         : KDDockWidgets::RestoreOptions(KDDockWidgets::RestoreOption_None);
     KDDockWidgets::LayoutSaver saver(options);
-    if (!saver.restoreLayout(bytes)) return false;
+    if (!saver.restoreLayout(withoutRetiredTabs(bytes))) return false;
     // A panel the saved layout does not know (added since it was saved) is
     // left closed, reachable from the menu, wherever the library left it.
     QSet<QString> known;

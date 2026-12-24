@@ -109,7 +109,6 @@ ApplicationWindow {
             { key: "log", name: qsTr("Log"), menuText: qsTr("&Log"), dock: logDock },
             { key: "viewer", name: qsTr("Viewer"), menuText: qsTr("&Viewer"), dock: viewerDock },
             { key: "batch", name: qsTr("Batch"), menuText: qsTr("&Batch"), dock: batchDock, advanced: true },
-            { key: "own", name: qsTr("Your own panel"), menuText: qsTr("&Your own panel"), dock: exampleDock, advanced: true },
             { key: "plot2", name: qsTr("Plot 2"), menuText: qsTr("Plot &2"), dock: plotDock2, advanced: true },
             { key: "plot3", name: qsTr("Plot 3"), menuText: qsTr("Plot &3"), dock: plotDock3, advanced: true },
             { key: "plot4", name: qsTr("Plot 4"), menuText: qsTr("Plot &4"), dock: plotDock4, advanced: true },
@@ -399,7 +398,6 @@ ApplicationWindow {
         TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
         DetailsDock { id: endpointDock; host: window }
         BatchDock { id: batchDock; host: window }
-        OwnPanelDock { id: exampleDock; host: window }
         LogDock { id: logDock; host: window }
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
@@ -603,7 +601,6 @@ ApplicationWindow {
             for (const extra of window.extraPlots)
                 extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
-            endpointDock.addDockWidgetAsTab(exampleDock)
             // These are tabs of Watchlist, not a second bottom row. Hidden
             // tabs keep their places for explicit View/status activation.
             watchDock.addDockWidgetAsTab(problemsDock)
@@ -611,7 +608,6 @@ ApplicationWindow {
             watchDock.addDockWidgetAsTab(logDock)
             endpointDock.setAsCurrentTab()
             batchDock.close()
-            exampleDock.close()
             logDock.close()
             transfersDock.close()
             problemsDock.close()

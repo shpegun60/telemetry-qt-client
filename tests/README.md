@@ -270,6 +270,12 @@ with mouse and key events.
   still opens as saved, without that dock and without a warning, and is saved
   again without it (CD-1); a layout naming a panel that never existed still
   falls back to the default.
+- `check_retired_panels.py` starts the program with layouts that an earlier one
+  saved while it had "Your own panel" (`workspace/saved-with-own-panel/`): closed,
+  a tab in front or behind, docked by itself, floating alone or with Batch. As the
+  start's arrangement and as another perspective's, without a project and in one,
+  every other panel must be in its place with the same tab in front, no empty
+  place or window may stay, and the next save no longer names the panel.
 
 These are programmatic window and process checks. They complement interactive
 inspection; they do not establish human usability, multi-monitor/DPI behaviour,
