@@ -74,7 +74,7 @@ def journey(emulator, client, output, mode):
         reports = [match for match in reports if match]
         demand(len(reports) == 1 and reports[0][2] == ('mixed' if mode == 'mixed' else 'unsupported'),
                'Missing real client check result')
-        expected_checks = 79 if mode == 'mixed' else 4
+        expected_checks = 80 if mode == 'mixed' else 4
         demand(int(reports[0][1]) == expected_checks,
                f'Client Batch check count {reports[0][1]}, expected {expected_checks}')
         demand([line for line in actual.lines if line.startswith('QML warnings:')] == ['QML warnings: 0'],
@@ -164,8 +164,10 @@ def journey(emulator, client, output, mode):
                    struct.unpack('<f?I', second[4]['payload']) == (2.5, True, 100),
                    'The in-range Write did not hold Config, or following operations were skipped')
             singles = [record for record in trace if record['operation'] == 4]
-            demand(len(singles) == 3 and all(record['endpoint'] == 65536 for record in singles),
-                   'Only explicit Config reads may supplement Batch')
+            # Three the check asks for, and the one Details makes by itself of
+            # its picked Config when the device is back (telemetry-ux DE-5).
+            demand(len(singles) == 4 and all(record['endpoint'] == 65536 for record in singles),
+                   'Only reads of Config may supplement Batch')
             sessions = sorted({record['session'] for record in trace})
             demand(len(sessions) == 2 and sessions[1] > sessions[0] and
                    all(record['session'] == sessions[0] for record in batches[:3]) and

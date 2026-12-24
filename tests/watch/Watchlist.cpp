@@ -190,6 +190,12 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     REQUIRE(!connection.ready() && !provider.connected(), "Admission retired");
     REQUIRE(!provider.watchPending() && !provider.watchActive(), "Disconnect drains old Watchlist");
     REQUIRE(!selectedGain.isValid() || !selectedGain.data(ux::ValueModel::ValueRole).isValid(), "Old selected value inaccessible");
+    // Details keeps it on show as last read (telemetry-ux DE-5).
+    const auto stale = [&] { return provider.values()->property("stale").toBool(); };
+    REQUIRE(provider.detailsRetained() && stale() &&
+            gain(*provider.values()).data(ux::ValueModel::ValueRole).toString() == QStringLiteral("1"),
+            "The selected value stays, marked as not the device's now");
+    const auto readsBefore = reads;
     // The Watchlist outlives a disconnect (telemetry-ux WL-4c): every row is
     // kept, its last value no longer live.
     if (auto* model = provider.watchlist()) {
@@ -202,7 +208,9 @@ bool runWatchlistCheck(telemetry::integration::qt::ConnectionSession& connection
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted");
     REQUIRE(await([&] { return connection.ready() && provider.connected(); }), "Reconnect handshake completes");
     REQUIRE(connection.workbench()->session() > firstSession && connection.readManySupported(), "Fresh capability uses a newer session");
-    REQUIRE(provider.values()->rowCount() == 0, "Reconnect does not restore old snapshot");
+    REQUIRE(await([&] { return reads == readsBefore + 1 && !provider.busy(); }) && !provider.detailsRetained() && !stale() &&
+            gain(*provider.values()).data(ux::ValueModel::ValueRole).toString() == QStringLiteral("1"),
+            "Reconnect reads the selected Field once, and does not pass the old value for it");
     REQUIRE(populate(), "Fresh watch bindings created");
     phase(QStringLiteral("read-many-new-session"));
     provider.refreshWatch();

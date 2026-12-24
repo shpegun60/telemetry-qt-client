@@ -106,7 +106,7 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     const auto unknown = [&] {
         // The Batch's status line says it in words (BA-4c).
         return mixedBatch ? provider.batchStatus().startsWith(QStringLiteral("The reply was lost"))
-                          : provider.commandOutcome().startsWith(QStringLiteral("OutcomeUnknown"));
+                          : provider.commandOutcome().startsWith(QStringLiteral("No answer"));
     };
     QObject::connect(&provider, &ux::DynamicConfiguratorProvider::commandFinished, &callbacks,
         [&](bool didExecute, bool wasAccepted) {
@@ -173,14 +173,23 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
                 !commandFact.value(QStringLiteral("executed")).toBool(), "Durable operation facts do not claim success");
         REQUIRE(commandFact.value(QStringLiteral("session")).toUInt() == oldSession, "Outcome belongs to original session");
     }
-    REQUIRE(provider.values()->rowCount() == 0 && provider.responses()->rowCount() == 0, "Retired values and responses are cleared");
+    // The picked Command stays on show with its argument (telemetry-ux DE-5):
+    // nothing the device sent, and nothing sent again. A Batch that changes the
+    // device asks for the arguments anew, as it always did.
+    const auto onlyTheArgument = [&] {
+        const auto argument = member(*provider.values(), QStringLiteral("enabled"));
+        return argument.isValid() &&
+               (mixedBatch || argument.data(ux::ValueModel::ValueRole).toString() == QStringLiteral("false")) &&
+               !member(*provider.values(), QStringLiteral("Gain")).isValid() && provider.responses()->rowCount() == 0;
+    };
+    REQUIRE(provider.detailsRetained() && onlyTheArgument(), "The Command stays with its argument as typed, no value of the device");
     REQUIRE(!oldGain.isValid() || !oldGain.data(ux::ValueModel::ValueRole).isValid(), "Old snapshot handle cannot publish a value");
     REQUIRE(await([&] {
         // Details keeps its outcome on its status line (BA-4·0b).
         const auto* label = control(window.contentItem(), mixedBatch ? QStringLiteral("batchOutcomeLabel") : QStringLiteral("endpointStatusLine"));
         return label && label->property("text").toString().contains(
-            mixedBatch ? QStringLiteral("The reply was lost") : QStringLiteral("OutcomeUnknown"));
-    }), "Actual QML outcome label shows OutcomeUnknown");
+            mixedBatch ? QStringLiteral("The reply was lost") : QStringLiteral("no answer"));
+    }), "Actual QML outcome label says there was no answer");
     phase(QStringLiteral("outcome-unknown"), {{QStringLiteral("facts"), QJsonObject::fromVariantMap(commandFact)}});
     REQUIRE(marker("restart-ready.json"), "Fresh peer is ready before explicit reconnect");
     QFile restart(controls.filePath(QStringLiteral("restart-ready.json")));
@@ -192,7 +201,7 @@ bool runPeerLifecycle(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted for same peer");
     REQUIRE(await(admittedAndQuiet), "Fresh session admission completes");
     REQUIRE(connection.workbench()->session() > oldSession && !connection.recoveryRequired(), "Session advances and recovery completes");
-    REQUIRE(provider.values()->rowCount() == 0 && provider.responses()->rowCount() == 0, "New admission does not publish cached values");
+    REQUIRE(!provider.detailsRetained() && onlyTheArgument(), "The same device picks the Command again and publishes no cached value");
     REQUIRE(unknown() && commandCallbacks == 1 && (mixedBatch ? commandFacts == 0 : commandFacts == 1), "Reconnect retains unknown result without replay completion");
     phase(QStringLiteral("readmitted"));
     REQUIRE(marker("readmitted-encoded-ready.json"), "Relay acknowledges new Encoded boundary");

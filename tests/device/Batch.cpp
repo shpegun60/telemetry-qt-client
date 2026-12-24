@@ -181,14 +181,23 @@ bool runBatchCheck(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(provider.selectBatch(4) &&
             member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "The in-range Write is what Config holds");
     // Preserve final results through a genuine transport retirement and new admission.
+    const auto readsBefore = reads;
     connection.disconnect();
-    REQUIRE(!provider.connected() && chosen->values()->rowCount() == 0 && chosen->responses()->rowCount() == 0 &&
-            facts(1).value("executed").toBool(), "Disconnect clears values but preserves confirmed execution facts");
+    // The picked item keeps what its run brought, marked as old (telemetry-ux
+    // DE-5), before and after a new connection.
+    const auto asLastRead = [&] {
+        return chosen->historical() && chosen->values()->property("stale").toBool() && !chosen->canEdit() &&
+               member(*chosen->values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5" &&
+               chosen->responses()->rowCount() == 0;
+    };
+    REQUIRE(!provider.connected() && asLastRead() && facts(1).value("executed").toBool(),
+            "Disconnect keeps the item's value as last read, and confirmed execution facts");
     REQUIRE(rows->index(1, 0).data(roles.key("historical", -1)).toBool(), "Old result is explicitly historical");
     REQUIRE(connection.connectTcpReference(host, port) &&
             await([&] { return connection.ready() && provider.connected(); }), "Explicit reconnect completes");
-    REQUIRE(connection.workbench()->session() > session && completions == 3 &&
-            chosen->values()->rowCount() == 0 && chosen->responses()->rowCount() == 0, "New session does not replay Batch or restore stale values");
+    REQUIRE(connection.workbench()->session() > session && completions == 3 && asLastRead(),
+            "New session does not replay Batch, and an old value stays marked old");
+    REQUIRE(await([&] { return reads == readsBefore + 1 && !provider.busy(); }), "The Config picked in Details is read once by itself");
     provider.setAllowMutations(false);
     REQUIRE(readConfig() && member(*provider.values(), QStringLiteral("Gain")).data(ux::ValueModel::ValueRole).toString() == "2.5", "Explicit readback after reconnect observes actual device");
     // By name or path (BA-1): reads go in from what is typed, every line of a

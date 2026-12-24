@@ -6,6 +6,7 @@
 #include <QtGui/QImage>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -56,10 +57,27 @@ double opacityOf(const QQuickItem* item)
     return opacity;
 }
 
-// The colour most of the box and a thin ring round it are painted, leaving
-// out the pixels of the text's own colour (a bold glyph's core).
-QColor backgroundOf(const QImage& image, const QRectF& box, double ratio, const QColor& text)
+// Where a popup lies over the window's own items: a tool tip, a menu. What it
+// covers of a text is not the text's to answer for.
+QList<QRectF> popups(const QQuickWindow& window)
 {
+    QList<QRectF> out;
+    for (const auto* overlay : window.contentItem()->childItems())
+        if (overlay->inherits("QQuickOverlay") && overlay->isVisible())
+            for (const auto* popup : overlay->childItems())
+                if (popup->isVisible() && popup->opacity() > 0)
+                    out << popup->mapRectToScene(QRectF(0, 0, popup->width(), popup->height()));
+    return out;
+}
+
+// The colour most of the box and a thin ring round it are painted, leaving
+// out the pixels of the text's own colour (a bold glyph's core) and those
+// under covers.
+QColor backgroundOf(const QImage& image, const QRectF& box, double ratio, const QColor& text, const QList<QRectF>& covers)
+{
+    QList<QRect> hidden;
+    for (const auto& cover : covers)
+        hidden << QRectF(cover.topLeft() * ratio, cover.size() * ratio).toAlignedRect();
     const QRect inner = QRectF(box.topLeft() * ratio, box.size() * ratio).toAlignedRect();
     const int ring = int(std::ceil(2 * ratio));
     const QRect area = inner.adjusted(-ring, -ring, ring, ring) & image.rect();
@@ -73,7 +91,8 @@ QColor backgroundOf(const QImage& image, const QRectF& box, double ratio, const 
         const auto* line = reinterpret_cast<const QRgb*>(image.constScanLine(y));
         for (int x = area.left(); x <= area.right(); ++x) {
             const QRgb pixel = line[x] | 0xff000000u;
-            if (!near(pixel))
+            const bool under = std::any_of(hidden.cbegin(), hidden.cend(), [&](const QRect& one) { return one.contains(x, y); });
+            if (!under && !near(pixel))
                 ++counts[pixel];
         }
     }
@@ -127,16 +146,20 @@ void ScreenContrast::measure(QQuickWindow& window, const QString& state, QQuickI
     QSet<QString> seen;
     for (const auto& finding : findings_)
         seen.insert(finding.what + finding.text + finding.foreground.name() + finding.background.name());
+    const auto covers = popups(window);
+    bool inPopup = false;
     const std::function<void(QQuickItem*)> visit = [&](QQuickItem* item) {
         if (!item->isVisible() || item->opacity() <= 0)
             return;
+        const bool overlay = item->inherits("QQuickOverlay");
+        inPopup = inPopup || overlay;
         if (isText(item)) {
             const QString text = item->property("text").toString().simplified();
             const QColor colour = item->property("color").value<QColor>();
             const QRectF box = shownBox(item);
             const double alpha = colour.alphaF() * opacityOf(item);
             if (!text.isEmpty() && alpha > 0.05 && box.width() >= 2 && box.height() >= 2) {
-                const QColor background = backgroundOf(image, box, pixelRatio, colour);
+                const QColor background = backgroundOf(image, box, pixelRatio, colour, inPopup ? QList<QRectF>{} : covers);
                 if (background.isValid()) {
                     if (!item->isEnabled()) {
                         ++exempt_;
@@ -158,6 +181,7 @@ void ScreenContrast::measure(QQuickWindow& window, const QString& state, QQuickI
         }
         for (auto* child : item->childItems())
             visit(child);
+        inPopup = inPopup && !overlay;
     };
     visit(within ? within : window.contentItem());
 }
