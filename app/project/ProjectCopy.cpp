@@ -8,6 +8,7 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QFutureWatcher>
+#include <QtCore/QDateTime>
 #include <QtCore/QIODevice>
 #include <QtCore/QLocale>
 #include <QtCore/QStorageInfo>
@@ -17,10 +18,20 @@
 #include <exception>
 #include <utility>
 #include <vector>
+#ifdef Q_OS_WIN
+#include <io.h>
+#include <windows.h>
+#else
+#include <cerrno>
+#include <unistd.h>
+#endif
 
 namespace telemetry_client {
 namespace {
 constexpr qint64 chunkBytes = 64 * 1024;
+// A large file goes to the disk in parts of this size, so that Cancel never waits for
+// gigabytes that the system took faster than the disk does.
+constexpr qint64 flushBytes = 64 * 1024 * 1024;
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else
@@ -105,6 +116,33 @@ QStorageInfo storageFor(const QString& path)
     return QStorageInfo(current);
 }
 
+// The system's own flush. Qt has none for a QFile; QSaveFile does it when it commits.
+bool flushToDisk(QFile& file, QString& why)
+{
+    if (!file.flush()) {
+        why = file.errorString();
+        return false;
+    }
+#ifdef Q_OS_WIN
+    if (FlushFileBuffers(reinterpret_cast<HANDLE>(_get_osfhandle(file.handle()))))
+        return true;
+    const auto error = GetLastError();
+    // A file system that has no such thing: what it was given, it has.
+    if (error == ERROR_INVALID_FUNCTION || error == ERROR_NOT_SUPPORTED)
+        return true;
+    why = qt_error_string(int(error));
+#else
+    int result = 0;
+    do {
+        result = fsync(file.handle());
+    } while (result != 0 && errno == EINTR);
+    if (result == 0 || errno == EINVAL || errno == ENOTSUP)
+        return true;
+    why = qt_error_string(errno);
+#endif
+    return false;
+}
+
 QString volumeName(const QStorageInfo& storage)
 {
     auto root = native(storage.rootPath());
@@ -140,6 +178,7 @@ struct ProjectCopy::Job {
     QString source, projectFile, name, folder, file;
     QVariantMap state;
     bool leaveRecordingsOut = false;
+    Flush flush;
     std::atomic<bool> cancelled{false}, progressQueued{false};
     std::atomic<qint64> copied{0}, total{0};
 };
@@ -149,7 +188,10 @@ struct ProjectCopy::Result {
     bool cancelled = false;
 };
 
-ProjectCopy::ProjectCopy(ProjectState* project, QObject* parent) : QObject(parent), project_(project) {}
+ProjectCopy::ProjectCopy(ProjectState* project, QObject* parent, Flush flush)
+    : QObject(parent), project_(project), flush_(flush ? std::move(flush) : Flush(flushToDisk))
+{
+}
 
 ProjectCopy::~ProjectCopy()
 {
@@ -166,7 +208,7 @@ QString ProjectCopy::sizeText(qint64 bytes)
     return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeTraditionalFormat);
 }
 
-QVariantMap ProjectCopy::space(const QString& location) const
+QVariantMap ProjectCopy::space(const QString& location)
 {
     const auto storage = storageFor(location);
     return {{QStringLiteral("volume"), volumeName(storage)},
@@ -224,6 +266,7 @@ bool ProjectCopy::start(const QString& file, const QVariantMap& state, bool leav
     if (leaveRecordingsOut)
         job->state.remove(QStringLiteral("recordingView"));
     job->leaveRecordingsOut = leaveRecordingsOut;
+    job->flush = flush_;
     active_ = true;
     cancelling_ = false;
     copied_ = total_ = 0;
@@ -333,10 +376,22 @@ ProjectCopy::Result ProjectCopy::run(const std::shared_ptr<Job>& job, const std:
             return stopped(relative, tr("written"), output.errorString());
         madeFiles.push_back(path);
         QString why;
-        const auto moved = copyBlocks(input, output, size, cancelled, [&](qint64 copied) {
-            job->copied.store(before + copied, std::memory_order_relaxed);
-            progress();
-        }, why);
+        const auto written = input.fileTime(QFileDevice::FileModificationTime);
+        auto moved = BlockCopy::Done;
+        qint64 done = 0;
+        do {
+            const auto part = (std::min)(flushBytes, size - done);
+            moved = copyBlocks(input, output, part, cancelled, [&](qint64 copied) {
+                job->copied.store(before + done + copied, std::memory_order_relaxed);
+                progress();
+            }, why);
+            done += part;
+            // The time goes with the bytes; a file system that keeps none costs the copy nothing.
+            if (moved == BlockCopy::Done && done == size && output.flush() && written.isValid())
+                output.setFileTime(written, QFileDevice::FileModificationTime);
+            if (moved == BlockCopy::Done && !job->flush(output, why))
+                moved = BlockCopy::Write;
+        } while (moved == BlockCopy::Done && done < size);
         // Closed before anything is removed: Windows keeps an open file.
         if (moved != BlockCopy::Done) {
             input.close();
