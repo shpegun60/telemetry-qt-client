@@ -91,7 +91,9 @@ What could record the wrong thing, lose work or say what is not so, corrected:
 
 Known, for 1.2.1: when the Plot draws a value that is not in the Watchlist, and only the reading of the Watchlist
 ends by itself, the status goes on saying *Recording* though nothing more is saved. And *Read all now* that stops
-half way reads *History saved*, for the part that is.
+half way reads *History saved*, for the part that is. The Trend may say *No readings of these values in any run* for a
+moment after a run is chosen; and, when a recording ends just while the Trend lists its values, until another run is
+chosen, though the readings are in the file.
 
 ## 1.1.0 (22 December 2026)
 
