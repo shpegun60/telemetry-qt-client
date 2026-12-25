@@ -7,14 +7,21 @@
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QLockFile>
+#include <QtCore/QSaveFile>
 #include <QtCore/QSettings>
+#include <QtCore/QTemporaryDir>
 #include <QtCore/QVariantMap>
 #include <algorithm>
+#include <functional>
+#include <optional>
 #include <utility>
 
 namespace telemetry_client {
 namespace {
 constexpr QLatin1StringView listKey{"projects/recent"};
+// One window at a time reads the file, or reads it, changes it and puts it back. A turn that
+// is not given in time - a folder that takes no lock - costs that protection, not the change.
+constexpr QLatin1StringView turnSuffix{".turn"};
 constexpr int turnWaitMs = 500;
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
@@ -37,12 +44,55 @@ QString now()
     return QDateTime::currentDateTime().toString(Qt::ISODate);
 }
 
-// A list of {path, time}; anything else in the file is not ours to keep.
-template <class Entry>
-QList<Entry> listIn(const QSettings& settings, int limit)
+// The whole file, or nothing: open no longer than that, since while it is another
+// window's write cannot take its place.
+std::optional<QByteArray> readWhole(const QString& path)
 {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+        return std::nullopt;
+    const auto bytes = file.readAll();
+    if (file.error() != QFileDevice::NoError || bytes.size() != file.size())
+        return std::nullopt;
+    return bytes;
+}
+
+// What use does with the file as QSettings, on a private copy of its bytes; the copy's
+// bytes afterwards, or nothing when there could be no copy. Never on the file itself: for
+// the whole process and by the file's name, QSettings keeps a value it could not write,
+// and writes it at the next occasion over what other windows have put there since.
+std::optional<QByteArray> asSettings(const QByteArray& bytes, const std::function<void(QSettings& settings)>& use)
+{
+    const QTemporaryDir own;
+    const auto path = own.filePath(QStringLiteral("list.ini"));
+    {
+        QFile copy(path);
+        if (!own.isValid() || !copy.open(QIODevice::WriteOnly) || copy.write(bytes) != bytes.size() || !copy.flush())
+            return std::nullopt;
+    }
+    {
+        QSettings settings(path, QSettings::IniFormat);
+        use(settings);
+        settings.sync();
+        if (settings.status() == QSettings::AccessError)
+            return std::nullopt;
+    }
+    return readWhole(path);
+}
+
+// A list of {path, time}; anything else in the file is not ours to keep. there: false
+// when the bytes hold no list, as those of a damaged file. Nothing when they could not be
+// looked at.
+template <class Entry>
+std::optional<QList<Entry>> listIn(const QByteArray& bytes, int limit, bool& there)
+{
+    QVariantList stored;
+    if (!asSettings(bytes, [&](const QSettings& settings) {
+            there = settings.status() == QSettings::NoError && settings.contains(listKey);
+            stored = settings.value(listKey).toList();
+        }))
+        return std::nullopt;
     QList<Entry> list;
-    const auto stored = settings.value(listKey).toList();
     for (const auto& item : stored) {
         const auto map = item.toMap();
         const auto path = clean(map.value(QStringLiteral("path")).toString());
@@ -58,11 +108,15 @@ QList<Entry> listIn(const QSettings& settings, int limit)
 RecentProjects::RecentProjects(const QString& file, QObject* parent, Look look)
     : QObject(parent), file_(file), look_(look ? std::move(look) : Look([](const QString& path) { return QFileInfo(path).isFile(); }))
 {
-    if (file_.isEmpty())
+    if (file_.isEmpty() || !QFileInfo::exists(file_))
         return;
-    // Held open while it is read: see store().
-    if (QFile held(file_); held.open(QIODevice::ReadOnly))
-        entries_ = listIn<Entry>(QSettings(file_, QSettings::IniFormat), limit);
+    {
+        QLockFile turn(file_ + turnSuffix);
+        (void)turn.tryLock(turnWaitMs);
+        bool there = false;
+        if (const auto bytes = readWhole(file_))
+            entries_ = listIn<Entry>(*bytes, limit, there).value_or(QList<Entry>());
+    }
     check();
 }
 
@@ -136,25 +190,27 @@ void RecentProjects::make(Change change)
 
 void RecentProjects::store()
 {
-    // One window at a time reads the list, makes its changes and writes it. QSettings
-    // locks its own write alone, under the name with ".lock". A turn that is not given
-    // in time - a folder that takes no lock - costs that protection, not the change.
     QDir().mkpath(QFileInfo(file_).absolutePath());
-    QLockFile turn(file_ + QStringLiteral(".turn"));
+    QLockFile turn(file_ + turnSuffix);
     (void)turn.tryLock(turnWaitMs);
     // A file that is there and can't be read now would lose what it holds if it were written
-    // anyway: the changes wait for the next one, or for this window's end. Held open while it
-    // is read, no other program can take it for itself in between.
-    QFile held(file_);
-    const bool present = held.exists();
-    if (present && !held.open(QIODevice::ReadOnly))
-        return;
-    QSettings settings(file_, QSettings::IniFormat);
+    // anyway: the changes wait for the next one, or for this window's end.
+    QByteArray bytes;
+    if (QFileInfo::exists(file_)) {
+        const auto whole = readWhole(file_);
+        if (!whole)
+            return;
+        bytes = *whole;
+    }
     // Without the file, or with one that is no list any more, it is made again from what this
     // window holds.
     auto list = entries_;
-    if (present && settings.status() == QSettings::NoError && settings.contains(listKey)) {
-        list = listIn<Entry>(settings, limit);
+    bool there = false;
+    auto held = listIn<Entry>(bytes, limit, there);
+    if (!held)
+        return;
+    if (there) {
+        list = std::move(*held);
         for (const auto& change : std::as_const(unsaved_))
             apply(list, change);
         for (auto& entry : list)
@@ -162,13 +218,13 @@ void RecentProjects::store()
                 if (entry.found < 0 && same(entry.path, known.path))
                     entry.found = known.found;
     }
-    held.close();
     QVariantList stored;
     for (const auto& entry : std::as_const(list))
         stored.append(QVariantMap{{QStringLiteral("path"), entry.path}, {QStringLiteral("time"), entry.time}});
-    settings.setValue(listKey, stored);
-    settings.sync();
-    if (settings.status() == QSettings::AccessError)
+    const auto changed = asSettings(bytes, [&](QSettings& settings) { settings.setValue(listKey, stored); });
+    // In its place whole or not at all.
+    QSaveFile output(file_);
+    if (!changed || !output.open(QIODevice::WriteOnly) || output.write(*changed) != changed->size() || !output.commit())
         return;
     unsaved_.clear();
     entries_ = std::move(list);

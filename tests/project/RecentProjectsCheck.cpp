@@ -1,8 +1,9 @@
 // The list of recent projects between two windows of the program, a file another program holds,
 // and a drive that does not answer. No window, no device. MIT.
 //
-// Run with add, remove or clear, a list and a path, this program is the other window; with
-// hangs and a list it is one that ends while a file is still looked for.
+// Run with add, remove or clear, a list and a path, this program is the other window; with show
+// it says what a window started now holds, and with hangs it is one that ends while a file is
+// still looked for.
 #include "AskApart.hpp"
 #include "project/RecentProjects.hpp"
 
@@ -11,6 +12,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QLockFile>
 #include <QtCore/QMutex>
 #include <QtCore/QProcess>
 #include <QtCore/QSemaphore>
@@ -55,6 +57,14 @@ QStringList names(const RecentProjects& list)
 }
 // What a window started now would show.
 QStringList inFile(const QString& file) { return names(RecentProjects(file)); }
+// The same from another process, which knows nothing of what this one tried to write.
+QStringList elsewhere(const QString& file)
+{
+    QProcess shows;
+    shows.start(QCoreApplication::applicationFilePath(), {QStringLiteral("show"), file});
+    shows.waitForFinished(10000);
+    return QString::fromUtf8(shows.readAllStandardOutput()).trimmed().split(QLatin1Char('|'), Qt::SkipEmptyParts);
+}
 // Another window does one thing to the list and closes.
 bool otherWindow(const QString& what, const QString& file, const QString& path = {})
 {
@@ -91,6 +101,7 @@ int main(int argc, char** argv)
         if (what == QStringLiteral("add")) other.add(given);
         else if (what == QStringLiteral("remove")) other.remove(given);
         else if (what == QStringLiteral("clear")) other.clear();
+        else if (what == QStringLiteral("show")) std::printf("%s\n", names(other).join(QLatin1Char('|')).toUtf8().constData());
         else return 2;
         return 0;
     }
@@ -168,7 +179,51 @@ int main(int argc, char** argv)
     }
     check(inFile(file).value(0) == QStringLiteral("last") && inFile(file).value(1) == QStringLiteral("after"),
           "or when the window closes");
+    // A program that only reads the file, as a backup or a scanner does, lets it be read and
+    // written, and not replaced. The write fails, and leaves nothing behind that a later one
+    // would take for the list: what other windows did meanwhile stands.
+    {
+        const auto shared = home.filePath(QStringLiteral("shared/recent-projects.ini"));
+        check(otherWindow(QStringLiteral("add"), shared, project("gone")) && otherWindow(QStringLiteral("add"), shared, project("first")),
+              "two projects in the list");
+        RecentProjects window(shared);
+        const auto held = CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(shared).utf16()), GENERIC_READ,
+                                      FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        window.add(project("mine1"));
+        check(held != INVALID_HANDLE_VALUE && names(window).value(0) == QStringLiteral("mine1") &&
+              is(elsewhere(shared), {QStringLiteral("first"), QStringLiteral("gone")}), "a project is opened while another program reads the list");
+        CloseHandle(held);
+        check(otherWindow(QStringLiteral("add"), shared, project("theirs")) && otherWindow(QStringLiteral("remove"), shared, project("gone")),
+              "another window opens one and removes one");
+        window.add(project("mine2"));
+        check(is(elsewhere(shared), {QStringLiteral("mine2"), QStringLiteral("mine1"), QStringLiteral("theirs"), QStringLiteral("first")}),
+              "with the next change nothing of either window is lost, and what was removed stays removed");
+        check(is(names(window), elsewhere(shared)), "this window shows the same");
+        check(otherWindow(QStringLiteral("remove"), shared, project("mine1")), "the other window removes one of this one's");
+        window.add(project("mine3"));
+        check(is(elsewhere(shared), {QStringLiteral("mine3"), QStringLiteral("mine2"), QStringLiteral("theirs"), QStringLiteral("first")}),
+              "and that stays removed too");
+    }
 #endif
+    // A window that starts reads the list in its turn: its open file would keep another window's
+    // write from taking the file's place.
+    {
+        const auto own = home.filePath(QStringLiteral("turns/recent-projects.ini"));
+        check(otherWindow(QStringLiteral("add"), own, project("first")), "a list");
+        QLockFile turn(own + QStringLiteral(".turn"));
+        QElapsedTimer clock;
+        check(turn.tryLock(0), "another window is writing it");
+        clock.start();
+        const auto shown = inFile(own);
+        const auto waited = clock.elapsed();
+        turn.unlock();
+        clock.start();
+        const auto after = inFile(own);
+        std::printf("a window that starts waited %lld ms for its turn, and %lld ms with the turn free\n",
+                    static_cast<long long>(waited), static_cast<long long>(clock.elapsed()));
+        check(waited >= 300 && waited < 3000 && clock.elapsed() < 300 && is(shown, {QStringLiteral("first")}) && is(after, shown),
+              "a window that starts waits for it, not for ever, and has the list either way");
+    }
 
     // A drive that does not answer: the lists ask at each showing, the disk is asked once.
     {

@@ -96,8 +96,9 @@ answer, the next question waits for it or for a second.
 `telemetry-recent-projects-checks` holds the list of recent projects. Two windows, the other
 one this program started again: of projects opened in both none is lost, the newest use is
 first, one removed or cleared in one is not brought back by the other, and a renamed one keeps
-its place. While another program holds the file nothing in it is lost, and the change is written
-with the next one or as the window closes. A drive that does not answer is asked once however
+its place. While another program holds the file, for itself or only to read, nothing in it is lost,
+the change is written with the next one or as the window closes, and what other windows did meanwhile
+stands. A window that starts reads the list in its turn. A drive that does not answer is asked once however
 often the lists are shown, never in the window's thread, and the program ends without its answer.
 
 `telemetry-project-copy-checks` copies a project with a real recording: every
