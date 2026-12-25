@@ -40,5 +40,16 @@ KDDW.DockWidget {
             visible: !connection.filesOnly
             traces: extra.plotTraces
         }
+        Label {
+            objectName: "filesOnlyPlotHint" + extra.number
+            anchors.centerIn: parent
+            width: parent.width - 2 * Type.groupSpacing
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            visible: connection.filesOnly
+            text: qsTr("No telemetry on this device.")
+            font.pointSize: Type.caption
+            color: Theme.textMuted
+        }
     }
 }

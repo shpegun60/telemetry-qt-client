@@ -23,6 +23,7 @@ qt_add_executable(telemetry-qt-client-checks
     workspace/ScreenContrast.cpp workspace/ScreenContrast.hpp
     workspace/KindWords.cpp workspace/KindWords.hpp
     workspace/RowMenus.cpp workspace/RowMenus.hpp
+    workspace/WindowWords.cpp workspace/WindowWords.hpp
     device/ValueLimitsCheck.cpp device/ValueLimitsCheck.hpp
     device/EndpointSelectionUi.cpp device/EndpointSelectionUi.hpp
     device/EndpointSelectionCheck.cpp device/EndpointSelectionCheck.hpp

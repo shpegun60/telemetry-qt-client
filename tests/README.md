@@ -204,6 +204,12 @@ with mouse and key events.
   removes on × and goes into a method's form. One of the devices listens on localhost and
   is stopped again: the card marks its row, now the first, and no other, also after
   attempts from the header. A click in the panel's Recent selects, a double click connects.
+- `--window-words-check` holds what the window says: the Log's filter through two changes
+  of its width; a project named "R&D bench" and a step to undo in the menus; the reasons
+  of the commands that are off while the Watchlist is polled, in the palette with the
+  pointer going from row to row and on Files' Project settings; Enter on every kind of
+  problem and on an unknown one; a file and two chosen for download after the connection
+  ended.
 - `--bottom-panel-check` drives the actual Problems and Log panels: current
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
@@ -243,7 +249,8 @@ with mouse and key events.
   the real discard dialog.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
-  and closes through Disconnect. The same native window must emit no QML warning.
+  and closes through Disconnect; every panel, Plot 2 too, says that there is no
+  telemetry. The same native window must emit no QML warning.
 - `--file-lifecycle-check` starts without a project or a connection, makes a
   project and connects the emulated device in its own process. It checks that
   the Files explorer's header buttons are shown with the pointer away, and that

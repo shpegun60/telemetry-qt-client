@@ -19,11 +19,9 @@ Popup {
     }
     property alias currentIndex: results.currentIndex
     // Why the entry under the pointer, or the current one, cannot run.
-    property string hoveredReason: ""
-    readonly property string currentReason: {
-        const entry = entryFor(selectedKey)
-        return entry && !available(entry) ? (entry.reason || "") : ""
-    }
+    property string hoveredKey: ""
+    readonly property string hoveredReason: reasonFor(hoveredKey)
+    readonly property string currentReason: reasonFor(selectedKey)
     property string selectedKey: ""
     property bool activating: false
     property var pendingAction: null
@@ -65,6 +63,10 @@ Popup {
     }
     function available(entry) { return !entry.action || entry.action.enabled }
     function entryFor(key) { return filteredEntries.find(entry => entry.key === key) || null }
+    function reasonFor(key) {
+        const entry = entryFor(key)
+        return entry && !available(entry) ? (entry.reason || "") : ""
+    }
     function selectIndex(index, retainUnavailable = false) {
         if (index < 0 || index >= resultCount || (!retainUnavailable && !available(filteredEntries[index]))) {
             selectedKey = ""
@@ -97,6 +99,7 @@ Popup {
         paletteFocus.capture()
         search.text = ""
         selectedKey = ""
+        hoveredKey = ""
         hostWindow.requestActivate()
         open()
         return true
@@ -220,7 +223,13 @@ Popup {
                     readonly property string reason: enabled ? "" : (modelData.reason || "")
                     readonly property bool selected: locator.selectedKey === modelData.key
                     onClicked: locator.choose(modelData.key)
-                    onHoveredChanged: locator.hoveredReason = hovered ? reason : ""
+                    // The row entered may say so before the one that was left.
+                    onHoveredChanged: {
+                        if (hovered)
+                            locator.hoveredKey = modelData.key
+                        else if (locator.hoveredKey === modelData.key)
+                            locator.hoveredKey = ""
+                    }
                     Accessible.name: words
                     Accessible.description: [modelData.category, reason, shortcutText.nativeText]
                         .filter(function(part) { return part.length > 0 }).join(". ")
