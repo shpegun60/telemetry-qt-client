@@ -33,7 +33,8 @@ qt::LinkTransport::Options options(const QString& port, qint32 baud)
     options.texts.unsolicitedResource = wrong;
     options.texts.resourceNotAtBoundary = wrong;
     options.texts.invalidDiscoveryReply = wrong;
-    options.texts.invalidEncodedReply = wrong;
+    // Sent once the device was found out: it was one until then.
+    options.texts.invalidEncodedReply = PortWords::wrongAnswer(port);
     const auto unsent = PortWords::notSent(port);
     options.texts.resourceWriteRefused = unsent;
     options.texts.frameWriteRefused = unsent;
@@ -62,15 +63,26 @@ PortTransport::PortTransport(const PortSystem& system, const QString& port, qint
         }
     });
     auto& device = link().device();
-    connect(&device, &QIODevice::readyRead, this, [this] { heard_ = true; });
+    connect(&device, &QIODevice::readyRead, this, [this] {
+        heard_ = true;
+        // The transport has read this before us, and closes itself at an answer
+        // it cannot take. Its words for that are of a stranger's; a device
+        // whose files are listed is none.
+        if (discovering_ && locallyQuiescent() && !discoveredPaths().isEmpty())
+            reportLater(PortWords::wrongAnswer(port_));
+    });
     // A request of the discovery went out: its answer is due.
     connect(&device, &QIODevice::bytesWritten, this, [this, &device] {
         if (device.bytesToWrite() == 0 && !ready() && !filesOnly())
             answer_.start(lineMs(1, profile::maxBodyBytes));
     });
     // The descriptor is in, or there is none to have: the discovery is over.
-    connect(this, &LinkTransport::descriptorReceived, &answer_, &QTimer::stop);
-    connect(this, &LinkTransport::filesOnlyReached, &answer_, &QTimer::stop);
+    const auto found = [this] {
+        discovering_ = false;
+        answer_.stop();
+    };
+    connect(this, &LinkTransport::descriptorReceived, this, found);
+    connect(this, &LinkTransport::filesOnlyReached, this, found);
     connect(this, &LinkTransport::transportError, &answer_, &QTimer::stop);
     connect(this, &LinkTransport::packetReceived, &answer_, &QTimer::stop);
 }
@@ -78,12 +90,14 @@ PortTransport::PortTransport(const PortSystem& system, const QString& port, qint
 void PortTransport::open(qt::Opening opening)
 {
     heard_ = false;
+    discovering_ = true;
     discover(opening);
 }
 
 void PortTransport::close()
 {
     answer_.stop();
+    discovering_ = false;
     LinkTransport::close();
 }
 

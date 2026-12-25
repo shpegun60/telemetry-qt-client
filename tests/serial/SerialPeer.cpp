@@ -43,6 +43,7 @@ struct SerialPeer::Impl {
     QIODevice& line;
     const PeerOptions options;
     std::atomic_int replyAfterMs;
+    std::atomic_bool stray{false};
     std::atomic<quint64> requests{0}, pushed{0};
     std::array<std::byte, serial::maxBodyBytes> rx{}, tx{}, pushFrame{};
     std::vector<std::byte> pushScratch;
@@ -67,7 +68,7 @@ struct SerialPeer::Impl {
             [this](std::span<const std::uint8_t> bytes) noexcept {
                 QByteArray frame(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
                 // Never a zero, which would end the frame there.
-                if (wentWrong())
+                if (wentWrong() && options.fault == Fault::Damaged)
                     frame[frame.size() / 2] = frame[frame.size() / 2] == 1 ? 2 : 1;
                 return line.write(frame) == frame.size();
             },
@@ -131,15 +132,19 @@ struct SerialPeer::Impl {
         endpoint.poll(now);
         if (endpoint.tx_active() || line.bytesToWrite() > 0)
             return;
+        constexpr std::array nonsense{std::byte{0xde}, std::byte{0xad}, std::byte{0xbe}};
         if (const auto reply = server->reply(); !reply.empty()) {
             if (clock.elapsed() < replyAtMs)
                 return;
-            if ((wentWrong() && !options.damagesReplies) || send(reply)) {
+            const bool lost = wentWrong() && options.fault == Fault::Missing;
+            if (lost || send(wentWrong() && options.fault == Fault::Wrong ? Input(nonsense) : reply)) {
                 server->releaseReply();
                 ++replies;
             }
             return;
         }
+        if (stray.exchange(false) && send(nonsense))
+            return;
         if (endpoint.has_packet()) {
             const auto packet = endpoint.pop_packet();
             const Input request{reinterpret_cast<const std::byte*>(packet.data().data()), packet.data().size()};
@@ -169,4 +174,5 @@ SerialPeer::~SerialPeer() = default;
 quint64 SerialPeer::requests() const { return d->requests; }
 quint64 SerialPeer::pushes() const { return d->pushed; }
 void SerialPeer::setReplyAfter(int milliseconds) { d->replyAfterMs = milliseconds; }
+void SerialPeer::sendStray() { d->stray = true; }
 } // namespace telemetry_client::checks

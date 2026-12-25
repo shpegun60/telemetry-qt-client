@@ -13,14 +13,16 @@
 #include <memory>
 
 namespace telemetry_client::checks {
+// What comes of a reply once the device goes wrong.
+enum class Fault { Missing, Damaged, Wrong }; // Wrong: a whole frame, and no reply
+
 struct PeerOptions {
     bool pushes = false; // lists subscribe.bin
     // How long each request waits for its reply, as a slow setter would do.
     int replyAfterMs = 0;
-    // The device goes wrong after this many replies, never by default: the
-    // ones after them do not come, or come damaged on the way.
+    // The device goes wrong after this many replies, never by default.
     int goodReplies = -1;
-    bool damagesReplies = false;
+    Fault fault = Fault::Missing;
     emulator::Profile profile = emulator::Profile::Basic;
 };
 
@@ -34,6 +36,8 @@ public:
     quint64 requests() const;
     quint64 pushes() const;
     void setReplyAfter(int milliseconds);
+    // A whole frame that nobody asked for and that is no message.
+    void sendStray();
 
 private:
     struct Impl;
