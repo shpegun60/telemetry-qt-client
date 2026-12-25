@@ -244,11 +244,11 @@ One CMake project, in subdirectories:
 | Directory | What it holds |
 | --- | --- |
 | `app/` | The program: `main.cpp`, `App` (its setup), `Main.qml` (the window) and the one `CMakeLists.txt`. The rest is by topic, the C++ and the QML of a topic together |
-| `app/workspace/` | Actions, menu bar, command palette, status bar, saved layouts, dock bars, About |
-| `app/project/` | The `.tproj` project: New, Open, conversion, import, Save as, recent projects, and their dialogs |
-| `app/files/` | The Files dock, the project's files, write back to the device, transfers |
+| `app/workspace/` | Actions, menu bar, command palette, status bar, saved layouts, dock bars, the settings kept for the view (zoom, protocol terms, columns), About |
+| `app/project/` | The `.tproj` project: New, Open, conversion, import, Save as, recent projects, and their dialogs; the device's descriptor and Modbus map kept in it |
+| `app/files/` | The Files dock, the Viewer's dock, the project's files, write back to the device, transfers |
 | `app/recording/` | Recording to the project, and the Trend that reads it |
-| `app/connection/` | The connection panel, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `serial/`, `emulated/`) with its class and its QML |
+| `app/connection/` | The connection panel, the recent connections, Disconnect, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `serial/`, `emulated/`) with its class and its QML |
 | `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
 | `app/watch/` | The Watchlist, the Plots, the polling chip, the range warning |
 | `app/diagnostics/` | Log, Problems and the status bar's counts |
