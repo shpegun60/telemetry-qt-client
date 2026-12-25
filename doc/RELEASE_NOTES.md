@@ -16,7 +16,7 @@ Recording and large lists:
   of 200 characters.
 - **Editing the Watchlist quickly while it is polled no longer ends the recording.** More than 8 changes between two
   reads did: *A completed Watch request could not be assigned to this recording.*
-- **The two faults the notes of 1.2.0 name are gone.** When the Watchlist could not be read, at the start or later, and
+- **The faults the notes of 1.2.0 name are gone**, that of the Trend with them (below). When the Watchlist could not be read, at the start or later, and
   the Plot drew a value that is not in it, *Recording* stood for good and nothing was saved: the recording ends now,
   with the reason, and the Plot's reading with it. And *Read all now* that stops half way no longer reads *History
   saved*: *Recording stopped: The Watchlist was not read to its end*, why, and up to when it is saved.
@@ -24,7 +24,7 @@ Recording and large lists:
   project with many recordings, hid its older runs, and the same run before its Watchlist changed. Every run and session
   is listed now, up to 4,096; the values of an older one are read when it is chosen, and *All runs* draws a value
   through all of them. A project with many recordings opens faster too.
-- **The Trend says that there are no readings only when there are none.** It said so for a moment when a run or *All runs* was
+- **The Trend says that there are no readings only when there are none.** 1.2.0 said so for a moment when a run or *All runs* was
   chosen, and until another run was chosen when a recording ended at the wrong moment; the last reading
   could be missing from the curve then. The readings were in the file.
 - **The Trend says why a recording can't be read** - its file gone, damaged or held by another program - where the graph would
@@ -189,7 +189,9 @@ What could record the wrong thing, lose work or say what is not so, corrected:
 
 Known, for 1.2.1: when the Plot draws a value that is not in the Watchlist, and only the reading of the Watchlist
 ends by itself, the status goes on saying *Recording* though nothing more is saved. And *Read all now* that stops
-half way reads *History saved*, for the part that is.
+half way reads *History saved*, for the part that is. The Trend may say *No readings of these values in any run* for a
+moment after a run is chosen; and, when a recording ends just while the Trend lists its values, until another run is
+chosen, though the readings are in the file.
 
 ## 1.1.0 (22 December 2026)
 
