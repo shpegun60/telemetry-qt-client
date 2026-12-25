@@ -16,6 +16,9 @@ ColumnLayout {
     readonly property int count: repeater.count
     signal openRequested(string path)
     spacing: 0
+    // A project that opens takes these rows away, and a device's row may come
+    // under the pointer: the second press of a double click stops here.
+    SecondPress { id: secondPress }
 
     Repeater {
         id: repeater
@@ -30,7 +33,13 @@ ColumnLayout {
             Layout.fillWidth: true
             text: missing ? qsTr("%1, not found, %2").arg(modelData.name).arg(modelData.folder)
                           : qsTr("%1, %2").arg(modelData.name).arg(modelData.folder)
-            onClicked: activated()
+            onClicked: {
+                // Both asked for first: opening the project ends this row.
+                const second = secondPress
+                const place = mapToItem(Overlay.overlay, pressX, pressY)
+                activated()
+                second.expect(place)
+            }
             onActivated: rows.openRequested(modelData.path)
             contentItem: RowLayout {
                 spacing: Type.groupSpacing

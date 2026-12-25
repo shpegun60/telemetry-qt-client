@@ -3,7 +3,8 @@ qt_add_library(client_controls STATIC)
 set(client_controls_qml
     HeaderButton.qml
     LinkButton.qml
-    ListRow.qml)
+    ListRow.qml
+    SecondPress.qml)
 qt_add_qml_module(client_controls
     URI TelemetryControls
     VERSION 1.0

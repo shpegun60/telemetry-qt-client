@@ -95,6 +95,12 @@ question, was not checked or was cancelled before its turn leaves it open with t
 the screen. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
 
+`--recent-double-click-check` double clicks each of five recent projects on the start
+card, at three heights of the window, until a device's row comes under the pointer when
+the project opens: the project is open and nothing is connected. A click elsewhere on that
+row works at once, one at the place itself half a second later, and what the window says
+of a project that is gone or damaged stays on the screen.
+
 `--write-questions-check` ends several writes to the device together, with stand-ins
 for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
 one question at a time, each with its own file, path and words, and Write anyway writes
