@@ -30,6 +30,7 @@
 #include "project/ProjectPresentationCheck.hpp"
 #include "project/ProjectCloseCheck.hpp"
 #include "project/ProjectDataCheck.hpp"
+#include "project/RecentDoubleClick.hpp"
 #include "NativeWarnings.hpp"
 #include "recording/RecordingWindowCheck.hpp"
 #include <DemoDevice.hpp>
@@ -1060,6 +1061,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project-presentation-check"), QStringLiteral("Check saved watch bindings and local files with a real TCP session")});
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("project-data-check"), QStringLiteral("Check that a project that was not restored keeps its file's state, Save as and Close project, the Watchlist offline, and a close that cannot write")});
+    arguments.addOption({QStringLiteral("recent-double-click-check"), QStringLiteral("Check that a double click on a recent project opens it and connects to nothing that comes under the pointer")});
     arguments.addOption({QStringLiteral("close-during-write-check"), QStringLiteral("Check that closing the window during a write to the device asks and waits")});
     arguments.addOption({QStringLiteral("write-questions-check"), QStringLiteral("Check that writes to the device that end with a question ask one at a time, each about its own file, and say when their connection or project is gone")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
@@ -1112,6 +1114,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-data-check"))) +
+                      int(arguments.isSet(QStringLiteral("recent-double-click-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-write-check"))) +
                       int(arguments.isSet(QStringLiteral("write-questions-check"))) +
                       int(arguments.isSet(QStringLiteral("retired-panel-check"))) +
@@ -1265,6 +1268,8 @@ int main(int argc, char** argv)
             return runProjectCloseCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("project-data-check")))
             return runProjectDataCheck(app, window, temporary.path());
+        if (arguments.isSet(QStringLiteral("recent-double-click-check")))
+            return runRecentDoubleClickCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("close-during-write-check")))
             return runCloseDuringWriteCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("write-questions-check")))

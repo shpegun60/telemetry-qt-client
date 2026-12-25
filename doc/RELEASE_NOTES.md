@@ -92,6 +92,8 @@ What could record the wrong thing, lose work or say what is not so, corrected:
 - **The emulated device takes 23.5 and 23,5 as the same number** whatever the system's locale. With a decimal
   comma in Windows 23.5 was taken as 235. Any other text is refused in words, and the value stays.
 - **Enter on the × of a recent project** removes it from the list; it opened the project.
+- **A double click on a recent project** opens it and does nothing else. The second click could land on a device's
+  row, which had come under the pointer, and connect to it.
 - *Your own panel*, an empty place for a program of one's own, is gone: this client stays the tool that checks a
   device. A layout saved with it opens with everything else in its place.
 - **The emulated device without a window** is built beside the program: `telemetry-demo-device --port 5577`. In
