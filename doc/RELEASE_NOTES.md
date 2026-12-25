@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.2.1 (not released yet)
+## 1.2.1 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.3.0; what changed for a host is in the UX's MIGRATION.md.
 
@@ -100,6 +100,9 @@ A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0
 records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says
 *Only the newest 4,096 recorded series are listed*: of a run with more it offers neither the others nor the
 older runs. They stay in the file, and 1.2.1 offers them all.
+
+Known, for the next version: with *All runs* on the Trend a state is called by its number, *Code 1*, and not by its
+name; with one run it has its name. It was so in 1.2.0 too.
 
 ## 1.2.0 (December 2026)
 
