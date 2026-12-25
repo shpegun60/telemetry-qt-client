@@ -19,11 +19,16 @@
 //      arrival times and the Counter never go backwards;
 //   4. every push complete: both Fields, Ok, of the sizes they have;
 //   5. a name a client gives the device, still waiting to be noticed by the
-//      window, does not overwrite the name the window gave it afterwards.
+//      window, does not overwrite the name the window gave it afterwards;
+//   6. a sample period a client writes holds from that write on, not from the
+//      end of a step begun under the one before, which may be a minute long.
 // A device whose timers and server live on the GUI thread produces nothing
 // during the stall. MIT.
 #include "DemoDevice.hpp"
 #include "Device.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -58,6 +63,19 @@ std::uint64_t steadyNowNs()
     return static_cast<std::uint64_t>(
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
             .count());
+}
+
+namespace ux = telemetry::ux;
+QModelIndex endpoint(QAbstractItemModel* model, const QString& path, const QModelIndex& parent = {})
+{
+    for (int row = 0; row < model->rowCount(parent); ++row) {
+        const auto index = model->index(row, 0, parent);
+        if (index.data(ux::EndpointModel::IsEndpointRole).toBool() && index.data(ux::EndpointModel::PathRole).toString() == path)
+            return index;
+        if (const auto found = endpoint(model, path, index); found.isValid())
+            return found;
+    }
+    return {};
 }
 
 struct Push {
@@ -230,6 +248,50 @@ int main(int argc, char** argv)
     });
     clientThread.quit();
     clientThread.wait();
+
+    // Two writes of the period, a minute and then 5 ms, as Details makes them.
+    {
+        Session second;
+        ux::QtConnectionBinding binding(&second);
+        binding.setMutationsAllowed(true);
+        auto& provider = *binding.createProvider(&binding);
+        const auto setPeriod = [&](int milliseconds) {
+            int finished = 0;
+            bool confirmed = false;
+            const auto link = QObject::connect(&provider, &ux::DynamicConfiguratorProvider::applyFinished, &provider, [&](bool good) {
+                ++finished;
+                confirmed = good;
+            });
+            const auto config = endpoint(provider.endpoints(), QStringLiteral("device/Config"));
+            bool good = provider.selectEndpoint(config) && provider.refresh() && await([&] { return !provider.busy(); });
+            provider.setAllowMutations(true);
+            good = good && provider.beginEdit();
+            auto* values = provider.values();
+            const auto whole = values->index(0, 0);
+            if (values->canFetchMore(whole))
+                values->fetchMore(whole);
+            for (int row = 0; good && row < values->rowCount(whole); ++row)
+                if (const auto at = values->index(row, 0, whole); at.data(ux::ValueModel::NameRole).toString() == QStringLiteral("SamplePeriodMs"))
+                    good = provider.setScalarText(at, QString::number(milliseconds));
+            good = good && provider.apply() && await([&] { return finished == 1; }) && confirmed;
+            if (!good)
+                QTextStream(stderr) << "the period was not written: " << provider.selection() << ", " << provider.statusText() << Qt::endl;
+            QObject::disconnect(link);
+            return good && device.samplePeriodMs() == milliseconds;
+        };
+        const bool ready = second.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
+                           await([&] { return second.ready() && provider.connected() && !provider.busy(); });
+        const bool slow = ready && setPeriod(60000);
+        runFor(300); // the step under way, a tenth of a second long, ends
+        const auto before = device.stats().ticks.load();
+        const bool fast = slow && setPeriod(5);
+        runFor(500);
+        const auto steps = device.stats().ticks.load() - before;
+        QTextStream(stdout) << "The period written, 60000 ms and then 5: " << steps << " steps in the half second after" << Qt::endl;
+        verdict("6. a shorter sample period holds at once", slow && fast && steps >= 20);
+        second.disconnect();
+        runFor(100);
+    }
     device.stop();
     QTextStream(stdout) << "Demo device thread: " << (failed ? "FAIL" : "PASS") << Qt::endl;
     return failed ? 1 : 0;

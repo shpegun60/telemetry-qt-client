@@ -19,14 +19,20 @@ DemoEngine::DemoEngine(DeviceStats* stats) : stats_(stats), simulation_(new QTim
         stats_->ticked(static_cast<std::uint64_t>(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
                 .count()));
-        // The period is a configuration Field: follow a write to it.
-        const auto period = static_cast<int>(device.config.SamplePeriodMs);
-        if (period > 0 && simulation_->interval() != period)
-            simulation_->setInterval(period);
     });
 }
 
 DemoEngine::~DemoEngine() = default;
+
+// The period is a configuration Field, written by a client's request or put
+// back by a reset. A new one begins now: the step under way may have a minute
+// left of the period before.
+void DemoEngine::followPeriod()
+{
+    const auto period = static_cast<int>(emulator::device().config.SamplePeriodMs);
+    if (period > 0 && simulation_->interval() != period)
+        simulation_->setInterval(period);
+}
 
 DemoEngine::Result DemoEngine::start(const DemoDevice::Options& options, const QString& id)
 {
@@ -67,6 +73,8 @@ DemoEngine::Result DemoEngine::start(const DemoDevice::Options& options, const Q
         return result;
     }
     connect(server.get(), &DeviceServer::stateChanged, this, &DemoEngine::stateChanged);
+    // It comes after every request served, a write of the period among them.
+    connect(server.get(), &DeviceServer::stateChanged, this, &DemoEngine::followPeriod);
     // A client renamed the device: the window shows the name it now serves.
     connect(server.get(), &DeviceServer::identityRenamed, this, &DemoEngine::identityRenamed);
     connect(server.get(), &DeviceServer::activity, this,
@@ -95,6 +103,7 @@ void DemoEngine::stop()
 void DemoEngine::resetValues()
 {
     (void)emulator::device().reset();
+    followPeriod();
 }
 
 DemoEngine::Values DemoEngine::read() const

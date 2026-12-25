@@ -150,7 +150,8 @@ configuration file is in use (below), otherwise to the factory defaults.
 
 **Power** is Voltage × Current × Gain while enabled.
 
-**The Counter** advances on a Qt timer at SamplePeriodMs. The window refreshes
+**The Counter** advances on a Qt timer at SamplePeriodMs; a new period holds from
+the write that sets it. The window refreshes
 separately every 100 ms. Timer intervals are not real-time guarantees: the operating
 system can delay or coalesce timer events.
 
