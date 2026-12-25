@@ -1008,6 +1008,11 @@ int main(int argc, char** argv)
     // count Basic's tree, so every device this process makes serves Basic.
     demo::setDefaultProfile(emulator::Profile::Basic);
     telemetry_client::checks::NativeWarnings nativeWarnings;
+#ifdef Q_OS_WIN
+    // With -platform offscreen Qt looks for fonts beside itself, where a kit has none.
+    if (!qEnvironmentVariableIsSet("QT_QPA_FONTDIR"))
+        qputenv("QT_QPA_FONTDIR", qgetenv("SystemRoot") + "/Fonts");
+#endif
     QGuiApplication application(argc, argv);
     application.setQuitOnLastWindowClosed(false);
     application.setOrganizationName(QStringLiteral("Telemetry"));

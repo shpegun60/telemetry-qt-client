@@ -1,5 +1,21 @@
 # Release notes
 
+## 1.2.2 (December 2026)
+
+On SDK 1.1.0 (`9cfab44`) and UX 1.3.1. Corrections only; most of them were found with 1.2.1 on a real board.
+
+- **A value dragged onto the Plot is drawn.** From the Device tree every drop was refused with *Add these to the
+  Watchlist first*, also for a value the Watchlist read; from the Watchlist no drag began at all. Now both work, for
+  several rows at once too, and a value from the tree is drawn without joining the Watchlist. On Plots 2 to 5 a drop from the tree puts it
+  into the Watchlist as well.
+- **+ Value is on the Plot again.** It was missing since 1.1.0, for the same reason as the drop from the tree.
+- **Units stay in the Watchlist's tree.** They vanished on the change from List to Tree.
+- **A state on the Trend keeps its name** with *All runs*; it was *Code 1* there.
+- Several values of other runs, laid over the one shown, all come with one look, those with a late first reading too.
+
+Tried on a NUCLEO-H7S3L8 over a serial port: reading, writing, refusals, files, a Batch, four minutes of Plot and
+recording, the line lost in the middle of the recording. The line was lost by the program; the cable itself has still not been pulled.
+
 ## 1.2.1 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.3.0; what changed for a host is in the UX's MIGRATION.md.
