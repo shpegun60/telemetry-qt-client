@@ -111,16 +111,17 @@ QString role(const LogModel& log, int row, int which)
     return log.data(log.index(row), which).toString();
 }
 
-// The window's Main.qml as built into the program, for what it must not do.
-QString mainQml()
+// A file of the window's QML as built into the program, for what it must not do.
+// `holds`: what tells it from another file of that name.
+QString builtInQml(const QString& name, const QString& holds)
 {
-    for (QDirIterator file(QStringLiteral(":/"), {QStringLiteral("Main.qml")}, QDir::Files,
+    for (QDirIterator file(QStringLiteral(":/"), {name}, QDir::Files,
                            QDirIterator::Subdirectories);
          file.hasNext();) {
         QFile source(file.next());
         if (source.open(QIODevice::ReadOnly)) {
             const auto text = QString::fromUtf8(source.readAll());
-            if (text.contains(QStringLiteral("ProjectProblems")))
+            if (text.contains(holds))
                 return text;
         }
     }
@@ -331,11 +332,13 @@ bool runLogLinesCheck(telemetry_client::App& app, QQuickWindow& window, const QS
               told(int(Outcome::Refused), QStringLiteral("executed")) == Severity::Error &&
               told(int(Outcome::Unknown), QStringLiteral("written")) == Severity::Warning,
           "a line's severity is its outcome's kind, never its words");
-    const auto source = mainQml();
-    check(!source.isEmpty() && !source.contains(QStringLiteral("writeOutcome")) &&
+    const auto windowQml = builtInQml(QStringLiteral("Main.qml"), QStringLiteral("ProjectProblems"));
+    const auto viewerQml = builtInQml(QStringLiteral("ViewerDock.qml"), QStringLiteral("telemetry.viewer"));
+    const auto source = windowQml + viewerQml;
+    check(!windowQml.isEmpty() && !viewerQml.isEmpty() && !source.contains(QStringLiteral("writeOutcome")) &&
               !source.contains(QStringLiteral("commandOutcome")) && !source.contains(QStringLiteral("serviceOutcome")) &&
               !QRegularExpression(QStringLiteral(R"(/[^/\n]*\|[^/\n]*/i?\.test\()")).match(source).hasMatch(),
-          "Main.qml reads no outcome words and tests none against a regular expression");
+          "Main.qml and ViewerDock.qml read no outcome words and test none against a regular expression");
 
     // 7. Every waiting value on the device: the warning resolves with
     // "All 7 watched values found on Emulated device", an info.

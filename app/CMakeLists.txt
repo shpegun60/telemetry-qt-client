@@ -29,6 +29,7 @@ set(client_app_sources
     App.cpp App.hpp
     AskApart.hpp
     workspace/WorkspaceState.cpp workspace/WorkspaceState.hpp
+    workspace/ViewSettings.cpp workspace/ViewSettings.hpp
     project/ProjectState.cpp project/ProjectState.hpp
     project/ProjectMigration.cpp project/ProjectMigration.hpp
     project/ProjectImport.cpp project/ProjectImport.hpp
@@ -36,12 +37,15 @@ set(client_app_sources
     project/ProjectPresentation.cpp project/ProjectPresentation.hpp
     project/ProjectPlan.cpp project/ProjectPlan.hpp
     project/RecentProjects.cpp project/RecentProjects.hpp
+    project/DeviceModelCopy.cpp project/DeviceModelCopy.hpp
     files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
     recording/Recording.hpp
     recording/WatchRecording.cpp recording/WatchRecording.hpp
     recording/ProjectTraces.cpp recording/ProjectTraces.hpp
     recording/ProjectRecordings.cpp recording/ProjectRecordings.hpp
     device/EndpointSelection.cpp device/EndpointSelection.hpp
+    connection/ConnectionHistory.cpp connection/ConnectionHistory.hpp
+    connection/ConnectionCloser.hpp
     ${client_methods_sources})
 set(client_module_qml
     Main.qml
@@ -64,6 +68,7 @@ set(client_module_qml
     files/ProjectExplorer.qml
     files/ReplaceCopyDialog.qml
     files/TransfersDock.qml
+    files/ViewerDock.qml
     files/WriteToDevice.qml
     recording/ClearRecordings.qml
     recording/CloseWhileSaving.qml

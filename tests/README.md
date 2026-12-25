@@ -304,7 +304,8 @@ with mouse and key events.
     and what the device holds.
   - A Service shows its request and its answer.
   - Outcomes whose words read "failed refused…" keep the severity of their kind.
-  - Main.qml reads no outcome words and runs no regular expression.
+  - Main.qml and ViewerDock.qml read no outcome words and run no regular
+    expression.
   - After a reconnect with every value present, the line reads "All 7 watched
     values found on Emulated device".
   - `--screenshot` captures the Log at each step.
