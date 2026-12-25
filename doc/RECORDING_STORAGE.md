@@ -253,9 +253,10 @@ Boolean and enum plot ranges bypass that envelope, retaining their bounded
 ordered observations and reporting partial data when the cap is reached.
 
 The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
-matching rows. Catalogue results have at most 8,192 series, one session of a full Watchlist,
-the newest session first: after one of that size the Trend offers no older run, nor
-the same run before the list last changed. Truncation and errors
+matching rows. A catalogue lists at most 4,096 runs and sessions, whatever their size,
+and at most 8,192 series of the newest of them, one session of a full Watchlist; it says
+which sessions are whole. The values of another session are read by themselves, and a
+value is found in every run by its path, 64 paths at most. Truncation and errors
 are explicit. These are result/decoding bounds, not a constant-time guarantee
 for SQLite's internal scans or a slow filesystem. The window asks for at most
 2,048 historical points and adds at most one visual break per point.

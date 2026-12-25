@@ -138,7 +138,10 @@ runs and their words, a short value read whole, a failed read as a gap, the
 16-value bound in the Trend's words, a run switched, the saved Trend of this
 version and of versions 1 and 3, a long run read as buckets with its extremes
 kept, a state as its changes and its enum names, a zoomed view read in full
-and merged in order, and a run followed as it is written and then ended.
+and merged in order, and a run followed as it is written and then ended. With three runs
+of 3, 8,192 and 8,192 values, the middle one in two sessions: all four are offered, each
+opens with its own values, a value of one is laid over another and stays, every run is
+drawn on one axis, and a Trend saved on the oldest is found again.
 
 `telemetry-history-content-checks <output-prefix>` loads the production
 `HistoryContent` and `TracePlot` over a real recording: the run picker and

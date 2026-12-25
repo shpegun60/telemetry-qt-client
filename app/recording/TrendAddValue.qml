@@ -170,7 +170,9 @@ Button {
                     const words = filter.text.trim().toLowerCase()
                     // The plotted ones are read here so the ticks follow them.
                     const plotted = add.plotted
-                    const all = add.stage === 2 ? add.history.valuesOf(add.source) : add.history.values
+                    // Another run's values may be read first: they are here when runs says so.
+                    const runs = add.history.runs
+                    const all = add.stage === 2 && runs.length > 0 ? add.history.valuesOf(add.source) : add.history.values
                     return words.length === 0 || plotted.length < 0 ? all
                                               : all.filter(value => value.path.toLowerCase().indexOf(words) >= 0)
                 }
@@ -257,7 +259,8 @@ Button {
                 visible: add.stage !== 1 && list.count === 0
                 Layout.fillWidth: true
                 leftPadding: Type.tight
-                text: qsTr("No recorded value matches.")
+                text: add.stage === 2 && add.history.busy && filter.text.length === 0
+                      ? qsTr("Reading the values of that run…") : qsTr("No recorded value matches.")
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
             }
@@ -276,7 +279,9 @@ Button {
                 visible: add.history.catalogLimited
                 Layout.fillWidth: true
                 leftPadding: Type.tight
-                text: qsTr("Only the newest 8,192 recorded series are listed.")
+                text: add.history.allRuns
+                      ? qsTr("Values that only older runs have may be missing here. Choose such a run to see all of its values.")
+                      : qsTr("This recording has more than can be listed here; what is missing is still in the file.")
                 color: Theme.textMuted
                 font.pointSize: Type.caption
                 wrapMode: Text.Wrap

@@ -20,6 +20,10 @@ Recording and large lists.
   the Plot drew a value that is not in it, *Recording* stood for good and nothing was saved: the recording ends now,
   with the reason, and the Plot's reading with it. And *Read all now* that stops half way no longer reads *History
   saved*: *Recording stopped: The Watchlist was not read to its end*, why, and up to when it is saved.
+- **The Trend offers every run.** It took the runs out of the newest 4,096 recorded values, so a long list, or a
+  project with many recordings, hid its older runs, and the same run before its Watchlist changed. Every run and session
+  is listed now, up to 4,096; the values of an older one are read when it is chosen, and *All runs* draws a value
+  through all of them. A project with many recordings opens faster too.
 - **A project may hold a full Watchlist.** Its file is written without line breaks and indents and may be 8 MiB; at
   1 MiB, some 6,000 to 7,700 rows, every save failed. A project of 1.2.0 opens as it did. **A project whose file is
   larger than 1 MiB can't be opened in Client 1.2.0. It answers "a regular project file of at most 1 MiB is required"**;
@@ -34,8 +38,7 @@ Recording and large lists.
 A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0 opens a recording made by 1.2.1 as well, and
 records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says
 *Only the newest 4,096 recorded series are listed*: of a run with more it offers neither the others nor the
-older runs. They stay in the file. The Trend of 1.2.1 lists 8,192 in the same way: of recordings of a full Watchlist
-it offers the newest run, from the last change of the list on.
+older runs. They stay in the file, and 1.2.1 offers them all.
 
 ## 1.2.0 (December 2026)
 
