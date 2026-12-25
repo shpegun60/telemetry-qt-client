@@ -68,12 +68,13 @@ bool stateComponent(const QString& relative)
 
 QString severalFiles(const QString& folder, const QStringList& files)
 {
-    if (files.size() == 2)
-        return ProjectState::tr("%1 holds two project files, %2 and %3. Open one of them.")
-            .arg(native(folder), files.at(0), files.at(1));
-    return ProjectState::tr("%1 holds %2 project files, %3 and %4. Open one of them.")
-        .arg(native(folder), QString::number(files.size()), files.mid(0, files.size() - 1).join(QStringLiteral(", ")),
-             files.last());
+    const auto held = files.size() == 2
+        ? ProjectState::tr("%1 holds two project files, %2 and %3.").arg(native(folder), files.at(0), files.at(1))
+        : ProjectState::tr("%1 holds %2 project files, %3 and %4.")
+              .arg(native(folder), QString::number(files.size()), files.mid(0, files.size() - 1).join(QStringLiteral(", ")),
+                   files.last());
+    return held + QLatin1Char(' ') +
+           ProjectState::tr("Open the one you want by its file: choose it in File > Open project, or double-click it.");
 }
 
 QString missingFile(const QString& file, const QString& root)
@@ -91,6 +92,8 @@ struct ProjectState::Target {
     bool older = false;
     // None of the project's own folders beside the file.
     bool alone = false;
+    // Other project files beside it: they share its folders, and its lock.
+    bool shared = false;
     QString error;
 };
 
@@ -359,13 +362,24 @@ ProjectState::Target ProjectState::resolve(const QString& path) const
         return target;
     }
     const auto files = projectFiles(target.folder);
-    if (files.size() > 1) {
-        target.error = severalFiles(target.folder, files);
-        return target;
+    target.shared = files.size() > 1;
+    // The file named, as the folder spells it; a folder named alone says which only
+    // when it holds one.
+    auto chosen = files.value(0);
+    if (target.shared) {
+        chosen.clear();
+        if (!info.isDir())
+            for (const auto& name : files)
+                if (name.compare(info.fileName(), pathCase) == 0)
+                    chosen = name;
+        if (chosen.isEmpty()) {
+            target.error = severalFiles(target.folder, files);
+            return target;
+        }
     }
-    if (files.size() == 1) {
-        target.file = QDir(target.folder).filePath(files.first());
-        target.name = QFileInfo(files.first()).completeBaseName();
+    if (!chosen.isEmpty()) {
+        target.file = QDir(target.folder).filePath(chosen);
+        target.name = QFileInfo(chosen).completeBaseName();
     } else if (migration::holdsOlderProject(target.folder)) {
         target.older = true;
         target.name = migration::olderName(target.folder);
@@ -446,7 +460,7 @@ bool ProjectState::finish(bool success, QString error)
     return success;
 }
 
-bool ProjectState::lock(const QString& root, const QString& name, std::unique_ptr<QLockFile>& held,
+bool ProjectState::lock(const QString& root, const QString& name, bool shared, std::unique_ptr<QLockFile>& held,
                         QString& error) const
 {
     if (root == root_)
@@ -465,7 +479,14 @@ bool ProjectState::lock(const QString& root, const QString& name, std::unique_pt
     qint64 pid = 0;
     QString host, application;
     if (held->error() == QLockFile::LockFailedError && held->getLockInfo(&pid, &host, &application)) {
-        error = host.isEmpty() || host == QSysInfo::machineHostName()
+        const bool here = host.isEmpty() || host == QSysInfo::machineHostName();
+        // The lock is the folder's, and does not say which of its projects is open.
+        if (shared)
+            error = here ? tr("Another Telemetry Client window has a project in %1 open. Close it there, then open %2 here.")
+                               .arg(native(root), name)
+                         : tr("A project in %1 is open on %2. Close it there, then open %3 here.").arg(native(root), host, name);
+        else
+            error = here
             ? tr("%1 is already open in another Telemetry Client window. Switch to that window to work with it.").arg(name)
             : tr("%1 is open on %2. Close it there, then open it here.").arg(name, host);
     } else {
@@ -518,7 +539,7 @@ bool ProjectState::create(const QString& file)
         return finish(false, tr("The project file would leave its folder."));
     std::unique_ptr<QLockFile> held;
     QString why;
-    if (!lock(root, name, held, why))
+    if (!lock(root, name, false, held, why))
         return finish(false, why);
     // The lock closes the check-to-publication window between cooperating hosts.
     if (!projectIn(root).isEmpty())
@@ -546,10 +567,10 @@ bool ProjectState::open(const QString& path)
     const bool alone = target.alone;
     std::unique_ptr<QLockFile> held;
     QString why;
-    if (!lock(target.folder, target.name, held, why))
+    if (!lock(target.folder, target.name, target.shared, held, why))
         return finish(false, why);
     // Under the lock, again: another writer may have changed the folder.
-    target = resolve(target.folder);
+    target = resolve(target.older ? target.folder : target.file);
     if (!target.error.isEmpty())
         return finish(false, target.error);
     const auto convertedName = target.older ? target.name : QString();

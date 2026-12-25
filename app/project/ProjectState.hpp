@@ -59,7 +59,9 @@ public:
     // missing. Refused where a project already is, or inside another's folder.
     Q_INVOKABLE bool create(const QString& file);
     // A .tproj, the folder that holds one, or an older project (its folder or
-    // its .telemetry/project.json), which is converted to a .tproj first.
+    // its .telemetry/project.json), which is converted to a .tproj first. Of
+    // several in one folder the one named is opened; the folder alone is
+    // refused, naming them.
     Q_INVOKABLE bool open(const QString& path);
     // Leaves the project: its lock is released and nothing is saved (the
     // window saves first). The window is then as without a project.
@@ -121,8 +123,9 @@ private:
     Target resolve(const QString& path) const;
     bool begin();
     bool finish(bool success, QString error = {});
-    // Takes the project lock in root, unless this object already holds it.
-    bool lock(const QString& root, const QString& name, std::unique_ptr<QLockFile>& held, QString& error) const;
+    // Takes the project lock in root, unless this object already holds it. shared:
+    // other projects lie in root too, and the lock may be held for one of them.
+    bool lock(const QString& root, const QString& name, bool shared, std::unique_ptr<QLockFile>& held, QString& error) const;
     void publish(const QString& root, const QString& file, QVariantMap state, std::unique_ptr<QLockFile> held,
                  bool alone);
     static bool validState(const QString& root, const QVariantMap& state, QString& error);
