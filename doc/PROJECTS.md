@@ -22,7 +22,11 @@ Start and F5 actions do require one.
    | C:\measurements already holds the project rig-b. Choose another location. | without a folder of its own, the location is a project's folder |
    | This location is inside the project bench-a. Choose one outside it. | the location is a project's folder or inside one |
 
-   The checks are made as you type; nothing is made on disk until **Create**.
+   What the words themselves say is told as you type. The disk is asked once, when the
+   typing has rested for a quarter of a second, and not in the window's thread: a location
+   that is slow to answer, such as a share out of reach, does not hold the keys up, and the
+   dialog says "Checking the location…". **Create** and Enter wait for that answer; nothing
+   is made on disk before. Making the project itself is still done in the window's thread.
 2. Use the **Project** section in the Files dock to browse local files. Its
    header names the project; its tooltip says where the file is
    ("bench-a.tproj in C:\measurements\bench-a"), and **Show the project file in
@@ -60,8 +64,10 @@ The project is saved first and the Trend's database closed; then a worker
 copies every file of the folder but `*.lock`, SQLite's `-shm` and the import
 staging, in 64 KiB blocks (the engine imports use), under **Saving a copy of
 bench-a**, "Copying 1.2 GB of 3.4 GB", with Cancel ("Cancelling…" until it
-stops). The copy's `.tproj` is written last, so a copy without it is never a
-project. Stopped — cancelled or failed — it removes exactly the files and
+stops). Each file keeps the time it was written, by which the newest kept Modbus
+map is told. It is flushed to the disk itself, a large one every 64 MiB, before the
+copy's `.tproj` is written, last: a copy without it is never a project, and the files of
+one with it have been given to the disk whole. Stopped — cancelled or failed — it removes exactly the files and
 folders it made: "Save as cancelled. Nothing was left in D:\rig-b." in the Log,
 or "The copy stopped: <file> could not be read: <reason>. Nothing was left in
 D:\rig-b; bench-a is unchanged." Made, the window opens the copy; the project
@@ -154,6 +160,24 @@ When the project was given at start (a double-click, the argument), the second
 program shows that sentence in a small window of its own and exits when it is
 closed: no empty main window.
 
+## Closing while the device has not answered
+
+A Command, a Service or a Batch with one may be done already when the window is asked to
+close. The window waits for the answer and closes then. When that takes longer than a
+moment it asks:
+
+> **Waiting for a Service**
+>
+> The device has not answered actions/Sweep yet. The window closes when it does.
+>
+> The device may have run it already. Closing now does not take it back and loses the answer.
+>
+> **Wait for it to end** · **Close now** · **Cancel**
+
+Waiting is the default. Refused, failed or never answered, the window stays open with
+Details, or the Batch, in front. A file being written to the device is asked about in the
+same way, at once.
+
 ## Renaming and moving
 
 The project's name is its file's name. **Project settings…** shows the file,
@@ -175,9 +199,14 @@ folder can go anywhere.
   documents unavailable, and one problem says what happened: "bench-a.tproj has
   no files beside it: its recordings and files were not copied with it."
 
-A folder holds one project. A folder with two `.tproj` files is refused — "C:\x
-holds two project files, a.tproj and b.tproj. Open one of them." — and New makes
-no project in a project's folder or anywhere inside it.
+A folder is meant for one project: New makes none in a project's folder or anywhere
+inside it. A folder may still come to hold two `.tproj` files, by a copy made in
+Explorer. Either is opened by its file: Open project…, a recent row, the argument. The
+folder alone does not say which, and is refused: "C:\x holds two project files, a.tproj
+and b.tproj. Open the one you want by its file, with File > Open project." The two share
+the folder's `files/`, `devices/`, layouts and lock, so one window at a time works in it:
+"Another Telemetry Client window has a project in C:\x open. Close it there, then open b
+here."
 
 ## Where things live
 
@@ -193,7 +222,9 @@ bench-a/
     models/<device>/telemetry/
                            descriptor.bin and modbus.bin, kept at each
                            connection (MB-1c): the Modbus map exports
-                           without the device; never in the device's folder
+                           without the device; never in the device's folder.
+                           One that can't be read is left as it is, and one
+                           that can't be kept is said in the Log
   files/                   space for user files
   imports/                 copies opened from outside the project
   devices/
@@ -264,7 +295,8 @@ device" ("Can't watch" with the reason when it is on the device but names
 nothing to watch); it is read on a device that has it and saved from the
 Watchlist like any other row. The Watchlist keeps its rows across a
 disconnect and finds them again on the next device itself, so an admission
-changes it only while a restored Watchlist still waits for its first device.
+changes it only while a restored Watchlist still waits for its first device, or for a
+device that was busy when the project was opened.
 An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
 user starts it*. A Watchlist holds up to 8 192 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
@@ -280,7 +312,9 @@ How the Watchlist is shown is saved beside it as `view`:
 `{"tree": true, "folded": ["device.Config"], "format": "hex", "rowFormats":
 {"device.Config.Gain": "dec"}}`. `tree` chooses the list of whole paths or the
 tree grouped by path; `folded` holds the paths of the tree's folded nodes,
-kept whether or not those nodes have rows now. `format` is how the
+kept whether or not those nodes have rows now. They are folded when the project
+opens too, but for the branches of values the user has just chosen for it (Start
+without a project). `format` is how the
 Watchlist shows its numbers (`original`, `dec` or `hex`, Original when absent)
 and `rowFormats` the rows that have a form of their own, by path, at most 32 768, as
 many as the Watchlist keeps. The view
@@ -425,7 +459,9 @@ the two documents linked above.
 Maintained checks cover the project file, the lock (past MAX_PATH too), New's
 refusals and renaming (`ProjectStateCheck.cpp`), the conversion of earlier projects with a real
 recording past MAX_PATH (`ProjectMigrationCheck.cpp`), Save as with its
-exclusions, Cancel, a failed read and a deep target (`ProjectCopyCheck.cpp`),
+exclusions, Cancel, a failed read, a disk that refuses, the files' times and a deep target
+(`ProjectCopyCheck.cpp`), the recent projects of two windows (`RecentProjectsCheck.cpp`), the
+questions New asks the disk (`ProjectPlanCheck.cpp`),
 asynchronous copy/cancel (`ProjectImportCheck.cpp`), checked local navigation (`ProjectFiles.cpp`), name
 rebinding and no implicit device work over real localhost TCP
 (`ProjectPresentationCheck.cpp`), and the integrated window (`ProjectWorkflow.cpp`).

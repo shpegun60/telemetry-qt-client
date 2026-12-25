@@ -57,7 +57,8 @@ stays open and says which reads were lost.
 
 `telemetry-project-state-checks` uses Qt Core alone. It checks the `.tproj` in
 its folder: create, open by the file or the folder, the lock and its two
-sentences, two files in a folder, New's refusals in the designer's words, rename
+sentences, two files in a folder (either is opened by its file, the folder alone is refused
+with the way on, one window at a time works in it), New's refusals in the designer's words, rename
 in place, a save that finds the file gone, a file opened without its folder,
 links refused at every boundary, and a project deeper than MAX_PATH whose lock
 (past 260 characters too) is released on close, so the same process opens it
@@ -75,7 +76,8 @@ project in the same process and requires every recording file byte for byte,
 then reads it again through `RecordedTraces`.
 
 In the window, `--project-check` drives New project with typed keys (the
-preview and every refusal), Project settings' rename, the hidden project file,
+preview and every refusal, Enter with the last letter, a disk that is slow to answer),
+Project settings' rename, the hidden project file,
 the conversion question (Cancel, then Convert and open, and the Log's line), a
 file opened without its folder, Recent projects (a file gone and Project not
 found, Remove, × by a click and by Enter, a row that opens), Close project and its released lock, the
@@ -84,6 +86,12 @@ saving, and the connection the project keeps (made to the emulated device,
 selected again on open, never connected), and Save project as: its proposal and
 preview, the copy opened, Cancel with nothing left, and from Project file
 missing. The recent list is a temporary file.
+
+`telemetry-project-plan-checks` holds what New project and Save project as ask the disk
+(`ProjectPlan`), with a stand-in for a slow one: a name or a location no disk is needed for is
+answered at once; twelve letters typed ask it once, when the typing rests, in another thread;
+Create asks at once; an answer to words typed over is dropped; and while a location does not
+answer, the next question waits for it or for a second.
 
 `telemetry-recent-projects-checks` holds the list of recent projects. Two windows, the other
 one this program started again: of projects opened in both none is lost, the newest use is
@@ -94,8 +102,10 @@ often the lists are shown, never in the window's thread, and the program ends wi
 
 `telemetry-project-copy-checks` copies a project with a real recording: every
 file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
-holding the state; recordings left out with their `recordingView`; a folder that
-exists refused; Cancel at once and in the middle of a 96 MiB file removing every
+holding the state; recordings left out with their `recordingView`; every file with the time it
+was written, so the newest kept Modbus map is the same one; every file flushed once it is whole, a
+large one in parts, before the `.tproj` is there, and a disk that refuses then stopping the
+copy with nothing left (a stand-in for the flush); a folder that exists refused; Cancel at once and in the middle of a 96 MiB file removing every
 file and folder it made (folders above the new one included); a file another
 program holds open stopping the copy in the designer's words with nothing left;
 and a deep target whose recording and project lock pass MAX_PATH, opened again
@@ -112,15 +122,26 @@ does not show the earlier project's rows; after Start asked for a project and no
 was opened - missing, refused, broken, declined or cancelled - the next project
 opens as it was saved and nothing polls; limits, formats, columns, sort, tree, folds,
 interval and curves of a project go into no project made after it or from it, and
-come back with it (the folds apart); Save project as leaves the original's Trend view; a saved layout without a newer panel is kept and the panel stays
-closed; device names Windows refuses are kept under a name it accepts; and a
+come back with it, the folds too, but for the branch of a value chosen just now; the arrangement
+chosen in a project is the one it opens with from the menu, one kept as before Client 1.0 too;
+each document comes back as Decoded, Table, Text or Hex, as it was saved; without a project the
+question at closing names the window's layout; Save project as leaves the original's Trend view; a saved layout without a newer panel is kept and the panel stays
+closed; in a copy the newest kept Modbus map is the same device's; a kept map another program
+holds is not deleted, and one that can't be kept is said in the Log once for a connection; a file
+opened for another program whose tab is closed while it is read is not handed over by a later Open
+(the system's handler is a stand-in); device names Windows refuses are kept under a name it accepts; and a
 project file that cannot be written asks "Close without saving" instead of only
 refusing the close. `--close-during-write-check` starts a write to the device and
 closes the window: it asks, its default is to wait, and the window closes only when
 the file is written and read back the same. A write that stops part way, ends with a
 question, was not checked or was cancelled before its turn leaves it open with that on
-the screen. `--project-presentation-check` also holds the same contract
-for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits), and that a
+the screen. `--close-during-call-check` closes the window while the rich model has not answered
+a Service that takes 2.5 s, a Batch with it, or a Command: the window waits, asks when the answer takes longer
+than a moment (`--screenshot` captures the question), stays open when it is lost, and closes by
+itself without a question when a Command is answered at once. `--project-presentation-check` also holds the same contract
+for `ProjectPresentation` alone (`unrestored`, also for a project opened again, offline adopt and offline
+edits), that a branch folded in the saved tree is folded when its rows are put back, with a device and without,
+that rows a busy device could not take are put on it when it is free and what is edited then is saved, and that a
 view costs itself alone: 32,768 number formats are restored, one more or any invalid view
 is left out and said in one line, with the rows and the documents restored.
 

@@ -398,10 +398,13 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | A device on a serial port, on ports inside the check at a real line's pace: settings and refusals, the port taken, absent, silent or pulled out, the form, a whole session, a slow link; on Linux the computer's own port code over a pseudo-terminal | `telemetry-serial-checks [method] [link] [form] [session] [pushes] [slow] [pty]` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |
 | The project file in its folder, New's refusals, rename, one writer; conversion of earlier projects; Save as (exclusions, Cancel, a failed read, a deep target); asynchronous import and cancellation | `telemetry-project-state-checks`, `telemetry-project-migration-checks`, `telemetry-project-copy-checks`, `telemetry-project-import-checks` |
+| Recent projects: one list for two windows, a file another program holds, a drive that does not answer | `telemetry-recent-projects-checks` |
+| Where a new project goes: the disk asked once the typing rests, never in the window's thread | `telemetry-project-plan-checks` |
 | Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-watch-recording-checks`, `telemetry-recorded-traces-checks`, and telemetry-ux's `tests/recording` |
 | Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | Closing the window while another program holds the recording's file: said with the time, waited for, Close now, or the loss said first | `telemetry-qt-client-checks --close-while-saving-check wait`, `now` and `lost` |
+| Closing the window while the device has not answered a Command, a Service or a Batch: waited for, asked about, open when the answer is lost | `telemetry-qt-client-checks --close-during-call-check` |
 | New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
 | A project open in another window, given at start: refused in its own small window, no main window | `telemetry-qt-client-checks --project-start-check` |
 | Recent projects (a file gone, Remove), Close project, the Start card's projects, Project file missing and Close without saving, the remembered connection, Save project as (the copy opened, Cancel, from Project file missing) | `telemetry-qt-client-checks --project-check` |
