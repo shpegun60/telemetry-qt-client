@@ -67,10 +67,13 @@ Pane {
         recording: true
         writing: content.history.writing
         runName: content.history.run.name !== undefined ? content.history.run.name : ""
-        emptyText: content.history.allRuns ? qsTr("Choose + Value to plot a value across every run.")
+        // Why the recording can't be read stands over the graph (message), or here where there is none.
+        emptyText: content.history.problem.length > 0 ? content.history.problem
+                 : content.history.allRuns ? qsTr("Choose + Value to plot a value across every run.")
                                            : qsTr("Choose + Value to plot a value recorded in this run.")
         emptyHint: ""
-        waitingText: content.history.loading ? qsTr("Reading the recording…")
+        waitingText: content.history.problem.length > 0 ? content.history.problem
+                   : content.history.loading ? qsTr("Reading the recording…")
                    : content.history.allRuns ? qsTr("No readings of these values in any run.")
                    : qsTr("No readings of these values in this run.")
         message: content.history.problem.length > 0 ? content.history.problem

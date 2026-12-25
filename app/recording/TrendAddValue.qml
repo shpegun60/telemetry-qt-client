@@ -283,8 +283,10 @@ Button {
                 visible: add.stage !== 1 && list.count === 0
                 Layout.fillWidth: true
                 leftPadding: Type.tight
-                text: add.stage === 2 && add.history.busy && filter.text.length === 0
-                      ? qsTr("Reading the values of that run…") : qsTr("No recorded value matches.")
+                textFormat: Text.PlainText
+                text: add.stage === 2 && filter.text.length === 0 && add.history.busy ? qsTr("Reading the values of that run…")
+                    : add.stage === 2 && filter.text.length === 0 && add.history.problem.length > 0 ? add.history.problem
+                    : qsTr("No recorded value matches.")
                 color: Theme.textSecondary
                 wrapMode: Text.Wrap
             }
