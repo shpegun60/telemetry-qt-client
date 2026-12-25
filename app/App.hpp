@@ -198,8 +198,8 @@ public:
     // Writes the connected device's descriptor under the project at
     // projectRoot, in the copy named deviceName, and its Modbus map when the
     // connection has read it (an old copy removed when the device publishes
-    // none; left alone while the map is being read or cannot be). Empty when
-    // kept; otherwise why not.
+    // none; left alone while the map is being read or cannot be). An old copy
+    // that cannot be read is never removed. Empty when kept; otherwise why not.
     Q_INVOKABLE QString keep(const QString& projectRoot, const QString& deviceName);
     // Points map at the newest kept map under the project at projectRoot;
     // none, or no project, leaves it empty.

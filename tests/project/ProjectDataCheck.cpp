@@ -15,6 +15,8 @@
 #include <Telemetry/UX/FileContent.hpp>
 #include <kddockwidgets/core/DockWidget.h>
 #include <QtCore/QCoreApplication>
+#include <QtCore/QCryptographicHash>
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
@@ -22,7 +24,11 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QSettings>
 #include <QtCore/QThread>
+#include <QtCore/QUrl>
+#include <QtGui/QDesktopServices>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
@@ -30,6 +36,20 @@
 #include <QtTest/QTest>
 #include <cstdio>
 #include <functional>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+// The system's place for a file handed to another program: nothing is started by a check.
+class AnotherProgram final : public QObject {
+    Q_OBJECT
+public:
+    AnotherProgram() { QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "open"); }
+    ~AnotherProgram() override { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); }
+    QStringList opened;
+public Q_SLOTS:
+    void open(const QUrl& url) { opened << url.toLocalFile(); }
+};
 
 namespace {
 namespace ux = telemetry::ux;
@@ -254,6 +274,18 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
             "opening Alpha offline does not show the row of the project before it under Alpha's waiting values");
     REQUIRE(closeProject().toBool() && await([&] { return !app.project().active(); }), "Alpha closes");
 
+    // The window's layout alone could not be written: no project is named as what was not saved.
+    const auto refusedClose = [&] {
+        auto* dialog = root->findChild<QObject*>(QStringLiteral("closeWithoutSavingDialog"));
+        expression(root, QStringLiteral("writeFailed('Could not save the Measure layout.', true)"));
+        const auto title = dialog ? dialog->property("title").toString() : QString();
+        if (dialog) QMetaObject::invokeMethod(dialog, "reject");
+        settle();
+        return title;
+    };
+    check(!app.project().active() && refusedClose() == QStringLiteral("The window's layout could not be saved"),
+          "without a project the question at closing names the window's layout");
+
     // Fields chosen with no project open win over the saved Watchlist of the project then picked.
     REQUIRE(connect() && provider.watchCount() == 0 && addRows({QStringLiteral("Counter")}) && provider.watchCount() == 1,
             "one value is chosen with no project open");
@@ -418,21 +450,16 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
               saved("Plain").value("intervalMs") == 1000, "it neither shows nor saves the closed project's view");
     REQUIRE(opens("Dressed") && await([&] { return provider.watchCount() == 2; }) && call(root, "saveProject").toBool(),
             "Dressed is opened again, from it");
-    // But for the folds: a branch opens when values are put under it, a saved Watchlist's too.
-    const auto unfolded = [](QJsonObject state) {
-        auto watch = state.value("watchlist").toObject();
-        auto view = watch.value("view").toObject();
-        view.remove("folded");
-        watch["view"] = view;
-        return QJsonObject{{"watchlist", watch}, {"livePlot", state.value("livePlot")}};
+    const auto shownIn = [](const QJsonObject& state) {
+        return QJsonObject{{"watchlist", state.value("watchlist")}, {"livePlot", state.value("livePlot")}};
     };
     const auto asSaved = [&] {
-        const auto was = unfolded(dressed), is = unfolded(stateOf(file("Dressed")));
+        const auto was = shownIn(dressed), is = shownIn(stateOf(file("Dressed")));
         if (was != is) std::printf("was %s\nis  %s\n", QJsonDocument(was).toJson(QJsonDocument::Compact).constData(),
                                    QJsonDocument(is).toJson(QJsonDocument::Compact).constData());
         return was == is;
     };
-    check(asSaved(), "an existing project has its own view and curve again");
+    check(asSaved(), "an existing project has its own view, its folds too, and its curve again");
     REQUIRE(makes("Plain too") && call(root, "saveProject").toBool(), "a project is made while Dressed is open");
     check(plain() && provider.watchCount() == 0 && saved("Plain too").value("fields").toArray().isEmpty() &&
               !app.workspaceHistory().canUndo(), "it starts clean: no value, view or curve of Dressed, and nothing to undo");
@@ -451,7 +478,59 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     check(limits.size() == 2 && provider.watchLimits() == limits && provider.watchFormat() == QStringLiteral("hex") &&
               rows->property("columns").toStringList() == QStringList{QStringLiteral("minimum")} && rows->property("tree").toBool(),
           "Dressed keeps its limits and its view, and the chosen value its limits");
+    check(rows->property("folded").toStringList().isEmpty(), "but the branch of the chosen value is open: it was chosen just now");
     REQUIRE(closes() && plain(), "it closes");
+
+    // The arrangement chosen in a project is the one it opens with, from the menu as from the command line.
+    auto& arrangements = app.workspaceState();
+    const auto files = QStringLiteral("files");
+    REQUIRE(makes("Arranged") && arrangements.switchTo(files) && call(root, "saveProject").toBool() && closes() &&
+            arrangements.currentKey() != files, "a project is saved in the Files arrangement and closed");
+    REQUIRE(opens("Arranged"), "it is opened from the menu");
+    check(arrangements.currentKey() == files, "in the Files arrangement");
+    REQUIRE(closes(), "and closed");
+    {
+        // As it was kept before Client 1.0, under a name made of the layout file's path.
+        const auto state = dir("Arranged") + QStringLiteral("/.telemetry/");
+        const auto layoutPath = QDir::cleanPath(QFileInfo(QFileInfo(state).canonicalFilePath() + QStringLiteral("/layout.json")).absoluteFilePath());
+        QSettings own(state + QStringLiteral("ui.ini"), QSettings::IniFormat);
+        own.remove(QStringLiteral("workspace/perspective"));
+        own.setValue(QStringLiteral("workspace/perspective/") +
+                         QString::fromLatin1(QCryptographicHash::hash(layoutPath.toUtf8(), QCryptographicHash::Sha256).toHex()), files);
+        own.sync();
+        REQUIRE(own.status() == QSettings::NoError, "its arrangement is kept as before Client 1.0");
+    }
+    REQUIRE(opens("Arranged"), "opened from the menu again");
+    std::printf("the arrangement is %s\n", qPrintable(arrangements.currentKey()));
+    check(arrangements.currentKey() == files, "it is the Files arrangement still");
+    REQUIRE(call(root, "saveProject").toBool() && closes(), "it is saved and closed");
+
+    // Each document is shown again as it was saved: decoded, table, text or hex.
+    REQUIRE(makes("Views"), "a project for documents");
+    const auto document = [&](const char* name) { return app.project().filePath(QStringLiteral("files/") + QString::fromLatin1(name)); };
+    const auto view = [&](const char* name) {
+        return expression(root, QStringLiteral("viewerPages.itemAt(openFiles.rowOf('%1'))").arg(document(name))).value<QObject*>();
+    };
+    const auto loaded = [&](const char* name) {
+        return await([&] { auto* content = app.openFiles().contentFor(document(name)); return content && content->loaded(); });
+    };
+    bool allOpen = true;
+    for (const auto* name : {"notes.txt", "table.csv", "plain.txt"})
+        allOpen = allOpen && put(document(name), "a,b\n1,2\n3,4\n") && call(root, "openLocalFile", document(name)).toInt() >= 0 && loaded(name);
+    REQUIRE(allOpen && view("notes.txt")->setProperty("mode", QStringLiteral("hex")) &&
+            view("table.csv")->setProperty("mode", QStringLiteral("text")) && call(root, "saveProject").toBool(),
+            "a text is shown as Hex, a table as Text, a third as it came");
+    const auto openSaved = stateOf(file("Views")).value("openFiles").toArray();
+    REQUIRE(openSaved.size() == 3 && openSaved.at(0).toObject().value("viewMode") == QStringLiteral("hex") && closes() && opens("Views") &&
+            loaded("notes.txt") && loaded("table.csv") && loaded("plain.txt"), "saved so, closed and opened again");
+    settle();
+    std::printf("shown as [%s], [%s], [%s]\n", qPrintable(view("notes.txt")->property("shownMode").toString()),
+                qPrintable(view("table.csv")->property("shownMode").toString()), qPrintable(view("plain.txt")->property("shownMode").toString()));
+    check(view("notes.txt")->property("shownMode") == QStringLiteral("hex") &&
+              view("table.csv")->property("shownMode") == QStringLiteral("text") && view("plain.txt")->property("mode").toString().isEmpty(),
+          "each is shown as it was saved");
+    check(call(root, "saveProject").toBool() && stateOf(file("Views")).value("openFiles").toArray() == openSaved, "and is saved so again");
+    REQUIRE(closes(), "the project closes");
 
     // Save project as keeps the original project's Trend view.
     REQUIRE(connect() && call(root, "activateProject", file("Rec"), true).toBool() && waitProject(), "Rec is made with the device connected");
@@ -469,6 +548,26 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     REQUIRE(call(root, "saveProject").toBool() && !stateOf(file("Rec")).value("recordingView").toObject().isEmpty(),
             "the project's Trend view names the recording");
     const auto trend = stateOf(file("Rec")).value("recordingView").toObject();
+    const auto reconnects = [&] { return disconnect() && connect() && await([&] {
+        return connection.modbusMapState() == telemetry::integration::qt::ConnectionSession::ModbusMapState::Known; }); };
+    REQUIRE(reconnects(), "the device connects with the project open, which keeps its Modbus map");
+    // Another device's Modbus map kept a month ago: without a device the newest one is exported.
+    const auto models = [&] { return app.project().filePath(QStringLiteral(".telemetry/models")); };
+    const auto newest = [&] {
+        expression(root, QStringLiteral("deviceModelCopy.findLatest(project.rootPath)"));
+        return expression(root, QStringLiteral("deviceModelCopy.map.deviceName")).toString();
+    };
+    const auto mine = newest();
+    REQUIRE(!mine.isEmpty() && mine < QStringLiteral("Zeta"), "the connected device's Modbus map is kept in the project");
+    const auto keptMap = [&](const QString& device) { return models() + QLatin1Char('/') + device + QStringLiteral("/telemetry/modbus.bin"); };
+    {
+        const auto zeta = keptMap(QStringLiteral("Zeta"));
+        REQUIRE(QDir().mkpath(QFileInfo(zeta).absolutePath()) && QFile::copy(keptMap(mine), zeta), "and another device's");
+        QFile old(zeta);
+        REQUIRE(old.open(QIODevice::ReadWrite) &&
+                old.setFileTime(QDateTime::currentDateTime().addDays(-30), QFileDevice::FileModificationTime), "a month old");
+    }
+    REQUIRE(newest() == mine, "the newest is the connected device's");
     const auto copy = file("RecCopy");
     REQUIRE(call(root, "copyProject", copy, false).toBool() &&
             await([&] { return app.project().file().endsWith(QStringLiteral("RecCopy.tproj")) && !root->property("projectChanging").toBool(); }),
@@ -476,6 +575,85 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     settle(300);
     REQUIRE(stateOf(file("Rec")).value("recordingView").toObject() == trend,
             "the original project's Trend view is as it was, not emptied by the switch to the copy");
+    std::printf("the newest map in the copy is %s\n", qPrintable(newest()));
+    check(newest() == mine, "in the copy the newest Modbus map is the same device's");
+
+    // A kept map that another program holds is not lost, and one that is not kept is said in the Log, once.
+    const auto saidInLog = [&](const QString& words) { return int(app.eventLog().text().count(words)); };
+    const auto notKept = QStringLiteral("The device's Modbus map is not kept in the project: ");
+    REQUIRE(reconnects() && saidInLog(notKept) == 0, "a map that is kept needs no word");
+#ifdef Q_OS_WIN
+    {
+        const auto kept = keptMap(mine);
+        const auto hold = [&](DWORD share) {
+            return CreateFileW(reinterpret_cast<const wchar_t*>(QDir::toNativeSeparators(kept).utf16()), GENERIC_READ, share, nullptr,
+                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        };
+        // While the device's own map is not read there is nothing to put in the place of the kept one.
+        auto held = hold(FILE_SHARE_DELETE);
+        REQUIRE(held != INVALID_HANDLE_VALUE && !QFile(kept).open(QIODevice::ReadOnly), "the kept map can't be read now");
+        {
+            QObject context;
+            int looks = 0;
+            bool there = true;
+            QString why;
+            QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::stateChanged, &context, [&] {
+                if (looks || !connection.ready() ||
+                    connection.modbusMapState() != telemetry::integration::qt::ConnectionSession::ModbusMapState::Reading) return;
+                ++looks;
+                why = expression(root, QStringLiteral("deviceModelCopy.keep(project.rootPath, '%1')").arg(mine)).toString();
+                there = QFileInfo::exists(kept);
+            });
+            REQUIRE(reconnects() && looks == 1, "the device is connected again, and a copy asked for while its map is being read");
+            std::printf("the kept map is %s; said: %s\n", there ? "there" : "gone", qPrintable(why));
+            check(there && why.startsWith(QStringLiteral("the earlier copy can't be read and is left as it is: ") + QDir::toNativeSeparators(kept)),
+                  "the kept one is not deleted, and why it was not renewed is told");
+        }
+        CloseHandle(held);
+        REQUIRE(reconnects() && QFileInfo::exists(kept), "free again, the map is there");
+        app.eventLog().clear();
+        held = hold(0);
+        REQUIRE(held != INVALID_HANDLE_VALUE && reconnects(), "held against any change, and connected again");
+        settle();
+        check(saidInLog(notKept + QDir::toNativeSeparators(kept) + QStringLiteral(" cannot be written: ")) == 1, "the Log says that the map was not kept, and why");
+        CloseHandle(held);
+        const auto told = saidInLog(notKept);
+        REQUIRE(reconnects() && saidInLog(notKept) == told && QFileInfo::exists(kept), "free again, it is kept and nothing more is said");
+    }
+#endif
+    app.eventLog().clear();
+    const auto aside = models() + QStringLiteral(" aside");
+    REQUIRE(QFile::rename(models(), aside) && put(models(), "in the way") && reconnects(), "nothing can be kept there at all");
+    settle();
+    check(saidInLog(notKept) == 1, "that is said too, once for a connection");
+    const auto told = saidInLog(notKept);
+    REQUIRE(QFile::remove(models()) && QFile::rename(aside, models()) && reconnects() && saidInLog(notKept) == told, "it is kept again");
+
+    // Open with another program goes with its tab: a later Open is one in the Viewer.
+    {
+        AnotherProgram another;
+        const auto listed = [&] { return app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/data/capture.bin"))); };
+        const auto copy = app.fileTransfers().localPathFor(call(root, "deviceFolder").toString(), QStringLiteral("/data/capture.bin"));
+        const auto whole = [&] { return await([&] {
+            auto* content = app.openFiles().contentFor(copy);
+            return content && content->loaded() && app.fileTransfers().activeCount() == 0; }); };
+        const int tabs = app.openFiles().count();
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")),
+                                  Q_ARG(QVariant, QVariant()));
+        const int row = app.openFiles().rowOf(copy);
+        REQUIRE(row >= 0 && !app.openFiles().contentFor(copy)->loaded(), "a device file is being read, for another program");
+        call(root, "closeViewerTab", row);
+        REQUIRE(app.openFiles().count() == tabs && await([&] { return app.fileTransfers().activeCount() == 0; }), "its tab is closed meanwhile");
+        QMetaObject::invokeMethod(root, "openDeviceFile", Q_ARG(QVariant, QVariant(listed())));
+        REQUIRE(whole(), "the file is opened again, in the Viewer");
+        settle();
+        check(another.opened.isEmpty(), "and no other program is started");
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")),
+                                  Q_ARG(QVariant, QVariant()));
+        REQUIRE(await([&] { return another.opened.size() == 1; }) && whole() && QFileInfo(another.opened.first()) == QFileInfo(copy),
+                "asked for, it is handed to the other program, once");
+        call(root, "closeViewerTab", app.openFiles().rowOf(copy));
+    }
 
     // The project's copy of the device's model is kept under a name Windows accepts.
     for (const auto* device : {"COM3", "Pump.", "NUL", "Line\\x01Two"}) {
@@ -719,3 +897,5 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     return true;
 #undef REQUIRE
 }
+
+#include "ProjectDataCheck.moc"
