@@ -39,6 +39,10 @@ the folder only those: `pause-of-the-disk` (a second connection holds the file f
 while 2,048 values are polled at full speed; the polling goes on and every request is in
 the file afterwards), `full-watchlist` (8,192 values read and recorded, and sixty of them
 taken out one by one under polling, which begins a few sessions and not sixty), `quick-edits` (the Watchlist changed eleven times between two reads, thirty rounds),
+`quick-edits-with-plot` (changed while only a read of the Plot's own is under way, and again
+while one of the list is), `plot-reads-alone` and `plot-reads-on` (the Watchlist does not start,
+or ends, while the Plot reads on: the recording ends with the reason), `read-once-half` (a read
+once that stops part way is not *History saved*),
 `what-is-missing` (the sentence for each condition Start lacks), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
 really can't keep up, with a small queue and a short wait set by the check).

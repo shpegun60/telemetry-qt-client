@@ -5,16 +5,21 @@
 Recording and large lists.
 
 - **A short pause of the disk no longer stops a recording.** 1.2.0 ended it when 128 requests waited, a tenth of
-  a second at the highest rate, or when another program held the file for longer than a second. Now up to 32 MiB
+  a second at the highest rate, or when another program held the file for a second. Now up to 32 MiB
   wait: 24 s of 2,048 values read as fast as the device answers, a quarter of an hour of 1,024 values read once a
-  second. A file that another program holds locked is waited for 30 s: the
-  status line says so and until when, and closing the window meanwhile asks whether to wait or to *Close now*. What waited is written several times
-  faster than before, so the recording catches up while the polling goes on. A disk that is slower than the reads still
-  ends the recording, with the same words and the time of the last read that is saved.
+  second. What waited is written several times faster than before, so the recording catches up while the polling goes
+  on. A disk that is slower than the reads still ends the recording, with the same words and the time of the last read
+  that is saved.
+- **A file that another program holds is waited for 30 s.** The status line says so and until when, and closing the
+  window meanwhile asks whether to wait or to *Close now*.
 - **A recording takes the whole Watchlist**, 8,192 values, with long paths too. It took 3,640, and 1,820 with paths
   of 200 characters.
 - **Editing the Watchlist quickly while it is polled no longer ends the recording.** More than 8 changes between two
   reads did: *A completed Watch request could not be assigned to this recording.*
+- **A recording says that it ended while the Plot goes on.** The Plot reads the values it draws that are not in the
+  Watchlist by itself. When the Watchlist could not be read, at the start or later, those reads kept *Recording* on
+  the screen for good, and nothing was saved. The recording ends now, with the reason, and the Plot's reading with it.
+- **Read once that stops part way says so.** It ended as *History saved*, whole or not.
 - **A project may hold a full Watchlist.** Its file is written without line breaks and indents and may be 8 MiB; at
   1 MiB, some 6,000 to 7,700 rows, every save failed. A project of 1.2.0 opens as it did. **A project whose file is
   larger than 1 MiB can't be opened in Client 1.2.0. It answers "a regular project file of at most 1 MiB is required"**;
@@ -29,8 +34,8 @@ Recording and large lists.
 A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0 opens a recording made by 1.2.1 as well, and
 records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says
 *Only the newest 4,096 recorded series are listed*: of a run with more it offers neither the others nor the
-older runs. They stay in the file. The Trend of 1.2.1 lists 8,192 in the same way, so after a run of a full Watchlist
-it offers that run alone.
+older runs. They stay in the file. The Trend of 1.2.1 lists 8,192 in the same way: of recordings of a full Watchlist
+it offers the newest run, from the last change of the list on.
 
 ## 1.2.0 (December 2026)
 

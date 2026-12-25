@@ -173,7 +173,9 @@ Accepted is distinct from committed. Transactions contain at most 1,024 frames a
 commit as soon as nothing waits. WAL and `synchronous=FULL` are checked. Stop is requested
 after accepted device work has drained, then acknowledges the final commit.
 Destruction joins the storage worker; an OS-blocked filesystem is not a bounded
-shutdown guarantee. A run that ended by itself is reported with the UTC time of
+shutdown guarantee. A run ends by itself when the Watchlist is no longer read - the values the Plot reads
+of its own are not recorded and do not count - and when a read once stopped before
+every value was asked for. A run that ended by itself is reported with the UTC time of
 its last committed read (`Progress::lastCommitted`), after the final commit and
 not at the stop. Nothing is ever removed automatically: the user removes a
 recording by file, or all of a project's with Clear recordings (below).
@@ -251,7 +253,8 @@ ordered observations and reporting partial data when the cap is reached.
 
 The reader bounds one result to 4,096 points, 1,024 buckets and 1,000,000 decoded
 matching rows. Catalogue results have at most 8,192 series, one session of a full Watchlist,
-the newest session first: after one of that size the Trend offers no older run. Truncation and errors
+the newest session first: after one of that size the Trend offers no older run, nor
+the same run before the list last changed. Truncation and errors
 are explicit. These are result/decoding bounds, not a constant-time guarantee
 for SQLite's internal scans or a slow filesystem. The window asks for at most
 2,048 historical points and adds at most one visual break per point.

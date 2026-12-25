@@ -278,9 +278,9 @@ void WatchRecording::follow()
     if (!watched || watched->membership() == listed_) return;
     // A read under way now was sent for the list as it was until now, unless the one known
     // before has not come back yet. That list and the new one are all that is still read.
-    if (answered_ || !provider_->watchPending()) asked_ = 0;
+    if (answered_ || !provider_->watchlistPending()) asked_ = 0;
     answered_ = false;
-    if (!asked_ && provider_->watchPending()) asked_ = listed_;
+    if (!asked_ && provider_->watchlistPending()) asked_ = listed_;
     listed_ = watched->membership();
     listedNs_ = ux::WatchTimestamp::now().monotonicNs;
     for (auto list = pending_.begin(); list != pending_.end();)
@@ -293,6 +293,8 @@ void WatchRecording::follow()
         halt(why, End::ByItself);
         return;
     }
+    // Nor does one of which this device has nothing.
+    if (described->fields.isEmpty()) return;
     // Told now, before a read of the new list that no session can take.
     auto next = sessionNow(sessionKey_ + 1);
     next.reason = QStringLiteral("watchlist");
@@ -408,7 +410,8 @@ void WatchRecording::ready()
     if (polling_) provider_->startWatch();
     else provider_->refreshWatch();
     if (!alive) return;
-    const bool accepted = current() && provider_ && (provider_->watchActive() || provider_->watchPending());
+    // Of the Watchlist: what the Plot reads itself beside it is not recorded.
+    const bool accepted = current() && provider_ && (provider_->watchlistActive() || provider_->watchlistPending());
     if (!accepted) {
         // The provider's words name what to change, when there was a list to read.
         const auto why = provider_ && provider_->watchCount() ? provider_->watchStatus() : QString{};
@@ -559,13 +562,21 @@ void WatchRecording::update()
         // The store says why itself, in its progress.
         if (progress.state == RecordingStore::State::Failed && provider_ && provider_->watchActive()) halt({}, End::ByItself);
         if (!alive) return;
-        const bool pending = provider_ && (provider_->watchActive() || provider_->watchPending());
-        // Polling ends at Stop, which comes through halt(). Without it, it failed.
-        if (!pending && started_ && polling_ && !stopping_ && !terminal(progress.state)) {
+        // Polling ends at Stop, which comes through halt(). Without it, it failed. A read once ends
+        // by itself, but its one cycle is counted only when every value was asked for.
+        const bool reading = provider_ && (provider_->watchlistActive() || provider_->watchlistPending());
+        if (!reading && started_ && !stopping_ && !terminal(progress.state)) {
             const auto why = provider_ ? provider_->watchStatus() : QString{};
-            halt(why.isEmpty() ? tr("Polling ended.") : tr("Polling ended: %1").arg(why), End::ByItself);
+            if (polling_)
+                halt(why.isEmpty() ? tr("Polling ended.") : tr("Polling ended: %1").arg(why), End::ByItself);
+            else if (provider_ && provider_->watchCount() && !provider_->watchPace().value(QStringLiteral("cycles")).toInt())
+                halt(why.isEmpty() ? tr("The Watchlist was not read to its end.")
+                                   : tr("The Watchlist was not read to its end: %1").arg(why), End::ByItself);
             if (!alive) return;
         }
+        // The run is over when nothing is read any more, the Plot's own values included: the next
+        // one begins with both.
+        const bool pending = provider_ && (provider_->watchActive() || provider_->watchPending());
         if (!pending && (started_ || stopping_)) {
             if (!terminal(progress.state)) store_.stop(stopReason_);
             else {

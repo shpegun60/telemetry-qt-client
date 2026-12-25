@@ -446,6 +446,36 @@ void quickEdits(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path IN('measure/Current','measure/Power')")).toInt() > 0);
 }
+// The Plot reads values of its own beside the Watchlist. The Watchlist changes while only such a
+// read is under way, and again while a read of the list between is: that read still has its list.
+void quickEditsWithPlot(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.Gain")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok") &&
+        f.provider->plotReadCount() == 1);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    const auto swap = [&](const char* name) {
+        if (f.provider->watchCount() == 3) f.provider->removeWatch(2);
+        CHECK(f.provider->addWatchBindings({pathOf("measure", name)}).value(QStringLiteral("added")).toInt() == 1);
+    };
+    constexpr int rounds = 20;
+    int round = 0;
+    const auto ended = [&] { return !f.recording->busy() || f.recording->interrupted(); };
+    for (; round < rounds && !ended(); ++round) {
+        CHECK(await([&] { return ended() || (!f.provider->watchlistPending() && f.provider->watchPending()); }));
+        swap(round % 2 ? "Power" : "Current");
+        CHECK(await([&] { return ended() || f.provider->watchlistPending(); }));
+        swap(round % 2 ? "Current" : "Power");
+    }
+    QTextStream(stdout) << "  the list changed beside a read of the Plot's: " << round << " of " << rounds << " rounds; "
+        << f.recording->status() << Qt::endl;
+    CHECK(round == rounds && f.provider->watchlistActive() && !f.recording->interrupted());
+    f.recording->stop();
+    endedAsAsked(f);
+    CHECK(f.recording->unrecorded() == QStringLiteral("0") && !f.recording->hasUnsavedTerminal());
+}
 void stopAccepted(const QString& root)
 {
     Fixture f(root);
@@ -753,6 +783,45 @@ void readingRefused(const QString& root)
     CHECK(f.recording->begin(true));
     endedByItself(f, "The Watchlist did not start reading: This device can't read several Fields at once");
 }
+// The Plot reads a value of its own, which this device can: that is not the Watchlist's reading,
+// and the recording is not kept "Recording" by it when the Watchlist does not start,
+void plotReadsAlone(const QString& root)
+{
+    Fixture f(root, false, false);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.Gain")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    CHECK(f.provider->plotReadCount() == 1 && f.recording->begin(true));
+    endedByItself(f, "The Watchlist did not start reading: This device can't read several Fields at once");
+    CHECK(!f.provider->watchActive());
+}
+// nor when it ends later, at a value it cannot read.
+void plotReadsOn(const QString& root)
+{
+    Fixture f(root, false, false, {});
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.provider->addWatchBindings({pathOf("device", "Config", "Gain")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.SamplePeriodMs")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    CHECK(f.provider->plotReadCount() == 1 && f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    endedByItself(f, "Polling ended: This device can't read several Fields at once");
+}
+// Read all now that stops part way: the first portion is read, the second cannot be. It does not
+// say that the history is saved, as if it were whole.
+void readOnceHalf(const QString& root)
+{
+    Fixture f(root, false, false, {});
+    CHECK(f.provider->addWatchBindings({pathOf("device", "Config", "Gain"), pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 2);
+    CHECK(f.recording->begin(false));
+    endedByItself(f, "The Watchlist was not read to its end: This device can't read several Fields at once");
+    CHECK(f.recording->progress().committed == 1);
+    // One that is read whole says nothing, with a value the Plot reads beside it too.
+    f.provider->removeWatch(1);
+    f.once();
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.SamplePeriodMs")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    f.once();
+    CHECK(f.recording->status().startsWith(QStringLiteral("History saved")));
+}
 // Polling that ends without a Stop is not an end the user asked for.
 void pollingEnded(const QString& root)
 {
@@ -1017,6 +1086,7 @@ int main(int argc, char** argv)
         {"clear-while-recording", clearWhileRecording},
         {"pushed-recording", pushedRecording},
         {"quick-edits", quickEdits},
+        {"quick-edits-with-plot", quickEditsWithPlot},
         {"stop-accepted", stopAccepted},
         {"disconnect-accepted", disconnectAccepted},
         {"fatal-refusal", fatalRefusal},
@@ -1030,6 +1100,9 @@ int main(int argc, char** argv)
         {"not-started", notStarted},
         {"what-is-missing", whatIsMissing},
         {"reading-refused", readingRefused},
+        {"plot-reads-alone", plotReadsAlone},
+        {"plot-reads-on", plotReadsOn},
+        {"read-once-half", readOnceHalf},
         {"polling-ended", pollingEnded},
         {"next-project", nextProject},
         {"more-than-it-takes", moreThanARecordingTakes},
