@@ -85,6 +85,13 @@ selected again on open, never connected), and Save project as: its proposal and
 preview, the copy opened, Cancel with nothing left, and from Project file
 missing. The recent list is a temporary file.
 
+`telemetry-recent-projects-checks` holds the list of recent projects. Two windows, the other
+one this program started again: of projects opened in both none is lost, the newest use is
+first, one removed or cleared in one is not brought back by the other, and a renamed one keeps
+its place. While another program holds the file nothing in it is lost, and the change is written
+with the next one or as the window closes. A drive that does not answer is asked once however
+often the lists are shown, never in the window's thread, and the program ends without its answer.
+
 `telemetry-project-copy-checks` copies a project with a real recording: every
 file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
 holding the state; recordings left out with their `recordingView`; a folder that

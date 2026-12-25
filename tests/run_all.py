@@ -198,6 +198,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-project-import-checks')]),
         run('Save project as: a whole copy, its exclusions, Cancel and a failed read leaving nothing, a deep target',
             [program(arguments.build, 'telemetry-project-copy-checks')]),
+        run('Recent projects: one list for two windows, a file another program holds, a drive that does not answer',
+            [program(arguments.build, 'telemetry-recent-projects-checks')]),
         run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
             [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',

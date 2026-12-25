@@ -80,8 +80,13 @@ open (three), and in "Open a project first" (five). A row shows the name, its
 folder and when it was last opened ("C:\…\bench-a · yesterday"); × takes it
 off the list. The list keeps only paths and times, in `recent-projects.ini` under
 the program's settings folder (`%LOCALAPPDATA%\Telemetry\Telemetry Client`), the one
-setting kept outside a project. Whether each file is still there is asked off
-the window's thread, since a disconnected drive may take long to answer; a file
+setting kept outside a project. Every window shares the list: a window reads it
+again before it writes a change, so what another one opened stays, the newest use
+first, and what another one removed stays removed. While another program holds the
+file it is left alone, and the change is written with the next one or as the window
+closes. Whether each project is still there is asked off
+the window's thread, since a disconnected drive may take long to answer. It is asked
+one question at a time, and the program's end does not wait for the answer. A file
 that is gone reads "Not found · C:\…" and, chosen, asks:
 
 > **Project not found**

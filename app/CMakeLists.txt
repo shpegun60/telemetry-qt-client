@@ -27,6 +27,7 @@ endif()
 
 set(client_app_sources
     App.cpp App.hpp
+    AskApart.hpp
     workspace/WorkspaceState.cpp workspace/WorkspaceState.hpp
     project/ProjectState.cpp project/ProjectState.hpp
     project/ProjectMigration.cpp project/ProjectMigration.hpp
