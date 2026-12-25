@@ -40,6 +40,9 @@ using RenameResult = telemetry::integration::qt::ConnectionSession::RenameResult
 static_assert(int(RenameResult::Renamed) == 0 && int(RenameResult::RenamedUntilRestart) == 1 &&
               int(RenameResult::RenamedNotKept) == 2 && int(RenameResult::NotRenamed) == 3 &&
               int(RenameResult::Unconfirmed) == 4);
+// Main.qml tells by these how a Command or a Service ended.
+using CallOutcome = telemetry::ux::states::Outcome;
+static_assert(int(CallOutcome::None) == 0 && int(CallOutcome::Done) == 1 && int(CallOutcome::Accepted) == 2);
 using Transfers = telemetry::ux::DeviceFileTransfers;
 static_assert(int(Transfers::State::Cancelled) == 3 && int(Transfers::State::Failed) == 4 &&
               int(Transfers::State::Writing) == 5 && int(Transfers::State::Written) == 6);

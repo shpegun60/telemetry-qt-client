@@ -77,6 +77,7 @@ set(client_module_qml
     connection/Format.js
     connection/StartCard.qml
     device/BatchDock.qml
+    device/CloseDuringCall.qml
     device/DetailsDock.qml
     device/EndpointDiscardDialog.qml
     device/RenameDevice.qml

@@ -228,6 +228,8 @@ def main() -> int:
             [checks, '--project-data-check']),
         run('Close during a write to the device: asked first, waits for the write to end, stays open when it was not written',
             [checks, '--close-during-write-check']),
+        run('Close during a Command, a Service or a Batch: waits for the answer, asks when it takes long, stays open when it is lost',
+            [checks, '--close-during-call-check']),
         run('Writes to the device that end with a question: one at a time, each about its own file, none dropped in silence',
             [checks, '--write-questions-check']),
         run('Perspectives: independent saved arrangements, failures and restart',

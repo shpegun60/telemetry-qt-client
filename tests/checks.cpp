@@ -3,6 +3,7 @@
 #include "App.hpp"
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
+#include "device/CloseDuringCall.hpp"
 #include "connection/Lifecycle.hpp"
 #include "connection/EmulatedInputs.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
@@ -1057,6 +1058,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("project-close-check"), QStringLiteral("Check actual native Close ordering and cancellation before docking teardown")});
     arguments.addOption({QStringLiteral("project-data-check"), QStringLiteral("Check that a project that was not restored keeps its file's state, Save as and Close project, the Watchlist offline, and a close that cannot write")});
     arguments.addOption({QStringLiteral("close-during-write-check"), QStringLiteral("Check that closing the window during a write to the device asks and waits")});
+    arguments.addOption({QStringLiteral("close-during-call-check"), QStringLiteral("Check that closing the window while the device has not answered a Command, a Service or a Batch waits, asks and stays open when the answer is lost")});
     arguments.addOption({QStringLiteral("write-questions-check"), QStringLiteral("Check that writes to the device that end with a question ask one at a time, each about its own file, and say when their connection or project is gone")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
     arguments.addOption({QStringLiteral("close-while-saving-check"), QStringLiteral("Check that closing the window while the recording's file is held says so and has a way out: 'wait' for the file, 'now', or 'lost', a file not given back"), QStringLiteral("wait|now|lost")});
@@ -1109,6 +1111,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-data-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-write-check"))) +
+                      int(arguments.isSet(QStringLiteral("close-during-call-check"))) +
                       int(arguments.isSet(QStringLiteral("write-questions-check"))) +
                       int(arguments.isSet(QStringLiteral("retired-panel-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
@@ -1191,6 +1194,7 @@ int main(int argc, char** argv)
     }
     if (arguments.isSet(QStringLiteral("project-close-check")) || arguments.isSet(QStringLiteral("project-data-check")) ||
         arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check")) ||
+        arguments.isSet(QStringLiteral("close-during-call-check")) ||
         arguments.isSet(QStringLiteral("close-while-saving-check"))) {
         options.layoutFile.clear();
         options.settingsFile.clear();
@@ -1213,7 +1217,8 @@ int main(int argc, char** argv)
         // These journeys deliberately close the native window. They capture the
         // workspace before Close; grabbing a released render surface afterwards
         // is not supported by the native scene graph.
-        if (arguments.isSet(QStringLiteral("recording-window-check")) || arguments.isSet(QStringLiteral("close-while-saving-check")))
+        if (arguments.isSet(QStringLiteral("recording-window-check")) || arguments.isSet(QStringLiteral("close-while-saving-check")) ||
+            arguments.isSet(QStringLiteral("close-during-call-check")))
             return QFileInfo::exists(path);
         if (window.grabWindow().save(path))
             return true;
@@ -1264,6 +1269,8 @@ int main(int argc, char** argv)
             return runProjectDataCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("close-during-write-check")))
             return runCloseDuringWriteCheck(app, window, temporary.path());
+        if (arguments.isSet(QStringLiteral("close-during-call-check")))
+            return runCloseDuringCallCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("write-questions-check")))
             return runWriteQuestionsCheck(app, window, temporary.path());
         if (perspectivesCheck)

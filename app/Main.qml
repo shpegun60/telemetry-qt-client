@@ -189,6 +189,15 @@ ApplicationWindow {
             Qt.callLater(window.close)
         }
     }
+    CloseDuringCall {
+        id: closeDuringCall
+        onStayRequested: window.closingAfterCall = false
+        onCloseNowRequested: {
+            window.closingAfterCall = false
+            window.callCutAccepted = true
+            Qt.callLater(window.close)
+        }
+    }
     ClearRecordings {
         id: clearRecordings
         recordings: projectRecordings
@@ -730,7 +739,47 @@ ApplicationWindow {
     // pending one only past its threshold and puts the outcome in its place.
     Connections {
         target: device
-        function onOperationOutcome(outcome) { eventLog.record(outcome) }
+        function onOperationOutcome(outcome) {
+            eventLog.record(outcome)
+            window.noteCall(outcome)
+        }
+    }
+    // The Command or Service sent last, {key, kind, path, result}, as the
+    // provider tells it at its start and at its end: 0 while it is under way,
+    // 1 done, 2 accepted, more when it was not done or nobody knows.
+    property var lastCall: ({})
+    function noteCall(outcome) {
+        if (outcome.result === 0 && (outcome.kind === "command" || outcome.kind === "service"))
+            lastCall = { key: outcome.key, kind: outcome.kind, path: outcome.path, result: 0 }
+        else if (outcome.key === lastCall.key)
+            lastCall = Object.assign({}, lastCall, { result: outcome.result })
+    }
+    // The device is executing a Command, running a Service, or doing a Batch
+    // that holds one. Closing the window then takes nothing back.
+    readonly property bool batchCalling: device.batch.pending
+        && (device.batch.kinds.commands > 0 || device.batch.kinds.services > 0)
+    readonly property bool calling: batchCalling || (device.details.busy && lastCall.result === 0)
+    // Its words come after its end, in the same turn.
+    onCallingChanged: if (!calling) Qt.callLater(window.callEnded)
+    // The window was asked to close meanwhile, and closes once the answer has
+    // come. Any other end leaves it open, with what happened on the screen.
+    property bool closingAfterCall: false
+    // The user chose to close now, without the answer.
+    property bool callCutAccepted: false
+    function callEnded() {
+        if (calling)
+            return
+        const batch = closeDuringCall.kind === "batch"
+        const done = batch ? !device.batch.attention : lastCall.result === 1 || lastCall.result === 2
+        lastCall = ({})
+        if (!closingAfterCall)
+            return
+        closingAfterCall = false
+        closeDuringCall.end()
+        if (done)
+            window.close()
+        else
+            window.showDock(batch ? batchDock : endpointDock)
     }
 
     function switchPerspective(key) {
@@ -2068,6 +2117,10 @@ ApplicationWindow {
             closeWhileSaving.open()
             return false
         }
+        if (closingAfterCall) {
+            closeDuringCall.open()
+            return false
+        }
         if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterCopy || closingAfterWrite) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
@@ -2086,6 +2139,14 @@ ApplicationWindow {
         window.recordingCutAccepted = false
         if (!cutApproved && window.writingToDevice()) {
             closeDuringWrite.open()
+            return false
+        }
+        // The answer to a Command is waited for, and asked about when it takes long.
+        const callCut = window.callCutAccepted
+        window.callCutAccepted = false
+        if (!callCut && window.calling) {
+            window.closingAfterCall = true
+            closeDuringCall.begin(window.batchCalling ? { kind: "batch", path: "" } : window.lastCall)
             return false
         }
         // A copy being saved stops first, and leaves nothing.

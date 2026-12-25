@@ -10,6 +10,7 @@ qt_add_executable(telemetry-qt-client-checks
     connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
+    device/CloseDuringCall.cpp device/CloseDuringCall.hpp
     files/WideValues.cpp files/WideValues.hpp
     files/FilesOnly.cpp files/FilesOnly.hpp
     files/EndpointRequests.cpp files/EndpointRequests.hpp
