@@ -722,7 +722,7 @@ App::App(const Options& options)
         zoom_.setStorage(settings);
         protocolTerms_.setStorage(settings);
         columns_.setStorage(settings);
-        (void)workspace_->setStorage(layout, settings);
+        (void)workspace_->setStorage(layout, settings, project_.active());
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
