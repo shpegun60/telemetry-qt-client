@@ -291,6 +291,18 @@ bool runProjectPresentationCheck(const QString& folder)
         REQUIRE(onlyTheView(withView(viewed, QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}}), "a tree that is no bool"),
                 "an invalid view costs the view only");
         REQUIRE(onlyTheView(withView(viewed, QStringLiteral("tree")), "a view that is no object"), "whatever stands in its place");
+        {
+            // The line warns of the next save. It stays over what writes nothing, and goes with that save.
+            REQUIRE(project.saveState(withView(viewed, QStringLiteral("tree"))) && state.restore(project.state()) &&
+                        !state.error().isEmpty(), "a project's file with a view that can't be used");
+            REQUIRE(project.rename(project.name()) && !state.error().isEmpty(), "what writes nothing leaves the line");
+            unsigned told = 0;
+            const auto heard = QObject::connect(&state, &ProjectPresentation::changed, &callbacks, [&] { ++told; });
+            const bool saved = project.saveState(state.capture());
+            QObject::disconnect(heard);
+            std::printf("  after the save the line %s, told %u times\n", state.error().isEmpty() ? "is gone" : "STILL STANDS", told);
+            REQUIRE(saved && state.error().isEmpty() && told == 1, "the view written over, its line goes");
+        }
         REQUIRE(state.restore(viewed), "the view is back");
         // The number formats travel with the view: the Watchlist's, and the
         // rows' own by path.

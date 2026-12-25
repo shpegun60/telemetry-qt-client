@@ -158,7 +158,15 @@ void ProjectPresentation::projectChanged()
     // By its generation, not its folder: another file of the same folder is another
     // project, and so is this one opened again, until it is restored.
     const auto project = project_ ? project_->generation() : 0;
-    if (projectGeneration_ == project) return;
+    if (projectGeneration_ == project) {
+        // Saved: the file no longer holds the view that can't be used, and the line that warned of that save goes.
+        if (viewProblem_.isEmpty() || !project_) return;
+        const auto watch = project_->state().value(QStringLiteral("watchlist")).toMap();
+        if (watch.contains(viewKey) && !validView(watch.value(viewKey))) return;
+        viewProblem_.clear();
+        Q_EMIT changed();
+        return;
+    }
     ++generation_;
     restoreQueued_ = false;
     projectGeneration_ = project;
