@@ -87,9 +87,10 @@ bool runProjectPresentationCheck(const QString& folder)
 {
     using telemetry_client::ProjectState;
     using telemetry_client::ProjectPresentation;
-    unsigned checks = 0;
+    unsigned checks = 0, failures = 0;
     const auto check = [&](bool ok, const char* message) {
         ++checks;
+        failures += ok ? 0 : 1;
         std::printf("Project presentation %s %u: %s\n", ok ? "PASS" : "FAIL", checks, message);
         std::fflush(stdout);
         return ok;
@@ -499,6 +500,72 @@ bool runProjectPresentationCheck(const QString& folder)
             "a later change of the Watchlist does not become the project's saved one");
     REQUIRE(state.restore(first) && !state.capture().contains(QStringLiteral("unrestored")) && held(state.capture()) == held(first),
             "a restore that succeeds puts the project's state back in the window, and it is saved from then on");
+    // The same project opened again is as any other until it is restored: what the window held of
+    // it before is not written over a file that could not be used.
+    REQUIRE(project.saveState(state.capture()) && project.open(project.file()) && !state.restore(newer), "opened again, and refused");
+    check(state.capture().value(QStringLiteral("unrestored")).toBool(), "a project opened again offers nothing to save until it is restored");
+    REQUIRE(state.restore(first), "it is restored");
+    // A branch folded when the project was saved is folded when it opens, with its rows under it.
+    {
+        auto* rows = provider->watchRows();
+        const auto folded = [&] { return rows->property("folded").toStringList(); };
+        const QStringList folds{QStringLiteral("measure")};
+        REQUIRE(rows->setProperty("tree", true) && rows->setProperty("folded", folds) && provider->watchCount() == 4,
+                "the branch of two watched values is folded");
+        const auto saved = state.capture();
+        REQUIRE(state.restore(first) && folded().isEmpty() && state.restore(saved), "saved so, and opened again");
+        std::printf("folded after opening: [%s]\n", qPrintable(folded().join(QStringLiteral(", "))));
+        check(folded() == folds && provider->watchCount() == 4 && rows->property("tree").toBool(), "the branch is still folded");
+        check(state.capture() == saved, "and is saved so again");
+        // Without a device: the rows come at its admission, and find the branch as it is.
+        session.disconnect();
+        REQUIRE(await([&] { return !session.ready(); }) && state.restore(first) && state.restore(saved) && folded() == folds,
+                "opened without a device");
+        REQUIRE(session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
+                await([&] { return session.ready() && !provider->busy() && provider->watchCount() == 4 && state.waiting().isEmpty(); }),
+                "the device returns and takes its rows");
+        settle();
+        check(folded() == folds, "the branch is folded then too");
+        // Values the user has just chosen are shown, however the project folds its own.
+        REQUIRE(state.restore(saved, true) && folded().isEmpty() && provider->watchCount() == 4, "values just chosen open their branch");
+        REQUIRE(state.restore(first), "the first state again");
+    }
+    // The device is busy by the time the rows are to be put on it: a document that was opened
+    // just before began a read. They are put there when it ends, and what is changed then is
+    // saved, and is not replaced later.
+    {
+        while (files.count() > 0) files.close(files.count() - 1);
+        QFile document(project.filePath(QStringLiteral("files/notes.txt")));
+        REQUIRE(document.open(QIODevice::WriteOnly) && document.write("notes") == 5, "the project has its document");
+        document.close();
+        quiet();
+        QObject meddler;
+        bool begun = false;
+        QObject::connect(&files, &QAbstractItemModel::rowsInserted, &meddler, [&] {
+            begun = begun || (provider->selectEndpoint(endpoint(*provider, "measure", "Counter")) && provider->refresh());
+        });
+        provider->clearWatch();
+        const bool restored = state.restore(first);
+        std::printf("read begun %d, busy %d, %d documents\n", int(begun), int(provider->busy()), files.count());
+        REQUIRE(begun && provider->busy(), "a read is under way as the saved rows are to be put back");
+        REQUIRE(await([&] { return !provider->busy(); }), "it ends");
+        settle();
+        std::printf("restored %d, %d rows\n", int(restored), provider->watchCount());
+        check(restored && provider->watchCount() == 4, "the saved rows are there");
+        if (provider->watchCount() == 0) provider->addWatchBindings(held(first));
+        while (provider->watchCount() > 1) provider->removeWatchRows({0});
+        settle();
+        const auto kept = held(state.capture());
+        std::printf("one row left, %lld saved\n", static_cast<long long>(kept.size()));
+        REQUIRE(provider->watchCount() == 1, "all rows but one are removed");
+        check(kept.size() == 1, "and from what the project saves");
+        session.disconnect();
+        REQUIRE(await([&] { return !session.ready(); }) && session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
+                await([&] { return session.ready() && !provider->busy(); }), "the device goes away and returns");
+        quiet();
+        check(provider->watchCount() == 1 && held(state.capture()) == kept, "the next admission does not bring them back");
+        REQUIRE(state.restore(first), "the first state again");
+    }
     // A New project made while disconnected keeps the Watchlist chosen before it.
     session.disconnect();
     REQUIRE(await([&] { return !session.ready(); }) && provider->watchCount() == 4, "the device goes away; the rows stay");
@@ -518,7 +585,8 @@ bool runProjectPresentationCheck(const QString& folder)
             "rows removed while disconnected are removed from what the project saves");
     session.disconnect();
     device.stop();
-    std::printf("Project presentation passed: %u checks; real TCP, names/settings/local files, no implicit polling or mutations\n", checks);
-    return true;
+    std::printf("Project presentation: %u checks, %u failed; real TCP, names/settings/local files, no implicit polling or mutations\n",
+                checks, failures);
+    return failures == 0;
 #undef REQUIRE
 }
