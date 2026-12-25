@@ -1,7 +1,7 @@
 // Project-root filtering over Qt's existing lazy, read-only filesystem model. MIT.
 #include "ProjectFilesModel.hpp"
-#include "recording/Recording.hpp"
 
+#include <Telemetry/Recording/LocalPath.hpp>
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <QtCore/QDir>
 #include <QtCore/QDateTime>
@@ -10,6 +10,8 @@
 
 namespace telemetry_client {
 namespace {
+using telemetry::recording::linkedComponent;
+
 #ifdef Q_OS_WIN
 constexpr auto pathCase = Qt::CaseInsensitive;
 #else
