@@ -23,7 +23,8 @@ KDDW.DockWidget {
             anchors.fill: parent
             reducedMotion: dock.host.reducedMotion
             visible: !connection.filesOnly
-            traces: device.plot.traces
+            // Its curves, "+ Value", and what a drag from the Device tree puts on it.
+            provider: device
         }
         Label {
             objectName: "filesOnlyPlotHint"

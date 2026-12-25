@@ -39,6 +39,9 @@ KDDW.DockWidget {
             reducedMotion: extra.host.reducedMotion
             visible: !connection.filesOnly
             traces: extra.plotTraces
+            // A drag from the Device tree joins the Watchlist and is drawn here: the
+            // provider's own drop would draw it on the first Plot.
+            watch: device.watch
         }
         Label {
             objectName: "filesOnlyPlotHint" + extra.number

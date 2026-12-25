@@ -1,0 +1,196 @@
+// Values dragged with the mouse onto the Plot: from the Device tree, one the
+// Watchlist reads and one it does not, and from the Watchlist, as a list and
+// as a tree. In the program's own window, where the docks lie under the
+// panels: the library's own checks have the panels alone.
+//
+// Drawn offscreen, where a drag has no system to carry it: that one begins is
+// seen on the row, and what it carries is then handed to the Plot as a window
+// gets it. The desktop's own mouse is not touched. MIT.
+#include "PlotDrops.hpp"
+#include "App.hpp"
+#include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/WatchTraces.hpp>
+#include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
+#include <QtCore/QThread>
+#include <QtCore/QMimeData>
+#include <QtGui/QDragEnterEvent>
+#include <QtQml/QJSValue>
+#include <QtQuick/QQuickItem>
+#include <QtQuick/QQuickWindow>
+#include <QtTest/QTest>
+#include <cstdio>
+#include <functional>
+
+namespace {
+void settle(int milliseconds = 60)
+{
+    QElapsedTimer time;
+    time.start();
+    while (time.elapsed() < milliseconds) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        QThread::msleep(1);
+    }
+}
+
+bool await(const std::function<bool()>& done, int milliseconds = 4000)
+{
+    QElapsedTimer time;
+    time.start();
+    while (!done() && time.elapsed() < milliseconds)
+        settle(5);
+    return done();
+}
+
+bool shown(const QQuickItem* item)
+{
+    for (auto* at = item; at; at = at->parentItem())
+        if (!at->isVisible())
+            return false;
+    return item && item->width() > 0 && item->height() > 0;
+}
+
+QQuickItem* onShow(QQuickItem* from, const std::function<bool(QQuickItem*)>& wanted)
+{
+    if (wanted(from) && shown(from))
+        return from;
+    for (auto* child : from->childItems())
+        if (auto* found = onShow(child, wanted))
+            return found;
+    return nullptr;
+}
+
+QQuickItem* named(QQuickItem* from, const QString& name)
+{
+    return from ? onShow(from, [&](QQuickItem* item) { return item->objectName() == name; }) : nullptr;
+}
+
+QPoint centre(const QQuickItem* item, qreal x)
+{
+    return item->mapToScene(QPointF(x, item->height() / 2)).toPoint();
+}
+
+// Presses the row, moves past the threshold and releases. Gives what the drag
+// that began carries; nothing when none began.
+QVariantMap lifted(QQuickWindow& window, QQuickItem* row)
+{
+    const auto from = row->mapToScene(QPointF(row->width() / 4, row->height() / 2)).toPoint();
+    QVariantMap carried;
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, from);
+    for (int step = 1; step <= 10; ++step) {
+        QTest::mouseMove(&window, from + QPoint(step * 5, -step * 5));
+        settle(10);
+        const auto of = [&](const char* type) -> QObject* {
+            for (auto* child : row->children())
+                if (child->inherits(type))
+                    return child;
+            return nullptr;
+        };
+        // The row's DragHandler, and its Drag attached to it.
+        const auto* handler = of("QQuickDragHandler");
+        const auto* attached = of("QQuickDragAttached");
+        if (carried.isEmpty() && handler && attached && handler->property("active").toBool()) {
+            auto data = attached->property("mimeData");
+            if (data.metaType() == QMetaType::fromType<QJSValue>())
+                data = data.value<QJSValue>().toVariant();
+            carried = data.toMap();
+        }
+    }
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, from + QPoint(50, -50));
+    settle(50);
+    return carried;
+}
+
+// Hands it to whatever is there in the window; the words shown over it first.
+QString dropped(QQuickWindow& window, QPoint at, const QVariantMap& carried)
+{
+    QMimeData data;
+    for (auto it = carried.cbegin(); it != carried.cend(); ++it)
+        data.setData(it.key(), it.value().toString().toUtf8());
+    QDragEnterEvent enter(at, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &enter);
+    QDragMoveEvent move(at, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &move);
+    auto* words = named(window.contentItem(), QStringLiteral("plotDropText"));
+    const auto said = words ? words->property("text").toString() : QString();
+    QDropEvent drop(at, Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(&window, &drop);
+    return said;
+}
+} // namespace
+
+bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const QString& screenshot)
+{
+    unsigned failed = 0;
+    const auto check = [&](bool ok, const QString& description) {
+        std::printf("plot drops %s: %s\n", ok ? "PASS" : "FAIL", qPrintable(description));
+        std::fflush(stdout);
+        if (!ok)
+            ++failed;
+        return ok;
+    };
+    auto* root = app.root();
+    auto* controller = root ? root->findChild<QObject*>(QStringLiteral("connectionController")) : nullptr;
+    QMetaObject::invokeMethod(controller, "select", Q_ARG(QVariant, QStringLiteral("emulated")), Q_ARG(QVariant, QVariantMap{}));
+    QMetaObject::invokeMethod(controller, "connectSelected");
+    if (!check(controller && await([&] {
+                   return app.connection().ready() && !app.connection().busy() && !app.deviceFiles().loading();
+               }, 15000),
+               QStringLiteral("the emulated device is connected")))
+        return false;
+    auto& device = app.device();
+    auto* traces = device.plot()->traces();
+    const QString read = QStringLiteral("measure/Voltage"), unread = QStringLiteral("measure/Power");
+    device.addWatchPaths({read, QStringLiteral("measure/Current")});
+    device.setWatchIntervalMs(200);
+    device.startWatch();
+    auto* content = window.contentItem();
+    auto* plot = named(content, QStringLiteral("livePlot"));
+    if (!check(plot && await([&] { return device.watchPace().value(QStringLiteral("cycles")).toInt() > 2; }),
+               QStringLiteral("the Plot is on show and the Watchlist reads")))
+        return false;
+    check(plot->property("adds").toBool(), QStringLiteral("+ Value is offered on the Plot"));
+    // A row by the path it stands for, in whichever list.
+    const auto row = [&](const QString& list, const QString& path) {
+        return onShow(content, [&](QQuickItem* item) {
+            if (item->objectName() != list)
+                return false;
+            const auto name = item->property("name").toString();
+            return item->property("pathText").toString() == path || name == path || name == path.section(QLatin1Char('/'), -1);
+        });
+    };
+    const auto dragged = [&](const QString& list, const QString& path, const QString& words) {
+        traces->unplotMany(traces->plotted());
+        const auto watched = device.watchCount();
+        auto* at = row(list, path);
+        if (!check(at != nullptr, QStringLiteral("%1: the row of %2 is on show").arg(words, path)))
+            return;
+        const auto carried = lifted(window, at);
+        if (!check(!carried.isEmpty(), QStringLiteral("%1: a drag of %2 begins").arg(words, path)))
+            return;
+        const auto said = dropped(window, centre(plot, plot->width() / 2), carried);
+        (void)await([&] { return !traces->plotted().isEmpty(); }, 1500);
+        check(traces->plotted() == QStringList{path}, QStringLiteral("%1: %2 is drawn; over the Plot: \"%3\", then \"%4\"")
+                                                          .arg(words, path, said, plot->property("notice").toString()));
+        check(await([&] { return traces->count(path) > 2; }), QStringLiteral("%1: its readings come").arg(words));
+        check(device.watchCount() == watched, QStringLiteral("%1: the Watchlist is as it was").arg(words));
+    };
+    dragged(QStringLiteral("watchlistRow"), read, QStringLiteral("Watchlist, a list"));
+    if (auto* tree = named(content, QStringLiteral("watchViewTree")))
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, centre(tree, tree->width() / 2));
+    settle(300);
+    auto* unit = named(row(QStringLiteral("watchlistRow"), read), QStringLiteral("watchValueUnit"));
+    check(unit && unit->property("text").toString() == QStringLiteral("V"), QStringLiteral("Watchlist, a tree: a value keeps its unit"));
+    dragged(QStringLiteral("watchlistRow"), read, QStringLiteral("Watchlist, a tree"));
+    if (!screenshot.isEmpty())
+        (void)window.grabWindow().save(screenshot);
+    if (auto* group = row(QStringLiteral("endpointRow"), QStringLiteral("measure"))) {
+        for (auto* view = group->parentItem(); view; view = view->parentItem())
+            if (view->inherits("QQuickTreeView"))
+                QMetaObject::invokeMethod(view, "expand", Q_ARG(int, group->property("row").toInt()));
+    }
+    settle(300);
+    dragged(QStringLiteral("endpointRow"), read, QStringLiteral("Device tree, a watched value"));
+    dragged(QStringLiteral("endpointRow"), unread, QStringLiteral("Device tree, one that is not watched"));
+    return failed == 0;
+}

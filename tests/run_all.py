@@ -184,6 +184,9 @@ def main() -> int:
             [checks, '--kind-words-check']),
         run('Row menus: every window\'s opens at its row from the keyboard, stops only on items on show, Copy path and Properties alike',
             [checks, '--row-menus-check']),
+        # Never on the desktop: a drag that begins there is the system's, with its own mouse.
+        run('Plot drops: a value dragged from the Device tree and from the Watchlist, as a list and as a tree, is drawn; + Value is offered; the tree keeps its units',
+            [checks, '-platform', 'offscreen', '--plot-drops-check']),
         run('Value limits and the Modbus map: the device\'s units, ranges and defaults in Details - the unit slot, the range line, the header; where a master reads each value, exported',
             [checks, '--value-limits-check', '--screenshot', output / 'value-limits.png']),
         run('Endpoint requests: a row of the open descriptor leads to Details, the Device tree, the Watchlist and the Plot, and says why it cannot',
