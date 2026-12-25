@@ -409,6 +409,13 @@ bool runCloseWhileSavingCheck(telemetry_client::App& app, QQuickWindow& window, 
             REQUIRE(line && line->property("text").toString() == recording.held() &&
                 recording.held().startsWith(QStringLiteral("Another program holds the recording's file. It is tried again until ")),
                 "so does the status line, with the time until when");
+            if (!lost) {
+                REQUIRE(!window.close() && !window.close() && asked->property("visible").toBool() && choose("Cancel") && await(hidden),
+                    "closed twice in the first moment it asks at once; Cancel");
+                QElapsedTimer quiet;
+                quiet.start();
+                REQUIRE(!await([&] { return !hidden() || quiet.elapsed() > 1500; }) || hidden(), "and it does not come back by itself");
+            }
             REQUIRE(!window.close() && window.isVisible() && root->property("closingAfterRecording").toBool(), "closing the window waits for the recording");
             REQUIRE(await(shown), "and when that takes longer than a moment, says so");
             std::printf("The question says: %s %s\n", qPrintable(says("closeWhileSavingCount")), qPrintable(says("closeWhileSavingHeld")));

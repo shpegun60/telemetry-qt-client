@@ -30,6 +30,8 @@ Dialog {
     modal: true
     closePolicy: Popup.CloseOnEscape
     title: qsTr("Saving the recording")
+    // It is up: nothing more of the delay, or it would come back after Cancel.
+    onAboutToShow: delay.stop()
     // Waiting has the focus, so Enter loses nothing.
     onOpened: wait.forceActiveFocus(Qt.TabFocusReason)
     onRejected: stayRequested()
