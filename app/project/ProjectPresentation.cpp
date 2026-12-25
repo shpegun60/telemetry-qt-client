@@ -362,15 +362,17 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
             !string(mode) || (mode != QStringLiteral("individual") && mode != QStringLiteral("readMany")) ||
             !list(watch.value(fieldsKey)) || watch.value(fieldsKey).toList().size() > provider_->watchLimit())
             return fail(tr("The saved Watchlist has an invalid version, interval, mode or field count."));
-        QVariantList seen;
+        QSet<QStringList> seen;
         for (const auto entries = watch.value(fieldsKey).toList(); const auto& entry : entries) {
             const auto binding = entry.toMap();
+            QStringList key{binding.value(QStringLiteral("group")).toString(), binding.value(QStringLiteral("name")).toString()};
+            if (binding.contains(memberKey)) key << binding.value(memberKey).toString();
             const bool member = version.toDouble() == 2 && binding.size() == 3 && string(binding.value(memberKey)) &&
                                 !binding.value(memberKey).toString().isEmpty();
             if (!map(entry) || (binding.size() != 2 && !member) || !string(binding.value(QStringLiteral("group"))) ||
                 !string(binding.value(QStringLiteral("name"))) || binding.value(QStringLiteral("name")).toString().isEmpty() ||
-                seen.contains(entry)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
-            seen.push_back(entry);
+                seen.contains(key)) return fail(tr("A saved Watchlist binding is invalid or repeated."));
+            seen.insert(key);
         }
         // How the list was shown is not worth its values, the documents or the Plots.
         if (watch.contains(viewKey) && !validView(watch.value(viewKey))) {

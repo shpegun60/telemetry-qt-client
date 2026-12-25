@@ -265,6 +265,27 @@ bool runProjectPresentationCheck(const QString& folder)
             REQUIRE(onlyTheView(withView(viewed, tooMany), "one format too many"), "a view that is too long costs the view only");
         }
         REQUIRE(state.restore(viewed) && rows->property("tree").toBool() && state.error().isEmpty(), "the view is back, and the line gone");
+        {
+            // A full Watchlist whose last row repeats its first is refused, after every row was looked at:
+            // the time of that is said, not judged.
+            auto full = viewed;
+            auto watch = full.value(QStringLiteral("watchlist")).toMap();
+            QVariantList fields;
+            for (int i = 0; i < 8191; ++i)
+                fields << QVariantMap{{QStringLiteral("group"), QStringLiteral("load%1").arg(i / 64, 3, 10, QLatin1Char('0'))},
+                                      {QStringLiteral("name"), QStringLiteral("V%1").arg(i % 64, 2, 10, QLatin1Char('0'))}};
+            fields << fields.first();
+            watch[QStringLiteral("fields")] = fields;
+            full[QStringLiteral("watchlist")] = watch;
+            const auto before = state.capture();
+            QElapsedTimer clock;
+            clock.start();
+            const bool refused = !state.restore(full);
+            std::printf("  8192 rows, the last repeating the first: %s after %lld ms\n", refused ? "refused" : "opened",
+                        static_cast<long long>(clock.elapsed()));
+            REQUIRE(refused && state.error() == QStringLiteral("A saved Watchlist binding is invalid or repeated.") &&
+                        state.capture() == before, "a row said twice is refused, in a full Watchlist too, and changes nothing");
+        }
         REQUIRE(onlyTheView(withView(viewed, QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}}), "a tree that is no bool"),
                 "an invalid view costs the view only");
         REQUIRE(onlyTheView(withView(viewed, QStringLiteral("tree")), "a view that is no object"), "whatever stands in its place");
