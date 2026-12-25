@@ -163,11 +163,12 @@ What it shows:
 Those runs polled through the provider alone. In the window **Read** and **Start
 polling** record what they read. A recording takes 8192 values, the whole Watchlist,
 since Client 1.2.1, and 2 KiB for each of them for what describes it: path, unit,
-range, enum names, and the spare room of the lists that hold them. A path would have to be
+range, enum names, the spare room of the lists that hold them, and what the memory manager
+keeps beside each piece. A path would have to be
 some 900 characters long, for every value of a full list, to find no room. For such
 a list the program finds how many fit and refuses before anything is read, with
 names of 2,000 characters: "8,192 values are watched, and their
-names are so long that a recording takes the first 4,048 of them. Remove 4,144 values
+names are so long that a recording takes the first 4,017 of them. Remove 4,175 values
 from the Watchlist to read or poll it." A list that grows past it while it is
 recorded ends the recording with the same words, before a read is lost.
 

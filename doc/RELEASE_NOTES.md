@@ -30,7 +30,8 @@ Recording and large lists:
   nothing in the file is lost, and 1.2.1 opens it.
 - **What was saved opens.** A project with more than 4,096 rows in a number format of their own was saved and then
   refused as a whole. Now it opens. A saved view that is damaged or too long costs only the view: the values, the
-  open documents and the Plots are there, and Problems says so in one line.
+  open documents and the Plots are there. Problems says so, and that the next save writes the new view over the old one,
+  the value limits with it.
 - **Start, Read and Start polling say what is missing**: no project, no connection, an empty Watchlist, polling
   already on, Details reading, a Batch running, a value that can't be recorded, by its name. It was one
   sentence for all of them, *Open a project, connect and choose watched Fields before recording.*
@@ -67,9 +68,13 @@ Projects:
 - **New project does not wait for the disk.** The disk was asked at every letter of the name, in the window's thread. It is
   asked once now, when the typing rests, and beside it: a slow share no longer holds the keys up. Enter with the last
   letter still creates the project.
-- **Closing while the device has not answered a Command, a Service or a Batch** waits for the answer. When that takes longer than
+- **Closing waits for every answer the device still owes**: to a value written from Details or the Watchlist, a Command,
+  a Service, or a Batch with any of them. They were cut without a word. When the answer takes longer than
   a moment the window asks, says that the device may have done it already, and offers *Wait for it to end*, *Close now*
   and *Cancel*. Refused or lost, the window stays open and says so.
+- **Closing over several things at once** - a file being written, an answer awaited, a recording being saved - asks about
+  each once, and *Close now* at each closes the window. *Close without saving*, asked when the project's file is gone, did not
+  close it while polling or a recording was on.
 - **A project opens as it was saved**: a file in Table, Text or Hex, which came back in its first view; the folded branches
   of the Watchlist's tree, which all opened; the arrangement of a project from before 1.0, which was kept only when the
   project was given at start. A Watchlist that the device was too busy to take as the project opened is put on it when it
