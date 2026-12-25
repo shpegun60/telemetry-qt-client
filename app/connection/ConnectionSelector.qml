@@ -99,18 +99,48 @@ Basic.Button {
         return false
     }
 
-    // A click on a recent connection selects it at once; the panel goes when a
-    // second click, which connects, can no longer come - or stays, when
-    // something else in it was used meanwhile.
-    Timer {
-        id: secondClick
-        interval: Qt.styleHints.mouseDoubleClickInterval
-        onTriggered: connectionPanel.close()
+    // A click on a recent connection closes the panel, so the second press of
+    // a double click has no row left to land on. For as long as it may come,
+    // the place of the click, as large as the row is high, takes it and
+    // connects. A press beside goes where it is aimed.
+    Basic.Popup {
+        id: secondPress
+        objectName: "connectionSecondPress"
+        property var entry: null
+        function expect(place, recent) {
+            entry = recent
+            x = place.x - width / 2
+            y = place.y - height / 2
+            open()
+        }
+        parent: Overlay.overlay
+        width: Type.rowHeight
+        height: Type.rowHeight
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        background: null
+        contentItem: MouseArea {
+            id: catcher
+            acceptedButtons: Qt.LeftButton
+            // Until the release, which would else go to what lies beneath.
+            onPressed: selector.connectTo(secondPress.entry)
+            onReleased: secondPress.close()
+            onCanceled: secondPress.close()
+        }
+        Timer {
+            running: secondPress.opened && !catcher.pressed
+            interval: Qt.styleHints.mouseDoubleClickInterval
+            onTriggered: secondPress.close()
+        }
+    }
+    function connectTo(recent) {
+        controller.select(recent.method, recent.settings)
+        connectionPanel.close()
+        controller.connectSelected()
     }
     Connections {
         target: selector.controller
         function onSelected() {
-            secondClick.stop()
             if (connectionPanel.opened)
                 selector.loadMethodForm()
         }
@@ -119,10 +149,7 @@ Basic.Button {
     Connections {
         target: methodForm.item
         ignoreUnknownSignals: true
-        function onEdited(settings) {
-            secondClick.stop()
-            selector.controller.setSettings(settings)
-        }
+        function onEdited(settings) { selector.controller.setSettings(settings) }
         function onSubmitted() {
             if (selector.controller.selectionProblem.length > 0)
                 return
@@ -143,7 +170,6 @@ Basic.Button {
             selector.loadMethodForm()
             selector.focusPanel()
         }
-        onClosed: secondClick.stop()
         background: Rectangle { color: Theme.surface; border.color: Theme.outline; radius: 8 }
         contentItem: ColumnLayout {
             spacing: Type.tight
@@ -187,16 +213,17 @@ Basic.Button {
                             font.pointSize: Type.caption
                         }
                     }
-                    onClicked: {
-                        selector.controller.select(modelData.method, modelData.settings)
-                        secondClick.restart()
-                    }
-                    onDoubleClicked: activated()
-                    onActivated: {
+                    function choose() {
                         selector.controller.select(modelData.method, modelData.settings)
                         connectionPanel.close()
-                        selector.controller.connectSelected()
                     }
+                    Keys.onSpacePressed: choose()
+                    onClicked: {
+                        const place = mapToItem(Overlay.overlay, pressX, pressY)
+                        choose()
+                        secondPress.expect(place, modelData)
+                    }
+                    onActivated: selector.connectTo(modelData)
                 }
             }
             Label {

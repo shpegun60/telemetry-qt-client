@@ -185,8 +185,8 @@ method appears everywhere by itself.
   what is missing.
 - **The selector opens a panel under the header**, not a dialog, so reconnecting
   stays one click. **Recent**: up to 8 successful connections of any method,
-  newest first, with the method, the target and when; a click selects and the
-  panel goes once a second click can no longer come, a double-click connects.
+  newest first, with the method, the target and when; a click selects and
+  closes the panel, a second one at the same place, as of a double click, connects.
   **New connection**: the methods on the left, the chosen
   method's own form on the right; edits apply at once; Enter connects; Esc closes.
   Every row is a Tab stop, in the order they are read: Enter on a recent one

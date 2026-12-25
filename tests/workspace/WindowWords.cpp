@@ -4,6 +4,10 @@
 // download whose connection ended while its place was chosen is said. MIT.
 #include "WindowWords.hpp"
 #include "App.hpp"
+#include "DemoDevice.hpp"
+#include "Device.hpp"
+#include <Telemetry/UX/DeviceFileTransfers.hpp>
+#include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/EventLog.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
@@ -302,6 +306,39 @@ bool runWindowWordsCheck(telemetry_client::App& app, QQuickWindow& window, const
     CHECK(one.contains(QStringLiteral("readme.txt not downloaded: the connection ended.")), QStringLiteral("one file: \"%1\"").arg(one));
     const auto two = choose("saveFolderDialog", QVariantList{file, file}, "selectedFolder");
     CHECK(two.contains(QStringLiteral("2 device files not downloaded: the connection ended.")), QStringLiteral("two files: \"%1\"").arg(two));
+
+    // The device back, with another list of files: what was asked for by its
+    // old place in the list is refused in words, never another file saved.
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.readMany = false; // two files fewer before the others
+    options.profile = emulator::Profile::Basic;
+    CHECK(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+              await([&] { return app.connection().ready() && app.deviceFiles().available() && !app.deviceFiles().loading(); }),
+          QStringLiteral("a device with fewer files is connected"));
+    const auto now = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/readme.txt")));
+    CHECK(!now.isEmpty() && now.value(QStringLiteral("fileIndex")) != file.value(QStringLiteral("fileIndex")),
+          QStringLiteral("its /readme.txt has another place in the list: %1, not %2")
+              .arg(now.value(QStringLiteral("fileIndex")).toInt()).arg(file.value(QStringLiteral("fileIndex")).toInt()));
+    auto& transfers = app.fileTransfers();
+    const auto ended = [&] {
+        (void)await([&] { return transfers.activeCount() == 0; });
+        return transfers.data(transfers.index(transfers.rowCount() - 1), telemetry::ux::DeviceFileTransfers::ResultRole).toString();
+    };
+    const auto refused = QStringLiteral("Not downloaded: the device's list of files changed; select the file again");
+    (void)choose("saveFileDialog", file, "selectedFile");
+    const auto download = ended();
+    CHECK(download == refused && !QFileInfo::exists(QDir(folder).filePath(QStringLiteral("readme.txt"))),
+          QStringLiteral("a download asked for before is refused, and nothing is saved: \"%1\"").arg(download));
+    QVariant ignored;
+    QMetaObject::invokeMethod(root, "openDeviceFile", Q_RETURN_ARG(QVariant, ignored), Q_ARG(QVariant, QVariant(file)));
+    const auto open = ended();
+    CHECK(open == refused, QStringLiteral("so is one to be opened: \"%1\"").arg(open));
+    (void)choose("saveFileDialog", now, "selectedFile");
+    const auto again = ended();
+    CHECK(QFileInfo::exists(QDir(folder).filePath(QStringLiteral("readme.txt"))), QStringLiteral("and selected again it is saved: \"%1\"").arg(again));
+    app.connection().disconnect();
     std::printf("window words: %u checks, %u failed\n", checks, failed);
     return failed == 0;
 }

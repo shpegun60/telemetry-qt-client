@@ -204,13 +204,16 @@ with mouse and key events.
   row in the order it is read, with a frame and scrolled into sight; Enter connects,
   removes on × and goes into a method's form. One of the devices listens on localhost and
   is stopped again: the card marks its row, now the first, and no other, also after
-  attempts from the header. A click in the panel's Recent selects, a double click connects.
+  attempts from the header. A click in the panel's Recent selects and closes the panel at
+  once. With an item beneath it that counts what reaches it, a second press at the same
+  place connects and does not reach it; one beside, a row lower or too late does.
 - `--window-words-check` holds what the window says: the Log's filter through two changes
   of its width; a project named "R&D bench" and a step to undo in the menus; the reasons
   of the commands that are off while the Watchlist is polled, in the palette with the
   pointer going from row to row and on Files' Project settings; Enter on every kind of
   problem and on an unknown one; a file and two chosen for download after the connection
-  ended.
+  ended; and a file asked for by its place in the list of an earlier connection, for
+  download and to be opened, refused once another device is connected.
 - `--bottom-panel-check` drives the actual Problems and Log panels: current
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row

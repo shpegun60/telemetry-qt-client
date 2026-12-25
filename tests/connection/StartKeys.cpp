@@ -2,7 +2,8 @@
 // the mouse can choose is a Tab stop with a frame, in the order the eye reads,
 // scrolled into sight; Enter acts on it. Then what the card marks: the device
 // that failed, wherever its row has moved to, and no other. And the mouse in
-// the panel's Recent: a click selects, a double click connects. MIT.
+// the panel's Recent: a click selects and closes it at once, a second one at the
+// same place connects, and any other press goes where it is aimed. MIT.
 #include "StartKeys.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
@@ -21,11 +22,14 @@
 #include <QtGui/QStyleHints>
 #include <QtNetwork/QTcpServer>
 #include <QtQml/QJSValue>
+#include <QtQml/QQmlComponent>
+#include <QtQml/QQmlEngine>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
 #include <cstdio>
 #include <functional>
+#include <memory>
 
 namespace {
 void settle(int milliseconds = 60)
@@ -183,8 +187,11 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     };
     const auto focusHeader = [&] {
         auto* selector = shown(QStringLiteral("connectionSelector"));
-        if (selector)
+        if (selector) {
             selector->forceActiveFocus(Qt::TabFocusReason);
+            // One that a click gave the focus before keeps that reason.
+            selector->setProperty("focusReason", Qt::TabFocusReason);
+        }
         settle();
     };
     QStringList expected{QStringLiteral("recentProject_0"), QStringLiteral("recentProjectRemove"), QStringLiteral("recentProject_1"),
@@ -322,25 +329,81 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     CHECK(!panelOpen() && lastTried() == portOf(4), QStringLiteral("Enter on the fifth device connects to it (%1, %2)").arg(lastTried()).arg(portOf(4)));
     (void)settled();
 
-    // The mouse: a click selects, and the panel goes; a double click connects.
+    // The mouse. A click selects and the panel is gone at once. What lies
+    // beneath it is stood for by an item that counts what reaches it: a second
+    // press at the click's place connects and does not reach it, any other does.
+    QQmlComponent stand(&app.engine());
+    stand.setData(R"(import QtQuick
+MouseArea {
+    property int presses: 0
+    property int others: 0
+    width: 700; height: 500; z: 1000
+    onPressed: ++presses
+    onReleased: ++others
+    onDoubleClicked: ++others
+})", {});
+    std::unique_ptr<QObject> standing(stand.create());
+    auto* beneath = qobject_cast<QQuickItem*>(standing.get());
+    auto* below = root->property("contentItem").value<QQuickItem*>();
+    if (!CHECK(beneath && below, QStringLiteral("an item stands beneath the panel %1").arg(stand.errorString())))
+        return false;
+    beneath->setParentItem(below);
+    const auto reached = [&] { return beneath->property("presses").toInt(); };
+    const auto untouched = [&](int presses, int others) {
+        return reached() == presses && beneath->property("others").toInt() == others;
+    };
     const auto openWithMouse = [&] {
         QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, middle(QStringLiteral("connectionSelector")));
-        const bool open = await([&] { return panelOpen() && shown(QStringLiteral("panelRecent_5")); }, 3000);
+        const bool open = await([&] { return panelOpen() && shown(QStringLiteral("panelRecent_7")); }, 3000);
         settle(200);
         return open;
     };
+    const auto press = [&](const QPoint& at) { QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, at); };
+    const int tooLate = QGuiApplication::styleHints()->mouseDoubleClickInterval() + 200;
+
     CHECK(openWithMouse(), QStringLiteral("a click on the header opens the panel"));
-    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, middle(QStringLiteral("panelRecent_5")));
-    settle();
-    CHECK(root->property("selectionText").toString() == name(5), QStringLiteral("a click selects at once: %1").arg(root->property("selectionText").toString()));
-    CHECK(await([&] { return !panelOpen(); }, 2000) && !connection.connecting() && lastTried() == portOf(4),
-          QStringLiteral("and the panel closes, nothing connected"));
-    settle(QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100);
+    const auto fifth = middle(QStringLiteral("panelRecent_5"));
+    press(fifth);
+    CHECK(!panelOpen(), QStringLiteral("a click on a device closes the panel at once, with no wait of its own"));
+    CHECK(root->property("selectionText").toString() == name(5) && !connection.connecting() && lastTried() == portOf(4),
+          QStringLiteral("it is selected, and nothing connects: %1").arg(root->property("selectionText").toString()));
+    press(fifth + QPoint(60, 0));
+    CHECK(reached() == 1, QStringLiteral("a press beside that place, at once, goes to what lies there (%1)").arg(reached()));
+    press(fifth + QPoint(0, 26));
+    CHECK(reached() == 2 && !connection.connecting() && lastTried() == portOf(4),
+          QStringLiteral("so does one a row lower (%1), and neither connects").arg(reached()));
+    settle(tooLate);
+    press(fifth);
+    CHECK(reached() == 3 && !connection.connecting() && lastTried() == portOf(4),
+          QStringLiteral("and one at the place itself, once it can no longer be a second click (%1)").arg(reached()));
+
     CHECK(openWithMouse(), QStringLiteral("the panel opens once more"));
-    QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, middle(QStringLiteral("panelRecent_6")));
-    settle();
-    CHECK(lastTried() == portOf(6) && !panelOpen(), QStringLiteral("a double click connects (%1, %2)").arg(lastTried()).arg(portOf(6)));
+    const auto sixth = middle(QStringLiteral("panelRecent_6"));
+    int others = beneath->property("others").toInt();
+    press(sixth);
+    settle(120);
+    press(sixth + QPoint(5, -3));
+    CHECK(lastTried() == portOf(6) && !panelOpen(), QStringLiteral("a second click at the same place connects (%1, %2)").arg(lastTried()).arg(portOf(6)));
+    CHECK(untouched(3, others), QStringLiteral("and touches nothing beneath"));
     (void)settled();
+    settle(tooLate);
+    press(sixth);
+    CHECK(reached() == 4 && lastTried() == portOf(6), QStringLiteral("after which the place is free again"));
+    // The same as the system sends it, the second press marked as a double click.
+    CHECK(openWithMouse(), QStringLiteral("the panel opens for a double click"));
+    others = beneath->property("others").toInt();
+    QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, middle(QStringLiteral("panelRecent_7")));
+    settle();
+    CHECK(lastTried() == portOf(7) && untouched(4, others), QStringLiteral("a double click connects, and touches nothing beneath (%1, %2)").arg(lastTried()).arg(portOf(7)));
+    (void)settled();
+    // Space selects too, and nothing is kept for the mouse.
+    settle(tooLate);
+    CHECK(openPanel() && focused() == QStringLiteral("panelRecent_0"), QStringLiteral("the panel opens with the keyboard: %1").arg(focused()));
+    key(Qt::Key_Space);
+    CHECK(!panelOpen() && root->property("selectionText").toString() == name(0) && lastTried() == portOf(7),
+          QStringLiteral("Space selects the first device and connects nothing: %1, %2").arg(root->property("selectionText").toString(), name(0)));
+    beneath->setParentItem(nullptr);
+    standing.reset();
     app.history().setStorage({});
     std::printf("start keys: %u checks, %u failed\n", checks, failed);
     return failed == 0;
