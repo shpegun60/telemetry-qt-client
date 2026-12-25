@@ -123,6 +123,16 @@ void checkLink(Tally& check)
     check(result.ms < 7000).says(QStringLiteral("a silent device is given up in %1 ms").arg(result.ms));
     bench.plug(board, {.farEnd = FarEnd::Talker});
     says(attempt(settings(name)), QStringLiteral("Not a Telemetry device on %1").arg(name));
+    // Damaged from the first reply on, it could be anything; after replies that
+    // were right it is a Telemetry device, whatever comes then.
+    bench.plug(board, {.peer = {.goodReplies = 0, .damagesReplies = true}});
+    says(attempt(settings(name)), QStringLiteral("Not a Telemetry device on %1").arg(name));
+    for (const bool damaged : {false, true}) {
+        bench.plug(board, {.peer = {.goodReplies = 3, .damagesReplies = damaged}});
+        says(attempt(settings(name)), QStringLiteral("The device on %1 stopped answering").arg(name));
+        check(bench.requests(name) == 4)
+              .says(QStringLiteral("  after three replies, the fourth %1").arg(damaged ? QStringLiteral("damaged") : QStringLiteral("missing")));
+    }
     bench.plug(board, {.baud = 9600});
     says(attempt(settings(name)), QStringLiteral("No answer on %1").arg(name));
     session.disconnect();

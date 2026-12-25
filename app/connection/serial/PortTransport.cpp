@@ -50,10 +50,16 @@ PortTransport::PortTransport(const PortSystem& system, const QString& port, qint
     // A coarse timer may be 5 % late: 1.5 s at 30 s, past the request's limit.
     answer_.setTimerType(Qt::PreciseTimer);
     connect(&answer_, &QTimer::timeout, this, [this] {
-        if (!ready() && !filesOnly())
-            reportLater(heard_ ? PortWords::notTelemetry(port_, baud_) : PortWords::noAnswer(port_, baud_));
-        else if (!heard_)
+        if (ready() || filesOnly()) {
+            if (!heard_)
+                reportLater(PortWords::fellSilent(port_));
+        } else if (!discoveredPaths().isEmpty()) {
+            // It listed its files, so it is one: whatever came since, or did
+            // not, the port and the baud rate are right.
             reportLater(PortWords::fellSilent(port_));
+        } else {
+            reportLater(heard_ ? PortWords::notTelemetry(port_, baud_) : PortWords::noAnswer(port_, baud_));
+        }
     });
     auto& device = link().device();
     connect(&device, &QIODevice::readyRead, this, [this] { heard_ = true; });

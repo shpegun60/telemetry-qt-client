@@ -32,6 +32,10 @@ public:
     void setReplyAfter(const QString& name, int milliseconds);
     // How long looking for the ports takes.
     void setListMs(int milliseconds);
+    // The next this many looks see what is there now and do not come back
+    // before letLooksGo(), as when a driver does not answer.
+    void holdLooks(int looks);
+    void letLooksGo();
     serial::PortSystem system() const;
     // Of the port as it is plugged in now.
     quint64 requests(const QString& name) const;

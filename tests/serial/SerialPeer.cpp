@@ -58,14 +58,18 @@ struct SerialPeer::Impl {
     QElapsedTimer clock;
     QTimer turn, counter;
     qint64 replyAtMs = -1;
+    int replies = 0;
 
     Impl(QIODevice& given, PeerOptions wanted) : line(given), options(wanted), replyAfterMs(wanted.replyAfterMs)
     {
         (void)identity.set("SER-00000001", "Serial device", "Telemetry serial check", "check");
         const bool bound = bool(endpoint.bind(
             [this](std::span<const std::uint8_t> bytes) noexcept {
-                return line.write(reinterpret_cast<const char*>(bytes.data()), qint64(bytes.size())) ==
-                       qint64(bytes.size());
+                QByteArray frame(reinterpret_cast<const char*>(bytes.data()), qsizetype(bytes.size()));
+                // Never a zero, which would end the frame there.
+                if (wentWrong())
+                    frame[frame.size() / 2] = frame[frame.size() / 2] == 1 ? 2 : 1;
+                return line.write(frame) == frame.size();
             },
             [this]() noexcept { return line.bytesToWrite() > 0; }));
         if (!bound)
@@ -111,6 +115,8 @@ struct SerialPeer::Impl {
         server = std::make_unique<tcp::Server>(emulator::model(), emulator::workspace(), *profile, view, rx, tx);
     }
 
+    bool wentWrong() const { return options.goodReplies >= 0 && replies >= options.goodReplies; }
+
     bool send(Input body)
     {
         auto message = endpoint.make_message(body.size());
@@ -128,8 +134,10 @@ struct SerialPeer::Impl {
         if (const auto reply = server->reply(); !reply.empty()) {
             if (clock.elapsed() < replyAtMs)
                 return;
-            if (send(reply))
+            if ((wentWrong() && !options.damagesReplies) || send(reply)) {
                 server->releaseReply();
+                ++replies;
+            }
             return;
         }
         if (endpoint.has_packet()) {

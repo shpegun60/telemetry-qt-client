@@ -61,7 +61,7 @@ one on USB. An empty `port` is a field the user cleared, and stays empty.
 
 | Part | What it does |
 | --- | --- |
-| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate |
+| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate. Each look for the ports has a thread of its own, which nothing waits for; when a driver holds one, the next is let in after 5 seconds, then 10, 20 and so on |
 | `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
 | `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
 | `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |

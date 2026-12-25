@@ -14,6 +14,9 @@
 int main(int argc, char** argv)
 {
     using namespace telemetry_client;
+    // Before there is an application: this process is about the end of one.
+    if (argc == 3 && qstrcmp(argv[1], "--end-while-looking") == 0)
+        return checks::endWhileLooking(argc, argv, qstrcmp(argv[2], "answered") == 0);
     // Here and not in the runners, so that no way of starting it shows a window.
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -27,7 +30,7 @@ int main(int argc, char** argv)
     checks::NativeWarnings warnings;
     std::printf("platform: %s\n", qPrintable(QGuiApplication::platformName()));
     QCommandLineParser arguments;
-    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, link, form, offer, session, pushes, slow, pty or board"));
+    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, looking, link, form, offer, session, pushes, slow, pty or board"));
     arguments.addOption({QStringLiteral("pictures"), QStringLiteral("Save pictures of the window here."), QStringLiteral("folder")});
     arguments.addOption({QStringLiteral("port"), QStringLiteral("The part board: the port the board is on."), QStringLiteral("name")});
     arguments.addOption({QStringLiteral("baud"), QStringLiteral("The part board: its baud rate, 115200 unless said."), QStringLiteral("rate"), QStringLiteral("115200")});
@@ -53,6 +56,7 @@ int main(int argc, char** argv)
         run();
     };
     part("method", [&] { checks::checkMethod(check); });
+    part("looking", [&] { checks::checkLooking(check); });
     part("link", [&] {
         checks::checkFramer(check);
         checks::checkLink(check);

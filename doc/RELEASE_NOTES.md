@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.2.1 (in work)
+
+- **Serial.** A device that stops answering while it is being connected, or whose replies come damaged from
+  then on, is said to have stopped answering; the window called it *Not a Telemetry device* and sent the user
+  to the port and the baud rate. A driver that does not answer while the ports are listed leaves the list
+  empty for some seconds and not for good, and no longer keeps the program from ending.
+
 ## 1.2.0 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.2.0; what changed for a host is in the UX's MIGRATION.md.

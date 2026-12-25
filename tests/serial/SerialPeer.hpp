@@ -17,6 +17,10 @@ struct PeerOptions {
     bool pushes = false; // lists subscribe.bin
     // How long each request waits for its reply, as a slow setter would do.
     int replyAfterMs = 0;
+    // The device goes wrong after this many replies, never by default: the
+    // ones after them do not come, or come damaged on the way.
+    int goodReplies = -1;
+    bool damagesReplies = false;
     emulator::Profile profile = emulator::Profile::Basic;
 };
 

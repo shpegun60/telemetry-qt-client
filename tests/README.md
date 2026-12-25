@@ -295,10 +295,15 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
 
 - `method`: labels, folder names, one spelling of a port, stored settings of a wrong
   kind refused, every sentence of a failure with its port near the start.
+- `looking`: a driver that does not answer while the ports are listed. The next look
+  is let in after 5 s and finds them, a late answer does not replace a newer one, and
+  neither the method's end nor the program's waits - the last in processes of their own.
 - `link`: the framer's two rules (frames of an earlier connection, a list asked for
   again), then the transport under a real session: absent, taken, forbidden, silent,
   talking something else, another baud rate, two seconds to open, a driver that does
-  not answer, the cable, a device that still pushes and one that falls silent. The
+  not answer, the cable, a device that still pushes and one that falls silent. A device
+  that stops or is garbled after its first replies fell silent; one garbled from the
+  start is not a Telemetry device. The
   timer that gives a request up 150 ms before its own limit must be a precise one:
   another may be 5 % late. The window's thread must not stand still for 500 ms in any
   of it.

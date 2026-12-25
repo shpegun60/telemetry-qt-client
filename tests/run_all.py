@@ -251,6 +251,7 @@ def main() -> int:
         serial = program(arguments.build, 'telemetry-serial-checks')
         parts = [
             ('Serial: settings, labels and refusals in words, one spelling of a port', 'method'),
+            ('Serial: a driver that does not answer keeps neither the list of the ports nor the program\'s end', 'looking'),
             ('Serial link: ports taken, absent, slow, silent, wrong rate, pulled out; the window never waits', 'link'),
             ('Serial form: the ports with their descriptions, typed ones, the baud rate, all by keys', 'form'),
             ('Serial form opened again: the port it offers is the one Connect uses; one the user cleared stays empty', 'offer'),

@@ -7,6 +7,7 @@
 #include "../ConnectionMethod.hpp"
 #include "Port.hpp"
 
+#include <QtCore/QDeadlineTimer>
 #include <QtCore/QVariantList>
 
 namespace telemetry_client {
@@ -21,6 +22,9 @@ class SerialMethod final : public ConnectionMethod {
     Q_PROPERTY(QString likelyPort READ likelyPort NOTIFY portsChanged)
 public:
     static constexpr int defaultBaud = 115200;
+    // How long the ports are looked for before the next look is let in. Each
+    // look held by a driver doubles it, so they do not pile up.
+    static constexpr int firstPatienceMs = 5000;
     explicit SerialMethod(Session& session, serial::PortSystem system = serial::PortSystem::computer(),
                           QObject* parent = nullptr);
     ~SerialMethod() override;
@@ -56,7 +60,10 @@ private:
     serial::PortSystem system_;
     QList<serial::PortEntry> found_;
     QVariantList ports_;
-    bool portsKnown_ = false, looking_ = false;
+    bool portsKnown_ = false;
+    quint64 looks_ = 0, answered_ = 0; // the last look started, the newest that answered
+    qint64 patienceMs_ = firstPatienceMs;
+    QDeadlineTimer patience_;
 };
 } // namespace telemetry_client
 #endif
