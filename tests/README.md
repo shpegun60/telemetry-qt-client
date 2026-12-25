@@ -147,6 +147,12 @@ that rows a busy device could not take are put on it when it is free and what is
 view costs itself alone: 32,768 number formats are restored, one more or any invalid view
 is left out and said in one line, with the rows and the documents restored.
 
+`--recent-double-click-check` double clicks each of five recent projects on the start
+card, at three heights of the window, until a device's row comes under the pointer when
+the project opens: the project is open and nothing is connected. A click elsewhere on that
+row works at once, one at the place itself half a second later, and what the window says
+of a project that is gone or damaged stays on the screen.
+
 `--write-questions-check` ends several writes to the device together, with stand-ins
 for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
 one question at a time, each with its own file, path and words, and Write anyway writes
@@ -257,9 +263,12 @@ with mouse and key events.
   It is a test-only dependency; configuring with
   `TELEMETRY_CLIENT_BUILD_CHECKS=OFF` does not require it.
 - `--start-keys-check` goes through the start card and the connection panel with the
-  keyboard alone, two projects and eight TCP devices in their lists: Tab stops at every
-  row in the order it is read, with a frame and scrolled into sight; Enter connects,
-  removes on × and goes into a method's form. One of the devices listens on localhost and
+  keyboard alone, five projects and eight TCP devices in their lists: Tab stops at every
+  row in the order it is read, with a frame and scrolled into sight, and at nothing that
+  lies hidden under the card; Enter connects, removes on × and goes into a method's form.
+  A key held down does it once, and after the last × the keyboard is on New project…. A
+  press on a button cut by the card's edge does not move the card, so its click is not
+  lost. One of the devices listens on localhost and
   is stopped again: the card marks its row, now the first, and no other, also after
   attempts from the header. A click in the panel's Recent selects and closes the panel at
   once. With an item beneath it that counts what reaches it, a second press at the same

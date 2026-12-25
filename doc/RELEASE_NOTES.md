@@ -44,8 +44,8 @@ Serial, the keyboard and the words:
   empty for some seconds and not for good, and no longer keeps the program from ending.
 - **The keyboard reaches what the mouse does.** On the start card and in the connection panel Tab goes to every
   recent project, every recent connection and the methods, in the order they are read, each with its frame and
-  brought into sight; Enter opens or connects. *From another run…* of the Trend is chosen with the arrows and
-  Enter.
+  brought into sight; Enter opens or connects. The Watchlist's own controls are out of its reach while the
+  start card hides them. *From another run…* of the Trend is chosen with the arrows and Enter.
 - **The start card marks the device that failed**, wherever its row has moved to, and no other.
 - In the connection panel a double click on a recent connection connects. A second click on the Trend's run or on
   *+ Value* closes the list it opened.
@@ -159,6 +159,8 @@ What could record the wrong thing, lose work or say what is not so, corrected:
 - **The emulated device takes 23.5 and 23,5 as the same number** whatever the system's locale. With a decimal
   comma in Windows 23.5 was taken as 235. Any other text is refused in words, and the value stays.
 - **Enter on the × of a recent project** removes it from the list; it opened the project.
+- **A double click on a recent project** opens it and does nothing else. The second click could land on a device's
+  row, which had come under the pointer, and connect to it.
 - *Your own panel*, an empty place for a program of one's own, is gone: this client stays the tool that checks a
   device. A layout saved with it opens with everything else in its place.
 - **The emulated device without a window** is built beside the program: `telemetry-demo-device --port 5577`. In

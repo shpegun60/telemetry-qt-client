@@ -28,6 +28,8 @@ KDDW.DockWidget {
         WatchlistPanel {
             id: watchPanel
             visible: !connection.filesOnly
+            // Out of the keys' reach under the start card, which hides it.
+            enabled: !startCard.visible
             anchors.fill: parent
             provider: device
             plotTraces: dock.host.lastPlotTraces
@@ -42,6 +44,7 @@ KDDW.DockWidget {
             statusShown: false
         }
         StartCard {
+            id: startCard
             anchors.fill: parent
             controller: dock.host.connections
             session: connection

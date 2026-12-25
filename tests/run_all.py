@@ -232,6 +232,8 @@ def main() -> int:
             [checks, '--project-close-check']),
         run('Project data: a project not restored keeps its file, Save as, Close project, the Watchlist offline, a close that cannot write',
             [checks, '--project-data-check']),
+        run('A double click on a recent project opens it and connects to nothing that comes under the pointer',
+            [checks, '--recent-double-click-check']),
         run('Close during a write to the device: asked first, waits for the write to end, stays open when it was not written',
             [checks, '--close-during-write-check']),
         run('Close during a Command, a Service or a Batch: waits for the answer, asks when it takes long, stays open when it is lost',

@@ -99,39 +99,12 @@ Basic.Button {
         return false
     }
 
-    // A click on a recent connection closes the panel, so the second press of
-    // a double click has no row left to land on. For as long as it may come,
-    // the place of the click, as large as the row is high, takes it and
-    // connects. A press beside goes where it is aimed.
-    Basic.Popup {
+    // A click on a recent connection closes the panel; the second one of a
+    // double click connects.
+    SecondPress {
         id: secondPress
-        objectName: "connectionSecondPress"
-        property var entry: null
-        function expect(place, recent) {
-            entry = recent
-            x = place.x - width / 2
-            y = place.y - height / 2
-            open()
-        }
-        parent: Overlay.overlay
-        width: Type.rowHeight
-        height: Type.rowHeight
-        padding: 0
-        closePolicy: Popup.NoAutoClose
-        background: null
-        contentItem: MouseArea {
-            id: catcher
-            acceptedButtons: Qt.LeftButton
-            // Until the release, which would else go to what lies beneath.
-            onPressed: selector.connectTo(secondPress.entry)
-            onReleased: secondPress.close()
-            onCanceled: secondPress.close()
-        }
-        Timer {
-            running: secondPress.opened && !catcher.pressed
-            interval: Qt.styleHints.mouseDoubleClickInterval
-            onTriggered: secondPress.close()
-        }
+        property var recent: null
+        onTaken: selector.connectTo(recent)
     }
     function connectTo(recent) {
         controller.select(recent.method, recent.settings)
@@ -217,11 +190,12 @@ Basic.Button {
                         selector.controller.select(modelData.method, modelData.settings)
                         connectionPanel.close()
                     }
-                    Keys.onSpacePressed: choose()
+                    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) choose() }
                     onClicked: {
                         const place = mapToItem(Overlay.overlay, pressX, pressY)
                         choose()
-                        secondPress.expect(place, modelData)
+                        secondPress.recent = modelData
+                        secondPress.expect(place)
                     }
                     onActivated: selector.connectTo(modelData)
                 }
