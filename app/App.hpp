@@ -12,11 +12,12 @@
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
-#include <Telemetry/UX/QuietClose.hpp>
 #include <Telemetry/UX/SessionProblems.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
+#include "connection/ConnectionCloser.hpp"
+#include "connection/ConnectionHistory.hpp"
 #include "connection/Methods.hpp"
 #include "workspace/WorkspaceState.hpp"
 #include "project/ProjectState.hpp"
@@ -34,7 +35,6 @@
 #include <QtCore/QSettings>
 #include <QtCore/QPointer>
 #include <QtCore/QStringList>
-#include <QtCore/QVariantList>
 #include <QtCore/QVariantMap>
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuick/QQuickWindow>
@@ -54,39 +54,6 @@ public:
 private:
     QPointer<QQuickWindow> window_;
     QPointer<QQuickItem> item_;
-};
-
-// Successful connections since the program started: it gives no file to keep
-// them in (the checks do), and a project keeps the connection last made with it.
-// `recent`: up to 8 entries {method, settings, label, time} this build can use,
-// newest first, one per method and label; entries of methods this build lacks
-// are kept besides. `last`: the last successful connection {method, settings},
-// whatever its method. Nothing here ever connects.
-class ConnectionHistory final : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(QVariantList recent READ recent NOTIFY changed)
-    Q_PROPERTY(QVariantMap last READ last NOTIFY changed)
-public:
-    static constexpr int limit = 8;
-    // Empty file: memory only, until the user opens a project.
-    explicit ConnectionHistory(const QString& settingsFile = {}, QObject* parent = nullptr);
-    ~ConnectionHistory() override;
-    QVariantList recent() const { return recent_; }
-    QVariantMap last() const { return last_; }
-    // The methods this build has: only their entries count towards `limit`.
-    void setKnownMethods(const QStringList& methods);
-    Q_INVOKABLE void setStorage(const QString& settingsFile);
-    // A connection succeeded; `listed`: whether it goes into `recent` as well.
-    // An entry with the same method and label (any case) is replaced.
-    Q_INVOKABLE void remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed);
-Q_SIGNALS:
-    void changed();
-private:
-    void trim();
-    std::unique_ptr<QSettings> store_;
-    QStringList known_;
-    QVariantList recent_;
-    QVariantMap last_;
 };
 
 // The window's zoom (View > Zoom in, Zoom out, Reset zoom), kept in the
@@ -170,26 +137,6 @@ private:
 // folder under devices/: a file there is the user's copy, with its own state
 // and marks. map is that copy read back, answering as the provider does for
 // ModbusExportDialog.
-// The operator's Disconnect: the shared quiet close of the UX library, so a request on
-// the wire is answered before the connection ends and no recovery is owed. A link that
-// drops on its own, and the program's exit, do not go through it.
-class ConnectionCloser final : public QObject {
-    Q_OBJECT
-    Q_PROPERTY(bool closing READ closing NOTIFY closingChanged)
-public:
-    explicit ConnectionCloser(telemetry::integration::qt::ConnectionSession* connection, QObject* parent = nullptr)
-        : QObject(parent), quiet_(connection)
-    {
-        connect(&quiet_, &telemetry::ux::QuietClose::closingChanged, this, &ConnectionCloser::closingChanged);
-    }
-    bool closing() const { return quiet_.closing(); }
-    Q_INVOKABLE void close() { quiet_.close(); }
-Q_SIGNALS:
-    void closingChanged();
-private:
-    telemetry::ux::QuietClose quiet_;
-};
-
 class DeviceModelCopy final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QObject* map READ map CONSTANT)

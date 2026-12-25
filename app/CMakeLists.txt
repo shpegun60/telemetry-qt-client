@@ -42,6 +42,8 @@ set(client_app_sources
     recording/ProjectTraces.cpp recording/ProjectTraces.hpp
     recording/ProjectRecordings.cpp recording/ProjectRecordings.hpp
     device/EndpointSelection.cpp device/EndpointSelection.hpp
+    connection/ConnectionHistory.cpp connection/ConnectionHistory.hpp
+    connection/ConnectionCloser.hpp
     ${client_methods_sources})
 set(client_module_qml
     Main.qml
