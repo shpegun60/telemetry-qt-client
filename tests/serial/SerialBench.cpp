@@ -169,6 +169,12 @@ void SerialBench::setReplyAfter(const QString& name, int milliseconds)
         port->peer->setReplyAfter(milliseconds);
 }
 
+void SerialBench::sendStray(const QString& name)
+{
+    if (const auto port = state_->find(name); port && port->peer)
+        port->peer->sendStray();
+}
+
 void SerialBench::setListMs(int milliseconds) { state_->listMs = milliseconds; }
 
 void SerialBench::holdLooks(int looks)

@@ -90,8 +90,9 @@ closed; device names Windows refuses are kept under a name it accepts; and a
 project file that cannot be written asks "Close without saving" instead of only
 refusing the close. `--close-during-write-check` starts a write to the device and
 closes the window: it asks, its default is to wait, and the window closes only when
-the file is written. A write that stops part way, or ends with a question, leaves it
-open with that on the screen. `--project-presentation-check` also holds the same contract
+the file is written and read back the same. A write that stops part way, ends with a
+question, was not checked or was cancelled before its turn leaves it open with that on
+the screen. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
 
 `--write-questions-check` ends several writes to the device together, with stand-ins
@@ -321,8 +322,9 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
   again), then the transport under a real session: absent, taken, forbidden, silent,
   talking something else, another baud rate, two seconds to open, a driver that does
   not answer, the cable, a device that still pushes and one that falls silent. A device
-  that stops or is garbled after its first replies fell silent; one garbled from the
-  start is not a Telemetry device. The
+  that stops or is garbled after its first replies fell silent, and one that sends a
+  whole frame that is no reply, then or once connected, gave an answer that cannot be
+  read; the same from the start is not a Telemetry device. The
   timer that gives a request up 150 ms before its own limit must be a precise one:
   another may be 5 % late. The window's thread must not stand still for 500 ms in any
   of it.
