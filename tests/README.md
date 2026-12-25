@@ -442,7 +442,8 @@ windows. The full run covers no real board, driver or cable.
 
 In the program's own window, where the docks lie under the panels: a value the Watchlist reads and one it does not,
 dragged from the Device tree, and one from the Watchlist as a list and as a tree, are drawn and read, the Watchlist is as it was,
-its tree keeps the units, and *+ Value* is offered. It draws offscreen, however it is started by `run_all.py`: there a drag has
+its tree keeps the units, and *+ Value* is offered. Plot 2 draws what comes from the Watchlist; what comes from the tree it
+refuses in words and leaves the Watchlist as it was. It draws offscreen, however it is started by `run_all.py`: there a drag has
 no system to carry it, so that one begins is seen on the row and what it carries is handed to the Plot. The desktop's own
 mouse is not touched, and a drag through the window system is not covered.
 

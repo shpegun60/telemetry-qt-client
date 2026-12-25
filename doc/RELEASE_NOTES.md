@@ -6,8 +6,8 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.3.1. Corrections only; most of them were found
 
 - **A value dragged onto the Plot is drawn.** From the Device tree every drop was refused with *Add these to the
   Watchlist first*, also for a value the Watchlist read; from the Watchlist no drag began at all. Now both work, for
-  several rows at once too, and a value from the tree is drawn without joining the Watchlist. On Plots 2 to 5 a drop from the tree puts it
-  into the Watchlist as well.
+  several rows at once too, and a value from the tree is drawn without joining the Watchlist. Plots 2 to 5 take what is
+  dragged from the Watchlist; from the tree they still ask for it to be in the Watchlist first.
 - **+ Value is on the Plot again.** It was missing since 1.1.0, for the same reason as the drop from the tree.
 - **Units stay in the Watchlist's tree.** They vanished on the change from List to Tree.
 - **A state on the Trend keeps its name** with *All runs*; it was *Code 1* there.

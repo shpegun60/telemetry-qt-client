@@ -172,7 +172,8 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         (void)await([&] { return !traces->plotted().isEmpty(); }, 1500);
         check(traces->plotted() == QStringList{path}, QStringLiteral("%1: %2 is drawn; over the Plot: \"%3\", then \"%4\"")
                                                           .arg(words, path, said, plot->property("notice").toString()));
-        check(await([&] { return traces->count(path) > 2; }), QStringLiteral("%1: its readings come").arg(words));
+        const auto had = traces->count(path);
+        check(await([&] { return traces->count(path) > had + 2; }), QStringLiteral("%1: its readings come").arg(words));
         check(device.watchCount() == watched, QStringLiteral("%1: the Watchlist is as it was").arg(words));
     };
     dragged(QStringLiteral("watchlistRow"), read, QStringLiteral("Watchlist, a list"));
@@ -192,5 +193,34 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     settle(300);
     dragged(QStringLiteral("endpointRow"), read, QStringLiteral("Device tree, a watched value"));
     dragged(QStringLiteral("endpointRow"), unread, QStringLiteral("Device tree, one that is not watched"));
+
+    // Plot 2 has its own curves. From the Watchlist it takes them; a drag from the tree it
+    // refuses, a group larger than its curves too, and changes nothing.
+    QVariant opened;
+    QMetaObject::invokeMethod(root, "newPlot", Q_RETURN_ARG(QVariant, opened));
+    settle(400);
+    auto* second = named(content, QStringLiteral("livePlot2"));
+    if (check(second != nullptr, QStringLiteral("Plot 2 is on show"))) {
+        auto* its = second->property("traces").value<telemetry::ux::WatchTraces*>();
+        const auto drop = [&](const QString& list, const QString& path) {
+            auto* at = row(list, path);
+            const auto carried = at ? lifted(window, at) : QVariantMap{};
+            if (!carried.isEmpty())
+                (void)dropped(window, centre(second, second->width() / 2), carried);
+            settle(200);
+            return !carried.isEmpty();
+        };
+        const auto before = traces->plotted();
+        check(drop(QStringLiteral("watchlistRow"), read) && its && its->plotted() == QStringList{read} && traces->plotted() == before,
+              QStringLiteral("Plot 2: %1 dragged from the Watchlist is drawn there and not on the first Plot").arg(read));
+        for (const auto& path : {unread, QStringLiteral("signals")}) {
+            const auto watched = device.watchCount();
+            const bool carried = drop(QStringLiteral("endpointRow"), path);
+            check(carried && its && its->plotted() == QStringList{read} && device.watchCount() == watched &&
+                      !second->property("notice").toString().isEmpty(),
+                  QStringLiteral("Plot 2: %1 dragged from the Device tree is refused in words, the Watchlist as it was: \"%2\"")
+                      .arg(path, second->property("notice").toString()));
+        }
+    }
     return failed == 0;
 }

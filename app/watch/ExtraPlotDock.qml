@@ -38,10 +38,10 @@ KDDW.DockWidget {
             anchors.fill: parent
             reducedMotion: extra.host.reducedMotion
             visible: !connection.filesOnly
+            // Its curves alone: the provider's own drop draws on the first Plot, and with
+            // the Watchlist alone a group too large for this Plot would join the Watchlist
+            // and not be drawn. So a drag from the Device tree is refused here, in words.
             traces: extra.plotTraces
-            // A drag from the Device tree joins the Watchlist and is drawn here: the
-            // provider's own drop would draw it on the first Plot.
-            watch: device.watch
         }
         Label {
             objectName: "filesOnlyPlotHint" + extra.number
