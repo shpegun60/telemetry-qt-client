@@ -106,8 +106,10 @@ FocusScope {
             projects: panel.recentProjects
             shown: 3
             onOpenRequested: function(path) { panel.recentProjectRequested(path) }
+            onEmptied: explorerNew.forceActiveFocus(Qt.TabFocusReason)
         }
         LinkButton {
+            id: explorerNew
             objectName: "projectExplorerNew"
             action: panel.newProjectAction
             text: qsTr("New project…")

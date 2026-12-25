@@ -19,8 +19,12 @@ Basic.ItemDelegate {
     // A row high: the text with a little room, never Basic's 8 px above and below.
     verticalPadding: 0
     horizontalPadding: Type.padding
-    Keys.onReturnPressed: row.activated()
-    Keys.onEnterPressed: row.activated()
+    // A key held down is one press, whatever has come under it since: the
+    // same row again, or the next one.
+    Keys.onPressed: event => event.accepted = event.isAutoRepeat && event.key === Qt.Key_Space
+    Keys.onReleased: event => event.accepted = event.isAutoRepeat && event.key === Qt.Key_Space
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) row.activated() }
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) row.activated() }
     background: Rectangle {
         radius: Type.radius
         color: row.highlighted ? Theme.stateSelected : row.down ? Theme.statePressed

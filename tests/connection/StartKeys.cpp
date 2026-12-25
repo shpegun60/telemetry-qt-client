@@ -19,6 +19,7 @@
 #include <QtCore/QSettings>
 #include <QtCore/QThread>
 #include <QtGui/QGuiApplication>
+#include <QtGui/QKeyEvent>
 #include <QtGui/QStyleHints>
 #include <QtNetwork/QTcpServer>
 #include <QtQml/QJSValue>
@@ -114,9 +115,28 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         return item ? item->objectName() : QStringLiteral("(none)");
     };
 
-    // Two projects, and eight devices used before, two of them days ago; only
+    // Held down as Windows tells it: every repeat a release and a press, both
+    // marked, until the key is let go. Goes on while `more` says so.
+    const auto hold = [&](Qt::Key code, const std::function<bool(int)>& more) {
+        const auto text = code == Qt::Key_Space ? QStringLiteral(" ") : QStringLiteral("\r");
+        const auto send = [&](QEvent::Type type, bool again) {
+            QKeyEvent event(type, code, Qt::NoModifier, text, again);
+            QGuiApplication::sendEvent(&window, &event);
+        };
+        send(QEvent::KeyPress, false);
+        settle(100);
+        for (int i = 0; more(i); ++i) {
+            send(QEvent::KeyRelease, true);
+            send(QEvent::KeyPress, true);
+            settle(30);
+        }
+        send(QEvent::KeyRelease, false);
+        settle(200);
+    };
+
+    // Five projects, and eight devices used before, two of them days ago; only
     // the second listens now.
-    for (const auto& name : {QStringLiteral("First"), QStringLiteral("Second")}) {
+    for (const auto& name : {QStringLiteral("First"), QStringLiteral("Second"), QStringLiteral("Third"), QStringLiteral("Fourth"), QStringLiteral("Fifth")}) {
         ProjectState made;
         const auto file = QStringLiteral("%1/%2/%2.tproj").arg(folder, name);
         CHECK(made.create(file), QStringLiteral("project %1 for the list").arg(name));
@@ -145,28 +165,33 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     window.requestActivate();
     (void)QTest::qWaitForWindowActive(&window);
     auto* card = shown(QStringLiteral("startCard"));
-    if (!CHECK(card && await([&] { return shown(QStringLiteral("startRecent_7")) && shown(QStringLiteral("recentProject_1")); }),
-               QStringLiteral("the start card shows two projects and eight devices")))
+    if (!CHECK(card && await([&] { return shown(QStringLiteral("startRecent_7")) && shown(QStringLiteral("recentProject_4")); }),
+               QStringLiteral("the start card shows five projects and eight devices")))
         return false;
     CHECK(shown(QStringLiteral("startRecent_7"))->property("detail").toString() == QStringLiteral("3 days ago") &&
               shown(QStringLiteral("startRecent_6"))->property("detail").toString() == QStringLiteral("2 days ago"),
           QStringLiteral("days are said in words: \"%1\"").arg(shown(QStringLiteral("startRecent_7"))->property("detail").toString()));
     shot("-card.png");
 
-    // Tab from the header through the card: every stop with a frame, in sight.
+    // Tab from the header through the card: every stop with a frame, in sight,
+    // and none on the way there that lies under the card.
     QStringList methods;
     for (const auto& name : {QStringLiteral("startMethod_emulated"), QStringLiteral("startMethod_tcp"), QStringLiteral("startMethod_serial")})
         if (shown(name))
             methods << name;
+    QStringList hidden;
     const auto walk = [&](QQuickItem* inside, QStringList& unseen, const std::function<void(const QString&)>& atStop = {}) {
         QList<QQuickItem*> stops;
         QStringList names;
-        for (int i = 0; i < 60; ++i) {
+        const auto cover = inside->mapRectToScene(QRectF(0, 0, inside->width(), inside->height()));
+        for (int i = 0; i < 80; ++i) {
             key(Qt::Key_Tab);
             auto* at = window.activeFocusItem();
             if (!at || !inside->isAncestorOf(at)) {
+                if (at && cover.intersects(at->mapRectToScene(QRectF(0, 0, at->width(), at->height()))))
+                    hidden << (at->objectName().isEmpty() ? QString::fromLatin1(at->metaObject()->className()) : at->objectName());
                 if (stops.isEmpty())
-                    continue; // still in the header
+                    continue; // still on the way there
                 break;
             }
             if (stops.contains(at))
@@ -195,6 +220,7 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         settle();
     };
     QStringList expected{QStringLiteral("recentProject_0"), QStringLiteral("recentProjectRemove"), QStringLiteral("recentProject_1"),
+                         QStringLiteral("recentProject_2"), QStringLiteral("recentProject_3"), QStringLiteral("recentProject_4"),
                          QStringLiteral("startNewProject"), QStringLiteral("startOpenProject")};
     for (int i = 0; i < 8; ++i)
         expected << QStringLiteral("startRecent_%1").arg(i);
@@ -207,6 +233,7 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     });
     CHECK(stops == expected, QStringLiteral("Tab goes through the whole card in the order it is read: %1").arg(stops.join(QStringLiteral(", "))));
     CHECK(unseen.isEmpty() && !stops.isEmpty(), QStringLiteral("each stop has a frame and is scrolled into sight: %1").arg(unseen.join(QStringLiteral(", "))));
+    CHECK(hidden.isEmpty(), QStringLiteral("no stop lies hidden under the card: %1").arg(hidden.join(QStringLiteral(", "))));
 
     // A device chosen in its row; then the link drops.
     const auto toRow = [&](const QString& name) {
@@ -243,9 +270,37 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         auto* item = shown(row);
         return item ? item->mapToScene({item->width() / 2, item->height() / 2}).toPoint() : QPoint(-1, -1);
     };
+    QQuickItem* scroller = nullptr;
     for (auto* child : card->childItems())
         if (child->inherits("QQuickFlickable"))
-            child->setProperty("contentY", 0);
+            scroller = child;
+    if (!CHECK(scroller != nullptr, QStringLiteral("the card scrolls")))
+        return false;
+    // A click on a button cut by the card's edge: the press gives it the
+    // focus, and the card must not move from under the pointer for that.
+    {
+        auto* fresh = shown(QStringLiteral("startNewProject"));
+        auto* dialog = root->findChild<QObject*>(QStringLiteral("newProjectDialog"));
+        focusHeader();
+        const double top = fresh->mapToItem(scroller->property("contentItem").value<QQuickItem*>(), QPointF()).y();
+        scroller->setProperty("contentY", top + fresh->height() / 2);
+        settle();
+        const double before = scroller->property("contentY").toDouble();
+        const auto at = fresh->mapToScene({fresh->width() / 2, fresh->height() * 0.75}).toPoint();
+        QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, at);
+        settle(80);
+        const double pressed = scroller->property("contentY").toDouble();
+        // A hand moves a little between the two.
+        QTest::mouseMove(&window, at + QPoint(1, 0));
+        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, at + QPoint(1, 0));
+        CHECK(pressed == before, QStringLiteral("a press on New project…, cut by the card's edge, moves nothing (%1, %2)").arg(before).arg(pressed));
+        CHECK(dialog && await([&] { return dialog->property("opened").toBool(); }, 1000), QStringLiteral("and its click opens the dialog"));
+        if (dialog)
+            QMetaObject::invokeMethod(dialog, "close");
+        settle(300);
+    }
+    if (auto* row = shown(QStringLiteral("startRecent_1")))
+        scroller->setProperty("contentY", row->mapToItem(scroller->property("contentItem").value<QQuickItem*>(), QPointF()).y() - 60);
     settle();
     CHECK(name(1) == online, QStringLiteral("the second device is the one that listens: %1").arg(name(1)));
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, middle(QStringLiteral("startRecent_1")));
@@ -280,12 +335,49 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     CHECK(focused() == QStringLiteral("startRecent_2") && third && third->property("framed").toBool(),
           QStringLiteral("the keyboard is still on its row, framed: %1").arg(focused()));
 
-    // × with the keyboard: it goes on at the × of the project that is left.
+    // Held there, it tries once.
+    int tries = 0;
+    bool trying = false;
+    const auto counting = QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::stateChanged, &window, [&] {
+        if (connection.connecting() && !trying)
+            ++tries;
+        trying = connection.connecting();
+    });
+    QElapsedTimer ended;
+    hold(Qt::Key_Return, [&](int repeat) {
+        if (connection.connecting())
+            ended.invalidate();
+        else if (!ended.isValid())
+            ended.start();
+        return repeat < 300 && (!ended.isValid() || ended.elapsed() < 600);
+    });
+    CHECK(tries == 1, QStringLiteral("Enter held on the row tries the device once, also after it failed: %1").arg(tries));
+    (void)settled();
+    QObject::disconnect(counting);
+
+    // × with the keyboard: it goes on at the × of the project that took the
+    // place, and a key held down removes one project.
+    const auto left = [&] { return int(app.recentProjects().entries().size()); };
     CHECK(toRow(QStringLiteral("recentProjectRemove")), QStringLiteral("Tab reaches the × of the first project"));
     key(Qt::Key_Return);
     settle(200);
-    CHECK(app.recentProjects().entries().size() == 1 && focused() == QStringLiteral("recentProjectRemove") && !app.project().active(),
+    CHECK(left() == 4 && focused() == QStringLiteral("recentProjectRemove") && !app.project().active(),
           QStringLiteral("Enter removes it, and the keyboard is on the next one's ×: %1").arg(focused()));
+    for (const auto code : {Qt::Key_Return, Qt::Key_Space}) {
+        const int before = left();
+        hold(code, [](int repeat) { return repeat < 8; });
+        CHECK(left() == before - 1 && focused() == QStringLiteral("recentProjectRemove"),
+              QStringLiteral("%1 held there removes one project, not every one: %2 of %3 left, the keyboard on %4")
+                  .arg(code == Qt::Key_Space ? QStringLiteral("Space") : QStringLiteral("Enter")).arg(left()).arg(before).arg(focused()));
+    }
+    while (left() > 1)
+        app.recentProjects().remove(app.recentProjects().entries().last().toMap().value(QStringLiteral("path")).toString());
+    settle(200);
+    CHECK(left() == 1 && toRow(QStringLiteral("recentProjectRemove")), QStringLiteral("one project is left, the keyboard on its ×"));
+    key(Qt::Key_Return);
+    settle(200);
+    CHECK(left() == 0 && focused() == QStringLiteral("startNewProject"),
+          QStringLiteral("the last one removed, the keyboard goes to New project…: %1").arg(focused()));
 
     // The panel: opened with the keyboard, its first device has it.
     auto* panel = root->findChild<QObject*>(QStringLiteral("connectionPanel"));

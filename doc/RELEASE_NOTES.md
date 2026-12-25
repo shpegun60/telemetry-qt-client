@@ -9,8 +9,8 @@
   empty for some seconds and not for good, and no longer keeps the program from ending.
 - **The keyboard reaches what the mouse does.** On the start card and in the connection panel Tab goes to every
   recent project, every recent connection and the methods, in the order they are read, each with its frame and
-  brought into sight; Enter opens or connects. *From another run…* of the Trend is chosen with the arrows and
-  Enter.
+  brought into sight; Enter opens or connects. The Watchlist's own controls are out of its reach while the
+  start card hides them. *From another run…* of the Trend is chosen with the arrows and Enter.
 - **The start card marks the device that failed**, wherever its row has moved to, and no other.
 - In the connection panel a double click on a recent connection connects. A second click on the Trend's run or on
   *+ Value* closes the list it opened.

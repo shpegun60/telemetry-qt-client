@@ -1,7 +1,8 @@
 // The second press of a double click whose first one took away what it was
 // aimed at: for as long as it may come, the place of the first press, as large
 // as a row is high, takes it, so that it lands on nothing that has come there
-// since. A press beside goes where it is aimed. MIT.
+// since; whoever placed it may do something with it (taken). A press beside
+// goes where it is aimed. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
@@ -9,6 +10,7 @@ import Telemetry.UX
 
 Basic.Popup {
     id: second
+    signal taken()
     // The place in the window: item.mapToItem(Overlay.overlay, pressX, pressY),
     // asked for before the first press does its work.
     function expect(place) {
@@ -24,6 +26,7 @@ Basic.Popup {
     background: null
     contentItem: MouseArea {
         id: catcher
+        onPressed: second.taken()
         // Until the release, which would else go to what lies beneath.
         onReleased: second.close()
         onCanceled: second.close()

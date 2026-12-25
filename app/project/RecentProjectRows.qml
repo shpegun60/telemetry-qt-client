@@ -15,12 +15,16 @@ ColumnLayout {
     property int shown: 5
     readonly property int count: repeater.count
     signal openRequested(string path)
+    // The last one was removed with the keyboard, which has no place here now.
+    signal emptied()
     spacing: 0
     // Removed with the keyboard: it goes on at the row that took the place.
     function focusRemove(index) {
         const row = repeater.itemAt(Math.min(index, repeater.count - 1))
         if (row)
             row.removeButton.forceActiveFocus(Qt.TabFocusReason)
+        else
+            rows.emptied()
     }
     // A project that opens takes these rows away, and a device's row may come
     // under the pointer: the second press of a double click stops here.
@@ -93,8 +97,11 @@ ColumnLayout {
                         rows.projects.remove(row.modelData.path)
                     }
                     // Else Enter goes on to the row, which opens the project.
-                    Keys.onReturnPressed: click()
-                    Keys.onEnterPressed: click()
+                    // Held down, it removes one: the next × is not pressed by it.
+                    Keys.onPressed: event => event.accepted = event.isAutoRepeat && event.key === Qt.Key_Space
+                    Keys.onReleased: event => event.accepted = event.isAutoRepeat && event.key === Qt.Key_Space
+                    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) click() }
+                    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) click() }
                 }
             }
         }

@@ -89,13 +89,16 @@ Rectangle {
         }
     }
 
-    // The row the keyboard goes to is brought into sight, with the one next to it.
+    // What the keyboard goes to is brought into sight, with the row next to it.
+    // Not what a press gives the focus to: moved away before the release, it
+    // would lose its click. How the focus came is known in the next turn.
     readonly property Item keysOn: Window.activeFocusItem
-    onKeysOnChanged: {
+    onKeysOnChanged: Qt.callLater(card.revealKeys)
+    function revealKeys() {
         let at = keysOn
         while (at && at !== content)
             at = at.parent
-        if (!at || keysOn === content)
+        if (!at || !(keysOn.framed || keysOn.visualFocus))
             return
         const top = keysOn.mapToItem(scroller.contentItem, 0, 0).y - Type.rowHeight
         const bottom = top + keysOn.height + 2 * Type.rowHeight
@@ -144,12 +147,14 @@ Rectangle {
                 projects: card.projects
                 shown: 5
                 onOpenRequested: function(path) { card.projectRequested(path) }
+                onEmptied: newProject.forceActiveFocus(Qt.TabFocusReason)
             }
             RowLayout {
                 visible: card.projectShown
                 spacing: Type.groupSpacing
                 Layout.bottomMargin: Type.groupSpacing
                 LinkButton {
+                    id: newProject
                     objectName: "startNewProject"
                     action: card.newProjectAction
                     text: qsTr("New project…")

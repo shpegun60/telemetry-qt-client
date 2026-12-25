@@ -1492,10 +1492,11 @@ ApplicationWindow {
                 projects: window.recentList
                 shown: 5
                 onOpenRequested: function(path) { window.openRecent(path) }
+                onEmptied: requiredNew.forceActiveFocus(Qt.TabFocusReason)
             }
         }
         footer: DialogButtonBox {
-            Button { text: qsTr("New project…"); onClicked: window.chooseProject(true) }
+            Button { id: requiredNew; text: qsTr("New project…"); onClicked: window.chooseProject(true) }
             Button { text: qsTr("Open project…"); onClicked: window.chooseProject(false) }
             Button { text: qsTr("Cancel"); onClicked: { window.forgetAfterProject(); projectRequired.close() } }
         }
