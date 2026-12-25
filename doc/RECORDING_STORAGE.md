@@ -134,14 +134,15 @@ the library how many of a list fit and repeats none of them.
 completed requests, and one more reserved for the last. Up to that a pause of the
 disk is only waited out: a virus scanner, a backup, a copy of the
 project, a disk that spins up. How long that may be follows from the rate of the
-requests and was measured on 24 December 2026 (Windows 11, an NVMe disk, the emulated
-device on the same computer, the file held by a second connection, polling going on):
+requests and was measured on 24 and 25 December 2026, two or three times each (Windows 11,
+an NVMe disk, the emulated device on the same computer, the file held by a second
+connection, polling going on, other checks running beside some of them):
 
 | Read | Requests a second | The queue holds | Empty again after a pause of 10 s |
 | --- | --- | --- | --- |
-| 2,048 values, interval 0 | 1,240 | 24 s | 2.3 s |
-| 8,192 values, interval 100 ms | 610 | 49 s | 1.0 s |
-| 1,024 values, interval 1 s | 33 | 15 min, by the rate | 0.2 s |
+| 2,048 values, interval 0 | 1,230 to 1,245 | 24 s | 2.0 to 2.3 s |
+| 8,192 values, interval 100 ms | 530 to 620 | 49 to 57 s | 0.9 to 1.0 s |
+| 1,024 values, interval 1 s | 33 | 15 min, by the rate | 0.1 s |
 
 At the worst a recording holds these 32 MiB, one more description of a list while it is
 written, and 16 MiB of the file's pages. The last column is what the writer's speed

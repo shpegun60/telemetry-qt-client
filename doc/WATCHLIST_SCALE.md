@@ -173,8 +173,8 @@ recorded ends the recording with the same words, before a read is lost.
 
 Measured on 24 December 2026 with the load profile's 8192 `f32` values: Read starts
 the recording in 6 ms of the window's thread, and the description of the list is in the
-file after 0.12 s. A value removed while the list is recorded takes 10 ms, most of
-it the list's own. How long a pause of the disk such a recording rides out is in
+file after 0.12 s. A value removed while the list is recorded takes 10 ms, 5 ms when
+it is not. How long a pause of the disk such a recording rides out is in
 [RECORDING_STORAGE.md](RECORDING_STORAGE.md#bounds-and-completion).
 
 Client 1.2.0 took 4096 values at most and 1 MiB for what describes them, whichever
