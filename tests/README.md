@@ -149,7 +149,9 @@ drawn on one axis, and a Trend saved on the oldest is found again.
 for a finished run, the axis from the run's start, the chip at the right edge
 of the view), + Value's filter and tick, a lane, "No readings here", the run
 picker's runs and path, Copy path, another run chosen, the graph's share of a
-760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states.
+760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states. Over full
+Watchlists the picker lists every run, and the values of the oldest come into the open
+popup once they are read.
 
 `telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
 real recording through native input: four values added with + Value, two in
