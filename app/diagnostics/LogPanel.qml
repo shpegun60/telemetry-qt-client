@@ -109,6 +109,9 @@ Rectangle {
                     { label: panel.narrow ? qsTr("Errors") : qsTr("Errors only"), minimum: 2 }
                 ]
                 currentIndex: panel.shown.minimumSeverity
+                // The words of another width are another list, which begins at
+                // its first line while the filter stays: it says the filter's.
+                onModelChanged: currentIndex = Qt.binding(() => panel.shown.minimumSeverity)
                 onActivated: panel.shown.minimumSeverity = currentValue
                 // As wide as its widest level in the words of this width, the
                 // indicator included; the filter takes the rest.

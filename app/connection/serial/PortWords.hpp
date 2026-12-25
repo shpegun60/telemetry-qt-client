@@ -25,6 +25,8 @@ public:
     static QString stoppedAnswering(const QString& port);
     // The same, found by a request that was not answered in its time.
     static QString fellSilent(const QString& port);
+    // It answered as a Telemetry device before, and now with something else.
+    static QString wrongAnswer(const QString& port);
     // The port took only a part of a request.
     static QString notSent(const QString& port);
     static QString tooLarge(std::size_t frameBytes);

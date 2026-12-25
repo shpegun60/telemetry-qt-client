@@ -14,7 +14,7 @@ function whenText(iso) {
     if (days === 1)
         return qsTr("yesterday")
     if (days > 1 && days < 7)
-        return qsTr("%n day(s) ago", "", days)
+        return qsTr("%1 days ago").arg(days)
     return time.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
 }
 

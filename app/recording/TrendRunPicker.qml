@@ -50,6 +50,10 @@ Button {
     ToolTip.delay: 700
     ToolTip.text: tooltip
     onClicked: {
+        if (runs.opened) {
+            runs.close()
+            return
+        }
         picker.history.refresh()
         runs.open()
     }
@@ -57,6 +61,7 @@ Button {
     Popup {
         id: runs
         objectName: "trendRunPopup"
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         y: picker.height
         width: Math.max(picker.width, Math.min(380, (Overlay.overlay ? Overlay.overlay.width : 380) - 2 * Type.padding))
         margins: Type.padding

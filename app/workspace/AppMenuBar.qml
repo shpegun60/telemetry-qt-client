@@ -89,8 +89,8 @@ MenuBar {
                     required property var modelData
                     required property int index
                     objectName: "menuRecentProject_" + index
-                    text: modelData.found === false ? qsTr("%1 — Not found · %2").arg(modelData.name).arg(modelData.folder)
-                                                    : qsTr("%1 — %2").arg(modelData.name).arg(modelData.folder)
+                    text: (modelData.found === false ? qsTr("%1 — Not found · %2") : qsTr("%1 — %2"))
+                              .arg(bar.commands.literal(modelData.name)).arg(bar.commands.literal(modelData.folder))
                     onTriggered: bar.recentProjectRequested(modelData.path)
                 }
                 onObjectAdded: function(index, object) { recentMenu.insertItem(index, object) }
@@ -201,14 +201,14 @@ MenuBar {
         MenuItem {
             objectName: "menuUndo"
             // A step that waits keeps its name, greyed.
-            text: bar.router.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.router.undoText)
+            text: bar.router.undoText.length > 0 ? qsTr("&Undo: %1\tCtrl+Z").arg(bar.commands.literal(bar.router.undoText))
                                                  : qsTr("&Undo\tCtrl+Z")
             enabled: bar.router.canUndo
             onTriggered: bar.router.undo()
         }
         MenuItem {
             objectName: "menuRedo"
-            text: bar.router.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.router.redoText)
+            text: bar.router.redoText.length > 0 ? qsTr("&Redo: %1\tCtrl+Y").arg(bar.commands.literal(bar.router.redoText))
                                                  : qsTr("&Redo\tCtrl+Y")
             enabled: bar.router.canRedo
             onTriggered: bar.router.redo()
@@ -379,7 +379,7 @@ MenuBar {
             readonly property bool known: live ? bar.provider.modbusMap.state === "known"
                                                : !!bar.keptModbus && bar.keptModbus.state === "known"
             text: live && known ? qsTr("Export &Modbus Map…")
-                : known ? qsTr("Export &Modbus Map of %1 (kept in the project)…").arg(bar.keptModbus.deviceName)
+                : known ? qsTr("Export &Modbus Map of %1 (kept in the project)…").arg(bar.commands.literal(bar.keptModbus.deviceName))
                 : live ? qsTr("Export &Modbus Map (the device publishes none)")
                 : qsTr("Export &Modbus Map (none kept in the project)")
             enabled: known

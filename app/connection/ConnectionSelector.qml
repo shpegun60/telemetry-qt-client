@@ -80,12 +80,64 @@ Basic.Button {
     function focusPanel() {
         const target = panelFocus
         panelFocus = ""
-        if (target === "first" && panelRecent.count > 0)
-            panelRecent.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
-        else if (target.length > 0 && methodForm.status === Loader.Ready && methodForm.item.focusFirst)
+        if (target.length === 0)
+            return
+        if (target === "first" && focusRow(panelRecent, row => row.enabled))
+            return
+        if (methodForm.status === Loader.Ready && methodForm.item.focusFirst)
             methodForm.item.focusFirst()
+        else
+            focusRow(panelMethods, row => row.highlighted)
+    }
+    function focusRow(rows, wanted) {
+        for (let i = 0; i < rows.count; ++i) {
+            if (wanted(rows.itemAt(i))) {
+                rows.itemAt(i).forceActiveFocus(Qt.TabFocusReason)
+                return true
+            }
+        }
+        return false
     }
 
+    // A click on a recent connection closes the panel, so the second press of
+    // a double click has no row left to land on. For as long as it may come,
+    // the place of the click, as large as the row is high, takes it and
+    // connects. A press beside goes where it is aimed.
+    Basic.Popup {
+        id: secondPress
+        objectName: "connectionSecondPress"
+        property var entry: null
+        function expect(place, recent) {
+            entry = recent
+            x = place.x - width / 2
+            y = place.y - height / 2
+            open()
+        }
+        parent: Overlay.overlay
+        width: Type.rowHeight
+        height: Type.rowHeight
+        padding: 0
+        closePolicy: Popup.NoAutoClose
+        background: null
+        contentItem: MouseArea {
+            id: catcher
+            acceptedButtons: Qt.LeftButton
+            // Until the release, which would else go to what lies beneath.
+            onPressed: selector.connectTo(secondPress.entry)
+            onReleased: secondPress.close()
+            onCanceled: secondPress.close()
+        }
+        Timer {
+            running: secondPress.opened && !catcher.pressed
+            interval: Qt.styleHints.mouseDoubleClickInterval
+            onTriggered: secondPress.close()
+        }
+    }
+    function connectTo(recent) {
+        controller.select(recent.method, recent.settings)
+        connectionPanel.close()
+        controller.connectSelected()
+    }
     Connections {
         target: selector.controller
         function onSelected() {
@@ -161,16 +213,17 @@ Basic.Button {
                             font.pointSize: Type.caption
                         }
                     }
+                    function choose() {
+                        selector.controller.select(modelData.method, modelData.settings)
+                        connectionPanel.close()
+                    }
+                    Keys.onSpacePressed: choose()
                     onClicked: {
-                        selector.controller.select(modelData.method, modelData.settings)
-                        connectionPanel.close()
+                        const place = mapToItem(Overlay.overlay, pressX, pressY)
+                        choose()
+                        secondPress.expect(place, modelData)
                     }
-                    onDoubleClicked: activated()
-                    onActivated: {
-                        selector.controller.select(modelData.method, modelData.settings)
-                        connectionPanel.close()
-                        selector.controller.connectSelected()
-                    }
+                    onActivated: selector.connectTo(modelData)
                 }
             }
             Label {
@@ -188,6 +241,7 @@ Basic.Button {
                     Layout.preferredWidth: 150
                     Layout.alignment: Qt.AlignTop
                     Repeater {
+                        id: panelMethods
                         model: selector.controller.methods
                         delegate: ListRow {
                             id: methodRow

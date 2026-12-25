@@ -61,7 +61,7 @@ one on USB. An empty `port` is a field the user cleared, and stays empty.
 
 | Part | What it does |
 | --- | --- |
-| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate |
+| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate. Each look for the ports has a thread of its own, which nothing waits for; when a driver holds one, the next is let in after 5 seconds, then 10, 20 and so on |
 | `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
 | `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
 | `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |
@@ -185,9 +185,12 @@ method appears everywhere by itself.
   what is missing.
 - **The selector opens a panel under the header**, not a dialog, so reconnecting
   stays one click. **Recent**: up to 8 successful connections of any method,
-  newest first, with the method, the target and when; a click selects, a
-  double-click connects. **New connection**: the methods on the left, the chosen
+  newest first, with the method, the target and when; a click selects and
+  closes the panel, a second one at the same place, as of a double click, connects.
+  **New connection**: the methods on the left, the chosen
   method's own form on the right; edits apply at once; Enter connects; Esc closes.
+  Every row is a Tab stop, in the order they are read: Enter on a recent one
+  connects, on a method goes into its form.
 - **One row per method, not two pickers for link and framing.** The user knows
   the cable or address; the framing belongs to the firmware and rarely changes. A
   method row is a link with its usual framing; another framing, where a link
@@ -209,7 +212,9 @@ method appears everywhere by itself.
   [Projects](PROJECTS.md#where-to-start)); with one open, its own connection
   first ("Used with bench-a"); then Recent, then one row per method with its
   description. A method without settings connects on click; any other opens the
-  header panel on that method.
+  header panel on that method. The row of the device last tried says how
+  connecting goes and stays marked when it failed, wherever the attempt was
+  started; a device with no row marks none.
 - **Errors** worded by kind, not by the library's text: "Nothing at
   10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
   goes into the tooltip and the Log. Serial words its own, the port's name first,

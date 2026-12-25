@@ -5,7 +5,9 @@
 
 #include <integration/qt/ConnectionSession.hpp>
 #include <integration/qt/SerialTransport.hpp>
-#include <QtConcurrent/QtConcurrentRun>
+#include <QtCore/QFuture>
+#include <QtCore/QPromise>
+#include <QtCore/QThread>
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +47,24 @@ qint32 baudOf(const QVariantMap& settings)
         return 0;
     const auto whole = qint32(rate);
     return rate == whole ? whole : 0;
+}
+
+// One look for the ports, on a thread of its own and not of the pool, which
+// the program waits for at its end: a driver may not answer. The thread ends by
+// itself, and what it finds too late finds nobody.
+QFuture<QList<serial::PortEntry>> look(const serial::PortSystem& system)
+{
+    QPromise<QList<serial::PortEntry>> promise;
+    auto found = promise.future();
+    auto* thread = QThread::create([list = system.list, promise = std::move(promise)]() mutable {
+        promise.start();
+        promise.addResult(list());
+        promise.finish();
+    });
+    thread->setObjectName(QStringLiteral("Serial port list"));
+    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    thread->start();
+    return found;
 }
 } // namespace
 
@@ -117,11 +137,17 @@ void SerialMethod::setSystem(serial::PortSystem system)
 
 void SerialMethod::findPorts()
 {
-    if (looking_)
+    const bool looking = looks_ != answered_;
+    if (looking && !patience_.hasExpired())
         return;
-    looking_ = true;
-    QtConcurrent::run(system_.list).then(this, [this](QList<serial::PortEntry> found) {
-        looking_ = false;
+    patienceMs_ = looking ? 2 * patienceMs_ : firstPatienceMs;
+    patience_.setRemainingTime(patienceMs_);
+    look(system_).then(this, [this, number = ++looks_](QList<serial::PortEntry> found) {
+        // A look given up may still answer, and is shown unless a later one
+        // has: a driver that is only slow has its ports listed too.
+        if (number < answered_)
+            return;
+        answered_ = number;
         setPorts(std::move(found));
     });
 }

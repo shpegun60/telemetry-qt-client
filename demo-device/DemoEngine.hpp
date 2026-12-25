@@ -60,6 +60,8 @@ Q_SIGNALS:
     void identityRenamed();
 
 private:
+    void followPeriod();
+
     DeviceStats* stats_;
     std::unique_ptr<emulator::ConfigStore> store_;
     std::unique_ptr<DeviceServer> server_;

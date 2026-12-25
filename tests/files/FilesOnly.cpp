@@ -168,6 +168,14 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
               "the concise mode and cause are visible without truncating a diagnostic sentence");
         auto* watchPane = root->findChild<QQuickItem*>(QStringLiteral("watchlistPane"));
         auto* card = root->findChild<QQuickItem*>(QStringLiteral("filesOnlyCard"));
+        // Plot 2 to Plot 5 say it as the Plot does; one of them is opened, beside the Plot.
+        call(root, "showPanelByName", QStringLiteral("plot2"));
+        settle();
+        const auto* another = root->findChild<QQuickItem*>(QStringLiteral("filesOnlyPlotHint2"));
+        check(another && another->isVisible() && another->property("text").toString() == QStringLiteral("No telemetry on this device."),
+              "Plot 2 says so too");
+        call(root, "showPanelByName", QStringLiteral("plot"));
+        settle();
         bool hints = true;
         for (const auto& name : {QStringLiteral("filesOnlyTreeHint"), QStringLiteral("filesOnlyPlotHint"), QStringLiteral("filesOnlyDetailsHint")}) {
             auto* hint = root->findChild<QQuickItem*>(name);

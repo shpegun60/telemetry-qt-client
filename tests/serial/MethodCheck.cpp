@@ -88,7 +88,7 @@ void checkMethod(Tally& check)
         check(words.left(40).contains(name)).says(QStringLiteral("a failure names its port first: %1").arg(words));
     }
     for (const auto& words : {PortWords::noAnswer(name, 115200), PortWords::notTelemetry(name, 115200),
-                              PortWords::fellSilent(name),
+                              PortWords::fellSilent(name), PortWords::wrongAnswer(name),
                               PortWords::stoppedAnswering(name) + QStringLiteral(" exchange timed out")}) {
         std::printf("  %s\n", qPrintable(words));
         check(words.left(45).contains(name)).says(QStringLiteral("a silence names its port first: %1").arg(words));

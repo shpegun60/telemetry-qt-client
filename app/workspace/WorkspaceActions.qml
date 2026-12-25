@@ -49,6 +49,13 @@ QtObject {
     signal projectSettingsRequested()
     signal clearRecordingsRequested()
 
+    // Words of the user's in the text of a menu: an & in them is a letter
+    // there, not the mark of a key.
+    function literal(words) { return String(words).replace(/&/g, "&&") }
+    // Why a command that needs an open project at rest is off.
+    readonly property string projectReason: !project.active ? qsTr("Create or open a project first.")
+                                                            : qsTr("Stop polling and wait for file transfers to finish.")
+
     // A palette borrows these same Actions. Keep their enabled, checked and
     // translated text on the Action, rather than copying a command's state.
     readonly property var entries: [
@@ -61,12 +68,11 @@ QtObject {
         { key: "openProject", category: qsTr("Project"), action: openProjectAction,
           reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
-          reason: saveProjectAction.enabled ? "" : qsTr("Create or open a project first.") },
+          reason: saveProjectAction.enabled ? "" : projectReason },
         { key: "saveProjectAs", category: qsTr("Project"), action: saveProjectAsAction,
-          reason: saveProjectAsAction.enabled ? "" : !commands.project.active ? qsTr("Create or open a project first.")
-                  : qsTr("Stop polling and wait for file transfers to finish.") },
+          reason: saveProjectAsAction.enabled ? "" : projectReason },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
-          reason: projectSettingsAction.enabled ? "" : qsTr("Create or open a project first.") },
+          reason: projectSettingsAction.enabled ? "" : projectReason },
         { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
           reason: clearRecordingsAction.enabled ? "" : !commands.project.active
                   ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
@@ -78,11 +84,13 @@ QtObject {
           reason: connectAction.enabled ? "" : controller.linkBusy
                   ? qsTr("A connection is already active or opening.") : controller.selectionProblem },
         { key: "disconnect", category: qsTr("Device"), action: disconnectAction,
-          reason: disconnectAction.enabled ? "" : qsTr("No device connection is open.") },
+          reason: disconnectAction.enabled ? "" : controller.closing ? qsTr("The connection is closing.")
+                  : qsTr("No device connection is open.") },
         { key: "readWatch", category: qsTr("Device"), action: readWatchAction,
           reason: readWatchAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : provider.watch.count === 0
-                  ? qsTr("Add a field to Watchlist first.") : qsTr("Wait for the current Watchlist cycle to finish.") },
+                  ? qsTr("Add a field to Watchlist first.") : provider.watch.active
+                  ? qsTr("Stop polling first.") : qsTr("Wait for the current read to finish.") },
         { key: "pollWatch", category: qsTr("Device"), action: pollWatchAction,
           reason: pollWatchAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Add a field to Watchlist first.") },
@@ -113,13 +121,13 @@ QtObject {
     // Ctrl+Shift+Z; an Action's would make the keys ambiguous.
     readonly property Action undoAction: Action {
         objectName: "commandUndo"
-        text: commands.router.undoText.length > 0 ? qsTr("&Undo: %1").arg(commands.router.undoText) : qsTr("&Undo")
+        text: commands.router.undoText.length > 0 ? qsTr("&Undo: %1").arg(commands.literal(commands.router.undoText)) : qsTr("&Undo")
         enabled: commands.router.canUndo
         onTriggered: commands.router.undo()
     }
     readonly property Action redoAction: Action {
         objectName: "commandRedo"
-        text: commands.router.redoText.length > 0 ? qsTr("&Redo: %1").arg(commands.router.redoText) : qsTr("&Redo")
+        text: commands.router.redoText.length > 0 ? qsTr("&Redo: %1").arg(commands.literal(commands.router.redoText)) : qsTr("&Redo")
         enabled: commands.router.canRedo
         onTriggered: commands.router.redo()
     }

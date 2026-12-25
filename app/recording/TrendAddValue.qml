@@ -39,11 +39,29 @@ Button {
     ToolTip.visible: hovered && !values.visible
     ToolTip.delay: 700
     ToolTip.text: tip
-    onClicked: values.open()
+    onClicked: values.opened ? values.close() : values.open()
+    // The keyboard goes with the stage: to the filter over its values, or to the runs.
+    function show(next) {
+        refusal = ""
+        stage = next
+        if (next === 1) {
+            otherList.currentIndex = 0
+            otherList.forceActiveFocus(Qt.PopupFocusReason)
+        } else {
+            filter.forceActiveFocus(Qt.PopupFocusReason)
+        }
+    }
+    function chooseRun(index) {
+        if (index < 0 || index >= otherRuns.length)
+            return
+        source = otherRuns[index].index
+        show(2)
+    }
 
     Popup {
         id: values
         objectName: "trendValuePopup"
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
         y: add.height
         width: Math.min(420, (Overlay.overlay ? Overlay.overlay.width : 420) - 2 * Type.padding)
         margins: Type.padding
@@ -55,10 +73,8 @@ Button {
             border.color: Theme.outline
         }
         onOpened: {
-            add.refusal = ""
-            add.stage = 0
             filter.text = ""
-            filter.forceActiveFocus(Qt.PopupFocusReason)
+            add.show(0)
         }
         contentItem: ColumnLayout {
             spacing: Type.tight
@@ -74,9 +90,8 @@ Button {
                     text: qsTr("‹ Back")
                     Accessible.name: qsTr("Back to the values of this run")
                     onClicked: {
-                        add.refusal = ""
                         filter.text = ""
-                        add.stage = add.stage === 2 && add.otherRuns.length > 1 ? 1 : 0
+                        add.show(add.stage === 2 && add.otherRuns.length > 1 ? 1 : 0)
                     }
                 }
                 Label {
@@ -97,7 +112,10 @@ Button {
                 Layout.preferredHeight: add.stage === 1 ? Math.min(contentHeight, Type.rowHeight * 2 * 8) : 0
                 clip: true
                 model: add.otherRuns
+                activeFocusOnTab: true
                 keyNavigationEnabled: true
+                Keys.onReturnPressed: add.chooseRun(currentIndex)
+                Keys.onEnterPressed: add.chooseRun(currentIndex)
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: otherList.contentHeight > otherList.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                 Accessible.role: Accessible.List
@@ -108,6 +126,15 @@ Button {
                     required property int index
                     objectName: "trendOtherRun_" + index
                     width: ListView.view.width
+                    // The run the keys are on has the frame the start card's rows have.
+                    highlighted: ListView.isCurrentItem && ListView.view.activeFocus
+                    background: Rectangle {
+                        implicitHeight: 40 // as the runs of the run picker, Basic's own
+                        radius: Type.radius
+                        color: other.down ? Theme.statePressed : "transparent"
+                        border.width: other.highlighted ? 2 : 0
+                        border.color: Theme.focusRing
+                    }
                     padding: Type.tight
                     leftPadding: Type.padding
                     contentItem: ColumnLayout {
@@ -130,12 +157,7 @@ Button {
                     }
                     Accessible.name: other.modelData.run.title + ", " + other.modelData.run.detail
                     Accessible.description: other.modelData.run.tooltip
-                    onClicked: {
-                        add.source = other.modelData.index
-                        add.stage = 2
-                        add.refusal = ""
-                        filter.forceActiveFocus(Qt.PopupFocusReason)
-                    }
+                    onClicked: add.chooseRun(other.index)
                 }
             }
             TextField {
@@ -155,6 +177,8 @@ Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: add.stage === 1 ? 0 : Math.min(contentHeight, Type.rowHeight * 12)
                 clip: true
+                // One Tab stop however many values: the arrows go through them.
+                activeFocusOnTab: true
                 keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
@@ -182,6 +206,9 @@ Button {
                     required property int index
                     objectName: "trendValue_" + index
                     width: ListView.view.width
+                    focusPolicy: Qt.ClickFocus
+                    // Come to by an arrow, it has the frame Tab gives.
+                    onActiveFocusChanged: if (activeFocus && focusReason === Qt.OtherFocusReason) focusReason = Qt.TabFocusReason
                     // What the value is called on the Trend: another run's carries
                     // the run's start ("measure.Voltage \u00b7 18:02").
                     readonly property string key: modelData.key !== undefined ? modelData.key : modelData.path
@@ -242,15 +269,12 @@ Button {
                 Accessible.description: enabled ? qsTr("Plot a value recorded in an earlier run beside this run's")
                                                 : qsTr("This recording has no other run with readings")
                 onClicked: {
-                    add.refusal = ""
                     // One other run: straight to its values.
                     if (add.otherRuns.length === 1) {
-                        add.source = add.otherRuns[0].index
-                        add.stage = 2
                         filter.text = ""
-                        filter.forceActiveFocus(Qt.PopupFocusReason)
+                        add.chooseRun(0)
                     } else {
-                        add.stage = 1
+                        add.show(1)
                     }
                 }
             }

@@ -1,8 +1,8 @@
 # Release notes
 
-## 1.2.1
+## 1.2.1 (in work)
 
-Recording and large lists.
+Recording and large lists:
 
 - **A short pause of the disk no longer stops a recording.** 1.2.0 ended it when 128 requests waited, a tenth of
   a second at the highest rate, or when another program held the file for a second. Now up to 32 MiB
@@ -34,6 +34,26 @@ Recording and large lists.
 - **Start, Read and Start polling say what is missing**: no project, no connection, an empty Watchlist, polling
   already on, Details reading, a Batch running, a value that can't be recorded, by its name. It was one
   sentence for all of them, *Open a project, connect and choose watched Fields before recording.*
+
+Serial, the keyboard and the words:
+
+- **Serial.** A device that stops answering while it is being connected, or whose replies come damaged from
+  then on, is said to have stopped answering; the window called it *Not a Telemetry device* and sent the user
+  to the port and the baud rate. One that answers, but not with an answer, is said to have given one that
+  cannot be read. A driver that does not answer while the ports are listed leaves the list
+  empty for some seconds and not for good, and no longer keeps the program from ending.
+- **The keyboard reaches what the mouse does.** On the start card and in the connection panel Tab goes to every
+  recent project, every recent connection and the methods, in the order they are read, each with its frame and
+  brought into sight; Enter opens or connects. *From another run…* of the Trend is chosen with the arrows and
+  Enter.
+- **The start card marks the device that failed**, wherever its row has moved to, and no other.
+- In the connection panel a double click on a recent connection connects. A second click on the Trend's run or on
+  *+ Value* closes the list it opened.
+- **Words that are true.** The Log's filter keeps its name when the panel gets narrower or wider. An & in a
+  project's name stays in the menus. A command that is off says what it waits for, in the palette and in Files.
+  *Go to* leads somewhere from every problem. Plots 2 to 5 say that a device has no telemetry, as the first
+  does. A download whose connection ended while its place was chosen says so in the status bar and the Log.
+- A value's Properties stay whole inside the window. The emulated device takes a shorter sample period at once.
 
 A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0 opens a recording made by 1.2.1 as well, and
 records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says

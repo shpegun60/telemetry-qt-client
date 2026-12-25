@@ -60,6 +60,11 @@ QString PortWords::fellSilent(const QString& port)
     return tr("The device on %1 stopped answering. Connect again when it runs.").arg(port);
 }
 
+QString PortWords::wrongAnswer(const QString& port)
+{
+    return tr("The device on %1 gave an answer that cannot be read. Connect again; if it stays so, restart the device.").arg(port);
+}
+
 QString PortWords::notSent(const QString& port)
 {
     return tr("%1 stopped working: it did not take a whole request").arg(port);

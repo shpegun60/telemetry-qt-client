@@ -90,6 +90,7 @@ TextField {
                 width: ListView.view.width
                 implicitHeight: row.modelData.detail.length > 0 ? Type.rowHeight * 2 - Type.padding : Type.rowHeight
                 highlighted: ListView.isCurrentItem
+                focusPolicy: Qt.NoFocus
                 text: row.modelData.detail.length > 0 ? qsTr("%1, %2").arg(row.modelData.value).arg(row.modelData.detail)
                                                       : row.modelData.value
                 onClicked: field.pick(row.modelData.value)

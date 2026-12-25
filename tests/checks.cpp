@@ -5,6 +5,7 @@
 #include "device/Batch.hpp"
 #include "connection/Lifecycle.hpp"
 #include "connection/EmulatedInputs.hpp"
+#include "connection/StartKeys.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include "connection/serial/SerialMethod.hpp"
 #endif
@@ -21,6 +22,7 @@
 #include "workspace/KeyboardWalk.hpp"
 #include "workspace/KindWords.hpp"
 #include "workspace/RowMenus.hpp"
+#include "workspace/WindowWords.hpp"
 #include "device/ValueLimitsCheck.hpp"
 #include "device/EndpointSelectionUi.hpp"
 #include "device/EndpointSelectionCheck.hpp"
@@ -1038,6 +1040,8 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("title-bar-check"), QStringLiteral("Float the Device tree with its title-bar button, maximise and restore it, dock it back")});
     arguments.addOption({QStringLiteral("demo-device-check"), QStringLiteral("Pick the emulated device on the start card, connect, open its settings window, disconnect")});
     arguments.addOption({QStringLiteral("connection-check"), QStringLiteral("The connection selector, its panel and Recent, against a device already listening on --port")});
+    arguments.addOption({QStringLiteral("start-keys-check"), QStringLiteral("The start card and the connection panel with the keyboard alone; which device the card marks as failed; a double click in Recent")});
+    arguments.addOption({QStringLiteral("window-words-check"), QStringLiteral("The Log's filter, names with an &, why a command is off, where a problem leads, a download refused after its dialog")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy, the state line and the trees' marks, a changed firmware")});
     arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
@@ -1101,6 +1105,7 @@ int main(int argc, char** argv)
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
                       int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(logLinesCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
+                      int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
@@ -1225,6 +1230,10 @@ int main(int argc, char** argv)
         // user would (View > Advanced > Batch) before driving it.
         if (bottomCheck)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("start-keys-check")))
+            return runStartKeysCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("window-words-check")))
+            return runWindowWordsCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
             return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (logLinesCheck)

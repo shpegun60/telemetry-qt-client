@@ -36,20 +36,21 @@ Rectangle {
         font.weight: Type.headingWeight
     }
 
-    // A row of the card; the one clicked says how connecting goes while the others
-    // wait, and stays marked when that attempt failed. A marked row draws all
-    // its text in the selected foreground.
+    // A row of the card; the one of the device being connected says how that
+    // goes while the others wait, and stays marked when it failed - wherever
+    // the attempt was started, and wherever the row has moved to since. A
+    // marked row draws all its text in the selected foreground.
     component StartRow: ListRow {
         id: startRow
-        property string key
         property string caption
         property string detail
-        readonly property bool started: card.controller.startingKey === key
-        readonly property bool connectingHere: started && card.session.connecting
+        // The last attempt was to this row's device.
+        property bool attempted: false
+        readonly property bool connectingHere: attempted && card.session.connecting
         text: qsTr("%2, %1").arg(detail).arg(caption)
         Layout.fillWidth: true
         enabled: !card.controller.linkBusy && !card.controller.recoveryPending
-        highlighted: started && !card.controller.linkBusy && card.controller.failure.length > 0
+        highlighted: attempted && !card.controller.linkBusy && card.controller.failure.length > 0
         // The name, its description right after it, and on hover what a
         // click does: the row reads as one thing to press.
         contentItem: RowLayout {
@@ -79,13 +80,27 @@ Rectangle {
             Label {
                 objectName: "startRowAction"
                 Layout.alignment: Qt.AlignBaseline
-                visible: (startRow.hovered || startRow.visualFocus) && startRow.enabled && !startRow.connectingHere
+                visible: (startRow.hovered || startRow.framed) && startRow.enabled && !startRow.connectingHere
                 text: qsTr("Connect ›")
                 color: startRow.highlighted ? Theme.selectedForeground : Theme.textSecondary
                 font.pointSize: Type.caption
                 Accessible.ignored: true
             }
         }
+    }
+
+    // The row the keyboard goes to is brought into sight, with the one next to it.
+    readonly property Item keysOn: Window.activeFocusItem
+    onKeysOnChanged: {
+        let at = keysOn
+        while (at && at !== content)
+            at = at.parent
+        if (!at || keysOn === content)
+            return
+        const top = keysOn.mapToItem(scroller.contentItem, 0, 0).y - Type.rowHeight
+        const bottom = top + keysOn.height + 2 * Type.rowHeight
+        scroller.contentY = Math.max(0, Math.min(top, Math.max(scroller.contentY, bottom - scroller.height),
+                                                 scroller.contentHeight - scroller.height))
     }
 
     // Centred while it fits, scrolled when the projects and connections do not.
@@ -214,7 +229,8 @@ Rectangle {
             StartRow {
                 objectName: "startProjectConnection"
                 visible: card.usedShown
-                key: "project"
+                attempted: card.usedShown && card.controller.isLastAttempt(card.projectConnection.method,
+                                                                           card.projectConnection.settings)
                 caption: card.usedShown
                          ? card.controller.textFor(card.controller.methodById(card.projectConnection.method),
                                                    card.projectConnection.settings)
@@ -222,11 +238,8 @@ Rectangle {
                 detail: ""
                 Layout.bottomMargin: card.usedShown ? 10 : 0
                 onClicked: activated()
-                onActivated: {
-                    card.controller.startingKey = key
-                    if (card.controller.select(card.projectConnection.method, card.projectConnection.settings))
-                        card.controller.connectSelected()
-                }
+                onActivated: if (card.controller.select(card.projectConnection.method, card.projectConnection.settings))
+                    card.controller.connectSelected()
             }
             // Until Reconnect settles it, no other device can be chosen: the
             // choices wait out of sight rather than greyed without a reason.
@@ -240,15 +253,12 @@ Rectangle {
                     required property var modelData
                     required property int index
                     objectName: "startRecent_" + index
-                    key: "recent:" + index
+                    attempted: card.controller.isLastAttempt(modelData.method, modelData.settings)
                     caption: card.controller.textFor(card.controller.methodById(modelData.method), modelData.settings)
                     detail: Format.whenText(modelData.time)
                     onClicked: activated()
-                    onActivated: {
-                        card.controller.startingKey = key
-                        if (card.controller.select(modelData.method, modelData.settings))
-                            card.controller.connectSelected()
-                    }
+                    onActivated: if (card.controller.select(modelData.method, modelData.settings))
+                        card.controller.connectSelected()
                 }
             }
             SectionLabel {
@@ -261,14 +271,12 @@ Rectangle {
                 delegate: StartRow {
                     required property var modelData
                     objectName: "startMethod_" + modelData.id
-                    key: "method:" + modelData.id
+                    // A method with settings of its own is no device by itself.
+                    attempted: modelData.settingsForm.toString().length === 0 && card.controller.isLastAttempt(modelData.id, {})
                     caption: modelData.title
                     detail: modelData.description
                     onClicked: activated()
-                    onActivated: {
-                        card.controller.startingKey = key
-                        card.controller.startWith(modelData)
-                    }
+                    onActivated: card.controller.startWith(modelData)
                 }
             }
         }

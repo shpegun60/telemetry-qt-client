@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <tuple>
 
 namespace telemetry_client::checks {
 namespace {
@@ -123,6 +124,19 @@ void checkLink(Tally& check)
     check(result.ms < 7000).says(QStringLiteral("a silent device is given up in %1 ms").arg(result.ms));
     bench.plug(board, {.farEnd = FarEnd::Talker});
     says(attempt(settings(name)), QStringLiteral("Not a Telemetry device on %1").arg(name));
+    // Damaged from the first reply on, it could be anything; after replies that
+    // were right it is a Telemetry device, whatever comes then.
+    for (const auto fault : {Fault::Damaged, Fault::Wrong}) {
+        bench.plug(board, {.peer = {.goodReplies = 0, .fault = fault}});
+        says(attempt(settings(name)), QStringLiteral("Not a Telemetry device on %1").arg(name));
+    }
+    for (const auto& [fault, how, words] : {std::tuple{Fault::Missing, "missing", "The device on %1 stopped answering"},
+                                            std::tuple{Fault::Damaged, "damaged", "The device on %1 stopped answering"},
+                                            std::tuple{Fault::Wrong, "whole, and no reply", "The device on %1 gave an answer that cannot be read"}}) {
+        bench.plug(board, {.peer = {.goodReplies = 3, .fault = fault}});
+        says(attempt(settings(name)), QString::fromLatin1(words).arg(name));
+        check(bench.requests(name) == 4).says(QStringLiteral("  after three replies, the fourth %1").arg(QString::fromLatin1(how)));
+    }
     bench.plug(board, {.baud = 9600});
     says(attempt(settings(name)), QStringLiteral("No answer on %1").arg(name));
     session.disconnect();
@@ -173,6 +187,16 @@ void checkLink(Tally& check)
     leave();
     check(serial::PortLink::waitUntilClosed(12000)).says(QStringLiteral("every port is let go in the end"));
     check(bench.openCount() == 0).says(QStringLiteral("no port is left open"));
+
+    // Connected, and then a frame that is no message.
+    bench.plug(board);
+    check(attempt(settings(name)).ended && session.ready()).says(QStringLiteral("connects before the stray frame"));
+    settle(300);
+    bench.sendStray(name);
+    check(await([&] { return !session.ready(); }, 3000) &&
+          session.lastError().startsWith(QStringLiteral("The device on %1 gave an answer that cannot be read").arg(name)))
+          .says(QStringLiteral("a frame that is no message is said: \"%1\"").arg(session.lastError()));
+    session.disconnect();
 
     // Pulled out while connected, and put back.
     bench.plug(board, {.peer = {.pushes = true}});

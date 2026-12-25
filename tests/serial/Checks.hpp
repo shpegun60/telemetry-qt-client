@@ -45,6 +45,10 @@ QModelIndex endpoint(const QAbstractItemModel* model, const QString& name, const
 QString ownNamed(const char* onWindows, const char* elsewhere);
 
 void checkMethod(Tally& check);
+void checkLooking(Tally& check);
+// The program that ends while it looks for the ports; driverAnswers: just
+// after, else never. Started by checkLooking() as a process of its own.
+int endWhileLooking(int& argc, char** argv, bool driverAnswers);
 void checkFramer(Tally& check);
 void checkLink(Tally& check);
 bool checkForm(Tally& check, const QString& pictures);

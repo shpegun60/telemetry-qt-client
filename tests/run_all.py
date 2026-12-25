@@ -165,6 +165,10 @@ def main() -> int:
         run('Native diagnostics: failed QML incubation is rejected even at Info severity',
             [program(arguments.build, 'telemetry-native-warnings-checks')]),
         run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
+        run('Start card and connection panel by keyboard, the failed device marked, a double click in Recent',
+            [checks, '--start-keys-check']),
+        run('Window words: the Log\'s filter, an & in a name, why a command is off, where a problem leads, a download refused',
+            [checks, '--window-words-check']),
         run('Bottom panel: Problems, Log filtering and captured export, one connection-failure report',
             [checks, '--bottom-panel-check']),
         run('Log lines: the start-up warning and its resolution, a Command, a refused write, a Service; severity never from words',
@@ -257,6 +261,7 @@ def main() -> int:
         serial = program(arguments.build, 'telemetry-serial-checks')
         parts = [
             ('Serial: settings, labels and refusals in words, one spelling of a port', 'method'),
+            ('Serial: a driver that does not answer keeps neither the list of the ports nor the program\'s end', 'looking'),
             ('Serial link: ports taken, absent, slow, silent, wrong rate, pulled out; the window never waits', 'link'),
             ('Serial form: the ports with their descriptions, typed ones, the baud rate, all by keys', 'form'),
             ('Serial form opened again: the port it offers is the one Connect uses; one the user cleared stays empty', 'offer'),

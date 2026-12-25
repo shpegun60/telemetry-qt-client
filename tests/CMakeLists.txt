@@ -8,6 +8,7 @@ qt_add_executable(telemetry-qt-client-checks
     connection/SmokeTest.cpp connection/SmokeTest.hpp
     connection/Lifecycle.cpp connection/Lifecycle.hpp
     connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
+    connection/StartKeys.cpp connection/StartKeys.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
     files/WideValues.cpp files/WideValues.hpp
@@ -22,6 +23,7 @@ qt_add_executable(telemetry-qt-client-checks
     workspace/ScreenContrast.cpp workspace/ScreenContrast.hpp
     workspace/KindWords.cpp workspace/KindWords.hpp
     workspace/RowMenus.cpp workspace/RowMenus.hpp
+    workspace/WindowWords.cpp workspace/WindowWords.hpp
     device/ValueLimitsCheck.cpp device/ValueLimitsCheck.hpp
     device/EndpointSelectionUi.cpp device/EndpointSelectionUi.hpp
     device/EndpointSelectionCheck.cpp device/EndpointSelectionCheck.hpp
@@ -217,6 +219,7 @@ if(TELEMETRY_CLIENT_SERIAL)
         serial/SerialPeer.cpp serial/SerialPeer.hpp
         serial/SerialBench.cpp serial/SerialBench.hpp
         serial/MethodCheck.cpp
+        serial/LookingCheck.cpp
         serial/FramerCheck.cpp
         serial/LinkCheck.cpp
         serial/FormCheck.cpp
@@ -240,13 +243,14 @@ if(TELEMETRY_CLIENT_SERIAL)
         Qt6::Test)
     qt_import_qml_plugins(telemetry-serial-checks)
     add_test(NAME serial-method COMMAND telemetry-serial-checks method)
+    add_test(NAME serial-looking COMMAND telemetry-serial-checks looking)
     add_test(NAME serial-link COMMAND telemetry-serial-checks link)
     add_test(NAME serial-form COMMAND telemetry-serial-checks form)
     add_test(NAME serial-offer COMMAND telemetry-serial-checks offer)
     add_test(NAME serial-session COMMAND telemetry-serial-checks session)
     add_test(NAME serial-pushes COMMAND telemetry-serial-checks pushes)
     add_test(NAME serial-slow COMMAND telemetry-serial-checks slow)
-    set_tests_properties(serial-method serial-link serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
+    set_tests_properties(serial-method serial-looking serial-link serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
         TIMEOUT 300)
     if(LINUX)
         add_test(NAME serial-pty COMMAND telemetry-serial-checks pty)

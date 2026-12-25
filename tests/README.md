@@ -130,6 +130,11 @@ lists its files through a real session: Basic lists `/telemetry/modbus.bin` with
 its map, Rich and Large list no such file (a map a device does not declare has
 no file; the client then says the device publishes no Modbus map).
 
+`telemetry-demo-thread-checks` holds the emulated device to its own pace: its
+pushes and its Counter go on through a 500 ms stall of the window's thread, a
+rename still under way does not overwrite a newer one, and a sample period
+written as 60000 ms and then 5 is 5 at once.
+
 ## The Trend (TR-2)
 
 `telemetry-recorded-traces-checks` reads real recordings through
@@ -148,7 +153,8 @@ drawn on one axis, and a Trend saved on the oldest is found again.
 + Value at the head of the Plot's one header row, the Trend's words (no Follow
 for a finished run, the axis from the run's start, the chip at the right edge
 of the view), + Value's filter and tick, a lane, "No readings here", the run
-picker's runs and path, Copy path, another run chosen, the graph's share of a
+picker's runs and path, Copy path, another run chosen, From another run... with the keys
+alone, a second click closing either list, the graph's share of a
 760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states. Over full
 Watchlists the picker lists every run, and the values of the oldest come into the open
 popup once they are read.
@@ -220,6 +226,21 @@ with mouse and key events.
 - The native endpoint-selection input checks use the public Qt Test module.
   It is a test-only dependency; configuring with
   `TELEMETRY_CLIENT_BUILD_CHECKS=OFF` does not require it.
+- `--start-keys-check` goes through the start card and the connection panel with the
+  keyboard alone, two projects and eight TCP devices in their lists: Tab stops at every
+  row in the order it is read, with a frame and scrolled into sight; Enter connects,
+  removes on × and goes into a method's form. One of the devices listens on localhost and
+  is stopped again: the card marks its row, now the first, and no other, also after
+  attempts from the header. A click in the panel's Recent selects and closes the panel at
+  once. With an item beneath it that counts what reaches it, a second press at the same
+  place connects and does not reach it; one beside, a row lower or too late does.
+- `--window-words-check` holds what the window says: the Log's filter through two changes
+  of its width; a project named "R&D bench" and a step to undo in the menus; the reasons
+  of the commands that are off while the Watchlist is polled, in the palette with the
+  pointer going from row to row and on Files' Project settings; Enter on every kind of
+  problem and on an unknown one; a file and two chosen for download after the connection
+  ended; and a file asked for by its place in the list of an earlier connection, for
+  download and to be opened, refused once another device is connected.
 - `--bottom-panel-check` drives the actual Problems and Log panels: current
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
@@ -259,7 +280,8 @@ with mouse and key events.
   the real discard dialog.
 - `--files-only-check` starts disposable Resource peers with missing or malformed
   descriptors. Each stays connected for List and Read, sends no Encoded request,
-  and closes through Disconnect. The same native window must emit no QML warning.
+  and closes through Disconnect; every panel, Plot 2 too, says that there is no
+  telemetry. The same native window must emit no QML warning.
 - `--file-lifecycle-check` starts without a project or a connection, makes a
   project and connects the emulated device in its own process. It checks that
   the Files explorer's header buttons are shown with the pointer away, and that
@@ -323,10 +345,16 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
 
 - `method`: labels, folder names, one spelling of a port, stored settings of a wrong
   kind refused, every sentence of a failure with its port near the start.
+- `looking`: a driver that does not answer while the ports are listed. The next look
+  is let in after 5 s and finds them, a late answer does not replace a newer one, and
+  neither the method's end nor the program's waits - the last in processes of their own.
 - `link`: the framer's two rules (frames of an earlier connection, a list asked for
   again), then the transport under a real session: absent, taken, forbidden, silent,
   talking something else, another baud rate, two seconds to open, a driver that does
-  not answer, the cable, a device that still pushes and one that falls silent. The
+  not answer, the cable, a device that still pushes and one that falls silent. A device
+  that stops or is garbled after its first replies fell silent, and one that sends a
+  whole frame that is no reply, then or once connected, gave an answer that cannot be
+  read; the same from the start is not a Telemetry device. The
   timer that gives a request up 150 ms before its own limit must be a precise one:
   another may be 5 % late. The window's thread must not stand still for 500 ms in any
   of it.

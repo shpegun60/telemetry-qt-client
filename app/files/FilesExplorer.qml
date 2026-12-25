@@ -98,7 +98,8 @@ Rectangle {
                     action: explorer.settingsProjectAction
                     text: qsTr("Project settings…")
                     enabled: explorer.settingsProjectAction !== null && explorer.settingsProjectAction.enabled
-                    disabledReason: explorer.project.active ? "" : qsTr("no project open")
+                    disabledReason: explorer.project.active ? qsTr("stop polling and wait for file transfers first")
+                                                            : qsTr("no project open")
                 },
                 IconToolButton {
                     objectName: "projectFilesReveal"

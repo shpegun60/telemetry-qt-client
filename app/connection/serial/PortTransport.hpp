@@ -50,6 +50,7 @@ private:
     QTimer answer_;
     quint32 limitMs_ = 0; // of the staged request; zero when it has none
     bool heard_ = false;  // a byte came: ever while discovering, else since the request
+    bool discovering_ = false;
 };
 } // namespace telemetry_client::serial
 #endif

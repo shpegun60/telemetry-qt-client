@@ -829,16 +829,20 @@ ApplicationWindow {
                 window.openDeviceFile(deviceFiles.fileAt(identity))
             else
                 showDock(filesDock)
-        } else if (key === "workspace.layout" || key === "project.restore") {
-            showDock(logDock)
-        } else if (key === "project.alone") {
+        } else if (key === "project.alone" || key === projectProblems.documentsKey) {
             showDock(filesDock)
+        } else if (key === "recording.storage") {
+            showDock(trendDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
-        } else if (key === rangeProblems.key) {
+        } else if (key === rangeProblems.key || key === projectProblems.watchKey) {
+            const paths = key === rangeProblems.key ? rangeProblems.beyond : projectPresentation.notFound
             showDock(watchDock)
-            if (rangeProblems.beyond.length > 0)
-                Qt.callLater(function() { watchDock.revealPath(rangeProblems.beyond[0]) })
+            if (paths.length > 0)
+                Qt.callLater(function() { watchDock.revealPath(paths[0]) })
+        } else {
+            // It has no place of its own; its line in the Log says when it began.
+            showDock(logDock)
         }
     }
     function fixProblem(key) {
@@ -2442,6 +2446,14 @@ ApplicationWindow {
         enabled: viewerDock.isOpen && openFiles.count > 1
         onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + openFiles.count - 1) % openFiles.count
     }
+    // The connection may have ended while the place was chosen.
+    function downloadRefused(what) {
+        const words = connection.ready || connection.filesOnly
+            ? qsTr("%1 could not be downloaded to the place chosen.").arg(what)
+            : qsTr("%1 not downloaded: the connection ended.").arg(what)
+        statusBar.say(words)
+        window.logEvent(words, true, qsTr("Transfers"))
+    }
     FileDialog {
         id: saveFileDialog
         property var pending: null
@@ -2453,6 +2465,8 @@ ApplicationWindow {
                                                                      pending.size, local) >= 0) {
                 window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
                 window.showPanelByName("transfers")
+            } else if (pending) {
+                window.downloadRefused(pending.name)
             }
             pending = null
         }
@@ -2461,7 +2475,8 @@ ApplicationWindow {
     FolderDialog {
         id: saveFolderDialog
         property var pending: []
-        title: qsTr("Download %n device files into a folder", "", pending.length)
+        // Two at least: one file has the dialog above.
+        title: qsTr("Download %1 device files into a folder").arg(pending.length)
         onAccepted: {
             const folder = fileTransfers.localFileOf(selectedFolder)
             let queued = 0
@@ -2474,6 +2489,9 @@ ApplicationWindow {
             window.chosenDownloadFolder = selectedFolder
             if (queued > 0)
                 window.showPanelByName("transfers")
+            if (queued < pending.length)
+                window.downloadRefused(pending.length - queued === 1 ? qsTr("1 device file")
+                                                                     : qsTr("%1 device files").arg(pending.length - queued))
             pending = []
         }
         onRejected: pending = []

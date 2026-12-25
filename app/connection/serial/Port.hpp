@@ -57,8 +57,9 @@ struct PortEntry {
 };
 
 struct PortSystem {
-    // The ports present. Called on a thread of the pool: a slow driver delays
-    // the list, never the window.
+    // The ports present. Called on a thread of its own, more than one at a time
+    // when a driver holds the first: a slow driver delays the list, never the
+    // window or the program's end.
     std::function<QList<PortEntry>()> list;
     // A closed port. Called on the link's thread.
     std::function<std::unique_ptr<Port>()> make;

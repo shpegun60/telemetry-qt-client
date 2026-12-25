@@ -3,6 +3,7 @@
 #include "SerialLine.hpp"
 
 #include <QtCore/QThread>
+#include <QtCore/QWaitCondition>
 #include <atomic>
 #include <map>
 
@@ -59,6 +60,9 @@ struct SerialBench::State {
     mutable QMutex mutex;
     std::map<QString, std::shared_ptr<Plugged>> ports;
     std::atomic_int open{0}, lists{0}, listMs{0};
+    QWaitCondition looksGo;
+    int looksToHold = 0;
+    quint64 letGo = 0; // how often those held were let go
 
     std::shared_ptr<Plugged> find(const QString& name) const
     {
@@ -165,17 +169,41 @@ void SerialBench::setReplyAfter(const QString& name, int milliseconds)
         port->peer->setReplyAfter(milliseconds);
 }
 
+void SerialBench::sendStray(const QString& name)
+{
+    if (const auto port = state_->find(name); port && port->peer)
+        port->peer->sendStray();
+}
+
 void SerialBench::setListMs(int milliseconds) { state_->listMs = milliseconds; }
+
+void SerialBench::holdLooks(int looks)
+{
+    const QMutexLocker locker(&state_->mutex);
+    state_->looksToHold = looks;
+}
+
+void SerialBench::letLooksGo()
+{
+    const QMutexLocker locker(&state_->mutex);
+    ++state_->letGo;
+    state_->looksGo.wakeAll();
+}
 
 serial::PortSystem SerialBench::system() const
 {
     return {[state = state_] {
-                ++state->lists;
                 QThread::msleep(static_cast<unsigned long>(state->listMs.load()));
                 QList<serial::PortEntry> ports;
                 const QMutexLocker locker(&state->mutex);
+                ++state->lists;
                 for (const auto& [name, port] : state->ports)
                     ports.append(port->entry);
+                if (state->looksToHold > 0) {
+                    --state->looksToHold;
+                    for (const auto before = state->letGo; state->letGo == before;)
+                        (void)state->looksGo.wait(&state->mutex);
+                }
                 return ports;
             },
             [state = state_]() -> std::unique_ptr<serial::Port> { return std::make_unique<ClientPort>(state); }};
