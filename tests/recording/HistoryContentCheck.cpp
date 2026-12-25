@@ -285,6 +285,7 @@ int main(int argc, char** argv)
     check(await([&] { return view->property("drawnCurves").toInt() == 1 && view->property("drawnGaps").toInt() == 1; }) &&
               !view->property("fromStart").toBool(),
           "Every run drawn on the time of day, the time between them a band");
+    check(item(window, QStringLiteral("plotWaiting")) == nullptr, "And nothing says that there are no readings");
     check(window->grabWindow().save(prefix + QStringLiteral("-all-runs.png")), "All runs screenshot saved");
     check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendValues")) != nullptr; }) &&
               item(window, QStringLiteral("trendFromAnotherRun")) == nullptr,

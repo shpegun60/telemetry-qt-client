@@ -24,6 +24,9 @@ Recording and large lists:
   project with many recordings, hid its older runs, and the same run before its Watchlist changed. Every run and session
   is listed now, up to 4,096; the values of an older one are read when it is chosen, and *All runs* draws a value
   through all of them. A project with many recordings opens faster too.
+- **The Trend says that there are no readings only when there are none.** It said so for a moment when a run or *All runs* was
+  chosen, and until another run was chosen when a recording ended at the wrong moment; the last reading
+  could be missing from the curve then. The readings were in the file.
 - **A project may hold a full Watchlist.** Its file is written without line breaks and indents and may be 8 MiB; at
   1 MiB, some 6,000 to 7,700 rows, every save failed. A project of 1.2.0 opens as it did. **A project whose file is
   larger than 1 MiB can't be opened in Client 1.2.0. It answers "a regular project file of at most 1 MiB is required"**;
