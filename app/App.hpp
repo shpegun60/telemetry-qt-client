@@ -55,11 +55,12 @@ private:
     QPointer<QQuickItem> item_;
 };
 
-// Successful connections, kept in the program's settings. `recent`: up to 8
-// entries {method, settings, label, time} this build can use, newest first, one
-// per method and label; entries of methods this build lacks are kept besides.
-// `last`: the last successful connection {method, settings}, whatever its
-// method, which the window selects at start. Nothing here ever connects.
+// Successful connections since the program started: it gives no file to keep
+// them in (the checks do), and a project keeps the connection last made with it.
+// `recent`: up to 8 entries {method, settings, label, time} this build can use,
+// newest first, one per method and label; entries of methods this build lacks
+// are kept besides. `last`: the last successful connection {method, settings},
+// whatever its method. Nothing here ever connects.
 class ConnectionHistory final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList recent READ recent NOTIFY changed)

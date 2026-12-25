@@ -70,7 +70,8 @@ int main(int argc, char** argv)
 
     telemetry_client::prepareApplication();
     telemetry_client::Options options;
-    // Without a device here the window selects the last successful connection.
+    // Without a device here the window selects the first method, and a project
+    // selects the connection last made with it.
     if (arguments.isSet(hostOption)) {
         options.startMethod = QStringLiteral("tcp");
         options.startSettings = {{QStringLiteral("host"), arguments.value(hostOption).trimmed()},
