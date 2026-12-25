@@ -627,7 +627,13 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     settle();
     check(saidInLog(notKept) == 1, "that is said too, once for a connection");
     const auto told = saidInLog(notKept);
-    REQUIRE(QFile::remove(models()) && QFile::rename(aside, models()) && reconnects() && saidInLog(notKept) == told, "it is kept again");
+    // A scanner may hold a folder just written for a moment. await() asks once more after a yes.
+    bool moved = false;
+    REQUIRE(QFile::remove(models()) && await([&] { return moved || (moved = QFile::rename(aside, models())); }), "the folder is back in its place");
+    const bool back = reconnects();
+    settle();
+    std::printf("connected %d, said %d times, before %d\n", int(back), saidInLog(notKept), told);
+    REQUIRE(back && saidInLog(notKept) == told, "it is kept again");
 
     // Open with another program goes with its tab: a later Open is one in the Viewer.
     {
