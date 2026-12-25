@@ -122,6 +122,7 @@ add_test(NAME native-warnings COMMAND telemetry-native-warnings-checks)
 # The Trend's recorded runs (TR-2) read into the Plot's traces: one bounded
 # reader over real recordings, no window and no device.
 qt_add_executable(telemetry-recorded-traces-checks recording/RecordedTracesCheck.cpp recording/MultiHistoryFixture.hpp
+    recording/FullListsFixture.hpp
     ../app/recording/ProjectTraces.cpp ../app/recording/ProjectTraces.hpp
     ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
     ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
@@ -136,7 +137,7 @@ add_test(NAME recorded-traces COMMAND telemetry-recorded-traces-checks)
 # The Trend's window checks load the actual client QML and style over real
 # recordings; they never create a device or a session.
 qt_add_executable(telemetry-history-content-checks
-    recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp
+    recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp recording/FullListsFixture.hpp
     NativeWarnings.hpp)
 qt_add_resources(telemetry-history-content-checks history-content-fixture
     PREFIX "/" BASE recording FILES ${history_content_fixture})

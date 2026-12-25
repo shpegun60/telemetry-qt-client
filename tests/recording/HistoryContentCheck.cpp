@@ -2,6 +2,7 @@
 // HistoryContent and TracePlot over a real recording read by RecordedTraces -
 // the header row and its run picker, + Value, the Trend's words, its empty
 // states, a run switched, and the share of the dock the graph gets. MIT.
+#include "FullListsFixture.hpp"
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
 #include "recording/ProjectTraces.hpp"
@@ -456,6 +457,37 @@ int main(int argc, char** argv)
           "A narrow dock keeps one header row, the spans folded into one button");
     check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")), "Compact screenshot saved");
     window->resize(960, 570);
+
+    // Full Watchlists: the run picker offers every run and session, and + Value the values of one
+    // that is not among the newest: they are read when it is chosen there.
+    {
+        checks::FullListsFixture full;
+        auto* picker = item(window, QStringLiteral("trendRunPicker"));
+        auto* addValue = item(window, QStringLiteral("trendAddValue"));
+        check(full.create(project) && history.open(full.database) && await([&] { return !history.busy() && !history.loading(); }),
+              "Three recordings are open, two of full Watchlists");
+        check(click(window, picker) && await([&] {
+                  auto* runs = item(window, QStringLiteral("trendRuns"));
+                  return runs && runs->property("count").toInt() == 4;
+              }),
+              "The run picker lists every run and session");
+        QTest::keyClick(window, Qt::Key_Escape);
+        check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }) &&
+                  click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
+                  await([&] { return item(window, QStringLiteral("trendOtherRun_2")) != nullptr; }),
+              "From another run lists the three others");
+        check(click(window, item(window, QStringLiteral("trendOtherRun_2"))) && await([&] {
+                  auto* values = item(window, QStringLiteral("trendValues"));
+                  return values && values->property("count").toInt() == 3 && !item(window, QStringLiteral("trendValuesNone"));
+              }),
+              "The oldest one's three values come into the open popup once they are read");
+        check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
+                  await([&] { return history.watchTraces().plotted().size() == 1 && !history.loading(); }) &&
+                  history.isOverlay(history.watchTraces().plotted().first()),
+              "One of them is laid over the newest run");
+        QTest::keyClick(window, Qt::Key_Escape);
+        await([&] { return !item(window, QStringLiteral("trendValues")); });
+    }
 
     // The Trend's empty states.
     content->setProperty("projectOpen", false);
