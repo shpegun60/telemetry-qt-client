@@ -51,13 +51,15 @@ bool recording(const QString& relative)
            parts.at(2).compare(QLatin1String("recordings"), pathCase) == 0;
 }
 
-// What a copy never takes: the project's own file (the copy's is written last),
-// locks, SQLite's shared-memory index (rebuilt on open) and import staging.
-bool leftOut(const QString& relative, const QString& projectFile)
+// What a copy never takes: any project file of the folder itself - the copy's own is
+// written last, and another project's there would make it a folder of two, or one that
+// opens as the other when the copy is cut short -, locks, SQLite's shared-memory index
+// (rebuilt on open) and import staging.
+bool leftOut(const QString& relative)
 {
     const auto name = relative.section(QLatin1Char('/'), -1);
     const auto folder = relative.section(QLatin1Char('/'), 0, -2);
-    return relative.compare(projectFile, pathCase) == 0 || name.endsWith(QLatin1String(".lock"), Qt::CaseInsensitive) ||
+    return (folder.isEmpty() && ProjectState::isProjectFile(name)) || name.endsWith(QLatin1String(".lock"), Qt::CaseInsensitive) ||
            name.endsWith(QLatin1String("-shm"), Qt::CaseInsensitive) ||
            (folder.compare(QLatin1String(".telemetry"), pathCase) == 0 && ProjectState::isImportStaging(name));
 }
@@ -71,8 +73,7 @@ struct Listing {
 
 // The project's folders and files that a copy takes, each checked inside the
 // project: a link or a junction is never followed.
-Listing list(const QString& root, const QString& projectFile, bool leaveRecordingsOut,
-             const std::function<bool()>& cancelled)
+Listing list(const QString& root, bool leaveRecordingsOut, const std::function<bool()>& cancelled)
 {
     Listing listing;
     QDirIterator entries(root, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System | QDir::NoSymLinks,
@@ -91,7 +92,7 @@ Listing list(const QString& root, const QString& projectFile, bool leaveRecordin
             continue;
         if (info.isDir()) {
             listing.folders.append(relative);
-        } else if (info.isFile() && !leftOut(relative, projectFile)) {
+        } else if (info.isFile() && !leftOut(relative)) {
             listing.files.emplace_back(relative, info.size());
             listing.bytes += info.size();
             if (recording(relative))
@@ -175,7 +176,7 @@ BlockCopy copyBlocks(QIODevice& input, QIODevice& output, qint64 size, const std
 }
 
 struct ProjectCopy::Job {
-    QString source, projectFile, name, folder, file;
+    QString source, name, folder, file;
     QVariantMap state;
     bool leaveRecordingsOut = false;
     Flush flush;
@@ -220,7 +221,6 @@ void ProjectCopy::measure()
     if (!project_ || !project_->active())
         return;
     const auto root = project_->rootPath();
-    const auto file = QFileInfo(project_->file()).fileName();
     const auto asked = ++measuring_;
     projectBytes_ = recordingBytes_ = -1;
     Q_EMIT measured();
@@ -232,8 +232,8 @@ void ProjectCopy::measure()
         std::tie(projectBytes_, recordingBytes_) = watcher->result();
         Q_EMIT measured();
     });
-    watcher->setFuture(QtConcurrent::run([root, file] {
-        const auto listing = list(root, file, false, {});
+    watcher->setFuture(QtConcurrent::run([root] {
+        const auto listing = list(root, false, {});
         return std::pair<qint64, qint64>(listing.bytes, listing.recordingBytes);
     }));
 }
@@ -258,7 +258,6 @@ bool ProjectCopy::start(const QString& file, const QVariantMap& state, bool leav
         return refuse(tr("%1 already exists. Choose another name or location.").arg(native(target.absolutePath())));
     auto job = std::make_shared<Job>();
     job->source = project_->rootPath();
-    job->projectFile = QFileInfo(project_->file()).fileName();
     job->name = project_->name();
     job->folder = target.absolutePath();
     job->file = target.fileName();
@@ -327,7 +326,7 @@ ProjectCopy::Result ProjectCopy::run(const std::shared_ptr<Job>& job, const std:
         undo();
         return Result{{}, {}, true};
     };
-    const auto listing = list(job->source, job->projectFile, job->leaveRecordingsOut, cancelled);
+    const auto listing = list(job->source, job->leaveRecordingsOut, cancelled);
     if (listing.cancelled)
         return cancelledResult();
     job->total.store(listing.bytes, std::memory_order_relaxed);

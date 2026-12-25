@@ -137,6 +137,10 @@ int main(int argc, char** argv)
     check(write(source + QLatin1Char('/') + mapOld, "old") && write(source + QLatin1Char('/') + mapNew, "new") &&
           age(source + QLatin1Char('/') + mapOld, 30) && age(source + QLatin1Char('/') + mapNew, 1) &&
           age(source + QStringLiteral("/imports/capture.bin"), 400), "files written at different times");
+    // Another project's file beside it, as a copy made in Explorer leaves one.
+    const QByteArray otherProject("{\"format\":\"telemetry-project\",\"version\":2,\"state\":{\"mine\":\"the other project\"}}");
+    const auto beside = source + QStringLiteral("/bench-b.tproj");
+    check(write(beside, otherProject), "another project file in the folder");
     const auto sourceTimes = times(source);
     const auto sourceFiles = digests(source);
 
@@ -170,7 +174,7 @@ int main(int argc, char** argv)
     auto copied = digests(copies + QStringLiteral("/rig-b"));
     bool same = true;
     for (auto it = sourceFiles.cbegin(); it != sourceFiles.cend(); ++it) {
-        const bool out = it.key() == QStringLiteral("bench-a.tproj") || it.key().endsWith(QStringLiteral(".lock")) ||
+        const bool out = it.key() == QStringLiteral("bench-a.tproj") || it.key() == QStringLiteral("bench-b.tproj") || it.key().endsWith(QStringLiteral(".lock")) ||
                          it.key().endsWith(QStringLiteral("-shm")) || it.key().contains(QStringLiteral("/import-0123.part"));
         same = same && (out ? !copied.contains(it.key()) : copied.value(it.key()) == it.value());
     }
@@ -194,7 +198,14 @@ int main(int argc, char** argv)
         ProjectState opened;
         check(opened.open(copyA) && opened.name() == QStringLiteral("rig-b") && opened.state() == state,
               "the copy opens as a project of its own");
+        check(ProjectState::projectFiles(copies + QStringLiteral("/rig-b")) == QStringList{QStringLiteral("rig-b.tproj")} &&
+              opened.close() && opened.open(copies + QStringLiteral("/rig-b")) && opened.name() == QStringLiteral("rig-b"),
+              "and by its folder: the other project's file is not in it");
     }
+    // A copy named as the other project is this project all the same, and the other one's file stays.
+    check(run(copies + QStringLiteral("/bench-b/bench-b.tproj"), false) && outcome.error.isEmpty() &&
+          stateOf(copies + QStringLiteral("/bench-b/bench-b.tproj")) == state && digests(source) == sourceFiles,
+          "a copy named as the other project holds this one's state");
 
     // Recordings left out: the folder and the recordingView go.
     const auto copyB = copies + QStringLiteral("/rig-c/rig-c.tproj");
@@ -236,7 +247,8 @@ int main(int argc, char** argv)
     check(QFile::remove(source + QStringLiteral("/files/big.bin")), "the large file gone again");
 
     // On the disk itself before the copy is a project: each file is flushed whole, a large one in
-    // parts too, and the .tproj comes after all of them.
+    // parts too, and the .tproj comes after all of them. Until then the folder holds no project
+    // at all: killed at any moment, the program leaves none that opens without its files.
     {
         struct Disk {
             QStringList whole;
@@ -248,7 +260,7 @@ int main(int argc, char** argv)
         const auto made = copies + QStringLiteral("/rig-g");
         ProjectCopy careful(&project, nullptr, [disk, made, source](QFile& file, QString& why) {
             const auto relative = QDir(made).relativeFilePath(file.fileName());
-            disk->projectThere = disk->projectThere || QFileInfo::exists(made + QStringLiteral("/rig-g.tproj"));
+            disk->projectThere = disk->projectThere || !ProjectState::projectFiles(made).isEmpty();
             if (relative == disk->refuses) {
                 why = QStringLiteral("the disk is gone");
                 return false;
@@ -272,7 +284,7 @@ int main(int argc, char** argv)
                     static_cast<long long>(disk->whole.size()), disk->parts);
         check(!names.isEmpty() && disk->whole == names, "every file it holds was flushed once it was whole");
         check(disk->parts == names.size() + 2, "the large one in parts of 64 MiB");
-        check(!disk->projectThere, "and the project file was written after them all");
+        check(!disk->projectThere, "and there was no project file in the folder until then");
         check(QDir(made).removeRecursively(), "the copy removed");
         // A disk that refuses then: the copy is not made, and says which file it was.
         disk->refuses = QStringLiteral("files/notes.txt");

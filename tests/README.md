@@ -102,7 +102,8 @@ stands. A window that starts reads the list in its turn. A drive that does not a
 often the lists are shown, never in the window's thread, and the program ends without its answer.
 
 `telemetry-project-copy-checks` copies a project with a real recording: every
-file byte for byte, `*.lock`, `-shm` and import staging left out, the `.tproj`
+file byte for byte, `*.lock`, `-shm`, import staging and another project's `.tproj` in the
+folder left out (also when the copy takes that one's name), the `.tproj`
 holding the state; recordings left out with their `recordingView`; every file with the time it
 was written, so the newest kept Modbus map is the same one; every file flushed once it is whole, a
 large one in parts, before the `.tproj` is there, and a disk that refuses then stopping the

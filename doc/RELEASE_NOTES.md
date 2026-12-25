@@ -76,6 +76,7 @@ Projects:
   is free; until the next connection what was changed in it was not saved.
 - **Save project as** gives each file the time it was written, so without a device the Modbus map of the same device is
   exported from the copy; it could be another's. And every file is on the disk itself before the copy is a project.
+  Another project's file in the folder is not taken along.
 - **The Modbus map kept in the project** is not deleted any more when another program holds it as the device connects, and
   the Log says why when a map could not be kept.
 - *Open with another program* goes with its tab: closed while the file was read, a later *Open* started the program after

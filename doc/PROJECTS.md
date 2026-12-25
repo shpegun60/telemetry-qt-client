@@ -61,8 +61,8 @@ without room says so before anything is copied: "D: has 1.1 GB free; the copy
 needs 3.4 GB. Leave recordings out, or choose another drive."
 
 The project is saved first and the Trend's database closed; then a worker
-copies every file of the folder but `*.lock`, SQLite's `-shm` and the import
-staging, in 64 KiB blocks (the engine imports use), under **Saving a copy of
+copies every file of the folder but `*.lock`, SQLite's `-shm`, the import
+staging and another project's `.tproj` beside its own, in 64 KiB blocks (the engine imports use), under **Saving a copy of
 bench-a**, "Copying 1.2 GB of 3.4 GB", with Cancel ("Cancelling…" until it
 stops). Each file keeps the time it was written, by which the newest kept Modbus
 map is told. It is flushed to the disk itself, a large one every 64 MiB, before the

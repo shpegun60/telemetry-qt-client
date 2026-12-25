@@ -28,7 +28,8 @@ BlockCopy copyBlocks(QIODevice& input, QIODevice& output, qint64 size, const std
 // GUI-thread owner. The host keeps the project still while a copy runs (the
 // same idle guard as a switch) and has saved it first. The worker borrows no
 // QObject; destruction cancels and joins. The copy holds everything in the
-// project's folder but *.lock, SQLite's -shm and the import staging; with
+// project's folder but *.lock, SQLite's -shm, the import staging and another
+// project's .tproj beside its own; with
 // recordings left out, also devices/<source>/recordings/ and the state's
 // recordingView. Each file keeps its time, by which the newest of the kept
 // Modbus maps is told, and is on the disk itself before the .tproj is written,
