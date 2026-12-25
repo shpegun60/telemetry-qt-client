@@ -74,7 +74,7 @@ QString severalFiles(const QString& folder, const QStringList& files)
               .arg(native(folder), QString::number(files.size()), files.mid(0, files.size() - 1).join(QStringLiteral(", ")),
                    files.last());
     return held + QLatin1Char(' ') +
-           ProjectState::tr("Open the one you want by its file: choose it in File > Open project, or double-click it.");
+           ProjectState::tr("Open the one you want by its file, with File > Open project.");
 }
 
 QString missingFile(const QString& file, const QString& root)

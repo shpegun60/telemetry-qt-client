@@ -205,7 +205,7 @@ int main(int argc, char** argv)
     // Several .tproj in one folder: the one named is opened, the folder alone is refused with a way on.
     const auto two = home + QStringLiteral("/two");
     const auto twoA = two + QStringLiteral("/a.tproj"), twoB = two + QStringLiteral("/b.tproj");
-    const auto wayOn = QStringLiteral(" Open the one you want by its file: choose it in File > Open project, or double-click it.");
+    const auto wayOn = QStringLiteral(" Open the one you want by its file, with File > Open project.");
     check(write(twoA, projectFile(2, "{\"mine\":\"a\"}")) && write(twoB, projectFile(2, "{\"mine\":\"b\"}")),
           "a folder with two project files");
     check(!first.open(two) && first.rootPath() == canonical(b) &&
