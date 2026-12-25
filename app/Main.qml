@@ -23,7 +23,6 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    // The device's own name when it gives one, else where the program connected.
     // Nothing moves while Windows' "Animation effects" is off (DD-1): every
     // panel follows Motion.reduced, read at start and on a settings change.
     readonly property bool reducedMotion: Motion.reduced
@@ -661,8 +660,6 @@ ApplicationWindow {
                 window.problemsModel.resolve("workspace.layout")
         }
     }
-    // The project's watched values waiting for a device and its unavailable
-    // documents: each one grouped warning, and what changed when it ends.
     // Watched values outside their device's range: one grouped warning,
     // resolved once none has been out for 2 s (VL-3 V1).
     RangeProblems {
@@ -670,6 +667,8 @@ ApplicationWindow {
         problems: window.problemsModel
         provider: device
     }
+    // The project's watched values waiting for a device and its unavailable
+    // documents: each one grouped warning, and what changed when it ends.
     ProjectProblems {
         id: projectProblems
         problems: window.problemsModel
@@ -1684,8 +1683,8 @@ ApplicationWindow {
             window.checkDescriptorCopy()
         }
     }
-    // Whether anything was ever downloaded, beside the program or in the
-    // fallback folder; nothing is made to find out.
+    // Whether anything was ever downloaded into the open project; nothing is
+    // made to find out.
     function downloadsExist() {
         return project.active && fileTransfers.folderHasFiles(project.deviceFilesRoot)
     }

@@ -1,6 +1,6 @@
 // The Viewer dock (DS-2c): its own file; the window it belongs to is host.
-// The opened files, one tab each: made on the first Open, beside the
-// Watchlist, where a table has room.
+// The opened files, one tab each: made on the first Open, a tab beside the
+// Plots, where a table has room.
 // The keys that act on the tabs stay in the window, Main.qml: declared here
 // they would follow the dock into a window of its own when it floats.
 import QtQuick
