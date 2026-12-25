@@ -88,8 +88,6 @@ QtObject {
     // The active method asked to be connected again (reopenRequested): from
     // the disconnect until it opens again. Its window stays open meanwhile.
     property bool reopening: false
-    // The start-card row that started the attempt, to mark it.
-    property string startingKey: ""
 
     // A line for the Log.
     signal logged(string text, bool problem)

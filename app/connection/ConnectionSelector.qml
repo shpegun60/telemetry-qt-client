@@ -80,15 +80,37 @@ Basic.Button {
     function focusPanel() {
         const target = panelFocus
         panelFocus = ""
-        if (target === "first" && panelRecent.count > 0)
-            panelRecent.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
-        else if (target.length > 0 && methodForm.status === Loader.Ready && methodForm.item.focusFirst)
+        if (target.length === 0)
+            return
+        if (target === "first" && focusRow(panelRecent, row => row.enabled))
+            return
+        if (methodForm.status === Loader.Ready && methodForm.item.focusFirst)
             methodForm.item.focusFirst()
+        else
+            focusRow(panelMethods, row => row.highlighted)
+    }
+    function focusRow(rows, wanted) {
+        for (let i = 0; i < rows.count; ++i) {
+            if (wanted(rows.itemAt(i))) {
+                rows.itemAt(i).forceActiveFocus(Qt.TabFocusReason)
+                return true
+            }
+        }
+        return false
     }
 
+    // A click on a recent connection selects it at once; the panel goes when a
+    // second click, which connects, can no longer come - or stays, when
+    // something else in it was used meanwhile.
+    Timer {
+        id: secondClick
+        interval: Qt.styleHints.mouseDoubleClickInterval
+        onTriggered: connectionPanel.close()
+    }
     Connections {
         target: selector.controller
         function onSelected() {
+            secondClick.stop()
             if (connectionPanel.opened)
                 selector.loadMethodForm()
         }
@@ -97,7 +119,10 @@ Basic.Button {
     Connections {
         target: methodForm.item
         ignoreUnknownSignals: true
-        function onEdited(settings) { selector.controller.setSettings(settings) }
+        function onEdited(settings) {
+            secondClick.stop()
+            selector.controller.setSettings(settings)
+        }
         function onSubmitted() {
             if (selector.controller.selectionProblem.length > 0)
                 return
@@ -118,6 +143,7 @@ Basic.Button {
             selector.loadMethodForm()
             selector.focusPanel()
         }
+        onClosed: secondClick.stop()
         background: Rectangle { color: Theme.surface; border.color: Theme.outline; radius: 8 }
         contentItem: ColumnLayout {
             spacing: Type.tight
@@ -163,7 +189,7 @@ Basic.Button {
                     }
                     onClicked: {
                         selector.controller.select(modelData.method, modelData.settings)
-                        connectionPanel.close()
+                        secondClick.restart()
                     }
                     onDoubleClicked: activated()
                     onActivated: {
@@ -188,6 +214,7 @@ Basic.Button {
                     Layout.preferredWidth: 150
                     Layout.alignment: Qt.AlignTop
                     Repeater {
+                        id: panelMethods
                         model: selector.controller.methods
                         delegate: ListRow {
                             id: methodRow

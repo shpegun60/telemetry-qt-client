@@ -165,6 +165,8 @@ def main() -> int:
         run('Native diagnostics: failed QML incubation is rejected even at Info severity',
             [program(arguments.build, 'telemetry-native-warnings-checks')]),
         run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
+        run('Start card and connection panel by keyboard, the failed device marked, a double click in Recent',
+            [checks, '--start-keys-check']),
         run('Bottom panel: Problems, Log filtering and captured export, one connection-failure report',
             [checks, '--bottom-panel-check']),
         run('Log lines: the start-up warning and its resolution, a Command, a refused write, a Service; severity never from words',

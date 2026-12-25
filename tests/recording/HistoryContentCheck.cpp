@@ -310,6 +310,85 @@ int main(int argc, char** argv)
     history.add(QStringLiteral("measure/Ready"));
     await([&] { return !history.loading(); });
 
+    // The same with the keys alone: From another run..., the runs, one's values
+    // and back; and a second click on either button closes what the first opened.
+    {
+        const auto focused = [&](const char* name) {
+            auto* target = item(window, QString::fromLatin1(name));
+            return target && target->hasActiveFocus();
+        };
+        const auto press = [&](Qt::Key code, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+            QTest::keyClick(window, code, modifiers);
+            settle(window);
+        };
+        const auto tabTo = [&](const char* name) {
+            for (int i = 0; i < 12 && !focused(name); ++i)
+                press(Qt::Key_Tab);
+            return focused(name);
+        };
+        const auto currentRun = [&] {
+            auto* row = item(window, QStringLiteral("trendOtherRuns"));
+            auto* at = row ? row->property("currentItem").value<QQuickItem*>() : nullptr;
+            return at && at->property("highlighted").toBool() ? at->objectName() : QStringLiteral("(none)");
+        };
+        window->requestActivate();
+        addValue->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        check(await([&] { return focused("trendValueFilter"); }, 3000), "Space on + Value opens the values, the filter has the keyboard");
+        press(Qt::Key_Tab);
+        const auto framed = [&](const char* row) {
+            auto* box = item(window, QString::fromLatin1(row));
+            return box && box->hasActiveFocus() && box->property("visualFocus").toBool();
+        };
+        check(focused("trendValues") && framed("trendValue_0"), "Tab goes to the values, the first one framed");
+        press(Qt::Key_Down);
+        check(framed("trendValue_1"), "Down goes to the second one, framed");
+        check(tabTo("trendFromAnotherRun"), "Tab reaches From another run");
+        press(Qt::Key_Space);
+        check(await([&] { return focused("trendOtherRuns") && currentRun() == QStringLiteral("trendOtherRun_0"); }, 3000),
+              "Space on it: the list of runs has the keyboard, its first one marked");
+        check(window->grabWindow().save(prefix + QStringLiteral("-other-runs-keys.png")), "Other runs by keyboard screenshot saved");
+        press(Qt::Key_Down);
+        check(currentRun() == QStringLiteral("trendOtherRun_1"), "Down goes to the second run");
+        press(Qt::Key_Backtab, Qt::ShiftModifier);
+        const bool back = focused("trendOtherBack");
+        press(Qt::Key_Tab);
+        check(back && focused("trendOtherRuns") && currentRun() == QStringLiteral("trendOtherRun_1"),
+              "Shift+Tab goes to Back above the list, Tab into the list again");
+        press(Qt::Key_Return);
+        check(await([&] { return focused("trendValueFilter") && addValue->property("stage").toInt() == 2; }, 3000) &&
+                  addValue->property("source").toInt() == (first == 1 ? 2 : 1),
+              "Enter shows the values of that run, the filter has the keyboard");
+        press(Qt::Key_Backtab, Qt::ShiftModifier);
+        press(Qt::Key_Space);
+        check(focused("trendOtherRuns") && addValue->property("stage").toInt() == 1, "Back shows the runs again, with the keyboard");
+        press(Qt::Key_Backtab, Qt::ShiftModifier);
+        press(Qt::Key_Space);
+        check(focused("trendValueFilter") && addValue->property("stage").toInt() == 0, "Back once more: this run's values, the keyboard in the filter");
+        press(Qt::Key_Escape);
+        check(await([&] { return item(window, QStringLiteral("trendValueFilter")) == nullptr; }, 3000), "Escape closes it");
+
+        const struct {
+            QQuickItem* button;
+            const char* popup;
+            const char* inside;
+        } pickers[]{{addValue, "+ Value", "trendValues"}, {picker, "The run picker", "trendRuns"}};
+        for (const auto& [button, popup, inside] : pickers) {
+            const auto shown = [&] { return item(window, QString::fromLatin1(inside)) != nullptr; };
+            const bool opened = click(window, button) && await(shown, 3000);
+            QTest::qWait(300);
+            const bool clicked = click(window, button);
+            QTest::qWait(500);
+            check(opened && clicked && !shown(), qPrintable(QStringLiteral("%1: a second click closes it").arg(QString::fromLatin1(popup))));
+            if (shown())
+                QTest::keyClick(window, Qt::Key_Escape);
+            check(await([&] { return !shown(); }, 3000) && click(window, button) && await(shown, 3000),
+                  qPrintable(QStringLiteral("%1: a third one opens it").arg(QString::fromLatin1(popup))));
+            QTest::keyClick(window, Qt::Key_Escape);
+            await([&] { return !shown(); }, 3000);
+        }
+    }
+
     // + Value > From another run...: another run, then its values, plotted beside
     // this run's with the run's start as the chip's suffix, and lined up by the
     // axis the Trend is on.

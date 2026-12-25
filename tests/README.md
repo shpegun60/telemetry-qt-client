@@ -107,6 +107,11 @@ lists its files through a real session: Basic lists `/telemetry/modbus.bin` with
 its map, Rich and Large list no such file (a map a device does not declare has
 no file; the client then says the device publishes no Modbus map).
 
+`telemetry-demo-thread-checks` holds the emulated device to its own pace: its
+pushes and its Counter go on through a 500 ms stall of the window's thread, a
+rename still under way does not overwrite a newer one, and a sample period
+written as 60000 ms and then 5 is 5 at once.
+
 ## The Trend (TR-2)
 
 `telemetry-recorded-traces-checks` reads real recordings through
@@ -122,7 +127,8 @@ and merged in order, and a run followed as it is written and then ended.
 + Value at the head of the Plot's one header row, the Trend's words (no Follow
 for a finished run, the axis from the run's start, the chip at the right edge
 of the view), + Value's filter and tick, a lane, "No readings here", the run
-picker's runs and path, Copy path, another run chosen, the graph's share of a
+picker's runs and path, Copy path, another run chosen, From another run... with the keys
+alone, a second click closing either list, the graph's share of a
 760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states.
 
 `telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
@@ -192,6 +198,12 @@ with mouse and key events.
 - The native endpoint-selection input checks use the public Qt Test module.
   It is a test-only dependency; configuring with
   `TELEMETRY_CLIENT_BUILD_CHECKS=OFF` does not require it.
+- `--start-keys-check` goes through the start card and the connection panel with the
+  keyboard alone, two projects and eight TCP devices in their lists: Tab stops at every
+  row in the order it is read, with a frame and scrolled into sight; Enter connects,
+  removes on × and goes into a method's form. One of the devices listens on localhost and
+  is stopped again: the card marks its row, now the first, and no other, also after
+  attempts from the header. A click in the panel's Recent selects, a double click connects.
 - `--bottom-panel-check` drives the actual Problems and Log panels: current
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row

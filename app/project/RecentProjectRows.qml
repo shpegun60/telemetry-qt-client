@@ -16,6 +16,12 @@ ColumnLayout {
     readonly property int count: repeater.count
     signal openRequested(string path)
     spacing: 0
+    // Removed with the keyboard: it goes on at the row that took the place.
+    function focusRemove(index) {
+        const row = repeater.itemAt(Math.min(index, repeater.count - 1))
+        if (row)
+            row.removeButton.forceActiveFocus(Qt.TabFocusReason)
+    }
 
     Repeater {
         id: repeater
@@ -26,6 +32,7 @@ ColumnLayout {
             required property int index
             readonly property bool missing: modelData.found === false
             readonly property string when: Format.whenText(modelData.time)
+            readonly property alias removeButton: remove
             objectName: "recentProject_" + index
             Layout.fillWidth: true
             text: missing ? qsTr("%1, not found, %2").arg(modelData.name).arg(modelData.folder)
@@ -63,14 +70,19 @@ ColumnLayout {
                     textFormat: Text.PlainText
                 }
                 IconToolButton {
+                    id: remove
                     objectName: "recentProjectRemove"
                     Layout.preferredWidth: Type.rowHeight
                     Layout.preferredHeight: Type.rowHeight
                     padding: Type.tight
                     iconName: "clear"
                     text: qsTr("Remove from the list")
-                    opacity: row.hovered || row.visualFocus || hovered || activeFocus ? 1 : 0
-                    onClicked: rows.projects.remove(row.modelData.path)
+                    opacity: row.hovered || row.framed || hovered || activeFocus ? 1 : 0
+                    onClicked: {
+                        if (activeFocus)
+                            Qt.callLater(rows.focusRemove, row.index)
+                        rows.projects.remove(row.modelData.path)
+                    }
                     // Else Enter goes on to the row, which opens the project.
                     Keys.onReturnPressed: click()
                     Keys.onEnterPressed: click()

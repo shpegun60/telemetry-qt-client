@@ -185,9 +185,12 @@ method appears everywhere by itself.
   what is missing.
 - **The selector opens a panel under the header**, not a dialog, so reconnecting
   stays one click. **Recent**: up to 8 successful connections of any method,
-  newest first, with the method, the target and when; a click selects, a
-  double-click connects. **New connection**: the methods on the left, the chosen
+  newest first, with the method, the target and when; a click selects and the
+  panel goes once a second click can no longer come, a double-click connects.
+  **New connection**: the methods on the left, the chosen
   method's own form on the right; edits apply at once; Enter connects; Esc closes.
+  Every row is a Tab stop, in the order they are read: Enter on a recent one
+  connects, on a method goes into its form.
 - **One row per method, not two pickers for link and framing.** The user knows
   the cable or address; the framing belongs to the firmware and rarely changes. A
   method row is a link with its usual framing; another framing, where a link
@@ -209,7 +212,9 @@ method appears everywhere by itself.
   [Projects](PROJECTS.md#where-to-start)); with one open, its own connection
   first ("Used with bench-a"); then Recent, then one row per method with its
   description. A method without settings connects on click; any other opens the
-  header panel on that method.
+  header panel on that method. The row of the device last tried says how
+  connecting goes and stays marked when it failed, wherever the attempt was
+  started; a device with no row marks none.
 - **Errors** worded by kind, not by the library's text: "Nothing at
   10.50.0.12:5577", "COM3 is in use", "Not a Telemetry device"; the library's text
   goes into the tooltip and the Log. Serial words its own, the port's name first,
