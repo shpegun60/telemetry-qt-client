@@ -134,7 +134,17 @@ int main(int argc, char** argv)
                    fixture.create(project, QStringLiteral("content")),
                "A real recording of two runs is committed"))
         return 2;
-    ProjectTraces history(&project);
+    telemetry::recording::HistoryReader reader;
+    ProjectTraces history(&project, &reader);
+    // The recording's file moved away while nothing has it open, or back.
+    const auto moves = [&](bool away) {
+        const auto here = history.databasePath(), there = here + QStringLiteral(".away");
+        int moved = -1;
+        reader.release(project.rootPath(), [&] { moved = away ? QFile::rename(here, there) : QFile::rename(there, here); });
+        const bool good = await([&] { return moved >= 0; }) && moved == 1;
+        QTest::qWait(20); // and read again from now on
+        return good;
+    };
     check(history.open(fixture.database, fixture.context.runId) &&
               await([&] { return !history.busy() && history.runIndex() >= 0; }),
           "RecordedTraces opens the recording at the run asked for");
@@ -567,6 +577,60 @@ int main(int argc, char** argv)
               "One of them is laid over the newest run");
         QTest::keyClick(window, Qt::Key_Escape);
         await([&] { return !item(window, QStringLiteral("trendValues")); });
+        // Another run whose values can't be read: the popup says why, and once they can it lists them.
+        const auto fromTheNext = [&] {
+            return click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }) &&
+                   click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
+                   await([&] { return item(window, QStringLiteral("trendOtherRun_1")) != nullptr; }) &&
+                   click(window, item(window, QStringLiteral("trendOtherRun_1")));
+        };
+        check(moves(true) && fromTheNext() && await([&] { return !history.busy() && !history.problem().isEmpty(); }) && await([&] {
+                  auto* none = item(window, QStringLiteral("trendValuesNone"));
+                  return none && none->property("text").toString() == history.problem();
+              }),
+              "+ Value says why another run's values can't be read");
+        QTest::keyClick(window, Qt::Key_Escape);
+        await([&] { return !item(window, QStringLiteral("trendValues")); });
+        check(moves(false) && fromTheNext() && await([&] {
+                  auto* values = item(window, QStringLiteral("trendValues"));
+                  return values && values->property("count").toInt() == checks::FullListsFixture::values;
+              }) && await([&] { return !history.busy() && history.problem().isEmpty(); }),
+              "The file back, it lists them, and nothing says that they can't be read");
+        QTest::keyClick(window, Qt::Key_Escape);
+        await([&] { return !item(window, QStringLiteral("trendValues")); });
+    }
+    // The readings of a run can't be read: why stands where the graph would be, not "Reading..." for
+    // good; the run picker reads the runs again as it opens, and what was missing with them.
+    {
+        const auto says = [&](const char* place) {
+            const std::function<bool(QQuickItem*)> has = [&](QQuickItem* node) {
+                if (node->isVisible() && node->property("text").toString() == history.problem())
+                    return true;
+                const auto inside = node->childItems();
+                return std::any_of(inside.begin(), inside.end(), has);
+            };
+            auto* found = item(window, QString::fromLatin1(place));
+            return !history.problem().isEmpty() && found && has(found);
+        };
+        const auto signal = QStringLiteral("measure/Signal 01");
+        check(history.open(fixture.database, fixture.context.runId) && await([&] { return !history.busy() && !history.loading(); }),
+              "The recording of two runs is open again");
+        for (const auto& path : history.watchTraces().plotted())
+            history.remove(path);
+        check(history.selectRun(first) && await([&] { return !history.busy(); }) && history.watchTraces().plotted().isEmpty() && moves(true),
+              "Nothing is plotted, and the file is gone");
+        history.refresh();
+        check(await([&] { return !history.busy() && says("plotEmpty"); }), "With nothing plotted it says why it can't be read");
+        history.add(signal);
+        check(await([&] { return !history.busy() && says("plotWaiting"); }), "And why in place of the graph's words when a value is");
+        check(window->grabWindow().save(prefix + QStringLiteral("-unreadable.png")), "Unreadable screenshot saved");
+        check(moves(false) && click(window, item(window, QStringLiteral("trendRunPicker"))) && await([&] {
+                  return !history.busy() && history.problem().isEmpty() && history.watchTraces().count(signal) > 0 &&
+                         item(window, QStringLiteral("plotWaiting")) == nullptr;
+              }),
+              "The file back, opening the run picker brings the curve");
+        QTest::keyClick(window, Qt::Key_Escape);
+        await([&] { return !item(window, QStringLiteral("trendRuns")); });
     }
 
     // The Trend's empty states.

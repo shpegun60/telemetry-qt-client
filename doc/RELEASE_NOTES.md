@@ -27,6 +27,9 @@ Recording and large lists:
 - **The Trend says that there are no readings only when there are none.** It said so for a moment when a run or *All runs* was
   chosen, and until another run was chosen when a recording ended at the wrong moment; the last reading
   could be missing from the curve then. The readings were in the file.
+- **The Trend says why a recording can't be read** - its file gone, damaged or held by another program - where the graph would
+  be. It said *Reading the recording…* for good, and *No recorded value matches* in + Value. Once the file can be read,
+  opening the run picker brings what was missing; another run had to be chosen before.
 - **A project may hold a full Watchlist.** Its file is written without line breaks and indents and may be 8 MiB; at
   1 MiB, some 6,000 to 7,700 rows, every save failed. A project of 1.2.0 opens as it did. **A project whose file is
   larger than 1 MiB can't be opened in Client 1.2.0. It answers "a regular project file of at most 1 MiB is required"**;
