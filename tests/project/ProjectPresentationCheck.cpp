@@ -220,7 +220,8 @@ bool runProjectPresentationCheck(const QString& folder)
             const auto now = state.capture();
             const bool good = restored && told == 1 && held(now) == held(project) &&
                 now.value(QStringLiteral("openFiles")) == first.value(QStringLiteral("openFiles")) &&
-                state.error().contains(QStringLiteral("view")) && !state.error().contains(QLatin1Char('\n')) &&
+                state.error().contains(QStringLiteral("The next save, at closing too, writes this view over the saved one, the value limits with it.")) &&
+                !state.error().contains(QLatin1Char('\n')) &&
                 !provider->watchRows()->property("tree").toBool() &&
                 provider->watchFormat() == QStringLiteral("original") && provider->watchLimits().isEmpty();
             std::printf("  %s: %s\n", what, restored ? "opened" : "refused");

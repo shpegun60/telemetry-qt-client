@@ -140,7 +140,14 @@ question, was not checked or was cancelled before its turn leaves it open with t
 the screen. `--close-during-call-check` closes the window while the rich model has not answered
 a Service that takes 2.5 s, a Batch with it, or a Command: the window waits, asks when the answer takes longer
 than a moment (`--screenshot` captures the question), stays open when it is lost, and closes by
-itself without a question when a Command is answered at once. `--project-presentation-check` also holds the same contract
+itself without a question when a Command is answered at once. A value applied in Details, one written from the
+Watchlist and a Batch of writes alone are waited for and asked about in the same way, and a question
+answered with Cancel in its first moment does not come back.
+`--close-together-check` closes it over several things at once, named after it and joined by `+`:
+`file` (being written), `call` (a Service), `document` (not saved), `missing` (the project's file), `recording`,
+`held` (its file, by a second connection). The link holds back the device's answers (`HeldLink`). *Cancel* at the
+second question keeps the window and forgets the first answer; then *Close now* at each closes it, each asked
+once. `write-wait` writes a value and waits: the window closes when it is answered. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, also for a project opened again, offline adopt and offline
 edits), that a branch folded in the saved tree is folded when its rows are put back, with a device and without,
 that rows a busy device could not take are put on it when it is free and what is edited then is saved, and that a

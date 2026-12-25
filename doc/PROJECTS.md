@@ -321,7 +321,9 @@ many as the Watchlist keeps. The view
 is applied as soon as the project opens, connected or not, and changes neither
 the version nor the rows. A view that is invalid or too long costs itself alone: the
 rows, the open documents and the Plots open, and Problems says in one line that
-the saved view can't be used.
+the saved view can't be used. The file is not touched until the project is saved,
+by hand or at closing; then the view on the screen takes the old one's place, the value
+limits included, and Problems says that too, so that who wants the old one copies the file first.
 
 Unavailable local documents remain saved. Opening the project offline retains
 the desired names while waiting for a device; it does not treat every offline

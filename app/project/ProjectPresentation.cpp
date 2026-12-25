@@ -379,8 +379,9 @@ bool ProjectPresentation::restore(const QVariantMap& saved, bool chosen)
         // How the list was shown is not worth its values, the documents or the Plots.
         if (watch.contains(viewKey) && !validView(watch.value(viewKey))) {
             watch.remove(viewKey);
-            viewProblem = tr("The saved view of the Watchlist (folds, sort, columns, limits, number formats) can't be used. "
-                             "Its values are all here, shown as in a new project.");
+            viewProblem = tr("The saved view of the Watchlist (folds, sort, columns, value limits, number formats) can't be used: "
+                             "its values are all here, shown as in a new project. The next save, at closing too, writes this view over the "
+                             "saved one, the value limits with it. To keep that one, copy the project's file first.");
         }
     }
     QVariantList documents;

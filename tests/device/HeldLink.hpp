@@ -1,0 +1,62 @@
+// A link to a device on this computer that can be held: what the device answers stays here until the
+// link is let go, so a request is not answered for as long as a check needs. MIT.
+#ifndef TELEMETRY_CLIENT_TESTS_HELD_LINK_HPP
+#define TELEMETRY_CLIENT_TESTS_HELD_LINK_HPP
+#pragma once
+#include <QtCore/QByteArray>
+#include <QtCore/QPointer>
+#include <QtNetwork/QTcpServer>
+#include <QtNetwork/QTcpSocket>
+
+class HeldLink {
+public:
+    HeldLink() = default;
+    HeldLink(const HeldLink&) = delete;
+    HeldLink& operator=(const HeldLink&) = delete;
+    ~HeldLink() { end(); }
+    // The program connects to port() instead of the device's own; one client at a time.
+    bool listen(quint16 device)
+    {
+        QObject::connect(&listener_, &QTcpServer::newConnection, &listener_, [this, device] {
+            end();
+            client_ = listener_.nextPendingConnection();
+            device_ = new QTcpSocket(&listener_);
+            QObject::connect(client_, &QTcpSocket::readyRead, &listener_, [this] { ask(); });
+            QObject::connect(device_, &QTcpSocket::connected, &listener_, [this] { ask(); });
+            QObject::connect(device_, &QTcpSocket::readyRead, &listener_, [this] { answer(); });
+            QObject::connect(client_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
+            QObject::connect(device_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
+            device_->connectToHost(QHostAddress(QHostAddress::LocalHost), device);
+        });
+        return listener_.listen(QHostAddress::LocalHost, 0);
+    }
+    quint16 port() const { return listener_.serverPort(); }
+    void hold() { held_ = true; }
+    void letGo() { held_ = false; answer(); }
+
+private:
+    void ask()
+    {
+        if (client_ && device_ && device_->state() == QAbstractSocket::ConnectedState) device_->write(client_->readAll());
+    }
+    void answer()
+    {
+        if (!held_ && client_ && device_) client_->write(device_->readAll());
+    }
+    void end()
+    {
+        for (auto* socket : {client_.data(), device_.data()}) {
+            if (!socket) continue;
+            QObject::disconnect(socket, nullptr, &listener_, nullptr);
+            socket->disconnectFromHost();
+            socket->deleteLater();
+        }
+        client_.clear();
+        device_.clear();
+        held_ = false;
+    }
+    QTcpServer listener_;
+    QPointer<QTcpSocket> client_, device_;
+    bool held_ = false;
+};
+#endif

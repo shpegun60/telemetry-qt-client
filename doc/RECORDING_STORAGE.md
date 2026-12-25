@@ -132,8 +132,11 @@ the library how many of a list fit and repeats none of them.
 
 **What waits for the disk** is bounded by the memory it holds, 32 MiB: some 30,000
 completed requests, and one more reserved for the last. Up to that a pause of the
-disk is only waited out: a virus scanner, a backup, a copy of the
-project, a disk that spins up. How long that may be follows from the rate of the
+disk is only waited out: a disk that is slow for a while or spins up, or a program that holds
+SQLite's own lock on the file (below). A program that locks bytes of the
+file or of its `-wal` for itself, as Windows lets it, is no pause: the write
+fails and the recording ends at once with *disk I/O error*, what was written before
+it kept. How long that may be follows from the rate of the
 requests and was measured on 24 and 25 December 2026, two or three times each (Windows 11,
 an NVMe disk, the emulated device on the same computer, the file held by a second
 connection, polling going on, other checks running beside some of them):
@@ -169,6 +172,14 @@ with these words. Closing the window waits too: after a second it says how many
 reads are in the file and what it waits for, and offers *Wait for it to end*, *Close
 now* and *Cancel*. *Close now* gives the file one more second and loses what is not in it then.
 When the 30 s pass and reads were lost, the window stays open and says which.
+
+**Several things under way at once.** Closing may ask about a file being written to the device,
+an answer the device owes, a document not saved, the project's file gone and the recording, one
+after the other. Each is asked about once: what the user chose at one question stands until the
+window has closed or stays open after all,
+whatever has to be waited for in between, and it holds for that file, that answer and that
+recording alone. *Cancel* at any of them takes all of it back, and the next time the
+window is closed everything is asked again.
 
 Accepted is distinct from committed. Transactions contain at most 1,024 frames and
 commit as soon as nothing waits. WAL and `synchronous=FULL` are checked. Stop is requested

@@ -871,13 +871,14 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     check(refusedAgain, "closing again asks again");
     // "Close now" approves one close only: Cancel at the unsaved question takes the approval away.
     QMetaObject::invokeMethod(footerButton(asked, QStringLiteral("Close now")), "clicked");
-    const bool approved = root->property("writeCutAccepted").toBool();
+    const auto approval = [&] { return expression(root, QStringLiteral("closeApprovals.length > 0")).toBool(); };
+    const bool approved = approval();
     const bool goesOn = !window.close();
     auto* unsaved = root->findChild<QObject*>(QStringLiteral("unsavedChangesDialog"));
     const bool unsavedAsked = unsaved && unsaved->property("visible").toBool();
     if (unsaved) QMetaObject::invokeMethod(unsaved, "reject");
     check(approved && goesOn && unsavedAsked, "Close now goes on to the unsaved question");
-    check(!root->property("writeCutAccepted").toBool() && window.isVisible(), "Cancelling it takes the approval away");
+    check(!approval() && window.isVisible(), "Cancelling it takes the approval away");
     const bool asksAgain = !window.close() && asked->property("visible").toBool();
     check(asksAgain && transfers.uploading(local), "the next close asks about the write again");
     app.openFiles().discardAll();

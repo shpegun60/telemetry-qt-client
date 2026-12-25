@@ -182,20 +182,18 @@ ApplicationWindow {
     CloseWhileSaving {
         id: closeWhileSaving
         recorder: watchRecording
-        onStayRequested: window.closingAfterRecording = false
+        onStayRequested: window.stayOpen()
         onCloseNowRequested: {
             window.closingAfterRecording = false
-            window.recordingCutAccepted = true
-            Qt.callLater(window.close)
+            window.closeOver(["recording:" + watchRecording.runId])
         }
     }
     CloseDuringCall {
         id: closeDuringCall
-        onStayRequested: window.closingAfterCall = false
+        onStayRequested: window.stayOpen()
         onCloseNowRequested: {
             window.closingAfterCall = false
-            window.callCutAccepted = true
-            Qt.callLater(window.close)
+            window.closeOver([closeDuringCall.call.what])
         }
     }
     ClearRecordings {
@@ -744,42 +742,75 @@ ApplicationWindow {
             window.noteCall(outcome)
         }
     }
-    // The Command or Service sent last, {key, kind, path, result}, as the
-    // provider tells it at its start and at its end: 0 while it is under way,
-    // 1 done, 2 accepted, more when it was not done or nobody knows.
-    property var lastCall: ({})
+    // What was sent to the device and is not answered: a value written from Details or the
+    // Watchlist, a Command, a Service, each {what, kind: "write", "command" or "service", path,
+    // watch: from the Watchlist} by the key the provider tells it by, at its start and at its end;
+    // and how those since ended: 1 done, 2 accepted, more when it was not done or nobody knows.
+    property var sent: ({})
+    property var answers: ({})
     function noteCall(outcome) {
-        if (outcome.result === 0 && (outcome.kind === "command" || outcome.kind === "service"))
-            lastCall = { key: outcome.key, kind: outcome.kind, path: outcome.path, result: 0 }
-        else if (outcome.key === lastCall.key)
-            lastCall = Object.assign({}, lastCall, { result: outcome.result })
+        if (outcome.result === 0) {
+            if (sent[outcome.key] !== undefined)
+                return
+            const kind = outcome.kind === "command" || outcome.kind === "service" ? outcome.kind : "write"
+            sent = Object.assign({}, sent, { [outcome.key]: {
+                what: "call:" + outcome.key, kind: kind, path: outcome.path,
+                watch: kind === "write" && device.watch.writing && !Object.values(sent).some(other => other.watch) } })
+        } else if (sent[outcome.key] !== undefined) {
+            const left = Object.assign({}, sent)
+            delete left[outcome.key]
+            sent = left
+            answers = Object.assign({}, answers, { ["call:" + outcome.key]: outcome.result })
+            Qt.callLater(window.callEnded)
+        }
     }
-    // The device is executing a Command, running a Service, or doing a Batch
-    // that holds one. Closing the window then takes nothing back.
+    // A Batch that writes, executes or calls something is under way: its number, for it has no key.
+    property int batchRun: 0
     readonly property bool batchCalling: device.batch.pending
-        && (device.batch.kinds.commands > 0 || device.batch.kinds.services > 0)
-    readonly property bool calling: batchCalling || (device.details.busy && lastCall.result === 0)
+        && (device.batch.kinds.writes > 0 || device.batch.kinds.commands > 0 || device.batch.kinds.services > 0)
+    onBatchCallingChanged: {
+        if (batchCalling) ++batchRun
+        else Qt.callLater(window.callEnded)
+    }
+    // Closing the window takes none of it back.
+    readonly property bool calling: batchCalling
+        || (Object.keys(sent).length > 0 && (device.details.busy || device.watch.writing))
     // Its words come after its end, in the same turn.
     onCallingChanged: if (!calling) Qt.callLater(window.callEnded)
+    // The first of them that the user has not chosen to close over; null when there is none.
+    function awaitedAnswer() {
+        if (!calling)
+            return null
+        const all = Object.values(sent)
+        if (batchCalling)
+            all.push({ what: "batch:" + batchRun, kind: "batch", path: "", watch: false })
+        const open = all.filter(call => !window.closesOver(call.what))
+        return open.length > 0 ? open[0] : null
+    }
     // The window was asked to close meanwhile, and closes once the answer has
     // come. Any other end leaves it open, with what happened on the screen.
     property bool closingAfterCall: false
-    // The user chose to close now, without the answer.
-    property bool callCutAccepted: false
     function callEnded() {
-        if (calling)
-            return
-        const batch = closeDuringCall.kind === "batch"
-        const done = batch ? !device.batch.attention : lastCall.result === 1 || lastCall.result === 2
-        lastCall = ({})
-        if (!closingAfterCall)
+        const call = closeDuringCall.call
+        const batch = !!call && call.kind === "batch"
+        const underWay = !!call && calling && (batch ? batchCalling && call.what === "batch:" + batchRun
+                                                     : Object.values(sent).some(other => other.what === call.what))
+        const answer = call && answers[call.what] !== undefined ? answers[call.what] : 0
+        const done = batch ? !device.batch.attention : answer === 1 || answer === 2
+        if (!calling) {
+            sent = ({})
+            answers = ({})
+        }
+        if (!closingAfterCall || underWay)
             return
         closingAfterCall = false
         closeDuringCall.end()
-        if (done)
+        if (done) {
             window.close()
-        else
-            window.showDock(batch ? batchDock : endpointDock)
+        } else {
+            window.stayOpen()
+            window.showDock(batch ? batchDock : call && call.watch ? watchDock : endpointDock)
+        }
     }
 
     function switchPerspective(key) {
@@ -1004,8 +1035,12 @@ ApplicationWindow {
             if (!window.closingAfterRecording) return
             window.closingAfterRecording = false
             // What could not be saved is said, and the window waits for that to be read.
-            if (watchRecording.accepted !== watchRecording.committed) window.projectProblem(watchRecording.error)
-            else Qt.callLater(window.close)
+            if (watchRecording.accepted !== watchRecording.committed) {
+                window.stayOpen()
+                window.projectProblem(watchRecording.error)
+            } else {
+                Qt.callLater(window.close)
+            }
         }
     }
     // Why another project can't take the place of this one now.
@@ -1137,7 +1172,7 @@ ApplicationWindow {
         if (!project.active) return true
         if (projectChanging || projectImport.active) return false
         if (project.fileMissing()) {
-            projectMissing.ask(typeof afterMissing === "function" ? afterMissing : null)
+            projectMissing.ask(typeof afterMissing === "function" ? afterMissing : null, closing === true)
             return false
         }
         const state = captureProjectState()
@@ -1642,9 +1677,11 @@ ApplicationWindow {
         id: projectMissing
         objectName: "projectMissingDialog"
         property var after: null
+        property bool closing: false // The window closes, not the project alone.
         readonly property string fileName: project.file.substring(project.file.lastIndexOf("/") + 1)
-        function ask(continuation) {
+        function ask(continuation, windowCloses) {
             after = continuation
+            closing = windowCloses
             open()
         }
         title: qsTr("Project file missing")
@@ -1666,6 +1703,7 @@ ApplicationWindow {
                 onClicked: {
                     projectMissing.after = null
                     projectMissing.close()
+                    window.stayOpen()
                     window.saveProjectAs()
                 }
             }
@@ -1676,7 +1714,8 @@ ApplicationWindow {
                     const after = projectMissing.after
                     projectMissing.after = null
                     projectMissing.close()
-                    window.closeProject(true, after)
+                    if (projectMissing.closing) window.closeWithoutProject()
+                    else window.closeProject(true, after)
                 }
             }
             Button {
@@ -1688,6 +1727,7 @@ ApplicationWindow {
         onRejected: {
             after = null
             window.forgetAfterProject()
+            window.stayOpen()
         }
     }
     Dialog {
@@ -2063,10 +2103,38 @@ ApplicationWindow {
     // Refusing a close must leave every dock and unsaved editor in place.
     property bool closeDecisionPending: false
     property bool closingAfterRecording: false
-    // The user chose to close now, whatever of the recording is not saved.
-    property bool recordingCutAccepted: false
+    // What the user chose to close over, "Close now": a file being written, "file:" and its row's
+    // id; an answer awaited, sent[..].what; the recording, "recording:" and its run. Closing may
+    // ask about several, one after the other, and each is asked about once: a choice stands until
+    // the window has closed or stays open after all, and is of no use for anything else, since
+    // another file, answer or run has a name of its own.
+    property var closeApprovals: []
+    function closesOver(what) { return closeApprovals.includes(what) }
+    function closeOver(whats) {
+        closeApprovals = closeApprovals.concat(whats)
+        Qt.callLater(window.close)
+    }
+    // Cancel at any question, or an end that is to be read: the window stays open, and the next
+    // time it is closed everything is asked again.
+    function stayOpen() {
+        closeApprovals = []
+        abandonSave = false
+        closingAfterWrite = false
+        closingAfterCall = false
+        closingAfterRecording = false
+    }
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
+    // The same, chosen because the project's file is gone. The project is not closed first: polling
+    // or a recording would refuse that, and the window with it. The layout is saved still.
+    function closeWithoutProject() {
+        if (!workspaceState.save()) {
+            writeFailed(workspaceState.error, true)
+            return
+        }
+        abandonSave = true
+        Qt.callLater(window.close)
+    }
     // The user chose to wait for a write to the device to end, then close:
     // only when it was written and read back the same. Any other end leaves
     // the window open.
@@ -2074,8 +2142,6 @@ ApplicationWindow {
     // The writes waited for, by the ids of their rows. One cancelled before
     // its turn has no outcome, as a download has none.
     property var awaitedWrites: []
-    // The user chose to close now, cutting the write.
-    property bool writeCutAccepted: false
     // Whether a file is being written to the device (an upload, running or
     // waiting): closing now would cut it part way.
     function writingToDevice() { return writesToDevice().length > 0 }
@@ -2098,8 +2164,12 @@ ApplicationWindow {
             // 1: written, and read back the same.
             if (outcome === 1 || outcome === 0 && !window.awaitedWrites.includes(fileTransfers.idAt(row)))
                 return
+            // Cut by the user's choice: how it ends is nothing to the close.
+            if (window.closesOver("file:" + fileTransfers.idAt(row)))
+                return
             const waited = window.closingAfterWrite
-            window.closingAfterWrite = false
+            if (waited || closeDuringWrite.visible)
+                window.stayOpen()
             if (!window.writingToDevice())
                 closeDuringWrite.close()
             // Tried again from its row in Transfers, it has no question of its
@@ -2137,22 +2207,16 @@ ApplicationWindow {
             projectImport.cancel()
             return false
         }
-        // A write to the device is cut part way by closing: asked first.
-        // "Close now" approves this one close attempt, and is used up by it.
-        const cutApproved = window.writeCutAccepted
-        window.writeCutAccepted = false
-        const recordingCut = window.recordingCutAccepted
-        window.recordingCutAccepted = false
-        if (!cutApproved && window.writingToDevice()) {
+        // A file being written to the device is cut part way by closing: asked first.
+        if (window.writesToDevice().some(id => !window.closesOver("file:" + id))) {
             closeDuringWrite.open()
             return false
         }
-        // The answer to a Command is waited for, and asked about when it takes long.
-        const callCut = window.callCutAccepted
-        window.callCutAccepted = false
-        if (!callCut && window.calling) {
+        // An answer is waited for, and asked about when it takes long.
+        const call = window.awaitedAnswer()
+        if (call) {
             window.closingAfterCall = true
-            closeDuringCall.begin(window.batchCalling ? { kind: "batch", path: "" } : window.lastCall)
+            closeDuringCall.begin(call)
             return false
         }
         // A copy being saved stops first, and leaves nothing.
@@ -2169,7 +2233,7 @@ ApplicationWindow {
             return false
         }
         const finishRecording = function() {
-            if (!watchRecording.busy || recordingCut) return true
+            if (!watchRecording.busy || window.closesOver("recording:" + watchRecording.runId)) return true
             window.closingAfterRecording = true
             closeWhileSaving.begin()
             watchRecording.stop()
@@ -2200,7 +2264,10 @@ ApplicationWindow {
     }
     UnsavedChangesDialog {
         id: unsavedChanges
-        onRejected: window.closeDecisionPending = false
+        onRejected: {
+            window.closeDecisionPending = false
+            window.stayOpen()
+        }
     }
     // The project or its layout could not be written while the window closes:
     // the reason in words, and the way out the missing-file case also has.
@@ -2217,6 +2284,7 @@ ApplicationWindow {
         width: Math.min(window.width - 2 * Type.groupSpacing, 560)
         modal: true
         title: project.active ? qsTr("The project could not be saved") : qsTr("The window's layout could not be saved")
+        onRejected: window.stayOpen()
         contentItem: Label {
             objectName: "closeWithoutSavingText"
             text: qsTr("%1\n\nClose without saving, or cancel and try again once the problem is cleared.")
@@ -2253,6 +2321,7 @@ ApplicationWindow {
         modal: true
         title: qsTr("Writing to the device")
         onOpened: waitForWrite.forceActiveFocus()
+        onRejected: window.stayOpen()
         contentItem: Label {
             text: qsTr("A file is being written to the device. Closing now stops it part way, and the device's file may be left part old and part new.")
             textFormat: Text.PlainText
@@ -2280,8 +2349,7 @@ ApplicationWindow {
                 onClicked: {
                     closeDuringWrite.close()
                     window.closingAfterWrite = false
-                    window.writeCutAccepted = true
-                    Qt.callLater(window.close)
+                    window.closeOver(window.writesToDevice().map(id => "file:" + id))
                 }
             }
             Button {
@@ -2300,6 +2368,7 @@ ApplicationWindow {
         modal: true
         title: qsTr("History could not be saved")
         standardButtons: Dialog.Cancel
+        onRejected: window.stayOpen()
         ColumnLayout {
             width: parent.width
             spacing: Type.spacing

@@ -5,6 +5,7 @@
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
+#include "HeldLink.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <kddockwidgets/core/DockWidget.h>
@@ -58,15 +59,16 @@ bool runCloseDuringCallCheck(telemetry_client::App& app, QQuickWindow& window, c
     };
     // The rich model: its Service actions/Sweep is answered after 2.5 s.
     demo::DemoDevice peer;
+    HeldLink link;
     demo::DemoDevice::Options options;
     options.paused = true;
     options.profile = emulator::Profile::Rich;
     options.deviceId = QStringLiteral("CLOSE-DURING-CALL");
     const auto connects = [&] {
-        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), link.port()) &&
                await([&] { return connection.ready() && provider.connected() && !connection.busy() && !provider.busy(); });
     };
-    REQUIRE(peer.start(options) && connects(), "a real localhost device is connected");
+    REQUIRE(peer.start(options) && link.listen(peer.port()) && connects(), "a real localhost device is connected");
     evaluate("workspaceActions.allowChangesAction.trigger()");
     REQUIRE(provider.allowMutations(), "changes and calls are allowed");
     auto* asked = root->findChild<QObject*>(QStringLiteral("closeDuringCallDialog"));
@@ -109,7 +111,7 @@ bool runCloseDuringCallCheck(telemetry_client::App& app, QQuickWindow& window, c
     if (!came)
         std::printf("calling %d, waiting %d, busy %d, last %s\n", int(root->property("calling").toBool()),
                     int(root->property("closingAfterCall").toBool()), int(provider.busy()),
-                    qPrintable(evaluate("JSON.stringify(lastCall)").toString()));
+                    qPrintable(evaluate("JSON.stringify(sent)").toString()));
     REQUIRE(came && provider.busy(), "it is asked when the answer takes longer");
     std::printf("%s\n%s\n%s\n", qPrintable(asked->property("title").toString()), qPrintable(text("closeDuringCallText")),
                 qPrintable(text("closeDuringCallNote")));
@@ -130,6 +132,11 @@ bool runCloseDuringCallCheck(telemetry_client::App& app, QQuickWindow& window, c
     settle(300);
     check(window.isVisible() && !root->property("quitting").toBool() && !root->property("closingAfterCall").toBool(),
           "and the window stays open");
+    // Closed twice in the first moment it asks at once, and does not come back after Cancel.
+    REQUIRE(callSlow() && !window.close() && !window.close() && shown() && choose("closeDuringCallCancel") && await([&] { return !shown(); }),
+            "called again, closed twice, and Cancel");
+    REQUIRE(!await(shown, 900) && provider.busy() && window.isVisible(), "the question does not come back by itself");
+    REQUIRE(await([&] { return !provider.busy(); }), "the answer comes");
     // Refused, at once: not done, so the window stays, with why on the screen.
     evaluate("showDock(problemsDock); endpointDock.close()");
     REQUIRE(callsWith(provider, QStringLiteral("actions/Calibrate"), {}) && !window.close() && root->property("closingAfterCall").toBool(),
@@ -169,6 +176,53 @@ bool runCloseDuringCallCheck(telemetry_client::App& app, QQuickWindow& window, c
     settle(300);
     check(window.isVisible(), "the window is open");
     REQUIRE(provider.clearBatch(), "the Batch is emptied");
+    // Values are written: from Details, from the Watchlist, and by a Batch of writes alone, and the
+    // device's answer does not come. It may have them or not, so each is waited for.
+    const auto gain = [&](const char* text) {
+        auto* values = provider.values();
+        const auto top = values->index(0, 0);
+        if (values->canFetchMore(top)) values->fetchMore(top);
+        for (int row = 0; row < values->rowCount(top); ++row)
+            if (const auto index = values->index(row, 0, top); values->data(index, ux::ValueModel::NameRole).toString() == QStringLiteral("Gain"))
+                return provider.setScalarText(index, QString::fromLatin1(text));
+        return false;
+    };
+    const auto asksOf = [&](const char* title, const QString& words) {
+        const bool kept = !window.close() && window.isVisible(), came = await(shown, 1500);
+        std::printf("%s | %s | %s\n", qPrintable(asked->property("title").toString()), qPrintable(text("closeDuringCallText")),
+                    qPrintable(text("closeDuringCallNote")));
+        return kept && came && asked->property("title").toString() == QLatin1String(title) && text("closeDuringCallText") == words;
+    };
+    const QString config = QStringLiteral("device/Config"), member = config + QStringLiteral(".Gain");
+    const auto writeWords = QStringLiteral("The device has not answered the write to %1 yet. The window closes when it does.").arg(member);
+    REQUIRE(provider.selectEndpoint(endpoint(provider.endpoints(), config)) && await([&] { return !provider.busy(); }) && provider.refresh() &&
+            await([&] { return !provider.busy(); }) && gain("3"), "a value is typed in Details");
+    link.hold();
+    REQUIRE(provider.apply() && provider.busy(), "and applied");
+    REQUIRE(check(asksOf("Waiting for a write", writeWords) &&
+                      text("closeDuringCallNote") == QStringLiteral("The device may have taken the value already, or not. Closing now does not take it "
+                                                                    "back and loses the answer."),
+                  "closing asks about the write") && choose("closeDuringCallCancel"), "Cancel");
+    link.letGo();
+    REQUIRE(await([&] { return !shown() && !provider.busy(); }), "it is answered");
+    settle(300);
+    check(window.isVisible() && !root->property("calling").toBool(), "and the window stays open");
+    REQUIRE(provider.addWatchPaths({member}).value(QStringLiteral("added")).toInt() == 1, "the value is in the Watchlist");
+    link.hold();
+    REQUIRE(provider.writeWatch(0, QStringLiteral("4")) && provider.watchWriting(), "a value is written from the Watchlist");
+    REQUIRE(check(asksOf("Waiting for a write", writeWords), "closing asks about that write too") && choose("closeDuringCallCancel"), "Cancel");
+    link.letGo();
+    REQUIRE(await([&] { return !shown() && !provider.watchWriting(); }), "it is answered");
+    settle(300);
+    const auto write = provider.addBatchPaths({config + QStringLiteral(" Gain=5 Enabled=true SamplePeriodMs=1000")});
+    link.hold();
+    REQUIRE(write.value(QStringLiteral("added")).toInt() == 1 && provider.executeBatch() && provider.batchPending(), "a Batch of one write is executed");
+    REQUIRE(check(asksOf("Waiting for the Batch", QStringLiteral("The Batch is not done yet. The window closes when it is.")), "closing asks about the Batch") &&
+            choose("closeDuringCallCancel"), "Cancel");
+    link.letGo();
+    REQUIRE(await([&] { return !shown() && !provider.batchPending(); }), "it ends");
+    settle(300);
+    REQUIRE(window.isVisible() && provider.clearBatch(), "the window is open, the Batch emptied");
     // A read is no Command: it does not keep the window, as before.
     REQUIRE(!root->property("calling").toBool() && provider.selectEndpoint(endpoint(provider.endpoints(), QStringLiteral("actions/Speed"))) &&
             await([&] { return !provider.busy(); }) && provider.refresh() && provider.busy(), "a Field is being read");
