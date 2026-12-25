@@ -16,6 +16,7 @@
 #include <QtCore/QThread>
 #include <QtCore/QItemSelectionModel>
 #include <QtCore/QScopeGuard>
+#include <QtCore/QSemaphore>
 #include <QtCore/QPointer>
 #include <QtCore/QPersistentModelIndex>
 #include <QtGui/QGuiApplication>
@@ -29,8 +30,10 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
+#include <atomic>
 #include <cstdio>
 #include <functional>
+#include <memory>
 #include <vector>
 #include <utility>
 
@@ -108,6 +111,7 @@ void typeInto(QQuickWindow& window, QObject* field, const QString& text)
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
             QThread::msleep(1);
         }
+        window.requestActivate();
         item->forceActiveFocus(Qt::MouseFocusReason);
         QMetaObject::invokeMethod(item, "selectAll");
         QTest::keyClick(&window, Qt::Key_Backspace);
@@ -171,6 +175,8 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     const auto problemText = [&] {
         return problem && problem->property("visible").toBool() ? problem->property("text").toString() : QString();
     };
+    // What the disk says to the words comes after them, off the window's thread.
+    const auto answered = [&] { return await([&] { return !app.projectPlan().waiting(); }); };
     if (auto* action = named(root, "commandNewProject")) QMetaObject::invokeMethod(action, "trigger");
     if (!check(newDialog && nameField && locationField && folderBox && preview && problem && create && openExisting &&
                await([&] { return newDialog->property("opened").toBool(); }) &&
@@ -189,15 +195,22 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     check(problemText().isEmpty() && create->property("enabled").toBool() &&
           preview->property("text").toString() == QStringLiteral("Creates ") + native(firstFile),
           "the preview names the file the name and location make");
+    check(answered() && problemText().isEmpty() && create->property("enabled").toBool() &&
+          preview->property("text").toString() == QStringLiteral("Creates ") + native(firstFile), "and still does once the disk has answered");
     if (!screenshot.isEmpty()) {
         const QFileInfo shot(screenshot);
         check(window.grabWindow().save(shot.dir().filePath(shot.completeBaseName() + QStringLiteral("-new.png"))),
               "capture New project with its preview");
     }
     const auto generationBefore = app.project().generation();
-    if (!check(press(create) && await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }) &&
+    // Enter with the last letter, before the disk is even asked: the project is made all the same.
+    typeInto(window, nameField, QStringLiteral("Bench"));
+    for (const char letter : {' ', 'A'}) QTest::keyClick(&window, letter);
+    const bool early = app.projectPlan().waiting();
+    QTest::keyClick(&window, Qt::Key_Return);
+    if (!check(early && await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }) &&
                !newDialog->property("visible").toBool(),
-               "Create makes the project through the real window")) return false;
+               "Enter makes the project through the real window, as soon as it is typed")) return false;
     check(app.project().rootPath() == canonical(first) && app.project().file() == canonical(firstFile) &&
           app.project().name() == QStringLiteral("Bench A") && window.title() == QStringLiteral("Bench A — Telemetry Client") &&
           app.project().generation() == generationBefore + 1,
@@ -634,24 +647,73 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
               locationField->property("text").toString() == native(home) && nameField->property("text").toString().isEmpty(),
               "New opens beside the project in use, with an empty name")) {
         typeInto(window, nameField, QStringLiteral("Bench A"));
-        check(problemText() == native(home + QStringLiteral("/Bench A")) + QStringLiteral(" already holds a project.") &&
+        QTest::keyClick(&window, Qt::Key_Return);
+        check(answered() && newDialog->property("visible").toBool() && problemText() == native(home + QStringLiteral("/Bench A")) + QStringLiteral(" already holds a project.") &&
               openExisting->property("visible").toBool() && !create->property("enabled").toBool(),
               "a folder that holds a project is refused, and Open it is offered");
         press(folderBox);
         locationField->setProperty("text", native(home + QStringLiteral("/Bench A")));
-        check(!folderBox->property("checked").toBool() &&
+        check(answered() && !folderBox->property("checked").toBool() &&
               problemText() == native(home + QStringLiteral("/Bench A")) +
                   QStringLiteral(" already holds the project Voltage bench. Choose another location."),
               "without a folder of its own, a location that holds a project names it");
         press(folderBox);
         locationField->setProperty("text", native(home + QStringLiteral("/Bench A/files")));
-        check(problemText() == QStringLiteral("This location is inside the project Voltage bench. Choose one outside it."),
+        check(answered() && problemText() == QStringLiteral("This location is inside the project Voltage bench. Choose one outside it."),
               "a location inside a project is refused");
         locationField->setProperty("text", native(home));
         const auto generationOpen = app.project().generation();
-        check(press(openExisting) && await([&] { return changed() && app.project().generation() == generationOpen + 1; }) &&
+        check(answered() && press(openExisting) && await([&] { return changed() && app.project().generation() == generationOpen + 1; }) &&
               !newDialog->property("visible").toBool() && app.project().file() == canonical(renamedFile),
               "Open it opens the project in the way, here the one in use, again");
+    }
+
+    // A disk that is slow to answer, as a share out of reach is: the keys are not held up, it is
+    // asked once for a whole name, the dialog says what it waits for, and Create waits with it.
+    {
+        struct Disk { std::atomic<int> asked{0}; QSemaphore gate; };
+        const auto disk = std::make_shared<Disk>();
+        telemetry_client::ProjectPlan slow(nullptr, [disk](const telemetry_client::ProjectPlan::Question& question) {
+            ++disk->asked;
+            disk->gate.acquire();
+            auto answer = telemetry_client::ProjectState::namedPlan(question.name, question.location, question.newFolder);
+            answer.insert(QStringLiteral("problem"), QStringLiteral("Not there."));
+            return answer;
+        });
+        if (auto* action = named(root, "commandNewProject")) QMetaObject::invokeMethod(action, "trigger");
+        check(await([&] { return newDialog->property("opened").toBool(); }) && newDialog->setProperty("planner", QVariant::fromValue<QObject*>(&slow)),
+              "New project on a slow disk");
+        qint64 longest = 0;
+        const auto name = QStringLiteral("Slow share");
+        for (int letters = 1; letters <= name.size(); ++letters) {
+            QElapsedTimer key;
+            key.start();
+            nameField->setProperty("text", name.left(letters));
+            QCoreApplication::processEvents();
+            longest = qMax(longest, key.elapsed());
+            QThread::msleep(20);
+        }
+        check(disk->asked == 0 && preview->property("text").toString().endsWith(QStringLiteral("Slow share.tproj")),
+              "nothing is asked while the name is typed, and it is shown where it leads");
+        check(await([&] { return disk->asked == 1; }) && await([&] { return preview->property("text").toString() ==
+                  QStringLiteral("Checking the location\u2026"); }) && preview->property("visible").toBool(),
+              "it is asked once the typing rests, and when that takes long the dialog says so");
+        std::printf("project dialog on a slow disk: %d question(s) for ten letters, the slowest letter %lld ms\n", disk->asked.load(),
+                    static_cast<long long>(longest));
+        if (!screenshot.isEmpty()) {
+            const QFileInfo shot(screenshot);
+            check(window.grabWindow().save(shot.dir().filePath(shot.completeBaseName() + QStringLiteral("-slow.png"))), "captured");
+        }
+        const auto generationSlow = app.project().generation();
+        check(press(create) && newDialog->property("visible").toBool() && app.project().generation() == generationSlow,
+              "Create waits for the answer");
+        disk->gate.release(8);
+        check(await([&] { return problemText() == QStringLiteral("Not there."); }) && newDialog->property("visible").toBool() &&
+                  app.project().generation() == generationSlow && !create->property("enabled").toBool(),
+              "a refusal that comes then makes nothing, and is said");
+        newDialog->setProperty("planner", QVariant::fromValue<QObject*>(&app.projectPlan()));
+        QMetaObject::invokeMethod(newDialog, "reject");
+        check(await([&] { return !newDialog->property("visible").toBool(); }), "cancelled");
     }
 
     // An older project asks once, and converts only when told to.

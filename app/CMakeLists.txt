@@ -27,12 +27,14 @@ endif()
 
 set(client_app_sources
     App.cpp App.hpp
+    AskApart.hpp
     workspace/WorkspaceState.cpp workspace/WorkspaceState.hpp
     project/ProjectState.cpp project/ProjectState.hpp
     project/ProjectMigration.cpp project/ProjectMigration.hpp
     project/ProjectImport.cpp project/ProjectImport.hpp
     project/ProjectCopy.cpp project/ProjectCopy.hpp
     project/ProjectPresentation.cpp project/ProjectPresentation.hpp
+    project/ProjectPlan.cpp project/ProjectPlan.hpp
     project/RecentProjects.cpp project/RecentProjects.hpp
     files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
     recording/Recording.hpp
@@ -76,6 +78,7 @@ set(client_module_qml
     connection/Format.js
     connection/StartCard.qml
     device/BatchDock.qml
+    device/CloseDuringCall.qml
     device/DetailsDock.qml
     device/EndpointDiscardDialog.qml
     device/RenameDevice.qml

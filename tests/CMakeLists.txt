@@ -11,6 +11,7 @@ qt_add_executable(telemetry-qt-client-checks
     connection/StartKeys.cpp connection/StartKeys.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
+    device/CloseDuringCall.cpp device/CloseDuringCall.hpp
     files/WideValues.cpp files/WideValues.hpp
     files/FilesOnly.cpp files/FilesOnly.hpp
     files/EndpointRequests.cpp files/EndpointRequests.hpp
@@ -92,6 +93,25 @@ target_include_directories(telemetry-project-copy-checks PRIVATE ../app)
 target_compile_features(telemetry-project-copy-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-copy-checks PRIVATE TelemetryUX::qml_recording TelemetryUX::qt_connection Qt6::Core Qt6::Concurrent Qt6::Sql)
 add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
+# Where a new project would go: the disk asked once the typing rests, off the thread.
+qt_add_executable(telemetry-project-plan-checks project/ProjectPlanCheck.cpp
+    ../app/AskApart.hpp
+    ../app/project/ProjectPlan.cpp ../app/project/ProjectPlan.hpp
+    ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
+target_include_directories(telemetry-project-plan-checks PRIVATE ../app)
+target_compile_features(telemetry-project-plan-checks PRIVATE cxx_std_20)
+target_link_libraries(telemetry-project-plan-checks PRIVATE TelemetryUX::recording Qt6::Core Qt6::Concurrent)
+add_test(NAME project-plan COMMAND telemetry-project-plan-checks)
+# One list of recent projects for every window, a drive that does not answer.
+qt_add_executable(telemetry-recent-projects-checks project/RecentProjectsCheck.cpp
+    ../app/AskApart.hpp
+    ../app/project/RecentProjects.cpp ../app/project/RecentProjects.hpp)
+target_include_directories(telemetry-recent-projects-checks PRIVATE ../app)
+target_compile_features(telemetry-recent-projects-checks PRIVATE cxx_std_20)
+target_link_libraries(telemetry-recent-projects-checks PRIVATE Qt6::Core)
+add_test(NAME recent-projects COMMAND telemetry-recent-projects-checks)
 
 # The recording store's and reader's own checks are telemetry-ux's, where they are.
 qt_add_executable(telemetry-watch-recording-checks recording/WatchRecordingCheck.cpp

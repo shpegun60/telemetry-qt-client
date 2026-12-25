@@ -75,18 +75,25 @@ WorkspaceState::WorkspaceState(QString savedFile, QString defaultFile, QString s
     : QObject(parent), saved_(std::move(savedFile)), defaults_(std::move(defaultFile)), settings_(std::move(settingsFile))
 {
     setObjectName(QStringLiteral("workspaceState"));
+    nameKeys(projectStorage);
+}
+
+void WorkspaceState::nameKeys(bool projectStorage)
+{
     // Without a project a settings file may serve several layout files: the
     // key names the layout it belongs to.
     const auto identity = QDir::cleanPath(QFileInfo(saved_).absoluteFilePath()).toUtf8();
     const auto hashed = QStringLiteral("workspace/perspective/") +
         QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
     if (projectStorage) {
-        // A project's ui.ini is its own: one plain key, as setStorage() writes.
+        // A project's ui.ini is its own: one plain key. One saved before Client
+        // 1.0 may have the other alone, which is read until the plain one is written.
         settingsKey_ = QStringLiteral("workspace/perspective");
         legacyKey_ = hashed;
         return;
     }
     settingsKey_ = hashed;
+    legacyKey_.clear();
 }
 
 bool WorkspaceState::knownKey(const QString& key)
@@ -423,7 +430,7 @@ bool WorkspaceState::save()
     return finish(true);
 }
 
-bool WorkspaceState::setStorage(const QString& savedFile, const QString& settingsFile)
+bool WorkspaceState::setStorage(const QString& savedFile, const QString& settingsFile, bool projectStorage)
 {
     if (busy_) return false;
     saved_ = savedFile;
@@ -431,8 +438,7 @@ bool WorkspaceState::setStorage(const QString& savedFile, const QString& setting
     defaults_.clear();
     savedLayouts_.clear();
     preferred_ = QStringLiteral("measure");
-    settingsKey_ = QStringLiteral("workspace/perspective");
-    legacyKey_.clear();
+    nameKeys(projectStorage);
     ready_ = restored_ = false;
     return initialize();
 }

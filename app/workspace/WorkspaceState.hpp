@@ -19,8 +19,8 @@ class WorkspaceState final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
 public:
     // projectStorage: the settings file is a project's own ui.ini, so the
-    // perspective is kept under one plain key - the same one setStorage()
-    // uses when a project is opened later from the menu.
+    // perspective is kept under one plain key, whether the project is given
+    // here or opened later from the menu (setStorage).
     WorkspaceState(QString savedFile, QString defaultFile, QString settingsFile, bool projectStorage = false,
                    QObject* parent = nullptr);
     QString currentKey() const { return current_; }
@@ -45,10 +45,11 @@ public:
     Q_INVOKABLE bool save();
     // Project-owned layouts/settings. Empty paths keep the workspace in RAM;
     // the default arrangements are always available without temporary files.
-    Q_INVOKABLE bool setStorage(const QString& savedFile, const QString& settingsFile);
+    Q_INVOKABLE bool setStorage(const QString& savedFile, const QString& settingsFile, bool projectStorage);
 Q_SIGNALS:
     void stateChanged();
 private:
+    void nameKeys(bool projectStorage);
     QByteArray capture(QString& why);
     // complete: every panel of this window is named (what capture produces);
     // a saved layout may lack the panels added after it was saved.

@@ -8,6 +8,7 @@
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QCryptographicHash>
+#include <QtCore/QDateTime>
 #include <QtCore/QDir>
 #include <QtCore/QDirIterator>
 #include <QtCore/QElapsedTimer>
@@ -16,9 +17,12 @@
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QMap>
+#include <QtCore/QStringList>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QThread>
+#include <algorithm>
 #include <cstdio>
+#include <memory>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
@@ -67,6 +71,23 @@ QMap<QString, QByteArray> digests(const QString& folder)
     }
     return found;
 }
+// When every file under folder was written, by relative path.
+QMap<QString, QDateTime> times(const QString& folder)
+{
+    QMap<QString, QDateTime> found;
+    QDirIterator files(folder, QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        const QFileInfo info(files.next());
+        found.insert(QDir(folder).relativeFilePath(info.filePath()), info.lastModified());
+    }
+    return found;
+}
+bool age(const QString& path, int days)
+{
+    QFile file(path);
+    return file.open(QIODevice::ReadWrite) &&
+           file.setFileTime(QDateTime::currentDateTime().addDays(-days), QFileDevice::FileModificationTime);
+}
 struct Outcome {
     int count = 0;
     QString file, error;
@@ -110,6 +131,13 @@ int main(int argc, char** argv)
         {QStringLiteral("openFiles"), QVariantList{QVariantMap{{QStringLiteral("path"), QStringLiteral("files/notes.txt")}}}},
         {QStringLiteral("recordingView"), QVariantMap{{QStringLiteral("database"), database}}}};
     check(project.saveState(state), "its state saved");
+    // Two kept Modbus maps: the newest by its time is the one exported without the device.
+    const auto mapOld = QStringLiteral(".telemetry/models/Alpha/telemetry/modbus.bin");
+    const auto mapNew = QStringLiteral(".telemetry/models/Beta/telemetry/modbus.bin");
+    check(write(source + QLatin1Char('/') + mapOld, "old") && write(source + QLatin1Char('/') + mapNew, "new") &&
+          age(source + QLatin1Char('/') + mapOld, 30) && age(source + QLatin1Char('/') + mapNew, 1) &&
+          age(source + QStringLiteral("/imports/capture.bin"), 400), "files written at different times");
+    const auto sourceTimes = times(source);
     const auto sourceFiles = digests(source);
 
     ProjectCopy copier(&project);
@@ -149,6 +177,17 @@ int main(int argc, char** argv)
     check(same && copied.contains(database) && copied.contains(QStringLiteral("rig-b.tproj")),
           "every file the same bytes; the project file, locks, -shm and staging left out");
     check(stateOf(copyA) == state, "the copy's .tproj holds the state");
+    const auto copyTimes = times(copies + QStringLiteral("/rig-b"));
+    int another = 0;
+    for (auto it = copyTimes.cbegin(); it != copyTimes.cend(); ++it)
+        if (sourceTimes.contains(it.key()) && sourceTimes.value(it.key()) != it.value()) {
+            if (!another++)
+                std::printf("%s: written %s, in the copy %s\n", qPrintable(it.key()),
+                            qPrintable(sourceTimes.value(it.key()).toString(Qt::ISODateWithMs)), qPrintable(it.value().toString(Qt::ISODateWithMs)));
+        }
+    std::printf("%lld files copied, %d with another time\n", static_cast<long long>(copyTimes.size()), another);
+    check(another == 0 && copyTimes.size() > 5, "every file keeps the time it was written");
+    check(copyTimes.value(mapOld) < copyTimes.value(mapNew), "so the newest kept Modbus map is the same one in the copy");
     check(digests(source) == sourceFiles && project.file() == canonical(source + QStringLiteral("/bench-a.tproj")),
           "the project stays as it is");
     {
@@ -195,6 +234,56 @@ int main(int argc, char** argv)
           "Cancel in the middle removes every file and folder the copy made");
     QObject::disconnect(midway);
     check(QFile::remove(source + QStringLiteral("/files/big.bin")), "the large file gone again");
+
+    // On the disk itself before the copy is a project: each file is flushed whole, a large one in
+    // parts too, and the .tproj comes after all of them.
+    {
+        struct Disk {
+            QStringList whole;
+            int parts = 0;
+            bool projectThere = false;
+            QString refuses;
+        };
+        const auto disk = std::make_shared<Disk>();
+        const auto made = copies + QStringLiteral("/rig-g");
+        ProjectCopy careful(&project, nullptr, [disk, made, source](QFile& file, QString& why) {
+            const auto relative = QDir(made).relativeFilePath(file.fileName());
+            disk->projectThere = disk->projectThere || QFileInfo::exists(made + QStringLiteral("/rig-g.tproj"));
+            if (relative == disk->refuses) {
+                why = QStringLiteral("the disk is gone");
+                return false;
+            }
+            (file.flush() && file.size() == QFileInfo(source + QLatin1Char('/') + relative).size() ? disk->whole << relative
+                                                                                                     : disk->whole);
+            ++disk->parts;
+            return true;
+        });
+        Outcome ended;
+        QObject::connect(&careful, &ProjectCopy::finished, &app, [&](const QString& file, const QString& error, bool cancelled) {
+            ended = {ended.count + 1, file, error, cancelled};
+        });
+        check(write(source + QStringLiteral("/files/big.bin"), QByteArray(150 * 1024 * 1024, '\x12')), "a file of 150 MiB in the project");
+        check(careful.start(made + QStringLiteral("/rig-g.tproj"), state, false) && await([&] { return ended.count == 1; }) &&
+              ended.error.isEmpty(), "a copy of it is made");
+        auto names = times(made).keys();
+        names.removeAll(QStringLiteral("rig-g.tproj"));
+        std::sort(disk->whole.begin(), disk->whole.end());
+        std::printf("%lld files copied, %lld flushed whole, %d flushes\n", static_cast<long long>(names.size()),
+                    static_cast<long long>(disk->whole.size()), disk->parts);
+        check(!names.isEmpty() && disk->whole == names, "every file it holds was flushed once it was whole");
+        check(disk->parts == names.size() + 2, "the large one in parts of 64 MiB");
+        check(!disk->projectThere, "and the project file was written after them all");
+        check(QDir(made).removeRecursively(), "the copy removed");
+        // A disk that refuses then: the copy is not made, and says which file it was.
+        disk->refuses = QStringLiteral("files/notes.txt");
+        ended = {};
+        check(careful.start(made + QStringLiteral("/rig-g.tproj"), state, false) && await([&] { return ended.count == 1; }) &&
+              ended.file.isEmpty() && ended.error ==
+                  QStringLiteral("The copy stopped: %1 could not be written: the disk is gone. Nothing was left in %2; bench-a is unchanged.")
+                      .arg(native(QStringLiteral("files/notes.txt")), native(made)) &&
+              !QFileInfo::exists(made), "a file the disk does not take stops the copy, and nothing is left");
+        check(QFile::remove(source + QStringLiteral("/files/big.bin")), "the large file gone again");
+    }
 
 #ifdef Q_OS_WIN
     // A file the copy cannot read: it stops, says which, and leaves nothing.

@@ -150,16 +150,18 @@ ProjectPresentation::ProjectPresentation(ProjectState* project, ux::DynamicConfi
 
 bool ProjectPresentation::usable() const
 {
-    return project_ && project_->active() && project_->rootPath() == root_ && provider_ && files_ && session_;
+    return project_ && project_->active() && project_->generation() == projectGeneration_ && provider_ && files_ && session_;
 }
 
 void ProjectPresentation::projectChanged()
 {
-    const auto root = project_ && project_->active() ? project_->rootPath() : QString{};
-    if (root_ == root) return;
+    // By its generation, not its folder: another file of the same folder is another
+    // project, and so is this one opened again, until it is restored.
+    const auto project = project_ ? project_->generation() : 0;
+    if (projectGeneration_ == project) return;
     ++generation_;
     restoreQueued_ = false;
-    root_ = root;
+    projectGeneration_ = project;
     watch_ = defaults();
     documents_.clear();
     missingDocuments_.clear();
@@ -335,7 +337,7 @@ QVariantMap ProjectPresentation::capture(const QVariantMap& viewModes)
     return {{QStringLiteral("watchlist"), watch_}, {QStringLiteral("openFiles"), documents_}};
 }
 
-bool ProjectPresentation::restore(const QVariantMap& saved)
+bool ProjectPresentation::restore(const QVariantMap& saved, bool chosen)
 {
     if (changing_) return false;
     const QPointer<ProjectPresentation> alive(this);
@@ -407,6 +409,7 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
         }
     }
     watch_ = watch;
+    chosen_ = chosen;
     restored_ = true;
     // The view at once, connected or not: folds are kept by path.
     showView(watch_.value(viewKey).toMap());
@@ -426,14 +429,17 @@ bool ProjectPresentation::restore(const QVariantMap& saved)
     }
     const auto generation = generation_;
     if (!restoreFiles() || !alive || generation_ != generation) return false;
+    // Put on the device now, or as soon as it takes it: without one at the next
+    // admission, and while it is busy - a request begun since this one was, by a
+    // document opened above - when that ends. Left out of the wait, what is changed
+    // later would neither be saved nor stay.
+    waitingAdmission_ = true;
     if (session_->ready() && provider_->connected()) {
-        if (!applyWatch() || !alive) return false;
-        waitingAdmission_ = false;
-    } else {
-        waitingAdmission_ = true;
-        setWaiting(true);
+        const bool applied = applyWatch();
+        if (!alive || (!applied && generation_ != generation)) return false;
+        waitingAdmission_ = !applied;
     }
-    if (!alive) return false;
+    if (waitingAdmission_) setWaiting(true);
     Q_EMIT changed();
     return true;
 }
@@ -489,9 +495,15 @@ bool ProjectPresentation::applyWatch()
     const auto saved = watch_.value(fieldsKey).toList();
     const auto generation = generation_;
     const QPointer<ProjectPresentation> alive(this);
+    // Rows put into the tree open the branches above them, as any row added
+    // does. These are not added but come back: their branches stay as they are
+    // folded, unless the values are the user's choice of just now.
+    const QPointer<QObject> rows(provider_->watchRows());
+    const auto folded = rows ? rows->property("folded") : QVariant();
     // The saved rows in their order, as one change; a path this device lacks
     // stays a row that says so, and is found on a device that has it (WL-4c).
     const auto restored = provider_->restoreWatchBindings(saved);
+    if (alive && rows && !chosen_) rows->setProperty("folded", folded);
     if (!alive || !usable() || generation_ != generation || !session_->ready() || !provider_->connected()) return false;
     if (restored.value(QStringLiteral("status")) != QStringLiteral("ok"))
         return fail(tr("The Watchlist changed while restoring its saved bindings."));

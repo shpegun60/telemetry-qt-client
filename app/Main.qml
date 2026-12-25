@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import Telemetry.Client 1.0 as Client
 import Telemetry.UX
 import TelemetryControls
 import com.kdab.dockwidgets 2.0 as KDDW
@@ -188,6 +189,15 @@ ApplicationWindow {
             Qt.callLater(window.close)
         }
     }
+    CloseDuringCall {
+        id: closeDuringCall
+        onStayRequested: window.closingAfterCall = false
+        onCloseNowRequested: {
+            window.closingAfterCall = false
+            window.callCutAccepted = true
+            Qt.callLater(window.close)
+        }
+    }
     ClearRecordings {
         id: clearRecordings
         recordings: projectRecordings
@@ -353,15 +363,25 @@ ApplicationWindow {
                                : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
     }
 
+    // Why this connection's copy could not be kept, said once in the Log.
+    property string keptModelProblem: ""
     // MB-1c: with a project open, the connected device's descriptor and Modbus
     // map are kept in the project's own folder, so the map exports without
     // the device. Nothing is made or renamed under devices/.
     function keepDeviceModel() {
-        if (!project.active || !connection.ready)
+        if (!project.active || !connection.ready) {
+            keptModelProblem = ""
             return
+        }
         const named = fileTransfers.deviceFolderName()
         const label = connectionController.activeFolderName
-        deviceModelCopy.keep(project.rootPath, named.length > 0 ? named : label.length > 0 ? label : qsTr("Unnamed device"))
+        const why = deviceModelCopy.keep(project.rootPath, named.length > 0 ? named : label.length > 0 ? label : qsTr("Unnamed device"))
+        // Not the last word while the map is being read: its end, whatever it is, comes here too.
+        if (connection.modbusMapState === Client.ConnectionSession.ModbusMapState.Reading)
+            return
+        if (why.length > 0 && why !== keptModelProblem)
+            window.logEvent(qsTr("The device's Modbus map is not kept in the project: %1").arg(why), true, qsTr("Project"))
+        keptModelProblem = why
     }
     Connections {
         target: connection
@@ -719,7 +739,47 @@ ApplicationWindow {
     // pending one only past its threshold and puts the outcome in its place.
     Connections {
         target: device
-        function onOperationOutcome(outcome) { eventLog.record(outcome) }
+        function onOperationOutcome(outcome) {
+            eventLog.record(outcome)
+            window.noteCall(outcome)
+        }
+    }
+    // The Command or Service sent last, {key, kind, path, result}, as the
+    // provider tells it at its start and at its end: 0 while it is under way,
+    // 1 done, 2 accepted, more when it was not done or nobody knows.
+    property var lastCall: ({})
+    function noteCall(outcome) {
+        if (outcome.result === 0 && (outcome.kind === "command" || outcome.kind === "service"))
+            lastCall = { key: outcome.key, kind: outcome.kind, path: outcome.path, result: 0 }
+        else if (outcome.key === lastCall.key)
+            lastCall = Object.assign({}, lastCall, { result: outcome.result })
+    }
+    // The device is executing a Command, running a Service, or doing a Batch
+    // that holds one. Closing the window then takes nothing back.
+    readonly property bool batchCalling: device.batch.pending
+        && (device.batch.kinds.commands > 0 || device.batch.kinds.services > 0)
+    readonly property bool calling: batchCalling || (device.details.busy && lastCall.result === 0)
+    // Its words come after its end, in the same turn.
+    onCallingChanged: if (!calling) Qt.callLater(window.callEnded)
+    // The window was asked to close meanwhile, and closes once the answer has
+    // come. Any other end leaves it open, with what happened on the screen.
+    property bool closingAfterCall: false
+    // The user chose to close now, without the answer.
+    property bool callCutAccepted: false
+    function callEnded() {
+        if (calling)
+            return
+        const batch = closeDuringCall.kind === "batch"
+        const done = batch ? !device.batch.attention : lastCall.result === 1 || lastCall.result === 2
+        lastCall = ({})
+        if (!closingAfterCall)
+            return
+        closingAfterCall = false
+        closeDuringCall.end()
+        if (done)
+            window.close()
+        else
+            window.showDock(batch ? batchDock : endpointDock)
     }
 
     function switchPerspective(key) {
@@ -1293,7 +1353,7 @@ ApplicationWindow {
                 forgetAfterProject()
                 projectProblem(projectPresentation.error)
             }
-        } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true))) {
+        } else if (!projectPresentation.restore(window.withChosenWatch(state, chosenWatch === true), chosenWatch === true)) {
             // Said once, and the file is left as it is: its Watchlist, open
             // documents and Plots are written back only when they were restored.
             plotsUnrestored = true
@@ -1301,26 +1361,28 @@ ApplicationWindow {
             restoreExtraPlots([])
             projectProblem(projectPresentation.error + " " +
                            qsTr("The project file keeps its saved Watchlist, open documents and Plots as they are."))
-        } else if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean)) {
-            plotsUnrestored = true
-            projectProblem(qsTr("Some curves of the saved Plot could not be restored. The project file keeps its saved Plots as they are."))
-        } else if (Array.isArray(state.openFiles)) {
-            for (const document of state.openFiles) {
-                const local = project.filePath(document.path)
-                if (local.length === 0) continue
-                const row = openFiles.rowOf(local)
-                if (row >= 0 && (document.viewMode === "hex" || document.viewMode === "text" || document.viewMode === "table")) {
-                    Qt.callLater(function() {
-                        const view = viewerPages.itemAt(openFiles.rowOf(local))
-                        if (view) view.mode = document.viewMode
-                    })
-                }
+        } else {
+            restoreFileViews(state.openFiles)
+            if (![restoreLivePlot(state.livePlot), restoreExtraPlots(state.livePlots)].every(Boolean)) {
+                plotsUnrestored = true
+                projectProblem(qsTr("Some curves of the saved Plot could not be restored. The project file keeps its saved Plots as they are."))
             }
         }
         projectChanging = false
         const continuation = afterProjectOpened
         forgetAfterProject()
         if (continuation) Qt.callLater(continuation)
+    }
+    // The view each saved document was shown in: decoded, table, text or hex.
+    function restoreFileViews(saved) {
+        // A sequence, as in restoreExtraPlots: taken by its length.
+        const documents = saved && typeof saved.length === "number" ? Array.from(saved) : []
+        for (const document of documents) {
+            const row = document.viewMode ? openFiles.rowOf(project.filePath(document.path)) : -1
+            const view = row >= 0 ? viewerPages.itemAt(row) : null
+            if (view)
+                view.mode = document.viewMode
+        }
     }
     // A project opened to start polling: its files come back, and the
     // Watchlist stays the one the user chose before it was asked for.
@@ -1424,6 +1486,7 @@ ApplicationWindow {
         project: window.activeProject
         paths: window.transfersModel
         copier: projectCopy
+        planner: projectPlan
         onCreateRequested: function(file) {
             newProjectDialog.close()
             window.activateProject(file, true)
@@ -1839,8 +1902,10 @@ ApplicationWindow {
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
-                                                       deviceFolder()) < 0)
+                                                       deviceFolder()) < 0) {
+            window.takeExternal(local)
             return
+        }
         const row = openFiles.rowOf(local)
         showViewerTab(row)
         if (view === "table" || view === "text" || view === "hex") {
@@ -1947,6 +2012,8 @@ ApplicationWindow {
                 if (row < 0)
                     continue
                 fileTransfers.cancelFor(localFile)
+                // Handing it to another program goes with its tab: a later Open is one here.
+                window.takeExternal(localFile)
                 openFiles.close(row)
             }
         })
@@ -2055,6 +2122,10 @@ ApplicationWindow {
             closeWhileSaving.open()
             return false
         }
+        if (closingAfterCall) {
+            closeDuringCall.open()
+            return false
+        }
         if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterCopy || closingAfterWrite) return false
         if (watchRecording.hasUnsavedTerminal) {
             unsavedRecording.open()
@@ -2073,6 +2144,14 @@ ApplicationWindow {
         window.recordingCutAccepted = false
         if (!cutApproved && window.writingToDevice()) {
             closeDuringWrite.open()
+            return false
+        }
+        // The answer to a Command is waited for, and asked about when it takes long.
+        const callCut = window.callCutAccepted
+        window.callCutAccepted = false
+        if (!callCut && window.calling) {
+            window.closingAfterCall = true
+            closeDuringCall.begin(window.batchCalling ? { kind: "batch", path: "" } : window.lastCall)
             return false
         }
         // A copy being saved stops first, and leaves nothing.
@@ -2136,7 +2215,7 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(window.width - 2 * Type.groupSpacing, 560)
         modal: true
-        title: qsTr("The project could not be saved")
+        title: project.active ? qsTr("The project could not be saved") : qsTr("The window's layout could not be saved")
         contentItem: Label {
             objectName: "closeWithoutSavingText"
             text: qsTr("%1\n\nClose without saving, or cancel and try again once the problem is cleared.")

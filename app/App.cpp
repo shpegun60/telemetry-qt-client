@@ -40,6 +40,9 @@ using RenameResult = telemetry::integration::qt::ConnectionSession::RenameResult
 static_assert(int(RenameResult::Renamed) == 0 && int(RenameResult::RenamedUntilRestart) == 1 &&
               int(RenameResult::RenamedNotKept) == 2 && int(RenameResult::NotRenamed) == 3 &&
               int(RenameResult::Unconfirmed) == 4);
+// Main.qml tells by these how a Command or a Service ended.
+using CallOutcome = telemetry::ux::states::Outcome;
+static_assert(int(CallOutcome::None) == 0 && int(CallOutcome::Done) == 1 && int(CallOutcome::Accepted) == 2);
 using Transfers = telemetry::ux::DeviceFileTransfers;
 static_assert(int(Transfers::State::Cancelled) == 3 && int(Transfers::State::Failed) == 4 &&
               int(Transfers::State::Writing) == 5 && int(Transfers::State::Written) == 6);
@@ -424,26 +427,30 @@ QString DeviceModelCopy::keep(const QString& projectRoot, const QString& deviceN
                                                    QRegularExpression::CaseInsensitiveOption);
         if (deviceName.match(name).hasMatch()) name.prepend(QLatin1Char('_'));
     }
-    if (projectRoot.isEmpty() || name.isEmpty() || name.startsWith(QLatin1Char('.')))
+    if (projectRoot.isEmpty() || name.isEmpty())
         return tr("no project or no device name");
+    if (name.startsWith(QLatin1Char('.')))
+        return tr("a device named %1 can't have a folder of that name").arg(name);
     const auto folder = QDir(modelsFolder(projectRoot)).filePath(name);
     const auto state = connection_->modbusMapState();
-    QString error;
-    bool kept = false;
-    if (state == State::Known || state == State::Absent) {
-        kept = telemetry::ux::ModbusMapFile::keep(folder, storage->descriptor,
-                                                  state == State::Known ? connection_->modbusMap() : QByteArray(), error);
-    } else {
-        // The map is still being read, or cannot be: the descriptor alone, an
-        // earlier copy of the map left as it was.
-        const auto where = QDir(folder).filePath(QStringLiteral("telemetry"));
-        const auto old = QDir(where).filePath(QStringLiteral("modbus.bin"));
-        QFile previous(old);
-        const auto map = previous.open(QIODevice::ReadOnly) ? previous.readAll() : QByteArray();
-        previous.close();
-        kept = telemetry::ux::ModbusMapFile::keep(folder, storage->descriptor, map, error);
+    auto map = state == State::Known ? connection_->modbusMap() : QByteArray();
+    if (state != State::Known) {
+        // The map is still being read, or cannot be, or the device has none:
+        // there is nothing to put in the place of an earlier copy. One that
+        // cannot be read is left where it is, with its descriptor.
+        QFile previous(QDir(folder).filePath(QStringLiteral("telemetry/modbus.bin")));
+        if (previous.exists()) {
+            const auto bytes = previous.open(QIODevice::ReadOnly) ? previous.readAll() : QByteArray();
+            if (!previous.isOpen() || previous.error() != QFileDevice::NoError || bytes.size() != previous.size())
+                return tr("the earlier copy can't be read and is left as it is: %1: %2")
+                    .arg(QDir::toNativeSeparators(previous.fileName()), previous.errorString());
+            // One the device no longer has a map for goes (keep).
+            if (state != State::Absent)
+                map = bytes;
+        }
     }
-    if (!kept)
+    QString error;
+    if (!telemetry::ux::ModbusMapFile::keep(folder, storage->descriptor, map, error))
         return error;
     if (map_.folder() == folder)
         map_.reload();
@@ -703,6 +710,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);
     context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
     context->setContextProperty(QStringLiteral("projectCopy"), &projectCopy_);
+    context->setContextProperty(QStringLiteral("projectPlan"), &projectPlan_);
     projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
     context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
     QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
@@ -722,7 +730,7 @@ App::App(const Options& options)
         zoom_.setStorage(settings);
         protocolTerms_.setStorage(settings);
         columns_.setStorage(settings);
-        (void)workspace_->setStorage(layout, settings);
+        (void)workspace_->setStorage(layout, settings, project_.active());
     });
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);

@@ -12,6 +12,7 @@
 #include <memory>
 #include <thread>
 
+class QFile;
 class QIODevice;
 
 namespace telemetry_client {
@@ -29,7 +30,9 @@ BlockCopy copyBlocks(QIODevice& input, QIODevice& output, qint64 size, const std
 // QObject; destruction cancels and joins. The copy holds everything in the
 // project's folder but *.lock, SQLite's -shm and the import staging; with
 // recordings left out, also devices/<source>/recordings/ and the state's
-// recordingView. Its .tproj is written last, and a copy that stops - cancelled
+// recordingView. Each file keeps its time, by which the newest of the kept
+// Modbus maps is told, and is on the disk itself before the .tproj is written,
+// last: a power cut leaves a whole copy or none. A copy that stops - cancelled
 // or failed - removes exactly the files and folders it made.
 class ProjectCopy final : public QObject {
     Q_OBJECT
@@ -43,7 +46,10 @@ class ProjectCopy final : public QObject {
     Q_PROPERTY(qint64 projectBytes READ projectBytes NOTIFY measured)
     Q_PROPERTY(qint64 recordingBytes READ recordingBytes NOTIFY measured)
 public:
-    explicit ProjectCopy(ProjectState* project, QObject* parent = nullptr);
+    // Hands what was written to file over to the disk; false with why. A check
+    // stands in for a disk that refuses.
+    using Flush = std::function<bool(QFile& file, QString& why)>;
+    explicit ProjectCopy(ProjectState* project, QObject* parent = nullptr, Flush flush = {});
     ~ProjectCopy() override;
     bool active() const { return active_; }
     bool cancelling() const { return cancelling_; }
@@ -57,7 +63,8 @@ public:
     // its recordings.
     Q_INVOKABLE void measure();
     // The drive location is on: {volume ("D:"), free bytes}; free -1 when unknown.
-    Q_INVOKABLE QVariantMap space(const QString& location) const;
+    // Asks the disk; from any thread.
+    static QVariantMap space(const QString& location);
     // Copies the open project to file (<new folder>/<name>.tproj, the folder
     // not there yet), its .tproj holding state.
     Q_INVOKABLE bool start(const QString& file, const QVariantMap& state, bool leaveRecordingsOut);
@@ -79,6 +86,7 @@ private:
     bool refuse(QString error);
 
     QPointer<ProjectState> project_;
+    Flush flush_;
     std::shared_ptr<Job> job_;
     std::thread worker_;
     QString error_;

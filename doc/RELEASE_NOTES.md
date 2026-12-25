@@ -55,6 +55,32 @@ Serial, the keyboard and the words:
   does. A download whose connection ended while its place was chosen says so in the status bar and the Log.
 - A value's Properties stay whole inside the window. The emulated device takes a shorter sample period at once.
 
+Projects:
+
+- **Two windows keep one list of recent projects.** Each wrote the list it had read at its own start, so of the
+  projects opened in two windows one window's were lost, and what one removed came back. A window reads the list again
+  before it writes now. A project on a drive that is gone is asked for once and not at every showing of the list, and
+  the program ends without waiting for the drive.
+- **Two project files in one folder.** Neither could be opened: *Open one of them* answered for both. The one you name is
+  opened now, by *Open project…* or a recent row. The folder alone is still refused, and says how to go on. Such a folder
+  is one window's at a time.
+- **New project does not wait for the disk.** The disk was asked at every letter of the name, in the window's thread. It is
+  asked once now, when the typing rests, and beside it: a slow share no longer holds the keys up. Enter with the last
+  letter still creates the project.
+- **Closing while the device has not answered a Command, a Service or a Batch** waits for the answer. When that takes longer than
+  a moment the window asks, says that the device may have done it already, and offers *Wait for it to end*, *Close now*
+  and *Cancel*. Refused or lost, the window stays open and says so.
+- **A project opens as it was saved**: a file in Table, Text or Hex, which came back in its first view; the folded branches
+  of the Watchlist's tree, which all opened; the arrangement of a project from before 1.0, which was kept only when the
+  project was given at start. A Watchlist that the device was too busy to take as the project opened is put on it when it
+  is free; until the next connection what was changed in it was not saved.
+- **Save project as** gives each file the time it was written, so without a device the Modbus map of the same device is
+  exported from the copy; it could be another's. And every file is on the disk itself before the copy is a project.
+- **The Modbus map kept in the project** is not deleted any more when another program holds it as the device connects, and
+  the Log says why when a map could not be kept.
+- *Open with another program* goes with its tab: closed while the file was read, a later *Open* started the program after
+  all. And without a project the question at closing names the window's layout, not "the project".
+
 A recording made by 1.2.0 opens in 1.2.1, and nothing is converted. Client 1.2.0 opens a recording made by 1.2.1 as well, and
 records on into the same file. Its Trend lists 4,096 values, those of the newest run first and by name, and says
 *Only the newest 4,096 recorded series are listed*: of a run with more it offers neither the others nor the

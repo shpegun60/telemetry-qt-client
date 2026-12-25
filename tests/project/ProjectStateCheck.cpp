@@ -202,18 +202,49 @@ int main(int argc, char** argv)
           "a staging copy left by a killed import is removed when the project opens");
     check(all(kept), "and nothing else is");
 
-    // What a folder holds: one .tproj, or a refusal naming them.
+    // Several .tproj in one folder: the one named is opened, the folder alone is refused with a way on.
     const auto two = home + QStringLiteral("/two");
-    check(write(two + QStringLiteral("/a.tproj"), projectFile(2)) && write(two + QStringLiteral("/b.tproj"), projectFile(2)),
+    const auto twoA = two + QStringLiteral("/a.tproj"), twoB = two + QStringLiteral("/b.tproj");
+    const auto wayOn = QStringLiteral(" Open the one you want by its file, with File > Open project.");
+    check(write(twoA, projectFile(2, "{\"mine\":\"a\"}")) && write(twoB, projectFile(2, "{\"mine\":\"b\"}")),
           "a folder with two project files");
-    for (const auto& path : {two, two + QStringLiteral("/a.tproj")}) {
-        check(!first.open(path) && first.rootPath() == canonical(b) &&
-              first.error() == QStringLiteral("%1 holds two project files, a.tproj and b.tproj. Open one of them.").arg(native(two)) &&
-              !QFileInfo::exists(two + QStringLiteral("/.telemetry")),
-              "two project files in one folder are refused, by the folder or by either file");
+    check(!first.open(two) && first.rootPath() == canonical(b) &&
+          first.error() == QStringLiteral("%1 holds two project files, a.tproj and b.tproj.").arg(native(two)) + wayOn &&
+          !QFileInfo::exists(two + QStringLiteral("/.telemetry")),
+          "the folder alone does not say which: it is refused, naming both and the way on");
+    {
+        const auto mine = [](const ProjectState& project) { return project.state().value(QStringLiteral("mine")).toString(); };
+        ProjectState named, other;
+        const bool opened = named.open(twoB);
+        if (!opened) std::printf("b.tproj by its name: %s\n", qPrintable(named.error()));
+        check(opened && named.file() == canonical(twoB) && named.name() == QLatin1String("b") && mine(named) == QLatin1String("b"),
+              "the one named by its file is opened, with its own state");
+#ifdef Q_OS_WIN
+        check(named.open(two + QStringLiteral("/B.TPROJ")) && named.file() == canonical(twoB), "in any case, as Windows takes it");
+#endif
+        // The folder is one window's at a time; which of its projects is open there, the lock does not say.
+        check(!other.open(twoA) && !other.active() &&
+              other.error() == QStringLiteral("Another Telemetry Client window has a project in %1 open. Close it there, then open a here.")
+                                   .arg(native(canonical(two))),
+              "a second window is kept out of the other one, in words that are true");
+        const auto untouched = read(twoB);
+        check(named.open(twoA) && named.name() == QLatin1String("a") && mine(named) == QLatin1String("a") &&
+              named.saveState({{QStringLiteral("mine"), QStringLiteral("a, saved")}}) && read(twoB) == untouched,
+              "the window that has the folder goes over to the other, and saves that one alone");
+        check(named.renameProblem(QStringLiteral("b")) == QStringLiteral("%1 already holds b.tproj.").arg(native(canonical(two))),
+              "neither can take the other's name");
+        check(named.close() && other.open(twoA) && mine(other) == QLatin1String("a, saved") && other.close(), "closed, the folder is free");
+        check(write(two + QStringLiteral("/.telemetry/project.lock"), "4242\nTelemetry Client\nBENCH-PC-2\n") && !other.open(twoB) &&
+              other.error() == QStringLiteral("A project in %1 is open on BENCH-PC-2. Close it there, then open b here.")
+                                   .arg(native(canonical(two))) && QFile::remove(two + QStringLiteral("/.telemetry/project.lock")),
+              "open on another computer, that one is named");
+        // Gone since it was listed: said so, not another one opened in its place.
+        check(QFile::rename(twoB, two + QStringLiteral("/aside.txt")) && !other.open(twoB) &&
+              other.error() == QStringLiteral("Could not find %1.").arg(native(twoB)) &&
+              QFile::rename(two + QStringLiteral("/aside.txt"), twoB), "a file that is gone is not replaced by the other one");
     }
     check(write(two + QStringLiteral("/c.tproj"), projectFile(2)) && !first.open(two) &&
-          first.error() == QStringLiteral("%1 holds 3 project files, a.tproj, b.tproj and c.tproj. Open one of them.").arg(native(two)),
+          first.error() == QStringLiteral("%1 holds 3 project files, a.tproj, b.tproj and c.tproj.").arg(native(two)) + wayOn,
           "three are named too");
 
     // A malformed or unsupported file leaves the open project.

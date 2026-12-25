@@ -4,10 +4,10 @@
 #define TELEMETRY_CLIENT_SERIAL_METHOD_HPP
 #pragma once
 
+#include "../../AskApart.hpp"
 #include "../ConnectionMethod.hpp"
 #include "Port.hpp"
 
-#include <QtCore/QDeadlineTimer>
 #include <QtCore/QVariantList>
 
 namespace telemetry_client {
@@ -61,9 +61,7 @@ private:
     QList<serial::PortEntry> found_;
     QVariantList ports_;
     bool portsKnown_ = false;
-    quint64 looks_ = 0, answered_ = 0; // the last look started, the newest that answered
-    qint64 patienceMs_ = firstPatienceMs;
-    QDeadlineTimer patience_;
+    Turns looks_{firstPatienceMs};
 };
 } // namespace telemetry_client
 #endif

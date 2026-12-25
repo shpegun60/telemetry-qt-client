@@ -59,7 +59,9 @@ public:
     // missing. Refused where a project already is, or inside another's folder.
     Q_INVOKABLE bool create(const QString& file);
     // A .tproj, the folder that holds one, or an older project (its folder or
-    // its .telemetry/project.json), which is converted to a .tproj first.
+    // its .telemetry/project.json), which is converted to a .tproj first. Of
+    // several in one folder the one named is opened; the folder alone is
+    // refused, naming them.
     Q_INVOKABLE bool open(const QString& path);
     // Leaves the project: its lock is released and nothing is saved (the
     // window saves first). The window is then as without a project.
@@ -79,9 +81,12 @@ public:
     // system's form and, when it cannot be made there, {problem}; {openable}
     // is a project in the way, which the user may open instead. newFolder:
     // the project gets a folder of its own, named after it; unused: that
-    // folder must not be there yet (Save as).
-    Q_INVOKABLE QVariantMap plan(const QString& name, const QString& location, bool newFolder,
-                                 bool unused = false) const;
+    // folder must not be there yet (Save as). Asks the disk, which may take
+    // long in a network folder; from any thread (ProjectPlan).
+    static QVariantMap plan(const QString& name, const QString& location, bool newFolder, bool unused = false);
+    // The part of it that asks no disk: a name no file can have, a location
+    // that is no path, else {file, folder}.
+    static QVariantMap namedPlan(const QString& name, const QString& location, bool newFolder);
     // An older project at path that open() would convert: {name, fileName},
     // its name and the .tproj it gets; empty for anything else.
     Q_INVOKABLE QVariantMap olderProject(const QString& path) const;
@@ -121,8 +126,9 @@ private:
     Target resolve(const QString& path) const;
     bool begin();
     bool finish(bool success, QString error = {});
-    // Takes the project lock in root, unless this object already holds it.
-    bool lock(const QString& root, const QString& name, std::unique_ptr<QLockFile>& held, QString& error) const;
+    // Takes the project lock in root, unless this object already holds it. shared:
+    // other projects lie in root too, and the lock may be held for one of them.
+    bool lock(const QString& root, const QString& name, bool shared, std::unique_ptr<QLockFile>& held, QString& error) const;
     void publish(const QString& root, const QString& file, QVariantMap state, std::unique_ptr<QLockFile> held,
                  bool alone);
     static bool validState(const QString& root, const QVariantMap& state, QString& error);

@@ -62,7 +62,11 @@ public:
     // Invalid input or an active watch/foreground operation changes nothing -
     // but how the Watchlist was shown (its view) costs that alone: a view that
     // is invalid or too long is left out, the rest opens, and error() says so.
-    Q_INVOKABLE bool restore(const QVariantMap& saved);
+    // chosen: its Watchlist is the user's choice of just now (chosenWatch), not
+    // the project's own: its rows are shown, whatever branches are folded.
+    // True while a device that is busy has not taken the Watchlist yet: it
+    // does when the request under way ends.
+    Q_INVOKABLE bool restore(const QVariantMap& saved, bool chosen = false);
     // What a project that is gone left in the provider: how its Watchlist was
     // shown (folds, sort, tree, columns, limits, number formats) and read
     // (interval, mode). The rows and the Plots are the caller's to clear.
@@ -97,7 +101,8 @@ private:
     QPointer<telemetry::ux::OpenFiles> files_;
     QPointer<telemetry::integration::qt::ConnectionSession> session_;
     // viewProblem_: the restored project's view was left out.
-    QString root_, error_, viewProblem_;
+    QString error_, viewProblem_;
+    int projectGeneration_ = 0; // ProjectState's, of the project this holds the state of
     QVariantMap watch_;
     QVariantList documents_, missingDocuments_;
     QStringList unresolved_, waiting_, notFound_;
@@ -109,6 +114,8 @@ private:
     // admission changes nothing: the Watchlist keeps its rows across a
     // disconnect and finds them again on the next device itself (WL-4c).
     bool applyPending_ = true;
+    // Its rows are the user's choice (restore).
+    bool chosen_ = false;
     // The saved state has been put into the window (or adopted from it), so
     // what capture() returns is the window's. Until then the project's file
     // is not written over: capture() says "unrestored" and the caller keeps
