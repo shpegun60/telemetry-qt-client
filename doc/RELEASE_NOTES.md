@@ -1,6 +1,8 @@
 # Release notes
 
-## 1.2.1 (in work)
+## 1.2.1 (not released yet)
+
+On SDK 1.1.0 (`9cfab44`) and UX 1.3.0; what changed for a host is in the UX's MIGRATION.md.
 
 Recording and large lists:
 
@@ -26,7 +28,8 @@ Recording and large lists:
   through all of them. A project with many recordings opens faster too.
 - **The Trend says that there are no readings only when there are none.** 1.2.0 said so for a moment when a run or *All runs* was
   chosen, and until another run was chosen when a recording ended at the wrong moment; the last reading
-  could be missing from the curve then. The readings were in the file.
+  could be missing from the curve then. The readings were in the file. In a recording of more than 8,192 values a value
+  read for the first time just as the Watchlist changed was shown without readings until the project was opened again.
 - **The Trend says why a recording can't be read** - its file gone, damaged or held by another program - where the graph would
   be. It said *Reading the recording…* for good, and *No recorded value matches* in + Value. Once the file can be read,
   opening the run picker brings what was missing; another run had to be chosen before.

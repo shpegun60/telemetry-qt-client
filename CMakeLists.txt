@@ -1,7 +1,7 @@
 # Telemetry Client: the universal Qt client over the Telemetry SDK and UX
 # libraries. Open this file in Qt Creator with a Qt 6.12 LTS desktop kit and Run.
 cmake_minimum_required(VERSION 3.25)
-project(TelemetryQtClient VERSION 1.2.0 LANGUAGES CXX)
+project(TelemetryQtClient VERSION 1.2.1 LANGUAGES CXX)
 
 # Keep generated helper targets together in IDEs that support target folders.
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
