@@ -59,12 +59,13 @@ What could record the wrong thing, lose work or say what is not so, corrected:
   takes the first 3,640 of them. Remove 4,552 values from the Watchlist to read or poll it.* Read and Start
   polling record what they read, so such a list was refused before too, as *Invalid or excessive recording
   context/limits*; one that grew too long while it was polled lost a read. The Watchlist itself holds 8192
-  values; the number a recording takes is lower when their paths are long.
+  values; the number a recording takes is lower when their paths are long. A list of which the connected device
+  has no value says that: *None of the watched values is on this device.*
 - **Writes to the device that end together ask one at a time**, each about its own file: the answer to one could
   go to the file of another. When the connection or the project a question belongs to is gone, it says so and
   writes nothing.
-- **"Wait for it to end" closes the window only when the file was written.** It closed after a write that failed
-  or stopped part way too, before anybody could read that.
+- **"Wait for it to end" closes the window only when the file was written and read back the same.** It closed
+  after a write that failed, stopped part way or was not checked too, before anybody could read that.
 - **Serial connects to the port its field shows.** The likely port stood in the field while the window said
   *Choose a port*, and a field that was cleared was filled again. A device that falls silent is named before
   the request's own limit.
@@ -85,6 +86,10 @@ What could record the wrong thing, lose work or say what is not so, corrected:
   Batch's "+" row takes the lines Ctrl+C copies, enums included. In the Modbus map a tooltip says what the
   part after `#` is, and the row menu has no empty strip. A file longer than the device's receive buffer is
   written in pieces the device takes; the device says its size when it is built with SDK 1.0.2.
+
+Known, for 1.2.1: when the Plot draws a value that is not in the Watchlist, and only the reading of the Watchlist
+ends by itself, the status goes on saying *Recording* though nothing more is saved. And *Read all now* that stops
+half way reads *History saved*, for the part that is.
 
 ## 1.1.0 (22 December 2026)
 

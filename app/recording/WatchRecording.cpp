@@ -221,7 +221,7 @@ RecordedSession WatchRecording::sessionNow(qint64 key) const
 QString WatchRecording::tooMany(const RecordedSession& session)
 {
     const auto count = session.fields.size();
-    if (takes(session, count)) return {};
+    if (!count || takes(session, count)) return {};
     qsizetype most = 0, over = count;
     while (over - most > 1) {
         const auto middle = most + (over - most) / 2;
@@ -252,6 +252,8 @@ void WatchRecording::follow()
         halt(tr("A value added to the Watchlist can't be recorded."), End::ByItself);
         return;
     }
+    // Nor does a list of which this device has no value.
+    if (described->fields.isEmpty()) return;
     // Told now, before a read of the new list that no session can take.
     auto next = sessionNow(sessionKey_ + 1);
     next.reason = QStringLiteral("watchlist");
@@ -311,6 +313,11 @@ bool WatchRecording::begin(bool polling)
     RecordingContext context;
     if (!prepare(context)) {
         refusal_ = tr("Open a project, connect and choose watched Fields before recording.");
+        Q_EMIT changed();
+        return false;
+    }
+    if (context.initialSession.fields.isEmpty()) {
+        refusal_ = tr("None of the watched values is on this device.");
         Q_EMIT changed();
         return false;
     }
