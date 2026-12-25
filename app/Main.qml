@@ -1996,17 +1996,23 @@ ApplicationWindow {
     // The user chose to close without the project and layout written.
     property bool abandonSave: false
     // The user chose to wait for a write to the device to end, then close:
-    // only when it was written. Any other end leaves the window open.
+    // only when it was written and read back the same. Any other end leaves
+    // the window open.
     property bool closingAfterWrite: false
+    // The writes waited for, by the ids of their rows. One cancelled before
+    // its turn has no outcome, as a download has none.
+    property var awaitedWrites: []
     // The user chose to close now, cutting the write.
     property bool writeCutAccepted: false
     // Whether a file is being written to the device (an upload, running or
     // waiting): closing now would cut it part way.
-    function writingToDevice() {
-        if (fileTransfers.activeCount <= 0) return false
-        for (let row = 0; row < fileTransfers.rowCount(); ++row)
-            if (fileTransfers.uploading(fileTransfers.localFileAt(row))) return true
-        return false
+    function writingToDevice() { return writesToDevice().length > 0 }
+    function writesToDevice() {
+        const ids = []
+        if (fileTransfers.activeCount > 0)
+            for (let row = 0; row < fileTransfers.rowCount(); ++row)
+                if (fileTransfers.uploading(fileTransfers.localFileAt(row))) ids.push(fileTransfers.idAt(row))
+        return ids
     }
     Connections {
         target: fileTransfers
@@ -2015,9 +2021,10 @@ ApplicationWindow {
             if (window.closingAfterWrite && !window.writingToDevice())
                 Qt.callLater(window.closeAfterWrite)
         }
-        function onFinished(row, state) {
-            // 6: Written. A row without an outcome is a download.
-            if (state === 6 || fileTransfers.outcomeAt(row) === 0)
+        function onFinished(row) {
+            const outcome = fileTransfers.outcomeAt(row)
+            // 1: written, and read back the same.
+            if (outcome === 1 || outcome === 0 && !window.awaitedWrites.includes(fileTransfers.idAt(row)))
                 return
             const waited = window.closingAfterWrite
             window.closingAfterWrite = false
@@ -2175,6 +2182,7 @@ ApplicationWindow {
                 primary: true
                 onClicked: {
                     closeDuringWrite.close()
+                    window.awaitedWrites = window.writesToDevice()
                     window.closingAfterWrite = true
                     if (!window.writingToDevice()) {
                         window.closingAfterWrite = false

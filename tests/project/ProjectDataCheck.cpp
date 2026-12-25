@@ -584,7 +584,7 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     // The user waits, and the write is not written: the window stays, with
     // what happened on the screen, and closes only when asked again.
     expression(root, QStringLiteral("workspaceActions.allowChangesAction.trigger()"));
-    const auto writes = [&](const QString& devicePath, bool changedOnDevice) {
+    const auto prepares = [&](const QString& devicePath, bool changedOnDevice) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
         const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(devicePath));
         QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(file)), Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
@@ -598,9 +598,14 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
             known[1] = char(known[1] ^ 0x20);
             (void)ux::DeviceBytes::keepBytes(deviceFolder, copy, devicePath, known, QDateTime::currentDateTime());
         }
+        return true;
+    };
+    const auto starts = [&](const QString& devicePath) {
+        const auto copy = transfers.localPathFor(deviceFolder, devicePath);
         expression(root, QStringLiteral("deviceWriter.start(viewerPages.itemAt(openFiles.rowOf('%1')))").arg(copy));
         return transfers.uploading(copy);
     };
+    const auto writes = [&](const QString& devicePath, bool changedOnDevice) { return prepares(devicePath, changedOnDevice) && starts(devicePath); };
     const auto choose = [&](const char* button) {
         return QMetaObject::invokeMethod(footerButton(asked, QString::fromLatin1(button)), "clicked");
     };
@@ -627,6 +632,34 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     check(!root->property("closingAfterWrite").toBool(), "and the wish to close is forgotten");
     QMetaObject::invokeMethod(partial, "reject");
     REQUIRE(connects(), "connected again");
+    // Every byte is written, and the connection ends before the device has kept them: nobody knows whether it did.
+    REQUIRE(writes(QStringLiteral("/data/capture.bin"), false) && !window.close() && asked->property("visible").toBool() &&
+            choose("Wait for it to end") && root->property("closingAfterWrite").toBool(), "the large file again, and the user waits");
+    {
+        QObject context;
+        bool dropped = false;
+        QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &context, [&] {
+            const auto last = transfers.index(transfers.rowCount() - 1);
+            if (dropped || transfers.data(last, ux::DeviceFileTransfers::StepRole).toInt() != int(ux::DeviceFileTransfers::Step::Save)) return;
+            dropped = true;
+            QMetaObject::invokeMethod(&connection, [&] { connection.disconnect(); }, Qt::QueuedConnection);
+        });
+        REQUIRE(await([&] { return dropped && transfers.activeCount() == 0; }), "the connection ends before the device has kept the file");
+    }
+    settle(400);
+    check(transfers.outcomeAt(transfers.rowCount() - 1) == int(ux::DeviceFileTransfers::Outcome::NotChecked) && window.isVisible() &&
+          !root->property("quitting").toBool(), "a write that was not checked does not close the window");
+    check(!root->property("closingAfterWrite").toBool() && KDDockWidgets::Core::DockWidget::byName(QStringLiteral("telemetry.transfers"))->isCurrentTab(),
+          "Transfers says what is known of it");
+    REQUIRE(connects(), "connected again");
+    // The second of two writes is cancelled before its turn: it was never written.
+    REQUIRE(prepares(path, false) && writes(QStringLiteral("/data/capture.bin"), false) && starts(path) && !window.close() && asked->property("visible").toBool() &&
+            choose("Wait for it to end") && root->property("closingAfterWrite").toBool(), "two writes, and the user waits for both");
+    transfers.cancel(transfers.rowCount() - 1);
+    check(!root->property("closingAfterWrite").toBool(), "one of them is cancelled in Transfers: the wish to close is forgotten");
+    REQUIRE(await([&] { return transfers.activeCount() == 0; }), "the other one is written");
+    settle(400);
+    check(window.isVisible() && !root->property("quitting").toBool(), "and does not close the window");
     // It ends otherwise while the question about closing still stands.
     REQUIRE(writes(path, true) && !window.close() && asked->property("visible").toBool(), "another write, and the window is closed again");
     auto* conflict = root->findChild<QObject*>(QStringLiteral("writeToDeviceConflict"));

@@ -913,6 +913,37 @@ void fullWatchlist(const QString& root)
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE run=2 AND session=%1").arg(sessions)).toInt() == 8192 - edits);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
 }
+// Values no device holds now, a saved project's on another device for example: there is nothing to record.
+void noneOnThisDevice(const QString& root)
+{
+    const auto named = [](const char* name) {
+        return QVariantMap{{QStringLiteral("group"), QStringLiteral("measure")}, {QStringLiteral("name"), QString::fromLatin1(name)}};
+    };
+    Fixture f(root, false, true, {});
+    CHECK(f.provider->restoreWatchBindings({named("Gone")}).value(QStringLiteral("status")) == QStringLiteral("ok"));
+    CHECK(f.provider->watchCount() == 1);
+    const auto requests = f.device.requests();
+    for (const bool polling : {true, false}) {
+        CHECK(!f.recording->begin(polling) && !f.recording->busy());
+        CHECK(f.recording->error() == QStringLiteral("None of the watched values is on this device."));
+        CHECK(!f.recording->property("interrupted").toBool() && !QFileInfo::exists(f.path));
+    }
+    CHECK(f.device.requests() == requests && !f.provider->watchActive() && !f.provider->watchPending());
+    // The last one the device has is removed while it is recorded, and another is added.
+    CHECK(f.provider->restoreWatchBindings({named("Voltage"), named("Gone")}).value(QStringLiteral("status")) == QStringLiteral("ok"));
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed >= 3; }));
+    f.provider->removeWatch(0);
+    CHECK(f.provider->watchCount() == 1);
+    (void)await([] { return false; }, 300);
+    CHECK(f.recording->busy() && f.recording->error().isEmpty());
+    const auto before = f.recording->progress().committed;
+    CHECK(f.provider->addWatchBindings({named("Counter")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(await([&] { return f.recording->progress().committed > before + 3; }));
+    f.recording->stop();
+    endedAsAsked(f);
+    checkSessions(f.path, 2);
+}
 // More values than a recording takes. A full Watchlist is taken (full-watchlist), so it is names
 // of about 900 characters each that come to this, and no device here has such: the list is made
 // up. The number said is true: the list cut to it is recorded, with one more it is refused again.
@@ -1105,6 +1136,7 @@ int main(int argc, char** argv)
         {"read-once-half", readOnceHalf},
         {"polling-ended", pollingEnded},
         {"next-project", nextProject},
+        {"none-on-this-device", noneOnThisDevice},
         {"more-than-it-takes", moreThanARecordingTakes},
         {"full-watchlist", fullWatchlist},
         {"clear-recordings", clearRecordings},

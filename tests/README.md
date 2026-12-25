@@ -43,7 +43,8 @@ taken out one by one under polling, which begins a few sessions and not sixty), 
 while one of the list is), `plot-reads-alone` and `plot-reads-on` (the Watchlist does not start,
 or ends, while the Plot reads on: the recording ends with the reason), `read-once-half` (a read
 once that stops part way is not *History saved*),
-`what-is-missing` (the sentence for each condition Start lacks), `more-than-it-takes`
+`what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
+of which the device has no value, at the start and after an edit), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
 really can't keep up, with a small queue and a short wait set by the check).
 `--close-while-saving-check wait`, `now` and `lost` close the real window while a second connection
@@ -109,8 +110,9 @@ closed; device names Windows refuses are kept under a name it accepts; and a
 project file that cannot be written asks "Close without saving" instead of only
 refusing the close. `--close-during-write-check` starts a write to the device and
 closes the window: it asks, its default is to wait, and the window closes only when
-the file is written. A write that stops part way, or ends with a question, leaves it
-open with that on the screen. `--project-presentation-check` also holds the same contract
+the file is written and read back the same. A write that stops part way, ends with a
+question, was not checked or was cancelled before its turn leaves it open with that on
+the screen. `--project-presentation-check` also holds the same contract
 for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits), and that a
 view costs itself alone: 32,768 number formats are restored, one more or any invalid view
 is left out and said in one line, with the rows and the documents restored.
