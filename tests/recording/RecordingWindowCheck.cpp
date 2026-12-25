@@ -343,3 +343,124 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     return true;
 #undef REQUIRE
 }
+
+// The window is closed while another program holds the recording's file. It does not go dead: it says
+// what is being saved, that the file is held and until when it is tried again, and it can be left at
+// once. ending: "now", that way out; "lost", the file is not given back in time, which is said before the
+// window closes; else it is, and the window closes by itself with every read saved.
+bool runCloseWhileSavingCheck(telemetry_client::App& app, QQuickWindow& window, const QString& artifactRoot,
+    const QString& screenshot, const QString& ending)
+{
+    const bool now = ending == QStringLiteral("now"), lost = ending == QStringLiteral("lost");
+    unsigned checks = 0;
+    const auto check = [&](bool good, const char* text) {
+        std::printf("Close while saving %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, text);
+        std::fflush(stdout);
+        return good;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    auto* root = app.root();
+    auto& provider = app.device();
+    auto& recording = app.watchRecording();
+    provider.setWatchPushAllowed(false);
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.deviceId = QStringLiteral("CLOSE-WHILE-SAVING");
+    REQUIRE(root && peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
+            app.deviceFiles().available() && !app.deviceFiles().loading() &&
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }), "a device is connected");
+    REQUIRE(call(root, "activateProject", QDir(artifactRoot).filePath(QStringLiteral("Held/Held.tproj")), true).toBool() &&
+        await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }), "a project is open");
+    const auto field = endpoint(provider.endpoints(), QStringLiteral("Voltage"));
+    REQUIRE(field.isValid() && provider.addWatchMany({QVariant::fromValue(field)}).value("added").toInt() == 1, "a value is watched");
+    provider.setWatchIntervalMs(10);
+    if (lost) {
+        telemetry_client::RecordingLimits brief; // the program waits 30 s
+        brief.lockedMs = 5000;
+        recording.setLimits(brief);
+    }
+    (void)call(root, "startRecordedWatch", true);
+    REQUIRE(await([&] { return recording.progress().committed > 0; }), "it is recorded");
+    const auto database = recording.databasePath();
+    auto* asked = root->findChild<QObject*>(QStringLiteral("closeWhileSavingDialog"));
+    REQUIRE(asked && !asked->property("visible").toBool(), "the question exists and is not asked");
+    const auto says = [&](const char* name) {
+        auto* label = asked->findChild<QObject*>(QString::fromLatin1(name));
+        return label && label->property("visible").toBool() ? label->property("text").toString() : QString();
+    };
+    const auto choose = [&](const char* button) {
+        return QMetaObject::invokeMethod(popupButton(asked, QString::fromLatin1(button)), "clicked");
+    };
+    const auto shown = [&] { return asked->property("opened").toBool(); };
+    const auto hidden = [&] { return !asked->property("visible").toBool(); };
+    auto* line = item(window.contentItem()->parentItem() ? window.contentItem()->parentItem() : window.contentItem(), QStringLiteral("statusPassing"));
+    const auto name = QUuid::createUuid().toString();
+    bool good = false;
+    {
+        auto other = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        other.setConnectOptions(QStringLiteral("QSQLITE_BUSY_TIMEOUT=5000"));
+        other.setDatabaseName(database);
+        REQUIRE(other.open() && QSqlQuery(other).exec(QStringLiteral("BEGIN IMMEDIATE")), "another program holds the recording's file");
+        good = [&]() -> bool {
+            REQUIRE(await([&] { return !recording.held().isEmpty(); }) && provider.watchActive(), "polling goes on, and the recording says that its file is held");
+            std::printf("The status line says: %s\n", line ? qPrintable(line->property("text").toString()) : "nothing");
+            REQUIRE(line && line->property("text").toString() == recording.held() &&
+                recording.held().startsWith(QStringLiteral("Another program holds the recording's file. It is tried again until ")),
+                "so does the status line, with the time until when");
+            REQUIRE(!window.close() && window.isVisible() && root->property("closingAfterRecording").toBool(), "closing the window waits for the recording");
+            REQUIRE(await(shown), "and when that takes longer than a moment, says so");
+            std::printf("The question says: %s %s\n", qPrintable(says("closeWhileSavingCount")), qPrintable(says("closeWhileSavingHeld")));
+            REQUIRE(says("closeWhileSavingCount").contains(QStringLiteral(" reads are in the file.")) &&
+                says("closeWhileSavingHeld") == recording.held(), "how much is saved, and what it waits for");
+            REQUIRE(screenshot.isEmpty() || window.grabWindow().save(screenshot), "the screenshot is saved");
+            auto* wait = popupButton(asked, QStringLiteral("Wait for it to end"));
+            REQUIRE(wait && wait->property("accented").toBool() && wait->property("focus").toBool(), "to wait is what Enter does");
+            auto* refused = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+            REQUIRE(refused, "the project's refusals have a dialog");
+            const auto said = [&] { return refused->property("message").toString(); };
+            if (lost) {
+                REQUIRE(await([&] { return refused->property("opened").toBool(); }) && hidden() && !recording.busy() && window.isVisible(),
+                    "the file is not given back: the window stays open");
+                std::printf("The window says: %s\n", qPrintable(said()));
+                REQUIRE(said() == recording.error() && said().contains(QStringLiteral("database is locked")) &&
+                    said().contains(QStringLiteral(" were not saved.")), "and says what was lost and why");
+                QMetaObject::invokeMethod(refused, "close");
+                REQUIRE(window.close() && !window.isVisible(), "closed again, it closes");
+                return true;
+            }
+            REQUIRE(choose("Cancel") && await(hidden) && window.isVisible() && !root->property("closingAfterRecording").toBool(), "Cancel keeps the window open");
+            (void)call(root, "closeProject", false, QVariant::fromValue(nullptr));
+            REQUIRE(await([&] { return refused->property("opened").toBool(); }) && app.project().active() &&
+                said().startsWith(QStringLiteral("The recording is still being saved.")) && said().contains(recording.held()),
+                "the project can't be closed yet, and why is said");
+            QMetaObject::invokeMethod(refused, "close");
+            REQUIRE(await([&] { return !refused->property("visible").toBool(); }), "that is read");
+            REQUIRE(!window.close() && await(shown), "closed again, the window asks again");
+            REQUIRE(choose("Wait for it to end") && await(hidden) && window.isVisible(), "waiting leaves it open");
+            REQUIRE(!window.close() && asked->property("visible").toBool(), "and a further close is answered at once");
+            if (now) {
+                QElapsedTimer clock;
+                clock.start();
+                REQUIRE(await(shown) && choose("Close now") && await([&] { return !window.isVisible(); }) && recording.busy(),
+                    "Close now closes the window with the file still held");
+                std::printf("closed after %lld ms\n", static_cast<long long>(clock.elapsed()));
+            }
+            return true;
+        }();
+        (void)QSqlQuery(other).exec(QStringLiteral("ROLLBACK"));
+        other.close();
+    }
+    QSqlDatabase::removeDatabase(name);
+    if (!good) return false;
+    if (!now && !lost) {
+        REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy(), "the file is free again: the window closes by itself");
+        REQUIRE(recording.error().isEmpty() && recording.progress().accepted == recording.progress().committed && closedRuns(database, 1),
+            "with every read saved");
+    }
+    REQUIRE(app.warnings() == 0, "no QML warnings");
+    std::printf("Close while saving: %u checks\n", checks);
+    return true;
+#undef REQUIRE
+}

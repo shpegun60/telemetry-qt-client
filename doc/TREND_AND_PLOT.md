@@ -267,7 +267,7 @@ Graphs dependency are gone.
   (`WatchTraces::appendRecorded`), without copying the rest.
 - **The dock.** `HistoryContent` puts the run picker ("Today 22:26 · session 1") and + Value at the head of the
   Plot's header row and the recording's tag at its end (`TracePlot.leading`, `trailing`). The run picker's list
-  holds every run and session, newest first, "– now · Recording" while written, "ended unexpectedly" for a run whose
+  holds every run and session, up to 4,096, newest first, "– now · Recording" while written, "ended unexpectedly" for a run whose
   writer did not stop cleanly, and the file's path with Copy path and Show in folder at its foot. + Value filters the
   run's values and ticks the plotted ones, 16 at most. Follow appears only for a run being written; All is the
   default and the presets end at the run's end; the axis defaults to "From run start (s)". The empty states are the

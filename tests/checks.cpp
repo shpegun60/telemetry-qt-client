@@ -1059,6 +1059,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("close-during-write-check"), QStringLiteral("Check that closing the window during a write to the device asks and waits")});
     arguments.addOption({QStringLiteral("write-questions-check"), QStringLiteral("Check that writes to the device that end with a question ask one at a time, each about its own file, and say when their connection or project is gone")});
     arguments.addOption({QStringLiteral("recording-window-check"), QStringLiteral("Check project preparation, native Watch actions and close after recording drain")});
+    arguments.addOption({QStringLiteral("close-while-saving-check"), QStringLiteral("Check that closing the window while the recording's file is held says so and has a way out: 'wait' for the file, 'now', or 'lost', a file not given back"), QStringLiteral("wait|now|lost")});
     arguments.addOption({QStringLiteral("perspectives-check"), QStringLiteral("Check independent saved perspectives, refusal, shared session and unsaved file state")});
     arguments.addOption({QStringLiteral("retired-panel-check"), QStringLiteral("Check that the program, started with copies of this saved layout, opens it without --retired-panel and with every other panel in place"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("retired-panel"), QStringLiteral("The unique name of a panel the program no longer has"), QStringLiteral("name")});
@@ -1112,6 +1113,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("retired-panel-check"))) +
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check"))) +
+                      int(arguments.isSet(QStringLiteral("close-while-saving-check"))) +
                       int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
         (arguments.isSet(QStringLiteral("expect-no-batch")) && !batch && !watchBatch) ||
@@ -1188,7 +1190,8 @@ int main(int argc, char** argv)
         stored.sync();
     }
     if (arguments.isSet(QStringLiteral("project-close-check")) || arguments.isSet(QStringLiteral("project-data-check")) ||
-        arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check"))) {
+        arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check")) ||
+        arguments.isSet(QStringLiteral("close-while-saving-check"))) {
         options.layoutFile.clear();
         options.settingsFile.clear();
     }
@@ -1207,10 +1210,10 @@ int main(int argc, char** argv)
         const auto path = arguments.value(QStringLiteral("screenshot"));
         if (path.isEmpty())
             return true;
-        // This journey deliberately closes the native window. It captures the
+        // These journeys deliberately close the native window. They capture the
         // workspace before Close; grabbing a released render surface afterwards
         // is not supported by the native scene graph.
-        if (arguments.isSet(QStringLiteral("recording-window-check")))
+        if (arguments.isSet(QStringLiteral("recording-window-check")) || arguments.isSet(QStringLiteral("close-while-saving-check")))
             return QFileInfo::exists(path);
         if (window.grabWindow().save(path))
             return true;
@@ -1242,6 +1245,9 @@ int main(int argc, char** argv)
             return runValueLimitsCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("recording-window-check")))
             return runRecordingWindowCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("close-while-saving-check")))
+            return runCloseWhileSavingCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")),
+                                            arguments.value(QStringLiteral("close-while-saving-check")));
         if (arguments.isSet(QStringLiteral("endpoint-requests-check")))
             return runEndpointRequestsCheck(app, window);
         if (arguments.isSet(QStringLiteral("endpoint-selection-check")))

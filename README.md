@@ -401,6 +401,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-watch-recording-checks`, `telemetry-recorded-traces-checks`, and telemetry-ux's `tests/recording` |
 | Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
+| Closing the window while another program holds the recording's file: said with the time, waited for, Close now, or the loss said first | `telemetry-qt-client-checks --close-while-saving-check wait`, `now` and `lost` |
 | New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |
 | A project open in another window, given at start: refused in its own small window, no main window | `telemetry-qt-client-checks --project-start-check` |
 | Recent projects (a file gone, Remove), Close project, the Start card's projects, Project file missing and Close without saving, the remembered connection, Save project as (the copy opened, Cancel, from Project file missing) | `telemetry-qt-client-checks --project-check` |

@@ -32,6 +32,7 @@
 #include <functional>
 #include <memory>
 #include <cstdlib>
+#include <utility>
 
 namespace ux = telemetry::ux;
 namespace host = telemetry::integration::qt;
@@ -163,6 +164,22 @@ struct Fixture {
             recording->progress().committed > 0);
     }
 };
+// The device that is only numbers, load00/V00, load00/V01... load127/V63: as many values as the
+// Watchlist holds, 8,192.
+struct Load {
+    Load() { emulator::load::install(); }
+    ~Load() { emulator::setProfileOverride(nullptr); }
+};
+void fill(Fixture& f, int count)
+{
+    f.provider->clearWatch();
+    QVariantList rows;
+    for (int i = 0; i < count; ++i)
+        rows << QVariantMap{{QStringLiteral("group"), QStringLiteral("load%1").arg(i / 64, 2, 10, QLatin1Char('0'))},
+                            {QStringLiteral("name"), QStringLiteral("V%1").arg(i % 64, 2, 10, QLatin1Char('0'))}};
+    CHECK(f.provider->addWatchBindings(rows).value(QStringLiteral("added")).toInt() == count);
+    CHECK(await([&] { return !f.provider->busy(); }) && f.provider->watchCount() == count);
+}
 // What a run's end says, against its file. The time is that of the last read whose values are in it.
 QString savedWords(const QString& path)
 {
@@ -393,6 +410,72 @@ void pushedRecording(const QString& root)
                                    "WHERE f.run=s.run AND f.session=s.session AND f.id=s.field)")).toInt() == 0);
     CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples WHERE session=2")).toInt() >= 3);
 }
+// The Watchlist changes much faster than it is read: in every round eleven times between two
+// reads, which used to end the recording when the read under way came back. No read is lost.
+void quickEdits(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(0);
+    int frames = 0;
+    QObject callbacks;
+    const auto counted = QObject::connect(f.provider, &ux::DynamicConfiguratorProvider::watchCompleted, &callbacks, [&] { ++frames; });
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    constexpr int rounds = 30;
+    int round = 0;
+    for (; round < rounds && f.provider->watchActive(); ++round) {
+        // A read of the list as the round before left it may be under way now.
+        const int seen = frames;
+        CHECK(await([&] { return !f.provider->watchActive() || (frames > seen && f.provider->watchPending()); }));
+        // A third value in and out again; an odd number, so that every round leaves another list.
+        // It is read with the first two, in one request, so what is under way brings it at times.
+        for (int i = 0; i < 11; ++i) {
+            if (f.provider->watchCount() == 3) f.provider->removeWatch(2);
+            else CHECK(f.provider->addWatchBindings({pathOf("measure", round % 4 < 2 ? "Current" : "Power")})
+                           .value(QStringLiteral("added")).toInt() == 1);
+        }
+    }
+    QTextStream(stdout) << "  11 changes between two reads: " << round << " of " << rounds << " rounds; "
+        << f.recording->status() << Qt::endl;
+    CHECK(round == rounds && f.provider->watchActive() && !f.recording->interrupted());
+    QObject::disconnect(counted);
+    f.recording->stop();
+    endedAsAsked(f);
+    CHECK(f.recording->unrecorded() == QStringLiteral("0") && !f.recording->hasUnsavedTerminal());
+    Database db(f.path);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.path IN('measure/Current','measure/Power')")).toInt() > 0);
+}
+// The Plot reads values of its own beside the Watchlist. The Watchlist changes while only such a
+// read is under way, and again while a read of the list between is: that read still has its list.
+void quickEditsWithPlot(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.Gain")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok") &&
+        f.provider->plotReadCount() == 1);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    const auto swap = [&](const char* name) {
+        if (f.provider->watchCount() == 3) f.provider->removeWatch(2);
+        CHECK(f.provider->addWatchBindings({pathOf("measure", name)}).value(QStringLiteral("added")).toInt() == 1);
+    };
+    constexpr int rounds = 20;
+    int round = 0;
+    const auto ended = [&] { return !f.recording->busy() || f.recording->interrupted(); };
+    for (; round < rounds && !ended(); ++round) {
+        CHECK(await([&] { return ended() || (!f.provider->watchlistPending() && f.provider->watchPending()); }));
+        swap(round % 2 ? "Power" : "Current");
+        CHECK(await([&] { return ended() || f.provider->watchlistPending(); }));
+        swap(round % 2 ? "Current" : "Power");
+    }
+    QTextStream(stdout) << "  the list changed beside a read of the Plot's: " << round << " of " << rounds << " rounds; "
+        << f.recording->status() << Qt::endl;
+    CHECK(round == rounds && f.provider->watchlistActive() && !f.recording->interrupted());
+    f.recording->stop();
+    endedAsAsked(f);
+    CHECK(f.recording->unrecorded() == QStringLiteral("0") && !f.recording->hasUnsavedTerminal());
+}
 void stopAccepted(const QString& root)
 {
     Fixture f(root);
@@ -496,6 +579,10 @@ void fatalRefusal(const QString& root)
 void storageBehind(const QString& root)
 {
     Fixture f(root);
+    // The queue of 1.2.0, full in a moment: the program's own holds some 30,000 requests.
+    RecordingLimits few;
+    few.queuedItems = 128;
+    f.recording->setLimits(few);
     f.provider->setWatchIndividual(true);
     f.provider->setWatchIntervalMs(0);
     CHECK(f.recording->begin(true));
@@ -521,6 +608,10 @@ void storageBehind(const QString& root)
 void storageHeld(const QString& root)
 {
     Fixture f(root);
+    // A second, where the program waits thirty for a file held by another.
+    RecordingLimits brief;
+    brief.lockedMs = 1000;
+    f.recording->setLimits(brief);
     f.provider->setWatchIntervalMs(50);
     qint64 lastAccepted = 0;
     QObject callbacks;
@@ -541,6 +632,37 @@ void storageHeld(const QString& root)
         f.recording->progress().accepted > f.recording->progress().committed);
     CHECK(lastSaved > 0 && lastAccepted - lastSaved > 500);
     endedByItself(f, "were not saved.");
+}
+// A pause of the disk at the rate this device answers at: 2,048 values with nothing between the
+// reads, and a second connection that holds the file for 3 s. The polling goes on and every read
+// of the pause is in the file after it.
+void pauseOfTheDisk(const QString& root)
+{
+    const Load load;
+    Fixture f(root, false, true, {});
+    fill(f, 2048);
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 64; }));
+    qint64 accepted = 0;
+    {
+        Database other(f.path);
+        (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+        const auto before = f.recording->progress().accepted;
+        QElapsedTimer clock;
+        clock.start();
+        while (f.provider->watchActive() && clock.elapsed() < 3000) QCoreApplication::processEvents();
+        accepted = f.recording->progress().accepted;
+        QTextStream(stdout) << "  the disk paused: read for " << clock.elapsed() << " ms, " << accepted - before
+            << " requests" << (f.recording->interrupted() ? QStringLiteral("; ") + f.recording->status() : QString()) << Qt::endl;
+        CHECK(f.provider->watchActive() && !f.recording->interrupted());
+        (void)other.query(QStringLiteral("ROLLBACK"));
+    }
+    CHECK(await([&] { return f.recording->progress().committed > accepted; }, 60000));
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }, 60000));
+    endedAsAsked(f);
+    CHECK(savedBatches(f.path) == f.recording->progress().accepted);
 }
 // The device goes away while it is recorded: not the user's doing.
 void connectionLost(const QString& root)
@@ -598,7 +720,7 @@ void notStarted(const QString& root)
     CHECK(await([&] { return !f.provider->busy(); }));
     opened = [&] { CHECK(f.provider->refresh() && f.provider->busy()); };
     CHECK(f.recording->begin(true));
-    endedByItself(f, "Another operation with the device was running. No values were saved.");
+    endedByItself(f, "Details was reading from the device. No values were saved.");
     // The same when it runs already as the file becomes ready.
     opened = [] {};
     CHECK(await([&] { return !f.provider->busy(); }));
@@ -607,10 +729,52 @@ void notStarted(const QString& root)
     CHECK(f.recording->begin(true));
     (void)f.provider->refresh();
     CHECK(f.recording->starting() && f.provider->busy());
-    endedByItself(f, "Another operation with the device was running. No values were saved.");
+    endedByItself(f, "Details was reading from the device. No values were saved.");
     QObject::disconnect(again);
     CHECK(await([&] { return !f.provider->busy(); }));
     f.once();
+}
+// Read and Start say what is in the way, each condition by its own name.
+void whatIsMissing(const QString& root)
+{
+    Fixture f(root);
+    QStringList said;
+    const auto refused = [&](const char* named) {
+        const auto requests = f.device.requests();
+        for (const bool polling : {false, true}) {
+            CHECK(!f.recording->begin(polling) && !f.recording->busy());
+            CHECK(f.device.requests() == requests && f.recording->status() == f.recording->error());
+        }
+        const auto why = f.recording->error();
+        QTextStream(stdout) << "  " << named << ": " << why << Qt::endl;
+        CHECK(why.contains(QString::fromLatin1(named)) && !said.contains(why));
+        said << why;
+    };
+    const auto free = [&] { return await([&] { return !f.provider->busy() && !f.provider->watchPending(); }); };
+    CHECK(f.project.close());
+    refused("project");
+    CHECK(f.project.open(root + QStringLiteral("/project.tproj")));
+    CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))) && free());
+    CHECK(f.provider->refresh() && f.provider->reading());
+    refused("Details is reading");
+    CHECK(free());
+    CHECK(f.provider->addBatchPaths({QStringLiteral("measure/Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(f.provider->executeBatch() && f.provider->batchPending());
+    refused("Batch");
+    CHECK(free());
+    f.provider->startWatch();
+    refused("Polling");
+    f.provider->stopWatch();
+    CHECK(free() && !f.provider->watchActive());
+    f.provider->clearWatch();
+    refused("The Watchlist is empty");
+    (void)f.provider->addWatchBindings({pathOf("gone", "Value")});
+    CHECK(f.provider->watchCount() == 1);
+    refused("on this device");
+    f.session.disconnect();
+    CHECK(await([&] { return !f.session.busy() && !f.session.ready(); }));
+    refused("Connect");
+    CHECK(said.size() == 7);
 }
 // The device has no way to do what the Watchlist asks: its own words are kept.
 void readingRefused(const QString& root)
@@ -618,6 +782,45 @@ void readingRefused(const QString& root)
     Fixture f(root, false, false);
     CHECK(f.recording->begin(true));
     endedByItself(f, "The Watchlist did not start reading: This device can't read several Fields at once");
+}
+// The Plot reads a value of its own, which this device can: that is not the Watchlist's reading,
+// and the recording is not kept "Recording" by it when the Watchlist does not start,
+void plotReadsAlone(const QString& root)
+{
+    Fixture f(root, false, false);
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.Gain")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    CHECK(f.provider->plotReadCount() == 1 && f.recording->begin(true));
+    endedByItself(f, "The Watchlist did not start reading: This device can't read several Fields at once");
+    CHECK(!f.provider->watchActive());
+}
+// nor when it ends later, at a value it cannot read.
+void plotReadsOn(const QString& root)
+{
+    Fixture f(root, false, false, {});
+    f.provider->setWatchIntervalMs(20);
+    CHECK(f.provider->addWatchBindings({pathOf("device", "Config", "Gain")}).value(QStringLiteral("added")).toInt() == 1);
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.SamplePeriodMs")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    CHECK(f.provider->plotReadCount() == 1 && f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    endedByItself(f, "Polling ended: This device can't read several Fields at once");
+}
+// Read all now that stops part way: the first portion is read, the second cannot be. It does not
+// say that the history is saved, as if it were whole.
+void readOnceHalf(const QString& root)
+{
+    Fixture f(root, false, false, {});
+    CHECK(f.provider->addWatchBindings({pathOf("device", "Config", "Gain"), pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 2);
+    CHECK(f.recording->begin(false));
+    endedByItself(f, "The Watchlist was not read to its end: This device can't read several Fields at once");
+    CHECK(f.recording->progress().committed == 1);
+    // One that is read whole says nothing, with a value the Plot reads beside it too.
+    f.provider->removeWatch(1);
+    f.once();
+    CHECK(f.provider->plotPaths({QStringLiteral("device/Config.SamplePeriodMs")}).value(QStringLiteral("status")).toString() == QStringLiteral("ok"));
+    f.once();
+    CHECK(f.recording->status().startsWith(QStringLiteral("History saved")));
 }
 // Polling that ends without a Stop is not an end the user asked for.
 void pollingEnded(const QString& root)
@@ -667,8 +870,49 @@ struct OtherWriter {
     }
 };
 qint64 number(const QVariantMap& survey, const char* key) { return survey.value(QLatin1String(key)).toLongLong(); }
-// More values than a recording takes: said before anything is read, with the numbers of this very
-// list. The number is true: the list cut to it is recorded, with one more it is refused again.
+// Everything a Watchlist holds is recorded, 8,192 values; and values taken out of such a list
+// one by one while it is read cost the recording nothing: neither its end nor a description of
+// the whole list for each of them.
+void fullWatchlist(const QString& root)
+{
+    const Load load;
+    Fixture f(root, false, true, {});
+    fill(f, 8192);
+    const bool taken = f.recording->begin(false);
+    QTextStream(stdout) << "  8192 values: " << (taken ? QStringLiteral("taken") : f.recording->error()) << Qt::endl;
+    CHECK(taken);
+    CHECK(await([&] { return !f.recording->busy(); }, 60000));
+    CHECK(f.recording->error().isEmpty() && f.recording->progress().committed == 256);
+    {
+        Database db(f.path);
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields")).toInt() == 8192);
+        CHECK(db.scalar(QStringLiteral("SELECT count(DISTINCT field) FROM samples WHERE raw IS NOT NULL")).toInt() == 8192);
+    }
+    f.provider->setWatchIntervalMs(0);
+    CHECK(f.recording->begin(true));
+    CHECK(await([&] { return f.recording->progress().committed >= 256; }, 60000));
+    constexpr int edits = 60;
+    for (int i = 0; i < edits; ++i) {
+        f.provider->removeWatch(f.provider->watchCount() - 1);
+        const auto accepted = f.recording->progress().accepted;
+        CHECK(await([&] { return f.recording->progress().accepted > accepted || !f.provider->watchActive(); }));
+        CHECK(f.provider->watchActive());
+    }
+    // Left alone, the list is recorded as it is.
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session ")); }, 60000));
+    const auto split = f.recording->progress().accepted;
+    CHECK(await([&] { return f.recording->progress().committed > split; }, 60000));
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }, 60000));
+    endedAsAsked(f);
+    CHECK(f.recording->unrecorded() == QStringLiteral("0"));
+    Database db(f.path);
+    const int sessions = db.scalar(QStringLiteral("SELECT count(*) FROM sessions WHERE run=2")).toInt();
+    QTextStream(stdout) << "  " << edits << " values taken out one by one: " << sessions << " sessions" << Qt::endl;
+    CHECK(sessions >= 2 && sessions <= edits / 6);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM fields WHERE run=2 AND session=%1").arg(sessions)).toInt() == 8192 - edits);
+    CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM samples s LEFT JOIN fields f ON f.run=s.run AND f.session=s.session AND f.id=s.field WHERE f.id IS NULL")).toInt() == 0);
+}
 // Values no device holds now, a saved project's on another device for example: there is nothing to record.
 void noneOnThisDevice(const QString& root)
 {
@@ -700,23 +944,20 @@ void noneOnThisDevice(const QString& root)
     endedAsAsked(f);
     checkSessions(f.path, 2);
 }
+// More values than a recording takes. A full Watchlist is taken (full-watchlist), so it is names
+// of about 900 characters each that come to this, and no device here has such: the list is made
+// up. The number said is true: the list cut to it is recorded, with one more it is refused again.
 void moreThanARecordingTakes(const QString& root)
 {
-    struct Load {
-        Load() { emulator::load::install(); }
-        ~Load() { emulator::setProfileOverride(nullptr); }
-    } load;
-    Fixture f(root, false, true, {});
-    const auto named = [](int i) { // load00/V00, load00/V01...: 8192 of them
-        return QVariantMap{{QStringLiteral("group"), QStringLiteral("load%1").arg(i / 64, 2, 10, QLatin1Char('0'))},
-                           {QStringLiteral("name"), QStringLiteral("V%1").arg(i % 64, 2, 10, QLatin1Char('0'))}};
-    };
-    const auto fill = [&](int count) {
-        f.provider->clearWatch();
-        QVariantList rows;
-        for (int i = 0; i < count; ++i) rows << named(i);
-        CHECK(f.provider->addWatchBindings(rows).value(QStringLiteral("added")).toInt() == count);
-        CHECK(await([&] { return !f.provider->busy(); }) && f.provider->watchCount() == count);
+    CHECK(QDir().mkpath(root));
+    const auto list = [](int count, int characters) {
+        RecordedSession session;
+        session.key = 1; session.nativeSession = QStringLiteral("1"); session.admission = QStringLiteral("1");
+        session.fingerprint = QByteArray(8, 'l'); session.utcMs = 1000;
+        session.fields.reserve(count);
+        for (int i = 0; i < count; ++i)
+            session.fields.push_back({quint64(i) + 1, QStringLiteral("%1").arg(i, characters, 10, QLatin1Char('0')), RecordedScalar::F32, false});
+        return session;
     };
     const auto number = [](int n) { return QLocale().toString(n); };
     // The words, and the number of values they say it takes.
@@ -724,40 +965,29 @@ void moreThanARecordingTakes(const QString& root)
         static const QRegularExpression words(QStringLiteral("takes the first (.+?) of them\\."));
         const int most = QLocale().toInt(words.match(said).captured(1));
         QTextStream(stdout) << "  " << said << Qt::endl;
-        CHECK(said.contains(number(count) + QStringLiteral(" values are watched")) &&
+        CHECK(said.contains(number(count) + QStringLiteral(" values are watched, and their names are so long")) &&
             said.contains(count - most == 1 ? QStringLiteral("Remove 1 value from the Watchlist")
                                             : QStringLiteral("Remove %1 values from the Watchlist").arg(number(count - most))));
         CHECK(most > 1024 && most < count);
         return most;
     };
-    const auto refused = [&](int count) {
-        fill(count);
-        const auto requests = f.device.requests();
-        CHECK(!f.recording->begin(true) && !f.recording->busy());
-        const auto said = f.recording->error();
-        CHECK(f.recording->status() == said && !f.recording->property("interrupted").toBool());
-        CHECK(f.device.requests() == requests && !f.provider->watchActive() && !f.provider->watchPending());
-        return takes(said, count);
+    const auto starts = [&](const RecordedSession& session) {
+        RecordingContext context;
+        context.folder = QFileInfo(root).canonicalFilePath();
+        context.file = QStringLiteral("devices/source_long/recordings/%1.sqlite").arg(session.fields.size());
+        context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        context.sourceId = QStringLiteral("long");
+        context.sourceConfidence = QStringLiteral("connection-local");
+        context.startedUtcMs = 1000;
+        context.initialSession = session;
+        RecordingStore store;
+        return store.start(context) && await([&] { return store.progress().state != RecordingStore::State::Starting; }, 60000) &&
+            store.progress().state == RecordingStore::State::Recording;
     };
-    const int most = refused(8192);
-    fill(most);
-    f.once();
-    CHECK(refused(most + 1) == most);
-
-    // The list grows past it while it is recorded: it ends before a read of it is lost.
-    fill(most - 10);
-    f.provider->setWatchIntervalMs(0);
-    CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed > 50; }));
-    QVariantList more;
-    for (int i = most - 10; i < most + 10; ++i) more << named(i);
-    CHECK(f.provider->addWatchBindings(more).value(QStringLiteral("added")).toInt() == 20);
-    endedByItself(f, "values are watched");
-    CHECK(takes(f.recording->error(), most + 10) == most);
-    CHECK(!f.recording->hasUnsavedTerminal() && f.recording->unrecorded() == QStringLiteral("0"));
-    CHECK(f.recording->progress().accepted == f.recording->progress().committed);
-    // Cut again, it is recorded again.
-    fill(most);
-    f.once();
+    CHECK(WatchRecording::tooMany(list(8192, 200)).isEmpty() && WatchRecording::tooMany(list(8192, 800)).isEmpty());
+    const int most = takes(WatchRecording::tooMany(list(8192, 2000)), 8192);
+    CHECK(WatchRecording::tooMany(list(most, 2000)).isEmpty() && starts(list(most, 2000)));
+    CHECK(takes(WatchRecording::tooMany(list(most + 1, 2000)), most + 1) == most && !starts(list(most + 1, 2000)));
 }
 // Clear recordings: refused while recording, with the reason; then every
 // recording of the project is gone - each database, its sidecars and its
@@ -877,31 +1107,48 @@ int main(int argc, char** argv)
     artifacts.setAutoRemove(false); // retain real database/error evidence
     CHECK(artifacts.isValid());
     const auto path = [&](const char* name) { return QDir(artifacts.path()).filePath(QString::fromLatin1(name)); };
-    sqlStartFailure(path("start-failure"));
-    stopWhileStarting(path("stop-starting"));
-    stopWhenOpened(path("stop-opened"));
-    readOnce(path("read-once"));
-    members(path("members"));
-    changeWhileRecording(path("change-while-recording"));
-    clearWhileRecording(path("clear-while-recording"));
-    pushedRecording(path("pushed-recording"));
-    stopAccepted(path("stop-accepted"));
-    disconnectAccepted(path("disconnect-accepted"));
-    fatalRefusal(path("fatal-refusal"));
-    storageBehind(path("storage-behind"));
-    storageHeld(path("storage-held"));
-    connectionLost(path("connection-lost"));
-    lostBeforeFirstRead(path("lost-before-first-read"));
-    askedFirst(path("asked-first"));
-    projectClosed(path("project-closed"));
-    notStarted(path("not-started"));
-    readingRefused(path("reading-refused"));
-    pollingEnded(path("polling-ended"));
-    nextProject(path("next-project"));
-    noneOnThisDevice(path("none-on-this-device"));
-    moreThanARecordingTakes(path("more-than-it-takes"));
-    clearRecordings(path("clear-recordings"));
-    clearDeep(path("clear-deep"));
+    const std::pair<const char*, void (*)(const QString&)> cases[]{
+        {"start-failure", sqlStartFailure},
+        {"stop-starting", stopWhileStarting},
+        {"stop-opened", stopWhenOpened},
+        {"read-once", readOnce},
+        {"members", members},
+        {"change-while-recording", changeWhileRecording},
+        {"clear-while-recording", clearWhileRecording},
+        {"pushed-recording", pushedRecording},
+        {"quick-edits", quickEdits},
+        {"quick-edits-with-plot", quickEditsWithPlot},
+        {"stop-accepted", stopAccepted},
+        {"disconnect-accepted", disconnectAccepted},
+        {"fatal-refusal", fatalRefusal},
+        {"storage-behind", storageBehind},
+        {"storage-held", storageHeld},
+        {"pause-of-the-disk", pauseOfTheDisk},
+        {"connection-lost", connectionLost},
+        {"lost-before-first-read", lostBeforeFirstRead},
+        {"asked-first", askedFirst},
+        {"project-closed", projectClosed},
+        {"not-started", notStarted},
+        {"what-is-missing", whatIsMissing},
+        {"reading-refused", readingRefused},
+        {"plot-reads-alone", plotReadsAlone},
+        {"plot-reads-on", plotReadsOn},
+        {"read-once-half", readOnceHalf},
+        {"polling-ended", pollingEnded},
+        {"next-project", nextProject},
+        {"none-on-this-device", noneOnThisDevice},
+        {"more-than-it-takes", moreThanARecordingTakes},
+        {"full-watchlist", fullWatchlist},
+        {"clear-recordings", clearRecordings},
+        {"clear-deep", clearDeep},
+    };
+    // All of them, or those named after the folder.
+    const auto named = application.arguments().mid(2);
+    for (const auto& [name, run] : cases)
+        if (named.isEmpty() || named.contains(QLatin1String(name))) {
+            QTextStream(stdout) << name << Qt::endl;
+            run(path(name));
+        }
     CHECK(warnings == 0);
     QTextStream(stdout) << "Watch recording checks=" << checks << " warnings=" << warnings
         << " artifacts=" << artifacts.path() << Qt::endl;

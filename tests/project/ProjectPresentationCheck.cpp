@@ -201,8 +201,31 @@ bool runProjectPresentationCheck(const QString& folder)
                 "whole Fields alone save version 1, as older Clients read");
     }
     // The Watchlist's view - list or tree, and the tree's folds - is saved
-    // with it and comes back; an invalid one refuses before changing anything.
+    // with it and comes back; one that is invalid or too long costs the view
+    // alone: the values and the documents open, and one line says it.
     {
+        const auto withView = [](QVariantMap project, const QVariant& view) {
+            auto watch = project.value(QStringLiteral("watchlist")).toMap();
+            watch[QStringLiteral("view")] = view;
+            project[QStringLiteral("watchlist")] = watch;
+            return project;
+        };
+        const auto onlyTheView = [&](const QVariantMap& project, const char* what) {
+            unsigned told = 0;
+            const auto heard = QObject::connect(&state, &ProjectPresentation::changed, &callbacks,
+                                                [&] { told += state.error().isEmpty() ? 0 : 1; });
+            const bool restored = state.restore(project);
+            QObject::disconnect(heard);
+            const auto now = state.capture();
+            const bool good = restored && told == 1 && held(now) == held(project) &&
+                now.value(QStringLiteral("openFiles")) == first.value(QStringLiteral("openFiles")) &&
+                state.error().contains(QStringLiteral("view")) && !state.error().contains(QLatin1Char('\n')) &&
+                !provider->watchRows()->property("tree").toBool() &&
+                provider->watchFormat() == QStringLiteral("original") && provider->watchLimits().isEmpty();
+            std::printf("  %s: %s\n", what, restored ? "opened" : "refused");
+            if (!state.error().isEmpty()) std::printf("  %s\n", qPrintable(state.error()));
+            return good;
+        };
         auto* rows = provider->watchRows();
         const QStringList folds{QStringLiteral("device/Config")};
         REQUIRE(rows && rows->setProperty("tree", true) && rows->setProperty("folded", folds),
@@ -215,11 +238,58 @@ bool runProjectPresentationCheck(const QString& folder)
                 "a project saved with the list shows the list");
         REQUIRE(state.restore(viewed) && rows->property("tree").toBool() && rows->property("folded").toStringList() == folds,
                 "a saved tree comes back with its folds");
-        auto bad = viewed;
-        auto watch = bad.value(QStringLiteral("watchlist")).toMap();
-        watch[QStringLiteral("view")] = QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}};
-        bad[QStringLiteral("watchlist")] = watch;
-        REQUIRE(!state.restore(bad) && rows->property("tree").toBool(), "an invalid view refuses and changes nothing");
+        REQUIRE(state.error().isEmpty(), "a view that is used needs no word");
+        // As many formats of the rows' own as the Watchlist keeps, four for each value it may hold:
+        // what it saves, it opens. The list is past 1 MiB with them.
+        const auto formatsOf = [](int count) {
+            QVariantMap formats;
+            for (int i = 0; i < count; ++i)
+                formats.insert(QStringLiteral("measure/group%1/Value").arg(i, 6, 10, QLatin1Char('0')), QStringLiteral("hex"));
+            return formats;
+        };
+        for (const int count : {4096, 4097, 8192, ux::WatchlistModel::formatLimit}) {
+            auto many = view;
+            many[QStringLiteral("rowFormats")] = formatsOf(count);
+            const bool opened = state.restore(withView(viewed, many));
+            std::printf("  %d formats of the rows' own: %s, %d kept\n", count, opened ? "opened" : "refused",
+                        int(provider->watchRowFormats().size()));
+            REQUIRE(opened && state.error().isEmpty() && provider->watchRowFormats().size() == count &&
+                        rows->property("tree").toBool() &&
+                        state.capture().value(QStringLiteral("watchlist")).toMap().value(QStringLiteral("view")).toMap()
+                                .value(QStringLiteral("rowFormats")).toMap().size() == count,
+                    "every format the Watchlist keeps comes back with the project");
+        }
+        {
+            auto tooMany = view;
+            tooMany[QStringLiteral("rowFormats")] = formatsOf(ux::WatchlistModel::formatLimit + 1);
+            REQUIRE(onlyTheView(withView(viewed, tooMany), "one format too many"), "a view that is too long costs the view only");
+        }
+        REQUIRE(state.restore(viewed) && rows->property("tree").toBool() && state.error().isEmpty(), "the view is back, and the line gone");
+        {
+            // A full Watchlist whose last row repeats its first is refused, after every row was looked at:
+            // the time of that is said, not judged.
+            auto full = viewed;
+            auto watch = full.value(QStringLiteral("watchlist")).toMap();
+            QVariantList fields;
+            for (int i = 0; i < 8191; ++i)
+                fields << QVariantMap{{QStringLiteral("group"), QStringLiteral("load%1").arg(i / 64, 3, 10, QLatin1Char('0'))},
+                                      {QStringLiteral("name"), QStringLiteral("V%1").arg(i % 64, 2, 10, QLatin1Char('0'))}};
+            fields << fields.first();
+            watch[QStringLiteral("fields")] = fields;
+            full[QStringLiteral("watchlist")] = watch;
+            const auto before = state.capture();
+            QElapsedTimer clock;
+            clock.start();
+            const bool refused = !state.restore(full);
+            std::printf("  8192 rows, the last repeating the first: %s after %lld ms\n", refused ? "refused" : "opened",
+                        static_cast<long long>(clock.elapsed()));
+            REQUIRE(refused && state.error() == QStringLiteral("A saved Watchlist binding is invalid or repeated.") &&
+                        state.capture() == before, "a row said twice is refused, in a full Watchlist too, and changes nothing");
+        }
+        REQUIRE(onlyTheView(withView(viewed, QVariantMap{{QStringLiteral("tree"), QStringLiteral("yes")}}), "a tree that is no bool"),
+                "an invalid view costs the view only");
+        REQUIRE(onlyTheView(withView(viewed, QStringLiteral("tree")), "a view that is no object"), "whatever stands in its place");
+        REQUIRE(state.restore(viewed), "the view is back");
         // The number formats travel with the view: the Watchlist's, and the
         // rows' own by path.
         provider->setWatchFormat(QStringLiteral("hex"));
@@ -235,13 +305,10 @@ bool runProjectPresentationCheck(const QString& folder)
                 provider->watchRowFormats().isEmpty(), "a project saved in Original shows Original");
         REQUIRE(state.restore(formatted) && provider->watchFormat() == QStringLiteral("hex") &&
                 provider->watchRowFormats() == QVariantMap({{path, QStringLiteral("dec")}}), "saved formats come back");
-        auto badFormat = formatted;
-        auto badWatch = badFormat.value(QStringLiteral("watchlist")).toMap();
-        auto badView = badWatch.value(QStringLiteral("view")).toMap();
-        badView[QStringLiteral("format")] = QStringLiteral("binary");
-        badWatch[QStringLiteral("view")] = badView;
-        badFormat[QStringLiteral("watchlist")] = badWatch;
-        REQUIRE(!state.restore(badFormat) && provider->watchFormat() == QStringLiteral("hex"), "an unknown format refuses");
+        auto badFormat = formats;
+        badFormat[QStringLiteral("format")] = QStringLiteral("binary");
+        REQUIRE(onlyTheView(withView(formatted, badFormat), "an unknown format"), "an unknown format costs the view only");
+        REQUIRE(state.restore(formatted), "the formats are back");
         // The list's sort by name (WL-2c) travels with the view; absent is the
         // order added, a key this Client does not know is ignored.
         REQUIRE(rows->setProperty("sorted", true), "the list takes a sort");
@@ -260,13 +327,10 @@ bool runProjectPresentationCheck(const QString& folder)
         REQUIRE(state.restore(noSort) && !rows->property("sorted").toBool() && rows->property("tree").toBool(),
                 "an older project's view, with a key from a newer Client, opens unsorted with its tree");
         for (const QVariant wrong : {QVariant(QStringLiteral("yes")), QVariant(1)}) {
-            auto badSort = sortedProject;
-            auto badSortWatch = badSort.value(QStringLiteral("watchlist")).toMap();
-            auto badSortView = badSortWatch.value(QStringLiteral("view")).toMap();
-            badSortView[QStringLiteral("sorted")] = wrong;
-            badSortWatch[QStringLiteral("view")] = badSortView;
-            badSort[QStringLiteral("watchlist")] = badSortWatch;
-            REQUIRE(!state.restore(badSort) && !rows->property("sorted").toBool(), "a sort that is not a bool refuses");
+            auto badSort = sortedView;
+            badSort[QStringLiteral("sorted")] = wrong;
+            REQUIRE(onlyTheView(withView(sortedProject, badSort), "a sort that is no bool") && !rows->property("sorted").toBool(),
+                    "a sort that is not a bool costs the view only");
         }
         // The optional columns (S4-H) travel with the view too; absent is
         // none, a name this Client does not know is left out.
@@ -291,12 +355,11 @@ bool runProjectPresentationCheck(const QString& folder)
             REQUIRE(state.restore(newer) && rows->property("columns").toStringList() == QStringList{QStringLiteral("minimum")},
                     "a column this Client does not know is left out");
             newerView[QStringLiteral("columns")] = QStringLiteral("minimum");
-            newerWatch[QStringLiteral("view")] = newerView;
-            newer[QStringLiteral("watchlist")] = newerWatch;
-            REQUIRE(!state.restore(newer), "columns that are not a list refuse");
+            REQUIRE(onlyTheView(withView(newer, newerView), "columns that are no list") && rows->property("columns").toStringList().isEmpty(),
+                    "columns that are not a list cost the view only");
         }
         // A value's limits (S4-H) too: saved only when there are some; a
-        // limit that is not one refuses.
+        // limit that is not one costs the view only.
         REQUIRE(provider->restoreWatchLimits({{path, QVariantMap{{QStringLiteral("low"), 0.0}, {QStringLiteral("high"), 10.0}}}}),
                 "the provider takes limits");
         const auto limitsProject = state.capture();
@@ -307,13 +370,9 @@ bool runProjectPresentationCheck(const QString& folder)
         for (const QVariant wrong : {QVariant(QVariantMap{{QStringLiteral("low"), 5.0}, {QStringLiteral("high"), 1.0}}),
                                      QVariant(QVariantMap{{QStringLiteral("low"), QStringLiteral("a")}}), QVariant(QVariantMap{}),
                                      QVariant(QStringLiteral("0..10"))}) {
-            auto bad = limitsProject;
-            auto badWatch = bad.value(QStringLiteral("watchlist")).toMap();
-            auto badView = badWatch.value(QStringLiteral("view")).toMap();
+            auto badView = limitsView;
             badView[QStringLiteral("limits")] = QVariantMap{{path, wrong}};
-            badWatch[QStringLiteral("view")] = badView;
-            bad[QStringLiteral("watchlist")] = badWatch;
-            REQUIRE(!state.restore(bad) && provider->watchLimits().contains(path), "a limit that is not one refuses");
+            REQUIRE(onlyTheView(withView(limitsProject, badView), "a limit that is none"), "a limit that is not one costs the view only");
         }
         REQUIRE(state.restore(first) && !rows->property("tree").toBool() && !rows->property("sorted").toBool(),
                 "back to the list, as added");

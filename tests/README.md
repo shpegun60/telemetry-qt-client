@@ -34,6 +34,24 @@ their checks ([tests/recording](https://github.com/shpegun60/telemetry-ux/blob/m
 Here is what knows projects: `telemetry-watch-recording-checks` and
 `telemetry-recorded-traces-checks`. See
 [Recording storage](../doc/RECORDING_STORAGE.md) for the ownership contract.
+`telemetry-watch-recording-checks <new folder>` runs every case, and with names after
+the folder only those: `pause-of-the-disk` (a second connection holds the file for 3 s
+while 2,048 values are polled at full speed; the polling goes on and every request is in
+the file afterwards), `full-watchlist` (8,192 values read and recorded, and sixty of them
+taken out one by one under polling, which begins a few sessions and not sixty), `quick-edits` (the Watchlist changed eleven times between two reads, thirty rounds),
+`quick-edits-with-plot` (changed while only a read of the Plot's own is under way, and again
+while one of the list is), `plot-reads-alone` and `plot-reads-on` (the Watchlist does not start,
+or ends, while the Plot reads on: the recording ends with the reason), `read-once-half` (a read
+once that stops part way is not *History saved*),
+`what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
+of which the device has no value, at the start and after an edit), `more-than-it-takes`
+(names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
+really can't keep up, with a small queue and a short wait set by the check).
+`--close-while-saving-check wait`, `now` and `lost` close the real window while a second connection
+holds the recording's file: the status line and the question say so and until when, Cancel keeps
+the window, the project's refusal names it, and the window closes by itself with every read
+saved once the file is free, or at once on *Close now*; when the file is not given back in time it
+stays open and says which reads were lost.
 
 ## Projects
 
@@ -43,7 +61,9 @@ sentences, two files in a folder, New's refusals in the designer's words, rename
 in place, a save that finds the file gone, a file opened without its folder,
 links refused at every boundary, and a project deeper than MAX_PATH whose lock
 (past 260 characters too) is released on close, so the same process opens it
-again while a second writer is still kept out.
+again while a second writer is still kept out. A project with a full Watchlist, past
+1 MiB, is saved compact and opened, one with indents opens too, and one byte past 8 MiB is
+refused in words.
 
 `telemetry-project-migration-checks` converts projects from before the file
 (`.telemetry/project.json`) in temporary folders: by the folder and by the
@@ -93,7 +113,9 @@ closes the window: it asks, its default is to wait, and the window closes only w
 the file is written and read back the same. A write that stops part way, ends with a
 question, was not checked or was cancelled before its turn leaves it open with that on
 the screen. `--project-presentation-check` also holds the same contract
-for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits).
+for `ProjectPresentation` alone (`unrestored`, offline adopt and offline edits), and that a
+view costs itself alone: 32,768 number formats are restored, one more or any invalid view
+is left out and said in one line, with the rows and the documents restored.
 
 `--write-questions-check` ends several writes to the device together, with stand-ins
 for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
@@ -116,7 +138,10 @@ runs and their words, a short value read whole, a failed read as a gap, the
 16-value bound in the Trend's words, a run switched, the saved Trend of this
 version and of versions 1 and 3, a long run read as buckets with its extremes
 kept, a state as its changes and its enum names, a zoomed view read in full
-and merged in order, and a run followed as it is written and then ended.
+and merged in order, and a run followed as it is written and then ended. With three runs
+of 3, 8,192 and 8,192 values, the middle one in two sessions: all four are offered, each
+opens with its own values, a value of one is laid over another and stays, every run is
+drawn on one axis, and a Trend saved on the oldest is found again.
 
 `telemetry-history-content-checks <output-prefix>` loads the production
 `HistoryContent` and `TracePlot` over a real recording: the run picker and
@@ -124,7 +149,9 @@ and merged in order, and a run followed as it is written and then ended.
 for a finished run, the axis from the run's start, the chip at the right edge
 of the view), + Value's filter and tick, a lane, "No readings here", the run
 picker's runs and path, Copy path, another run chosen, the graph's share of a
-760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states.
+760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states. Over full
+Watchlists the picker lists every run, and the values of the oldest come into the open
+popup once they are read.
 
 `telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
 real recording through native input: four values added with + Value, two in

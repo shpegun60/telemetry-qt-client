@@ -264,8 +264,7 @@ An interval is 0–60 000 ms; 0 means continuous low-priority polling *when the
 user starts it*. A Watchlist holds up to 8 192 rows (scalar Fields and values
 inside struct and array Fields) and uses the existing provider's sequential
 portions; a saved list does not create a new client or FIFO. A project saves
-them all, but reading or polling them records them, and a recording takes fewer:
-3 640 with paths of up to 64 characters, less with longer ones
+them all, and a recording takes them all
 ([What a recording takes](WATCHLIST_SCALE.md#what-a-recording-takes)). The
 Watchlist's `version` is 1 while it holds whole Fields only, and 2 once it holds
 a value inside a Field: `{"group": "device", "name": "Config", "member": "Gain"}`.
@@ -275,12 +274,15 @@ non-empty string.
 How the Watchlist is shown is saved beside it as `view`:
 `{"tree": true, "folded": ["device.Config"], "format": "hex", "rowFormats":
 {"device.Config.Gain": "dec"}}`. `tree` chooses the list of whole paths or the
-tree grouped by path; `folded` holds the paths of the tree's folded nodes, at
-most 4 096, kept whether or not those nodes have rows now. `format` is how the
+tree grouped by path; `folded` holds the paths of the tree's folded nodes,
+kept whether or not those nodes have rows now. `format` is how the
 Watchlist shows its numbers (`original`, `dec` or `hex`, Original when absent)
-and `rowFormats` the rows that have a form of their own, by path, at most 4 096. The view
+and `rowFormats` the rows that have a form of their own, by path, at most 32 768, as
+many as the Watchlist keeps. The view
 is applied as soon as the project opens, connected or not, and changes neither
-the version nor the rows.
+the version nor the rows. A view that is invalid or too long costs itself alone: the
+rows, the open documents and the Plots open, and Problems says in one line that
+the saved view can't be used.
 
 Unavailable local documents remain saved. Opening the project offline retains
 the desired names while waiting for a device; it does not treat every offline
@@ -300,7 +302,9 @@ changes the Details selection or applies its draft.
 
 ## Format and ownership
 
-The `.tproj` is a UTF-8 JSON document of at most 1 MiB:
+The `.tproj` is a UTF-8 JSON document of at most 8 MiB, wherever it is written or
+read. It is written without line breaks and indents; one that has them, as Client 1.2.0
+and earlier wrote it, opens as before, and so would this one, shown here with them for the reader:
 
 ```json
 {

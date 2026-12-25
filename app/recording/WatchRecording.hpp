@@ -29,6 +29,7 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
+    Q_PROPERTY(QString held READ held NOTIFY changed)
     Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
     Q_PROPERTY(QString runId READ runId NOTIFY changed)
     Q_PROPERTY(QString accepted READ accepted NOTIFY changed)
@@ -48,6 +49,9 @@ public:
     QString error() const;
     // The run is ending, or has ended, by itself, or lost a read.
     bool interrupted() const;
+    // While another program holds the recording's file locked: that it does, and until when it
+    // is tried again. Told from the first second on; empty otherwise.
+    QString held() const;
     QString databasePath() const { return store_.progress().databasePath; }
     QString runId() const { return runId_; }
     QString accepted() const { return QString::number(store_.progress().accepted); }
@@ -67,6 +71,13 @@ public:
     // response stays, and so does the problem that says why it was not saved.
     bool forgetFinished();
     RecordingStore::Progress progress() const { return store_.progress(); }
+    // What a run begun from now on may keep waiting for the disk. The program keeps the
+    // library's own; the checks that fill it, or wait for its end, take less.
+    void setLimits(const RecordingLimits& limits) { limits_ = limits; }
+    // What to say of a list that a recording does not take whole, with how many of these values
+    // it takes; empty for one it takes. A full Watchlist is taken: only names so long that their
+    // description finds no room are too many.
+    static QString tooMany(const RecordedSession& session);
 Q_SIGNALS:
     void changed();
     // Metadata is committed; observers may open the independent readonly view.
@@ -74,24 +85,31 @@ Q_SIGNALS:
     void finished(const QString& databasePath);
 private:
     bool current() const;
+    // The first thing missing for a read that is recorded, in words; empty when nothing is.
+    QString missing() const;
+    // What of the program has the device now and has to finish first, as a refusal says it, or
+    // (now false) as the end of a run that did not come to its first read; empty when nothing.
+    QString occupied(bool now) const;
+    // False, with refusal_ saying why.
     bool prepare(RecordingContext& context);
     // The watched rows as recorded fields, with each series' value type.
     struct Described {
         QVector<RecordedField> fields;
         QHash<quint64, telemetry::ux::WatchValueType> types;
     };
-    std::optional<Described> describe() const;
+    // Nothing, with why in words, when one of them is no value a recording takes.
+    std::optional<Described> describe(QString& why) const;
     // A session of this connection that begins now, for the caller's values.
     RecordedSession sessionNow(qint64 key) const;
-    // What to say of a session with more values than the store takes, with
-    // how many it takes of these; empty when that is not its trouble.
-    static QString tooMany(const RecordedSession& session);
     // The Watchlist changed while recording: its rows are described now, and
     // become a new session when a read of them first arrives.
     void follow();
-    qint64 sessionFor(quint64 membership);
+    // The session a completed read goes to; 0, with why, when it has none.
+    qint64 sessionFor(quint64 membership, const RecordedFrame& read, QString& why);
     void ready();
     void capture(const telemetry::ux::WatchFrame& frame);
+    // What a run under way says of itself.
+    QString running() const;
     void queueUpdate();
     void update();
     // Who ended the run: the user or the program (Stop, Disconnect, another
@@ -107,6 +125,7 @@ private:
     QPointer<telemetry::ux::DynamicConfiguratorProvider> provider_;
     QPointer<telemetry::integration::qt::ConnectionSession> session_;
     RecordingStore store_;
+    RecordingLimits limits_;
     // refusal_: why begin() was not taken. interruption_: why the run ended by
     // itself. loss_: a read that never reached the store.
     QString projectRoot_, refusal_, interruption_, loss_, stopReason_, runId_;
@@ -117,13 +136,22 @@ private:
     // By series: a whole Field's id, or a value's key (id | (1 + leaf) << 32).
     QHash<quint64, telemetry::ux::WatchValueType> fields_;
     telemetry::ux::WatchSourceSnapshot source_;
-    quint64 membership_ = 0;
-    // The session each Watchlist membership is recorded under, the rows of a
-    // membership not read yet, and the session the last read went to.
+    // The session each Watchlist membership is recorded under, the rows of the
+    // two memberships that may still be read and have none yet - the newest,
+    // listed_, and the one the read under way was sent for, asked_ - and the
+    // session the last read went to. However many times the list changes
+    // between two reads, no third one is ever read: one read is under way at a
+    // time, and the next is sent for the list as it is then.
     QHash<quint64, qint64> sessionOf_;
     QHash<quint64, Described> pending_;
+    quint64 listed_ = 0, asked_ = 0;
+    // A read came back since listed_ last changed: asked_ is of an earlier one.
+    bool answered_ = false;
+    qint64 listedNs_ = 0; // when listed_ last changed, by the monotonic clock
     qint64 sessionKey_ = 1;
     QSet<quint64> sessionKeys_;
+    // How long the file has been held, as last told, and until when it is tried again.
+    qint64 heldMs_ = 0, heldUntilUtcMs_ = 0;
     qint64 splitUtcMs_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;
     std::optional<telemetry::ux::WatchFrame> unsaved_;

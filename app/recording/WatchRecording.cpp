@@ -8,6 +8,7 @@
 #include <integration/qt/ConnectionSession.hpp>
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
 #include <QtCore/QFileInfo>
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
@@ -16,6 +17,7 @@
 #include <QtCore/QUuid>
 #include <QtCore/QtEndian>
 #include <algorithm>
+#include <iterator>
 
 namespace telemetry_client {
 namespace {
@@ -38,26 +40,10 @@ QString sentence(QString text)
     if (!text.isEmpty() && !QStringLiteral(".!?…").contains(text.back())) text += u'.';
     return text;
 }
-// Whether the store takes the first count values of session. Its limits - how
-// many there are, and the room their paths need - are its own and are asked,
-// not repeated here: a store given no folder refuses what is past them at
-// once, and what is not it finds no place to write.
-bool takes(const RecordedSession& session, qsizetype count)
-{
-    RecordingContext context;
-    context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    context.sourceId = QStringLiteral("limits");
-    context.sourceConfidence = QStringLiteral("connection-local");
-    context.initialSession = session;
-    if (count != session.fields.size()) {
-        // One by one, as describe() makes the list: its spare room counts too.
-        QVector<RecordedField> first;
-        for (qsizetype i = 0; i < count; ++i) first.push_back(session.fields.at(i));
-        context.initialSession.fields = std::move(first);
-    }
-    RecordingStore store;
-    return store.start(std::move(context));
-}
+// How long a changed list stands still before it is recorded as a session of its own although
+// every value it reads is in the session there is. Each session describes the whole list, up to
+// 8,192 values: values taken out one after another make one, not one for each.
+constexpr qint64 settledNs = 1000000000;
 } // namespace
 
 WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorProvider* provider,
@@ -122,18 +108,30 @@ QString WatchRecording::error() const
 QString WatchRecording::status() const
 {
     if (const auto problem = error(); !problem.isEmpty()) return problem;
+    if (busy_) {
+        const auto file = held();
+        return file.isEmpty() ? running() : running() + QStringLiteral(" · ") + file;
+    }
+    if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
+    return tr("Watch history is saved in the project.");
+}
+QString WatchRecording::running() const
+{
     if (starting()) return tr("Preparing project recording…");
-    if (busy_ && interrupted()) {
+    if (interrupted()) {
         const auto& reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : store_.progress().error;
         return tr("Recording stopped: %1 Saving the reads already taken…").arg(sentence(reason));
     }
-    if (busy_ && stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
-    if (busy_ && sessionKey_ > 1)
+    if (stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
+    if (sessionKey_ > 1)
         return tr("Recording continues as session %1 from %2: the Watchlist changed · %3 saved / %4 accepted")
             .arg(sessionKey_).arg(clock(splitUtcMs_), committed(), accepted());
-    if (busy_) return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
-    if (!databasePath().isEmpty()) return tr("History saved · %1 requests").arg(committed());
-    return tr("Watch history is saved in the project.");
+    return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
+}
+QString WatchRecording::held() const
+{
+    return heldUntilUtcMs_ ? tr("Another program holds the recording's file. It is tried again until %1.").arg(clock(heldUntilUtcMs_))
+                           : QString();
 }
 bool WatchRecording::current() const
 {
@@ -145,16 +143,41 @@ bool WatchRecording::current() const
         storage->inspector.session() == source_.nativeSession &&
         storage->schema.fingerprint() == source_.fingerprint && storage->schema.generation() == source_.schemaGeneration;
 }
+QString WatchRecording::occupied(bool now) const
+{
+    if (!provider_ || !provider_->busy()) return {};
+    if (provider_->reading())
+        return now ? tr("Details is reading from the device. Try again when it has finished.")
+                   : tr("Details was reading from the device.");
+    if (provider_->batchPending())
+        return now ? tr("A Batch is running. Try again when it has finished.") : tr("A Batch was running.");
+    return now ? tr("Details is waiting for the device to answer. Try again when it has.")
+               : tr("Details was waiting for the device to answer.");
+}
+QString WatchRecording::missing() const
+{
+    if (!project_ || !project_->active()) return tr("Open or create a project first: a recording is kept in its folder.");
+    const auto storage = session_ ? session_->storage() : nullptr;
+    if (!provider_ || !provider_->connected() || !session_ || !session_->ready() || session_->recoveryRequired() ||
+        !storage || !storage->schema.valid() || !storage->inspector.isCurrent())
+        return tr("Connect to a device first.");
+    const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
+    if (!watched || !watched->count()) return tr("The Watchlist is empty. Add the values to record.");
+    if (provider_->watchActive()) return tr("Polling is running already. Stop it first.");
+    return occupied(true);
+}
 bool WatchRecording::prepare(RecordingContext& context)
 {
-    if (!project_ || !project_->active() || !provider_ || !session_ || !session_->ready() ||
-        !provider_->connected() || provider_->busy() || provider_->watchActive() || session_->recoveryRequired()) return false;
+    refusal_ = missing();
+    if (!refusal_.isEmpty()) return false;
     const auto storage = session_->storage();
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
-    if (!storage || !storage->schema.valid() || !storage->inspector.isCurrent() || !watched || !watched->count()) return false;
     projectRoot_ = QFileInfo(project_->rootPath()).canonicalFilePath();
-    if (projectRoot_.isEmpty()) return false;
-    membership_ = watched->membership();
+    if (projectRoot_.isEmpty()) {
+        refusal_ = tr("The project's folder is not there: %1").arg(QDir::toNativeSeparators(project_->rootPath()));
+        return false;
+    }
+    listed_ = watched->membership();
     source_ = {storage->inspector.session(), storage->schema.fingerprint(), storage->schema.generation()};
     context.initialSession = sessionNow(1);
     auto& admission = context.initialSession;
@@ -167,27 +190,40 @@ bool WatchRecording::prepare(RecordingContext& context)
     context.file = QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(QString::fromLatin1(token));
     context.startedUtcMs = admission.utcMs;
     context.monotonicOriginNs = admission.monotonicNs;
-    const auto described = describe();
+    auto described = describe(refusal_);
     if (!described) return false;
-    admission.fields = described->fields;
-    fields_ = described->types;
+    if (described->fields.isEmpty()) {
+        refusal_ = tr("None of the watched values is on this device.");
+        return false;
+    }
+    admission.fields = std::move(described->fields);
+    fields_ = std::move(described->types);
+    refusal_ = tooMany(admission);
+    if (!refusal_.isEmpty()) return false;
     sessionOf_.clear();
     pending_.clear();
-    sessionOf_.insert(membership_, 1);
+    sessionOf_.insert(listed_, 1);
+    asked_ = 0;
+    answered_ = false;
     sessionKey_ = 1;
     splitUtcMs_ = 0;
     sessionKeys_.clear();
     for (const auto& field : std::as_const(admission.fields)) sessionKeys_.insert(field.id);
-    return current();
+    if (!current()) refusal_ = tr("The connection to the device changed.");
+    return refusal_.isEmpty();
 }
 
-std::optional<WatchRecording::Described> WatchRecording::describe() const
+std::optional<WatchRecording::Described> WatchRecording::describe(QString& why) const
 {
-    if (!provider_ || !session_) return std::nullopt;
-    const auto storage = session_->storage();
-    const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
-    if (!storage || !storage->schema.valid() || !watched) return std::nullopt;
+    const auto storage = session_ ? session_->storage() : nullptr;
+    const auto* watched = provider_ ? qobject_cast<ux::WatchlistModel*>(provider_->watchlist()) : nullptr;
+    if (!storage || !storage->schema.valid() || !watched) {
+        why = tr("The connection to the device changed.");
+        return std::nullopt;
+    }
     Described out;
+    out.fields.reserve(watched->count());
+    out.types.reserve(watched->count());
     ux::RecordedValues values(*storage);
     for (int row = 0; row < watched->count(); ++row) {
         const auto key = watched->key(row);
@@ -196,10 +232,14 @@ std::optional<WatchRecording::Described> WatchRecording::describe() const
         if (ux::watch_key::isUnresolved(key)) continue;
         // Named as the Watchlist names the row, which is the live Plot's
         // key too: every group, the endpoint, the member ("device/Config.Gain").
-        const auto value = values.describe(key, watched->index(row, 0).data(ux::WatchlistModel::NameRole).toString());
-        if (!value) return std::nullopt;
+        const auto path = watched->index(row, 0).data(ux::WatchlistModel::NameRole).toString();
+        auto value = values.describe(key, path);
+        if (!value) {
+            why = tr("%1 can't be recorded: it is no number, bool or enum. Remove it from the Watchlist.").arg(path);
+            return std::nullopt;
+        }
         out.types.insert(key, value->type);
-        out.fields.push_back(value->field);
+        out.fields.push_back(std::move(value->field));
     }
     return out;
 }
@@ -220,21 +260,12 @@ RecordedSession WatchRecording::sessionNow(qint64 key) const
 
 QString WatchRecording::tooMany(const RecordedSession& session)
 {
-    const auto count = session.fields.size();
-    if (!count || takes(session, count)) return {};
-    qsizetype most = 0, over = count;
-    while (over - most > 1) {
-        const auto middle = most + (over - most) / 2;
-        (takes(session, middle) ? most : over) = middle;
-    }
-    // A value refused by itself is no matter of how many there are.
-    auto next = session;
-    next.fields = {session.fields.at(most)};
-    if (!most || !takes(next, 1)) return {};
+    const auto count = session.fields.size(), most = recordableValues(session);
+    if (most == count) return {};
     return count - most == 1
-        ? tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+        ? tr("%L1 values are watched, and their names are so long that a recording takes the first %L2 of them. "
              "Remove 1 value from the Watchlist to read or poll it.").arg(count).arg(most)
-        : tr("%L1 values are watched, and a recording takes the first %L2 of them. "
+        : tr("%L1 values are watched, and their names are so long that a recording takes the first %L2 of them. "
              "Remove %L3 values from the Watchlist to read or poll it.").arg(count).arg(most).arg(count - most);
 }
 
@@ -244,39 +275,52 @@ void WatchRecording::follow()
     // own end is told by the session.
     if (!busy_ || stopping_ || !current()) return;
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
-    if (!watched || sessionOf_.contains(watched->membership()) || pending_.contains(watched->membership())) return;
+    if (!watched || watched->membership() == listed_) return;
+    // A read under way now was sent for the list as it was until now, unless the one known
+    // before has not come back yet. That list and the new one are all that is still read.
+    if (answered_ || !provider_->watchlistPending()) asked_ = 0;
+    answered_ = false;
+    if (!asked_ && provider_->watchlistPending()) asked_ = listed_;
+    listed_ = watched->membership();
+    listedNs_ = ux::WatchTimestamp::now().monotonicNs;
+    for (auto list = pending_.begin(); list != pending_.end();)
+        list = list.key() == asked_ ? std::next(list) : pending_.erase(list);
     // An empty list reads nothing, so it needs no session.
     if (!watched->count()) return;
-    const auto described = describe();
+    QString why;
+    auto described = describe(why);
     if (!described) {
-        halt(tr("A value added to the Watchlist can't be recorded."), End::ByItself);
+        halt(why, End::ByItself);
         return;
     }
-    // Nor does a list of which this device has no value.
+    // Nor does one of which this device has nothing.
     if (described->fields.isEmpty()) return;
     // Told now, before a read of the new list that no session can take.
     auto next = sessionNow(sessionKey_ + 1);
     next.reason = QStringLiteral("watchlist");
     next.fields = described->fields;
-    if (const auto why = tooMany(next); !why.isEmpty()) {
+    why = tooMany(next);
+    if (!why.isEmpty()) {
         halt(why, End::ByItself);
         return;
     }
-    // A few lists may wait for their first read; older ones are never read.
-    if (pending_.size() >= 8) pending_.clear();
-    pending_.insert(watched->membership(), *described);
+    pending_.insert(listed_, std::move(*described));
 }
 
-qint64 WatchRecording::sessionFor(quint64 membership)
+qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read, QString& why)
 {
     if (const auto known = sessionOf_.constFind(membership); known != sessionOf_.cend()) return *known;
-    auto waiting = pending_.find(membership);
+    if (membership != listed_) follow(); // the list may have changed in this very moment
+    const auto waiting = pending_.find(membership);
+    // Every value of this read is in the session there is. A list that will not be read again,
+    // or is still being changed, needs no session of its own for that.
+    const bool held = std::all_of(read.rows.begin(), read.rows.begin() + read.count,
+                                  [this](const RecordedRow& row) { return sessionKeys_.contains(row.field); });
+    if (held && (waiting == pending_.end() || membership != listed_ ||
+                 ux::WatchTimestamp::now().monotonicNs - listedNs_ < settledNs)) return sessionKey_;
     if (waiting == pending_.end()) {
-        const auto* watched = provider_ ? qobject_cast<ux::WatchlistModel*>(provider_->watchlist()) : nullptr;
-        if (!watched || watched->membership() != membership) return 0;
-        follow();
-        waiting = pending_.find(membership);
-        if (waiting == pending_.end()) return 0;
+        why = tr("A completed Watch request could not be assigned to this recording.");
+        return 0;
     }
     auto described = std::move(*waiting);
     pending_.erase(waiting);
@@ -291,7 +335,11 @@ qint64 WatchRecording::sessionFor(quint64 membership)
     const auto startsUtcMs = next.utcMs;
     next.reason = QStringLiteral("watchlist");
     next.fields = std::move(described.fields);
-    if (!store_.beginSession(std::move(next))) return 0;
+    // It was found good when the list changed: what it lacks now is room.
+    if (!store_.beginSession(std::move(next))) {
+        why = tr("The storage could not keep up with the reads.");
+        return 0;
+    }
     ++sessionKey_;
     splitUtcMs_ = startsUtcMs;
     sessionKeys_ = keys;
@@ -312,12 +360,6 @@ bool WatchRecording::begin(bool polling)
     refusal_.clear();
     RecordingContext context;
     if (!prepare(context)) {
-        refusal_ = tr("Open a project, connect and choose watched Fields before recording.");
-        Q_EMIT changed();
-        return false;
-    }
-    if (context.initialSession.fields.isEmpty()) {
-        refusal_ = tr("None of the watched values is on this device.");
         Q_EMIT changed();
         return false;
     }
@@ -331,13 +373,11 @@ bool WatchRecording::begin(bool polling)
     binding_ = unrecorded_ = 0;
     stopReason_ = QStringLiteral("watch completed");
     QPointer<WatchRecording> alive(this);
-    const auto admission = context.initialSession;
-    const bool accepted = store_.start(std::move(context));
+    const bool accepted = store_.start(std::move(context), limits_);
     if (!alive) return false;
     if (!accepted) {
         busy_ = false;
-        refusal_ = tooMany(admission);
-        if (refusal_.isEmpty()) refusal_ = store_.progress().error;
+        refusal_ = store_.progress().error;
     }
     Q_EMIT changed();
     return accepted;
@@ -345,7 +385,7 @@ bool WatchRecording::begin(bool polling)
 QString WatchRecording::notReady() const
 {
     if (!current() || !provider_) return tr("The connection to the device changed.");
-    if (provider_->busy()) return tr("Another operation with the device was running.");
+    if (const auto why = occupied(false); !why.isEmpty()) return why;
     if (!store_.hasCapacity()) return tr("The storage was not ready.");
     return {};
 }
@@ -370,7 +410,8 @@ void WatchRecording::ready()
     if (polling_) provider_->startWatch();
     else provider_->refreshWatch();
     if (!alive) return;
-    const bool accepted = current() && provider_ && (provider_->watchActive() || provider_->watchPending());
+    // Of the Watchlist: what the Plot reads itself beside it is not recorded.
+    const bool accepted = current() && provider_ && (provider_->watchlistActive() || provider_->watchlistPending());
     if (!accepted) {
         // The provider's words name what to change, when there was a list to read.
         const auto why = provider_ && provider_->watchCount() ? provider_->watchStatus() : QString{};
@@ -408,17 +449,19 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         halt(loss_, End::ByItself);
         return;
     }
+    answered_ = true;
     // Each read goes to the session of the list it was asked for.
-    const auto session = sessionFor(frame.membership);
-    if (!session) {
+    auto out = ux::recordedFrame(frame, 0);
+    QString why;
+    out.session = sessionFor(frame.membership, out, why);
+    if (!out.session) {
         if (!unsaved_) unsaved_ = frame;
-        loss_ = tr("A completed Watch request could not be assigned to this recording.");
+        loss_ = why;
         ++unrecorded_;
         halt(loss_, End::ByItself);
         return;
     }
     binding_ = frame.sourceBinding;
-    const auto out = ux::recordedFrame(frame, session);
     bool typed = frame.exact;
     for (int i = 0; i < frame.count; ++i) {
         const auto& given = frame.rows[size_t(i)].value.type;
@@ -510,17 +553,30 @@ void WatchRecording::update()
     const auto progress = store_.progress();
     for (; !unsettled_.empty() && unsettled_.front().first <= progress.lastCommitted; unsettled_.pop_front())
         savedUtcMs_ = std::max(savedUtcMs_, unsettled_.front().second);
+    // One wait has one end, whenever it is asked about; a shorter one than before is another.
+    if (!progress.lockedMs) heldUntilUtcMs_ = 0;
+    else if (!heldUntilUtcMs_ || progress.lockedMs < heldMs_)
+        heldUntilUtcMs_ = QDateTime::currentMSecsSinceEpoch() + std::max<qint64>(0, limits_.lockedMs - progress.lockedMs);
+    heldMs_ = progress.lockedMs;
     if (busy_) {
         // The store says why itself, in its progress.
         if (progress.state == RecordingStore::State::Failed && provider_ && provider_->watchActive()) halt({}, End::ByItself);
         if (!alive) return;
-        const bool pending = provider_ && (provider_->watchActive() || provider_->watchPending());
-        // Polling ends at Stop, which comes through halt(). Without it, it failed.
-        if (!pending && started_ && polling_ && !stopping_ && !terminal(progress.state)) {
+        // Polling ends at Stop, which comes through halt(). Without it, it failed. A read once ends
+        // by itself, but its one cycle is counted only when every value was asked for.
+        const bool reading = provider_ && (provider_->watchlistActive() || provider_->watchlistPending());
+        if (!reading && started_ && !stopping_ && !terminal(progress.state)) {
             const auto why = provider_ ? provider_->watchStatus() : QString{};
-            halt(why.isEmpty() ? tr("Polling ended.") : tr("Polling ended: %1").arg(why), End::ByItself);
+            if (polling_)
+                halt(why.isEmpty() ? tr("Polling ended.") : tr("Polling ended: %1").arg(why), End::ByItself);
+            else if (provider_ && provider_->watchCount() && !provider_->watchPace().value(QStringLiteral("cycles")).toInt())
+                halt(why.isEmpty() ? tr("The Watchlist was not read to its end.")
+                                   : tr("The Watchlist was not read to its end: %1").arg(why), End::ByItself);
             if (!alive) return;
         }
+        // The run is over when nothing is read any more, the Plot's own values included: the next
+        // one begins with both.
+        const bool pending = provider_ && (provider_->watchActive() || provider_->watchPending());
         if (!pending && (started_ || stopping_)) {
             if (!terminal(progress.state)) store_.stop(stopReason_);
             else {

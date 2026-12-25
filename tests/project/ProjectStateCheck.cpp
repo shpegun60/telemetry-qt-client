@@ -134,8 +134,38 @@ int main(int argc, char** argv)
     check(!first.saveState(withFile(QStringLiteral(".telemetry/project.lock"))) &&
           !first.saveState(withFile(QStringLiteral("A.tproj"))) && read(aFile) == saved,
           "neither .telemetry nor the project file can be restored as an editable document");
-    check(!first.saveState({{QStringLiteral("large"), QString(1024 * 1024 + 1, QChar(u'x'))}}) &&
+    check(!first.saveState({{QStringLiteral("large"), QString(8 * 1024 * 1024 + 1, QChar(u'x'))}}) &&
           first.state() == goodState && read(aFile) == saved, "oversized save keeps previous bytes");
+    // A full Watchlist, 8,192 values under paths of 200 characters, each with a format of its own:
+    // saved without spaces, and opened again as it was. A file with the spaces an older Client
+    // wrote opens the same.
+    {
+        QVariantList fields;
+        QVariantMap formats;
+        const QString group(190, QChar(u'g'));
+        for (int i = 0; i < 8192; ++i) {
+            const auto name = QStringLiteral("Value%1").arg(i, 6, 10, QChar(u'0'));
+            fields << QVariantMap{{QStringLiteral("group"), group}, {QStringLiteral("name"), name}};
+            formats.insert(group + QLatin1Char('/') + name, QStringLiteral("hex"));
+        }
+        const QVariantMap full{{QStringLiteral("watchlist"), QVariantMap{{QStringLiteral("fields"), fields},
+            {QStringLiteral("view"), QVariantMap{{QStringLiteral("rowFormats"), formats}}}}}};
+        const auto folder = home + QStringLiteral("/Full");
+        const auto file = folder + QStringLiteral("/Full.tproj");
+        ProjectState whole, again, older;
+        check(whole.create(file), "a project for a full Watchlist");
+        const bool taken = whole.saveState(full);
+        check(taken && whole.state() == full, "a full Watchlist with every value's own format is saved");
+        const auto bytes = read(file);
+        std::printf("a full Watchlist: %s, a file of %lld bytes\n", taken ? "saved" : qPrintable(whole.error()),
+                    static_cast<long long>(bytes.size()));
+        check(bytes.size() > 1024 * 1024 && !bytes.contains('\n'), "its file is past 1 MiB, without a line break or indent");
+        check(whole.close() && again.open(file) && again.state() == full && again.close(), "and opens as it was saved");
+        const auto indented = home + QStringLiteral("/Indented/Indented.tproj");
+        check(write(indented, QJsonDocument::fromJson(bytes).toJson(QJsonDocument::Indented)) &&
+              older.open(indented) && older.state() == full && older.close(),
+              "a file as an older Client wrote it, with line breaks and indents, opens the same");
+    }
 
     // One writer: the lock, in the designer's words.
     ProjectState second;
@@ -198,8 +228,9 @@ int main(int argc, char** argv)
         check(write(badFile, bytes) && !first.open(badFile) && first.rootPath() == canonical(b),
               "unsupported or escaping project file refused before publication");
     }
-    check(write(badFile, QByteArray(1024 * 1024 + 1, 'x')) && !first.open(badFile) &&
-          first.rootPath() == canonical(b), "oversized input refused before publication");
+    check(write(badFile, QByteArray(8 * 1024 * 1024 + 1, 'x')) && !first.open(badFile) &&
+          first.rootPath() == canonical(b) && first.error().contains(QStringLiteral("of at most 8 MiB is required")),
+          "oversized input refused before publication, with the bound in words");
     check(QFile::remove(badFile) && write(bad + QStringLiteral("/other.json"), "{}") &&
           !first.open(bad + QStringLiteral("/other.json")), "a file that is not a project is refused");
 

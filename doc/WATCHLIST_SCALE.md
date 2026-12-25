@@ -6,9 +6,8 @@ way the protocol allows. The Watchlist held at most 1024 values
 (`watchlistRowLimit`). This note gives the numbers measured at 32, 256 and 1024
 values, what owned a cycle's time, and what would change it. On these numbers
 the owner raised the limit to 8192 the next day (WL-7); the section "At 4096
-and 8192 values" measures it. That is what the Watchlist *holds*. The window
-records whatever it reads, and a recording takes fewer: see "What a recording
-takes".
+and 8192 values" measures it. The window records whatever it reads, and a
+recording takes as many: see "What a recording takes".
 
 ## How it was measured
 
@@ -120,8 +119,8 @@ line ("A cycle of 1,024 values takes 160 ms") says the same in the window.
   grow the cycle in proportion and leave the GUI responsive. The limits left are
   elsewhere:
   - the row model and the tree of rows (not measured beyond 1024);
-  - recording, which takes fewer values than the Watchlist holds ("What a
-    recording takes" below);
+  - recording, which took fewer values than the Watchlist holds until Client
+    1.2.1 ("What a recording takes" below);
   - a serial link's bytes.
 
 ## At 4096 and 8192 values (WL-7)
@@ -162,26 +161,31 @@ What it shows:
 ## What a recording takes
 
 Those runs polled through the provider alone. In the window **Read** and **Start
-polling** record what they read, and a recording's session has limits of its own:
-4096 values and 1 MiB for what describes them (path, unit, range, enum names, and
-the spare room of the lists that hold them). The second comes first. Measured on
-24 December 2026, in Client 1.2.0, for `f32` values with neither unit nor range:
+polling** record what they read. A recording takes 8192 values, the whole Watchlist,
+since Client 1.2.1, and 2 KiB for each of them for what describes it: path, unit,
+range, enum names, and the spare room of the lists that hold them. A path would have to be
+some 900 characters long, for every value of a full list, to find no room. For such
+a list the program finds how many fit and refuses before anything is read, with
+names of 2,000 characters: "8,192 values are watched, and their
+names are so long that a recording takes the first 4,048 of them. Remove 4,144 values
+from the Watchlist to read or poll it." A list that grows past it while it is
+recorded ends the recording with the same words, before a read is lost.
 
-| Length of a path | Values a recording takes |
+Measured on 24 December 2026 with the load profile's 8192 `f32` values: Read starts
+the recording in 6 ms of the window's thread, and the description of the list is in the
+file after 0.12 s. A value removed while the list is recorded takes 10 ms, 5 ms when
+it is not. How long a pause of the disk such a recording rides out is in
+[RECORDING_STORAGE.md](RECORDING_STORAGE.md#bounds-and-completion).
+
+Client 1.2.0 took 4096 values at most and 1 MiB for what describes them, whichever
+came first; for `f32` values with neither unit nor range:
+
+| Length of a path | Values Client 1.2.0 takes |
 |---|---|
 | 10 to 64 characters | 3640 |
 | 96 | 2725 |
 | 128 | 2044 |
 | 200 | 1820 |
-
-The first row was read and recorded with the load profile (`load00/V00`): 3640
-values are taken, 3641 refused. The others are the store's own answer to made-up
-lists. Units, ranges and enums take room too, so the program finds the number for
-the list at hand. A longer list is refused before anything is read: "8,192 values
-are watched, and a recording takes the first 3,640 of them. Remove 4,552 values
-from the Watchlist to read or poll it." One that grows past it while it is
-recorded ends the recording with the same words, before a read is lost. The
-Watchlist, its editing and saving it in a project are not affected.
 
 ## The timer experiment
 

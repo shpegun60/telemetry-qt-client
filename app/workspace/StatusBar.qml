@@ -28,6 +28,8 @@ Rectangle {
         said = text
         saidFor.restart()
     }
+    // Words that stay in the status line while they are true.
+    property string lasting: ""
     Timer {
         id: saidFor
         interval: 8000
@@ -90,13 +92,15 @@ Rectangle {
         // What just happened ("Read complete"): it comes and goes here, on
         // the left, where nothing after it moves.
         StatusLabel {
+            id: passing
             objectName: "statusPassing"
-            visible: bar.session.ready || bar.said.length > 0
-            text: bar.said.length > 0 ? bar.said : bar.provider.statusText
+            readonly property bool shown: bar.session.ready || bar.said.length > 0 || bar.lasting.length > 0
+            visible: shown
+            text: bar.said.length > 0 ? bar.said : bar.lasting.length > 0 ? bar.lasting : bar.provider.statusText
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
-        Item { Layout.fillWidth: true; visible: !bar.session.ready && bar.said.length === 0 }
+        Item { Layout.fillWidth: true; visible: !passing.shown }
         // While a transfer runs: what and how far, with a line along its
         // foot; a click shows Transfers. A failure does not stay here - it
         // becomes a Problem.

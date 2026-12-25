@@ -4,6 +4,7 @@
 // one with every reading of a zoomed view merged in, a state's changes, a run
 // followed as it is written, and the project's saved Trend - this version's
 // and the old one's. MIT.
+#include "FullListsFixture.hpp"
 #include "MultiHistoryFixture.hpp"
 #include "project/ProjectState.hpp"
 #include "recording/ProjectTraces.hpp"
@@ -315,6 +316,82 @@ int main(int argc, char** argv)
         CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 300 V"));
         traces.closeDatabase();
         CHECK(!traces.hasDatabase() && traces.runs().isEmpty() && traces.watchTraces().plotted().isEmpty());
+    }
+
+    // Full Watchlists: every run and session is offered, and its values are read when it is chosen.
+    {
+        using Wide = checks::FullListsFixture;
+        Wide wide;
+        CHECK(wide.create(project));
+        ProjectTraces traces(&project, &reader);
+        QElapsedTimer clock;
+        clock.start();
+        CHECK(traces.open(wide.database) && settled(traces));
+        const auto opened = clock.elapsed();
+        CHECK(traces.runs().size() == 4 && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 3);
+        std::printf("full lists: %d runs and sessions offered, the newest open after %lld ms\n", int(traces.runs().size()),
+                    static_cast<long long>(opened));
+        const int newest = indexOf(traces, wide.newest, 1), later = indexOf(traces, wide.middle, 2),
+                  earlier = indexOf(traces, wide.middle, 1), oldest = indexOf(traces, wide.oldest, 1);
+        CHECK(newest == 0 && later == 1 && earlier == 2 && oldest == 3 && traces.runIndex() == newest);
+        if (oldest == 3) {
+            CHECK(traces.values().size() == Wide::values && !traces.catalogLimited());
+            const auto first = Wide::path(0), last = Wide::path(Wide::values - 1);
+            const auto readings = [&](const QString& path) {
+                std::vector<double> out;
+                if (const auto* kept = ring(traces, path))
+                    for (const auto& reading : *kept)
+                        if (!std::isnan(reading.value))
+                            out.push_back(reading.value);
+                return out;
+            };
+            CHECK(traces.add(first).isEmpty() && traces.add(last).isEmpty() && settled(traces));
+            CHECK(readings(first) == (std::vector<double>{301, 302}) && readings(last) == readings(first));
+            // The same run before its list changed, and after: what is plotted stays where the run has it.
+            CHECK(traces.selectRun(later) && traces.runIndex() == later && traces.loading() && settled(traces));
+            CHECK(traces.values().size() == Wide::values - 1 && traces.watchTraces().plotted() == QStringList{first} &&
+                  readings(first) == (std::vector<double>{203, 204, 205}));
+            CHECK(traces.selectRun(earlier) && settled(traces) && traces.values().size() == Wide::values &&
+                  readings(first) == (std::vector<double>{201, 202}));
+            // Chosen, and another before its values came: the last one is shown.
+            traces.closeDatabase();
+            CHECK(traces.open(wide.database) && settled(traces));
+            CHECK(traces.selectRun(earlier) && traces.selectRun(later) && traces.selectRun(oldest) && !traces.add(first).isEmpty() &&
+                  settled(traces) && traces.runIndex() == oldest && traces.values().size() == 3);
+            CHECK(traces.add(QStringLiteral("load/Old")).isEmpty() && traces.add(first).isEmpty() && settled(traces) &&
+                  readings(first) == (std::vector<double>{101, 102}));
+            const auto saved = traces.capture();
+            // A value of another run beside it: that run's values are read when they are asked for.
+            CHECK(traces.valuesOf(later).isEmpty() && waitFor([&] { return !traces.valuesOf(later).isEmpty(); }) &&
+                  traces.valuesOf(later).size() == Wide::values - 1);
+            CHECK(traces.addFromRun(later, first).isEmpty() && settled(traces));
+            const auto beside = traces.watchTraces().plotted().last();
+            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{203, 204, 205}));
+            // It stays however many other runs are looked at.
+            for (const int run : {earlier, newest, later, oldest})
+                CHECK(traces.selectRun(run) && settled(traces));
+            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{203, 204, 205}));
+            // Read again, as while a run is written: the run shown keeps its values.
+            traces.refresh();
+            CHECK(settled(traces) && traces.runIndex() == oldest && traces.values().size() == 3 && traces.runs().size() == 4 &&
+                  readings(first) == (std::vector<double>{101, 102}));
+            // Every run on one axis: each run's part of the value, the oldest too.
+            CHECK(traces.selectRun(newest) && settled(traces) && traces.selectAllRuns() && settled(traces));
+            CHECK(waitFor([&] { return readings(first).size() == 9; }) &&
+                  readings(first) == (std::vector<double>{101, 102, 201, 202, 203, 204, 205, 301, 302}));
+            // Values only older runs have may be missing from the list: it says so.
+            CHECK(traces.catalogLimited() && traces.values().size() >= Wide::values);
+            const auto across = traces.capture();
+            traces.refresh();
+            CHECK(settled(traces) && traces.allRuns() && readings(first).size() == 9);
+            // Both are found again: the run that is not among the newest, and every run.
+            ProjectTraces again(&project, &reader);
+            CHECK(again.restore(saved) && settled(again) && again.runIndex() == oldest &&
+                  again.watchTraces().plotted() == (QStringList{QStringLiteral("load/Old"), first}));
+            CHECK(again.restore(across) && settled(again) && again.allRuns() && again.watchTraces().plotted().contains(first) &&
+                  waitFor([&] { return ring(again, first) && ring(again, first)->size() >= 9; }));
+        }
+        traces.closeDatabase();
     }
 
     // The saved Trend: this version's round trip, and the old ones read.
