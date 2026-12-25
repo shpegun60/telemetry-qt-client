@@ -301,7 +301,7 @@ ApplicationWindow {
         onWriteRequested: deviceWriter.ask(window.frontViewer)
         onRenameRequested: renameDevice.open()
         onExportModbusRequested: modbusExport.exportTo("")
-        onCloseOthersRequested: window.closeOtherViewerTabs(viewerTabs.currentIndex)
+        onCloseOthersRequested: window.closeOtherViewerTabs(viewerDock.tabs.currentIndex)
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: workspaceViews.panels
         advancedPanels: workspaceViews.advancedPanels
@@ -400,7 +400,7 @@ ApplicationWindow {
         onWriteStarted: window.showPanelByName("transfers")
         viewerFor: function(localFile) {
             const row = openFiles.rowOf(localFile)
-            return row >= 0 ? viewerPages.itemAt(row) : null
+            return row >= 0 ? viewerDock.pages.itemAt(row) : null
         }
     }
 
@@ -431,185 +431,7 @@ ApplicationWindow {
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
         TransfersDock { id: transfersDock; host: window }
-        // The opened files, one tab each: made on the first Open, beside the
-        // Watchlist, where a table has room.
-        KDDW.DockWidget {
-            id: viewerDock
-            uniqueName: "telemetry.viewer"
-            title: workspaceViews.titleFor("viewer")
-            Rectangle {
-                property var kddockwidgets_min_size: Qt.size(360, 240)
-                anchors.fill: parent
-                color: Theme.surfaceWindow
-                ColumnLayout {
-                    anchors.fill: parent
-                    spacing: 0
-                    visible: openFiles.count > 0
-                    TabBar {
-                        id: viewerTabs
-                        objectName: "viewerTabs"
-                        Layout.fillWidth: true
-                        // Scrolled tabs stay inside the Viewer, never over its neighbours.
-                        clip: true
-                        Repeater {
-                            id: viewerTabRepeater
-                            model: openFiles
-                            TabButton {
-                                id: viewerTab
-                                documentTab: true
-                                required property int index
-                                required property string name
-                                required property string devicePath
-                                required property bool loading
-                                required property var content
-                                // The device's own name, never replaced; two of the
-                                // same name carry their folder (OpenFiles). A dot
-                                // after it while it has edits not saved.
-                                readonly property bool unsaved: !!content && content.modified
-                                // An arrow up while the copy is written to the device.
-                                readonly property bool writing: fileTransfers.activeCount >= 0 && !!content
-                                                                && fileTransfers.uploading(content.localFile)
-                                // The device's version opened after a conflict, told apart from the copy.
-                                readonly property var version: !!content ? window.deviceVersions[content.localFile] : undefined
-                                readonly property string shownName: version ? version.name : name
-                                text: writing ? qsTr("%1 ↑").arg(shownName) : unsaved ? qsTr("%1 ●").arg(shownName) : shownName
-                                Accessible.name: writing ? qsTr("%1, being written to the device").arg(shownName)
-                                               : unsaved ? qsTr("%1, not saved").arg(shownName) : shownName
-                                width: implicitWidth
-                                // Two open files of one name: each says its folder, muted.
-                                // The device's own file says "device"; a copy here, the
-                                // nearest folder where its path and the other's part.
-                                readonly property string wholePath: devicePath.length > 0 ? devicePath
-                                    : (content ? String(content.localFile).replace(/\\/g, "/") : "")
-                                suffix: {
-                                    void openFiles.count
-                                    let other = null
-                                    for (let i = 0; i < viewerTabRepeater.count; ++i) {
-                                        const tab = viewerTabRepeater.itemAt(i)
-                                        if (tab && tab !== viewerTab && tab.shownName === viewerTab.shownName)
-                                            other = tab
-                                    }
-                                    if (!other)
-                                        return ""
-                                    if (devicePath.length > 0 && other.devicePath.length === 0)
-                                        return qsTr("device")
-                                    const mine = wholePath.split("/").filter(function(part) { return part.length > 0 })
-                                    const theirs = String(other.wholePath).split("/").filter(function(part) { return part.length > 0 })
-                                    for (let k = 2; k <= mine.length; ++k) {
-                                        const folder = mine[mine.length - k]
-                                        if (theirs.length < k || theirs[theirs.length - k] !== folder)
-                                            return folder
-                                    }
-                                    return devicePath.length > 0 ? qsTr("device") : qsTr("project")
-                                }
-                                // Room for the tab's × at its end.
-                                rightPadding: closeTab.width + 8
-                                ToolTip.visible: hovered && devicePath.length > 0 && !closeTab.hovered
-                                ToolTip.text: version ? version.tip : devicePath
-                                Accessible.description: devicePath
-                                // Every tab closes with its ×, as tabs everywhere do;
-                                // it shows on the current tab and under the pointer.
-                                ToolButton {
-                                    id: closeTab
-                                    objectName: "viewerTabClose"
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: Type.tight
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    implicitWidth: Math.round(Type.controlHeight * 0.75)
-                                    implicitHeight: Math.round(Type.controlHeight * 0.75)
-                                    flat: true
-                                    focusPolicy: Qt.NoFocus
-                                    opacity: viewerTab.checked || viewerTab.hovered || hovered ? 1 : 0
-                                    text: qsTr("×")
-                                    Accessible.name: qsTr("Close %1").arg(viewerTab.name)
-                                    onClicked: window.closeViewerTab(viewerTab.index)
-                                }
-                                TapHandler {
-                                    acceptedButtons: Qt.RightButton
-                                    onTapped: function(point) {
-                                        viewerTabs.currentIndex = viewerTab.index
-                                        tabMenu.row = viewerTab.index
-                                        tabMenu.popup(viewerTab, point.position.x, point.position.y)
-                                    }
-                                }
-                                // The same menu from the keyboard: the Menu key or Shift+F10.
-                                Keys.onPressed: function(event) {
-                                    if (event.key === Qt.Key_Menu
-                                            || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                                        tabMenu.row = viewerTab.index
-                                        tabMenu.popup(viewerTab, 0, viewerTab.height)
-                                        event.accepted = true
-                                    }
-                                }
-                                // While the file is read: a line along the tab's edge.
-                                Rectangle {
-                                    visible: viewerTab.loading
-                                    anchors.left: parent.left
-                                    anchors.right: parent.right
-                                    anchors.bottom: parent.bottom
-                                    height: 2
-                                    color: Theme.info
-                                }
-                                TapHandler {
-                                    acceptedButtons: Qt.MiddleButton
-                                    onTapped: window.closeViewerTab(viewerTab.index)
-                                }
-                            }
-                        }
-                    }
-                    StackLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        currentIndex: viewerTabs.currentIndex
-                        Repeater {
-                            id: viewerPages
-                            model: openFiles
-                            // Its `content` comes from the OpenFiles row of the same name.
-                            FileViewer {
-                                required property int index
-                                // Editing's actions are on the window's toolbar, the
-                                // file's in its tab's menu (a right click, or the Menu key).
-                                editToolsShown: false
-                                menuButtonShown: false
-                                // Its device is the one connected: a copy of another
-                                // device's file is not read again from this one.
-                                deviceConnected: deviceFiles.available && window.ofConnectedDevice(content.localFile)
-                                reloadable: deviceConnected && content.devicePath.length > 0
-                                readOnlyNote: window.readOnlyNote(content)
-                                // Its rows lead to the endpoints, greyed with why while its device is away.
-                                endpointsShown: !connection.filesOnly
-                                onEndpointRequested: function(path, place) { window.showEndpoint(path, place) }
-                                onReloadRequested: window.reopenDeviceFile(content.devicePath)
-                                onCancelRequested: window.closeViewerTab(index)
-                                onOpenExternallyRequested: function(localFile) {
-                                    Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
-                                }
-                                onShowInFolderRequested: function(localFile) { window.showInFolder(localFile) }
-                                onCloseRequested: window.closeViewerTab(index)
-                                // Open with ▸ Another program: once read, handed over.
-                                onReadyChanged: if (ready && window.takeExternal(content.localFile))
-                                    Qt.openUrlExternally(fileTransfers.urlOfLocalFile(content.localFile))
-                                // While the copy is written to the device its steps wait (UR-1).
-                                Binding {
-                                    target: content
-                                    property: "writing"
-                                    value: fileTransfers.activeCount >= 0 && fileTransfers.uploading(content.localFile)
-                                }
-                            }
-                        }
-                    }
-                }
-                Label {
-                    visible: openFiles.count === 0
-                    anchors.centerIn: parent
-                    width: parent.width - 32
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    color: Theme.textSecondary
-                    text: qsTr("Open a device file to see it here.")
-                }
-            }
-        }
+        ViewerDock { id: viewerDock; host: window; writer: deviceWriter; unsavedDialog: unsavedChanges }
         // Measure: one Explorer stack, a central Plot/Trend/Viewer, Details on
         // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
@@ -1202,8 +1024,8 @@ ApplicationWindow {
     function captureProjectState() {
         const state = Object.assign({}, project.state)
         const viewModes = ({})
-        for (let i = 0; i < viewerPages.count; ++i) {
-            const view = viewerPages.itemAt(i)
+        for (let i = 0; i < viewerDock.pages.count; ++i) {
+            const view = viewerDock.pages.itemAt(i)
             if (!view || !view.content) continue
             const relative = project.relativePath(view.content.localFile)
             if (relative.length > 0)
@@ -1414,7 +1236,7 @@ ApplicationWindow {
         const documents = saved && typeof saved.length === "number" ? Array.from(saved) : []
         for (const document of documents) {
             const row = document.viewMode ? openFiles.rowOf(project.filePath(document.path)) : -1
-            const view = row >= 0 ? viewerPages.itemAt(row) : null
+            const view = row >= 0 ? viewerDock.pages.itemAt(row) : null
             if (view)
                 view.mode = document.viewMode
         }
@@ -1923,7 +1745,7 @@ ApplicationWindow {
         const local = fileTransfers.localPathFor(deviceFolder(), file.path)
         // Read again over a tab with edits not saved: asked first.
         const open = openFiles.rowOf(local)
-        const viewer = open >= 0 ? viewerPages.itemAt(open) : null
+        const viewer = open >= 0 ? viewerDock.pages.itemAt(open) : null
         if (viewer && viewer.content.modified) {
             const name = file.path.substring(file.path.lastIndexOf("/") + 1)
             unsavedChanges.ask([name], function() { return viewer.content.save() },
@@ -1950,7 +1772,7 @@ ApplicationWindow {
         const row = openFiles.rowOf(local)
         showViewerTab(row)
         if (view === "table" || view === "text" || view === "hex") {
-            const viewer = viewerPages.itemAt(row)
+            const viewer = viewerDock.pages.itemAt(row)
             if (viewer)
                 viewer.mode = view
         }
@@ -1997,91 +1819,12 @@ ApplicationWindow {
         delete externalPending[localFile]
         return true
     }
-    function showViewerTab(row) {
-        viewerTabs.currentIndex = row
-        showDock(viewerDock)
-        // The keyboard goes where the file is.
-        Qt.callLater(function() {
-            const viewer = viewerPages.itemAt(row)
-            if (viewer)
-                viewer.focusContent()
-        })
-    }
-    // Closes tabs; those with edits not saved are asked about first, all in
-    // one question, and the rest close only once it is answered.
-    function closeViewerTabs(rows) {
-        // Kept by their local copies, never by the content objects: a tab may
-        // go while the question is open.
-        const files = rows.filter(function(row) { return row >= 0 && row < openFiles.count })
-                          .map(function(row) { return viewerPages.itemAt(row) })
-                          .filter(function(viewer) { return !!viewer })
-                          .map(function(viewer) { return viewer.content.localFile })
-        const contentOf = function(localFile) {
-            const viewer = viewerPages.itemAt(openFiles.rowOf(localFile))
-            return viewer ? viewer.content : null
-        }
-        const edited = files.filter(function(localFile) {
-            const content = contentOf(localFile)
-            return !!content && content.modified
-        })
-        const names = edited.map(function(localFile) {
-            const content = contentOf(localFile)
-            const path = content.devicePath.length > 0 ? content.devicePath : content.localFile
-            return path.substring(path.lastIndexOf("/") + 1)
-        })
-        unsavedChanges.ask(names, function() {
-            // Only what is still edited: a second Save after a failure writes nothing twice.
-            for (const localFile of edited) {
-                const content = contentOf(localFile)
-                if (!content || !content.modified)
-                    continue
-                const problem = content.save()
-                if (problem.length > 0)
-                    return problem
-            }
-            return ""
-        }, function() {
-            for (const localFile of edited) {
-                const content = contentOf(localFile)
-                if (content)
-                    content.discard()
-            }
-        }, function() {
-            // Rows move as tabs close: each file is found again by its copy.
-            for (const localFile of files) {
-                const row = openFiles.rowOf(localFile)
-                if (row < 0)
-                    continue
-                fileTransfers.cancelFor(localFile)
-                // Handing it to another program goes with its tab: a later Open is one here.
-                window.takeExternal(localFile)
-                openFiles.close(row)
-            }
-        })
-    }
-    function closeViewerTab(row) {
-        closeViewerTabs([row])
-    }
-    // The tab menu's closes: every other tab, those to the right, all.
-    function closeOtherViewerTabs(row) {
-        const rows = []
-        for (let i = 0; i < openFiles.count; ++i)
-            if (i !== row)
-                rows.push(i)
-        closeViewerTabs(rows)
-    }
-    function closeViewerTabsRightOf(row) {
-        const rows = []
-        for (let i = row + 1; i < openFiles.count; ++i)
-            rows.push(i)
-        closeViewerTabs(rows)
-    }
-    function closeAllViewerTabs() {
-        const rows = []
-        for (let i = 0; i < openFiles.count; ++i)
-            rows.push(i)
-        closeViewerTabs(rows)
-    }
+    // The Viewer's tabs, for an Open, the menus, the keys and the checks: the dock does it.
+    function showViewerTab(row) { viewerDock.showViewerTab(row) }
+    function closeViewerTab(row) { viewerDock.closeViewerTab(row) }
+    function closeOtherViewerTabs(row) { viewerDock.closeOtherViewerTabs(row) }
+    function closeViewerTabsRightOf(row) { viewerDock.closeViewerTabsRightOf(row) }
+    function closeAllViewerTabs() { viewerDock.closeAllViewerTabs() }
     // Quitting with edits not saved asks first.
     property bool quitting: false
     property bool closingAfterImport: false
@@ -2390,10 +2133,7 @@ ApplicationWindow {
             }
         }
     }
-    function currentViewer() {
-        // count read here so a binding calling this follows the pages too.
-        return openFiles.count > 0 && viewerPages.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
-    }
+    function currentViewer() { return viewerDock.currentViewer() }
     // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
@@ -2412,7 +2152,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+W"
         enabled: viewerDock.isOpen && openFiles.count > 0
-        onActivated: window.closeViewerTab(viewerTabs.currentIndex)
+        onActivated: window.closeViewerTab(viewerDock.tabs.currentIndex)
     }
     Shortcut {
         sequence: "Ctrl+Shift+W"
@@ -2446,109 +2186,6 @@ ApplicationWindow {
         sequence: "Alt+Shift+R"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
         onActivated: window.showInFolder(window.currentViewer().content.localFile)
-    }
-    // A Viewer tab's menu: the closes first, as in an editor, then the file.
-    Menu {
-        id: tabMenu
-        objectName: "viewerTabMenu"
-        property int row: -1
-        // Opened from a tab, the menu takes that tab as its parent; it goes
-        // back to its own as it hides, so a tab closed from it leaves it no
-        // parent that is gone (that crashed the next opening).
-        property Item homeParent: null
-        Component.onCompleted: homeParent = parent
-        onAboutToHide: parent = homeParent
-        readonly property var viewer: row >= 0 && row < openFiles.count ? viewerPages.itemAt(row) : null
-        MenuItem {
-            objectName: "viewerTabMenuClose"
-            text: qsTr("&Close\tCtrl+W")
-            onTriggered: window.closeViewerTab(tabMenu.row)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuCloseOthers"
-            text: qsTr("Close &others") + (openFiles.count > 1 ? "" : qsTr(" (only one tab)"))
-            enabled: openFiles.count > 1
-            onTriggered: window.closeOtherViewerTabs(tabMenu.row)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuCloseRight"
-            text: qsTr("Close tabs to the righ&t") + (tabMenu.row < openFiles.count - 1 ? "" : qsTr(" (none to the right)"))
-            enabled: tabMenu.row < openFiles.count - 1
-            onTriggered: window.closeViewerTabsRightOf(tabMenu.row)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuCloseAll"
-            text: qsTr("Close &all\tCtrl+Shift+W")
-            onTriggered: window.closeAllViewerTabs()
-        }
-        MenuSeparator {}
-        MenuItem {
-            objectName: "viewerTabMenuReload"
-            // A device's file only: a file of the project alone has no device to read.
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
-            enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !window.uploading(tabMenu.viewer)
-            onTriggered: tabMenu.viewer.askReload()
-        }
-        MenuSeparator {}
-        // The edits' actions, while there are edits.
-        MenuItem {
-            objectName: "viewerTabMenuWrite"
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.devicePath.length > 0
-            height: visible ? implicitHeight : 0
-            text: qsTr("&Write to the device…")
-            enabled: !!tabMenu.viewer && !window.uploading(tabMenu.viewer)
-                     && deviceWriter.blocked(tabMenu.viewer).length === 0
-            onTriggered: deviceWriter.ask(tabMenu.viewer)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuRestore"
-            visible: !!tabMenu.viewer && tabMenu.viewer.restorable
-            height: visible ? implicitHeight : 0
-            enabled: !window.uploading(tabMenu.viewer)
-            text: qsTr("Restore the &device's version…")
-            onTriggered: tabMenu.viewer.askRestore()
-        }
-        MenuItem {
-            objectName: "viewerTabMenuDiscard"
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
-            height: visible ? implicitHeight : 0
-            enabled: !window.uploading(tabMenu.viewer)
-            text: qsTr("&Discard the changes…")
-            onTriggered: tabMenu.viewer.askDiscard()
-        }
-        MenuItem {
-            objectName: "viewerTabMenuSaveAs"
-            // What the tab shows, edits not saved included.
-            text: qsTr("Save a cop&y as…\tCtrl+Shift+S")
-            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
-            onTriggered: tabMenu.viewer.saveCopy()
-        }
-        MenuItem {
-            objectName: "viewerTabMenuCopyPath"
-            text: qsTr("Copy &path\tAlt+Shift+C")
-            enabled: !!tabMenu.viewer
-            onTriggered: Clipboard.setText(tabMenu.viewer.shownPath)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuCopyLocalPath"
-            text: qsTr("Copy &local path")
-            enabled: !!tabMenu.viewer
-            onTriggered: Clipboard.setText(tabMenu.viewer.content.localFile)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuShow"
-            text: qsTr("Show in &folder\tAlt+Shift+R")
-            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
-            onTriggered: window.showInFolder(tabMenu.viewer.content.localFile)
-        }
-        MenuItem {
-            objectName: "viewerTabMenuExternal"
-            text: qsTr("Open in another pro&gram")
-            enabled: !!tabMenu.viewer && tabMenu.viewer.ready
-            onTriggered: Qt.openUrlExternally(fileTransfers.urlOfLocalFile(tabMenu.viewer.content.localFile))
-        }
     }
     // File › Open file…: any file, read in the Viewer with no connection
     // needed - first in the device folder, where downloads are.
@@ -2588,12 +2225,12 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Tab"
         enabled: viewerDock.isOpen && openFiles.count > 1
-        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + 1) % openFiles.count
+        onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + 1) % openFiles.count
     }
     Shortcut {
         sequence: "Ctrl+Shift+Tab"
         enabled: viewerDock.isOpen && openFiles.count > 1
-        onActivated: viewerTabs.currentIndex = (viewerTabs.currentIndex + openFiles.count - 1) % openFiles.count
+        onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + openFiles.count - 1) % openFiles.count
     }
     // The connection may have ended while the place was chosen.
     function downloadRefused(what) {

@@ -367,7 +367,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                "two copies, each other than the device's file, which is other than their record", capture.label + settings.label))
         return finish();
     const auto start = [&](const Copy& copy) {
-        evaluate(root, QStringLiteral("deviceWriter.start(viewerPages.itemAt(openFiles.rowOf('%1')))").arg(copy.local));
+        evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.pages.itemAt(openFiles.rowOf('%1')))").arg(copy.local));
         return transfers.uploading(copy.local);
     };
     const Questions asks(root);

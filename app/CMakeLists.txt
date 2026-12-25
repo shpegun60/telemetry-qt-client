@@ -68,6 +68,7 @@ set(client_module_qml
     files/ProjectExplorer.qml
     files/ReplaceCopyDialog.qml
     files/TransfersDock.qml
+    files/ViewerDock.qml
     files/WriteToDevice.qml
     recording/ClearRecordings.qml
     recording/CloseWhileSaving.qml

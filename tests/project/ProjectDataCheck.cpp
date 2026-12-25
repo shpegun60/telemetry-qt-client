@@ -509,7 +509,7 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     REQUIRE(makes("Views"), "a project for documents");
     const auto document = [&](const char* name) { return app.project().filePath(QStringLiteral("files/") + QString::fromLatin1(name)); };
     const auto view = [&](const char* name) {
-        return expression(root, QStringLiteral("viewerPages.itemAt(openFiles.rowOf('%1'))").arg(document(name))).value<QObject*>();
+        return expression(root, QStringLiteral("viewerDock.pages.itemAt(openFiles.rowOf('%1'))").arg(document(name))).value<QObject*>();
     };
     const auto loaded = [&](const char* name) {
         return await([&] { auto* content = app.openFiles().contentFor(document(name)); return content && content->loaded(); });
@@ -780,7 +780,7 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     };
     const auto starts = [&](const QString& devicePath) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
-        expression(root, QStringLiteral("deviceWriter.start(viewerPages.itemAt(openFiles.rowOf('%1')))").arg(copy));
+        expression(root, QStringLiteral("deviceWriter.start(viewerDock.pages.itemAt(openFiles.rowOf('%1')))").arg(copy));
         return transfers.uploading(copy);
     };
     const auto writes = [&](const QString& devicePath, bool changedOnDevice) { return prepares(devicePath, changedOnDevice) && starts(devicePath); };
