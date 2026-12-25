@@ -64,7 +64,7 @@ public:
     Q_INVOKABLE void measure();
     // The drive location is on: {volume ("D:"), free bytes}; free -1 when unknown.
     // Asks the disk; from any thread.
-    Q_INVOKABLE static QVariantMap space(const QString& location);
+    static QVariantMap space(const QString& location);
     // Copies the open project to file (<new folder>/<name>.tproj, the folder
     // not there yet), its .tproj holding state.
     Q_INVOKABLE bool start(const QString& file, const QVariantMap& state, bool leaveRecordingsOut);

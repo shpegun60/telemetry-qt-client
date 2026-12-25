@@ -12,6 +12,9 @@ Dialog {
     id: dialog
     objectName: "newProjectDialog"
     required property QtObject project
+    // Where the name and the location lead, and what stands in the way (ProjectPlan).
+    // The disk answers later, so a word typed is never held up by a slow one.
+    required property QtObject planner
     // Local paths and their URLs (fileTransfers): Browse… speaks URLs.
     required property QtObject paths
     // Save as: the copy's sizes and the drive's free space (ProjectCopy).
@@ -24,19 +27,22 @@ Dialog {
     signal openRequested(string path)
     // A name typed, or Create pressed: only then is an empty name a problem.
     property bool touched: false
-    // Bumped to ask again: the folders may have changed since the last answer.
-    property int revision: 0
-    readonly property var planned: {
-        const asked = dialog.revision
-        return dialog.project.plan(nameField.text, locationField.text, dialog.saving || folderBox.checked, dialog.saving)
+    // Create was pressed, or Enter, before the disk had answered for these words: it goes on
+    // once it has.
+    property bool creating: false
+    readonly property var planned: planner.answer
+    // The disk's answer takes longer than a moment, as a share that is out of reach does.
+    readonly property bool slow: planner.waiting && patience.over
+    readonly property var asked: [nameField.text, locationField.text, saving || folderBox.checked, saving]
+    onAskedChanged: {
+        creating = false
+        patience.begin(planner.restMs)
+        planner.ask(nameField.text, locationField.text, saving || folderBox.checked, saving)
     }
     // Save as: what the copy takes, -1 until measured, and the drive's room.
     readonly property real needed: !saving || !copier || copier.projectBytes < 0 ? -1
         : copier.projectBytes - (recordingsBox.checked ? Math.max(0, copier.recordingBytes) : 0)
-    readonly property var room: {
-        const asked = dialog.revision
-        return saving && copier ? copier.space(locationField.text) : ({ free: -1, volume: "" })
-    }
+    readonly property var room: ({ free: planned.free === undefined ? -1 : planned.free, volume: planned.volume || "" })
     readonly property string spaceProblem: saving && needed >= 0 && room.free >= 0 && room.free < needed
         ? qsTr("%1 has %2 free; the copy needs %3. Leave recordings out, or choose another drive.")
               .arg(room.volume).arg(copier.sizeText(room.free)).arg(copier.sizeText(needed))
@@ -60,7 +66,7 @@ Dialog {
         locationField.text = nativePath(location)
         folderBox.checked = true
         touched = false
-        ++revision
+        askAgain()
         open()
     }
     // Save as: the copy's name proposed, its folder always new, the project
@@ -71,14 +77,26 @@ Dialog {
         locationField.text = nativePath(location)
         recordingsBox.checked = false
         touched = true
-        ++revision
+        askAgain()
         if (copier)
             copier.measure()
         open()
     }
+    // The folders may have changed since the last answer.
+    function askAgain() {
+        patience.begin(0)
+        planner.askNow()
+    }
     function create() {
         touched = true
-        ++revision
+        creating = true
+        askAgain()
+        goOn()
+    }
+    function goOn() {
+        if (!creating || planner.waiting)
+            return
+        creating = false
         if (!canCreate)
             return
         if (saving)
@@ -92,6 +110,22 @@ Dialog {
     onOpened: {
         nameField.forceActiveFocus(Qt.TabFocusReason)
         nameField.selectAll()
+    }
+    onClosed: creating = false
+    Connections {
+        target: dialog.planner
+        function onChanged() { dialog.goOn() }
+    }
+    Timer {
+        id: patience
+        property bool over: false
+        // A moment after the disk is asked, which is once the typing has rested.
+        function begin(rest) {
+            over = false
+            interval = rest + 400
+            restart()
+        }
+        onTriggered: over = true
     }
 
     ColumnLayout {
@@ -153,7 +187,8 @@ Dialog {
             Layout.fillWidth: true
             Layout.topMargin: Type.spacing
             visible: dialog.canCreate
-            text: dialog.saving
+            text: dialog.slow ? qsTr("Checking the location…")
+                  : dialog.saving
                   ? qsTr("Copies %1 to %2 and opens the copy. %3 stays as it is.")
                         .arg(dialog.copier.sizeText(Math.max(0, dialog.needed))).arg(dialog.file).arg(dialog.project.name)
                   : qsTr("Creates %1").arg(dialog.file)
@@ -212,7 +247,7 @@ Dialog {
         title: qsTr("Choose a location")
         onAccepted: {
             locationField.text = dialog.nativePath(dialog.paths.localFileOf(selectedFolder))
-            ++dialog.revision
+            dialog.askAgain()
         }
     }
 }

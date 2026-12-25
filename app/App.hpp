@@ -23,6 +23,7 @@
 #include "files/ProjectFilesModel.hpp"
 #include "project/ProjectImport.hpp"
 #include "project/ProjectCopy.hpp"
+#include "project/ProjectPlan.hpp"
 #include "project/ProjectPresentation.hpp"
 #include "project/RecentProjects.hpp"
 #include "device/EndpointSelection.hpp"
@@ -270,6 +271,7 @@ public:
     ProjectFilesModel& projectFiles() { return projectFiles_; }
     ProjectImport& projectImport() { return projectImport_; }
     ProjectCopy& projectCopy() { return projectCopy_; }
+    ProjectPlan& projectPlan() { return projectPlan_; }
     ProjectPresentation& projectPresentation() { return *projectPresentation_; }
     QQmlEngine& engine() { return engine_; }
     telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
@@ -296,6 +298,7 @@ private:
     ProjectFilesModel projectFiles_;
     ProjectImport projectImport_{&project_};
     ProjectCopy projectCopy_{&project_};
+    ProjectPlan projectPlan_;
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     ConnectionCloser connectionCloser_{&connection_};

@@ -91,6 +91,17 @@ target_include_directories(telemetry-project-copy-checks PRIVATE ../app)
 target_compile_features(telemetry-project-copy-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-project-copy-checks PRIVATE TelemetryUX::qml_recording TelemetryUX::qt_connection Qt6::Core Qt6::Concurrent Qt6::Sql)
 add_test(NAME project-copy COMMAND telemetry-project-copy-checks)
+# Where a new project would go: the disk asked once the typing rests, off the thread.
+qt_add_executable(telemetry-project-plan-checks project/ProjectPlanCheck.cpp
+    ../app/AskApart.hpp
+    ../app/project/ProjectPlan.cpp ../app/project/ProjectPlan.hpp
+    ../app/project/ProjectCopy.cpp ../app/project/ProjectCopy.hpp
+    ../app/project/ProjectState.cpp ../app/project/ProjectState.hpp
+    ../app/project/ProjectMigration.cpp ../app/project/ProjectMigration.hpp)
+target_include_directories(telemetry-project-plan-checks PRIVATE ../app)
+target_compile_features(telemetry-project-plan-checks PRIVATE cxx_std_20)
+target_link_libraries(telemetry-project-plan-checks PRIVATE TelemetryUX::recording Qt6::Core Qt6::Concurrent)
+add_test(NAME project-plan COMMAND telemetry-project-plan-checks)
 # One list of recent projects for every window, a drive that does not answer.
 qt_add_executable(telemetry-recent-projects-checks project/RecentProjectsCheck.cpp
     ../app/AskApart.hpp

@@ -404,7 +404,7 @@ QVariantMap ProjectState::olderProject(const QString& path) const
             {QStringLiteral("fileName"), migration::convertedFileName(target.folder)}};
 }
 
-QVariantMap ProjectState::plan(const QString& name, const QString& location, bool newFolder, bool unused) const
+QVariantMap ProjectState::namedPlan(const QString& name, const QString& location, bool newFolder)
 {
     const auto trimmed = name.trimmed();
     if (const auto problem = nameProblem(trimmed); !problem.isEmpty())
@@ -415,7 +415,16 @@ QVariantMap ProjectState::plan(const QString& name, const QString& location, boo
     const auto base = QDir::cleanPath(place);
     const auto folder = newFolder ? QDir(base).filePath(trimmed) : base;
     const auto file = QDir(folder).filePath(trimmed + QLatin1Char('.') + QLatin1String(suffix));
-    QVariantMap result{{QStringLiteral("file"), native(file)}, {QStringLiteral("folder"), native(folder)}};
+    return {{QStringLiteral("file"), native(file)}, {QStringLiteral("folder"), native(folder)}};
+}
+
+QVariantMap ProjectState::plan(const QString& name, const QString& location, bool newFolder, bool unused)
+{
+    auto result = namedPlan(name, location, newFolder);
+    if (result.contains(QStringLiteral("problem")))
+        return result;
+    const auto base = QDir::cleanPath(QDir::fromNativeSeparators(location.trimmed()));
+    const auto folder = newFolder ? QDir(base).filePath(name.trimmed()) : base;
     const auto refuse = [&](const QString& problem, const QString& openable = {}) {
         result.insert(QStringLiteral("problem"), problem);
         if (!openable.isEmpty())

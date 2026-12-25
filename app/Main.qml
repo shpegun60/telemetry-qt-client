@@ -1482,6 +1482,7 @@ ApplicationWindow {
         project: window.activeProject
         paths: window.transfersModel
         copier: projectCopy
+        planner: projectPlan
         onCreateRequested: function(file) {
             newProjectDialog.close()
             window.activateProject(file, true)

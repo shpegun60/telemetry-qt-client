@@ -81,9 +81,12 @@ public:
     // system's form and, when it cannot be made there, {problem}; {openable}
     // is a project in the way, which the user may open instead. newFolder:
     // the project gets a folder of its own, named after it; unused: that
-    // folder must not be there yet (Save as).
-    Q_INVOKABLE QVariantMap plan(const QString& name, const QString& location, bool newFolder,
-                                 bool unused = false) const;
+    // folder must not be there yet (Save as). Asks the disk, which may take
+    // long in a network folder; from any thread (ProjectPlan).
+    static QVariantMap plan(const QString& name, const QString& location, bool newFolder, bool unused = false);
+    // The part of it that asks no disk: a name no file can have, a location
+    // that is no path, else {file, folder}.
+    static QVariantMap namedPlan(const QString& name, const QString& location, bool newFolder);
     // An older project at path that open() would convert: {name, fileName},
     // its name and the .tproj it gets; empty for anything else.
     Q_INVOKABLE QVariantMap olderProject(const QString& path) const;

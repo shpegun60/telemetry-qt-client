@@ -34,6 +34,7 @@ set(client_app_sources
     project/ProjectImport.cpp project/ProjectImport.hpp
     project/ProjectCopy.cpp project/ProjectCopy.hpp
     project/ProjectPresentation.cpp project/ProjectPresentation.hpp
+    project/ProjectPlan.cpp project/ProjectPlan.hpp
     project/RecentProjects.cpp project/RecentProjects.hpp
     files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
     recording/Recording.hpp
