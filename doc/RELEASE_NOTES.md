@@ -27,7 +27,8 @@ take too. They do all they did, with the mouse, the menus and the keys, and this
 - **In Problems *Go to* and the fix stand on the row**, always, and the time beside them. The fix was seen only under the
   pointer. *Go to* of a problem that has no place of its own opens its line in the Log; it showed the Log and left you to
   look for it.
-- **A failed transfer that is tried again and then cancelled** leaves Problems. It stayed there as an error.
+- **A failed transfer that is tried again and then cancelled** leaves Problems. It stayed there as an error. Not one that was
+  writing: Problems says that the device's file may be part old, part new, until it is written whole.
 - ***Retry* after another connection** says in Problems that the transfer is not tried again and what to do. Nothing one
   could see happened.
 - **"Refused" is what the device did not do.** A Command that ran and failed is *failed on the device*, and one that may

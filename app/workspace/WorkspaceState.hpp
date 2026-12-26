@@ -18,6 +18,8 @@ class WorkspaceState final : public QObject {
     Q_PROPERTY(bool ready READ ready NOTIFY stateChanged)
     Q_PROPERTY(bool restored READ restored NOTIFY stateChanged)
     Q_PROPERTY(QString error READ error NOTIFY stateChanged)
+    // In orderTabs(): a panel that closes and opens then only changes its place.
+    Q_PROPERTY(bool ordering READ ordering CONSTANT)
 public:
     // projectStorage: the settings file is a project's own ui.ini, so the
     // perspective is kept under one plain key, whether the project is given
@@ -28,6 +30,7 @@ public:
     bool ready() const { return ready_; }
     bool restored() const { return restored_; }
     QString error() const { return error_; }
+    bool ordering() const { return ordering_; }
     static bool knownKey(const QString& key);
     QString savedPath(const QString& key) const;
     QString defaultPath(const QString& key) const;
@@ -77,6 +80,7 @@ private:
     QString preferredKey() const;
 
     QStringList tabOrder_;
+    mutable bool ordering_ = false;
     QString saved_, defaults_, settings_, settingsKey_;
     // A project's perspective as stored before 14 November 2026, under the
     // layout file's hash: read while the plain key is absent.

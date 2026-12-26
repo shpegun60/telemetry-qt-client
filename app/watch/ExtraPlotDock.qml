@@ -26,9 +26,9 @@ KDDW.DockWidget {
         value: device.plot.traces ? device.plot.traces.history : null
         when: !!extra.plotTraces
     }
-    onIsFocusedChanged: if (isFocused && plotTraces) host.lastPlotTraces = plotTraces
+    onIsFocusedChanged: if (isFocused && plotTraces && !workspaceState.ordering) host.lastPlotTraces = plotTraces
     // Closed while it took Ctrl+P: the Plot takes it again.
-    onIsOpenChanged: if (!isOpen && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.plot.traces
+    onIsOpenChanged: if (!isOpen && !workspaceState.ordering && host.lastPlotTraces === plotTraces) host.lastPlotTraces = device.plot.traces
     Rectangle {
         property var kddockwidgets_min_size: Qt.size(320, 220)
         anchors.fill: parent

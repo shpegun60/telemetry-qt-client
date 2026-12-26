@@ -4,6 +4,7 @@
 #include <kddockwidgets/core/DockRegistry.h>
 #include <kddockwidgets/core/DockWidget.h>
 #include <kddockwidgets/core/Group.h>
+#include <QtCore/QScopedValueRollback>
 #include <QtCore/QPointer>
 
 #include <QtCore/QCryptographicHash>
@@ -246,6 +247,8 @@ void WorkspaceState::setTabOrder(const QStringList& names)
 
 void WorkspaceState::orderTabs() const
 {
+    if (ordering_) return;
+    const QScopedValueRollback<bool> ordering(ordering_, true);
     for (auto* group : KDDockWidgets::DockRegistry::self()->groups()) {
         // Those of them that are here, as they should stand and as they do.
         QList<KDDockWidgets::Core::DockWidget*> wanted, tabs;

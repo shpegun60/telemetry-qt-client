@@ -579,6 +579,17 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
                 group->insertWidget(one, group->dockWidgetCount());
             }
         }
+        // The Plot the row menus and Ctrl+P go to stays that, though its tab is moved.
+        root->setProperty("lastPlotTraces", QVariant::fromValue(secondTraces));
+        call(root, "showPanelByName", QStringLiteral("arrays"));
+        expect(stand({2, 3, 4, 5}) && root->property("lastPlotTraces").value<QObject*>() == secondTraces, "putting the tabs in order leaves Ctrl+P with its Plot");
+        for (auto* group : KDDockWidgets::DockRegistry::self()->groups())
+            if (group->containsDockWidget(KDDockWidgets::Core::DockWidget::byName(plot)))
+                for (int number : {4, 3, 2}) {
+                    auto* one = KDDockWidgets::Core::DockWidget::byName(plot + QStringLiteral(".%1").arg(number));
+                    one->close();
+                    group->insertWidget(one, group->dockWidgetCount());
+                }
         const auto before = tabs();
         expect(before.indexOf(plot + QStringLiteral(".2")) > before.indexOf(plot + QStringLiteral(".5")) &&
                    app.workspaceState().switchTo(QStringLiteral("files")) && app.workspaceState().switchTo(QStringLiteral("measure")) && stand({2, 3, 4, 5}),
@@ -918,8 +929,14 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("New event"));
     wait(30);
     if (list) {
+        // The menus above were windows of their own, closed by the check: nobody gives the window its keys back, as
+        // Windows does after a person's click, and a shortcut asks for the window that has them.
+        window.requestActivate();
+        const bool active = QTest::qWaitForWindowActive(&window);
         list->forceActiveFocus();
         QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier);
+        if (!filter || !filter->hasFocus())
+            std::printf("  the window is %sactive, the keys are with %s\n", active ? "" : "not ", window.activeFocusItem() ? qPrintable(window.activeFocusItem()->objectName()) : "nobody");
     }
     expect(filter && filter->hasFocus(), "Ctrl+F from Log chooses its filter as the keyboard focus target");
     if (filter) {

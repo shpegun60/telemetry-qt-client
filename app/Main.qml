@@ -563,8 +563,12 @@ ApplicationWindow {
         else eventLog.add(text, source)
     }
     // Whose log it is, on the first line of a saved one and in the name it is
-    // offered: the device that was connected last.
-    onDeviceTitleChanged: if (deviceTitle.length > 0) eventLog.lines.device = deviceTitle
+    // offered: the device that was connected last. By its name once it has said it, and
+    // never by what is only chosen or was tried in vain.
+    readonly property bool deviceThere: connection.ready || connection.filesOnly
+    readonly property string deviceSaidName: connection.deviceName
+    onDeviceThereChanged: if (deviceThere) eventLog.lines.device = deviceTitle
+    onDeviceSaidNameChanged: if (deviceSaidName.length > 0) eventLog.lines.device = deviceSaidName
     Connections {
         target: device
         function onOperationOutcome(outcome) { window.noteCall(outcome) }
@@ -790,7 +794,10 @@ ApplicationWindow {
         return row >= 0 && fileTransfers.stateAt(row) === 4 ? row : -1
     }
     // Transfers' adapter: a failed transfer is an error until it is done
-    // again well, is given up, or its row is cleared.
+    // again well, is given up, or its row is cleared. One that stopped in the middle
+    // of a write stays: the device's file may be part old, part new until it is
+    // written whole, whoever gives up.
+    property var mixedTransfers: []
     Connections {
         target: fileTransfers
         function onFinished(row, state, result) {
@@ -799,12 +806,17 @@ ApplicationWindow {
                 return
             window.copiesChanged(fileTransfers.localFileAt(row))
             const key = "transfer:" + id
-            if (state === 4)
+            // DeviceFileTransfers.Outcome.Partial.
+            const mixed = fileTransfers.outcomeAt(row) === 8
+            const wasMixed = window.mixedTransfers.indexOf(key) >= 0
+            if (mixed !== wasMixed && (mixed || state !== 3))
+                window.mixedTransfers = mixed ? window.mixedTransfers.concat([key]) : window.mixedTransfers.filter(each => each !== key)
+            if (state === 4 || (state === 3 && mixed && window.problemsModel.has(key)))
                 window.problemsModel.raise(key, 2, qsTr("Transfers"),
                                qsTr("%1: %2").arg(window.fileNameOf(row)).arg(result))
             else if (state === 2 || state === 6)
                 window.problemsModel.resolve(key)
-            else if (state === 3)
+            else if (state === 3 && !wasMixed)
                 window.problemsModel.resolveWith(key, qsTr("%1: tried again and cancelled").arg(window.fileNameOf(row)))
         }
         function onDataChanged() { ++window.transferRevision }
@@ -815,6 +827,8 @@ ApplicationWindow {
             for (const key of keys)
                 if (fileTransfers.rowOfId(key.substring(9)) < 0)
                     window.problemsModel.resolve(key)
+            if (window.mixedTransfers.length > 0)
+                window.mixedTransfers = window.mixedTransfers.filter(key => fileTransfers.rowOfId(key.substring(9)) >= 0)
             if (window.leftTransfers.length > 0)
                 window.leftTransfers = window.leftTransfers.filter(key => fileTransfers.rowOfId(key.substring(9)) >= 0)
         }

@@ -542,7 +542,9 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     for (int each = 1; each <= 60; ++each)
         log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("Event %1").arg(each));
     settle();
-    IS("26", role(rows().value(0), "line") == QStringLiteral("Event 60"), QStringLiteral("at the top the newest is in view"));
+    const auto top = [&] { return role(rows().value(0), "line"); };
+    (void)await([&] { return top() == QStringLiteral("Event 60"); });
+    IS("26", top() == QStringLiteral("Event 60"), QStringLiteral("at the top the newest is in view: \"%1\"").arg(top()));
     const auto middle = view->mapToScene(QPointF(view->width() / 2, view->height() / 2));
     for (int turn = 0; turn < 4; ++turn) {
         QWheelEvent wheel(middle, window.mapToGlobal(middle), {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -859,6 +861,57 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     transfers.clearFinished();
     settle();
     IS("42", problems.count() == 0, QStringLiteral("cleared, its problem goes"));
+    // An upload stopped in the middle: the device's file is mixed until it is written whole, whoever gives up.
+    const auto capture = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/data/capture.bin")));
+    const auto copy = QDir(folder).filePath(QStringLiteral("mixed/capture.bin"));
+    QDir().mkpath(QFileInfo(copy).path());
+    {
+        QFile bytes(copy);
+        IS("F2", bytes.open(QIODevice::WriteOnly) && bytes.write(QByteArray(capture.value(QStringLiteral("size")).toInt(), 'x')) > 0, QStringLiteral("a file of the same size"));
+    }
+    const int row = transfers.upload(QStringLiteral("/data/capture.bin"), capture.value(QStringLiteral("fileIndex")).toInt(), copy, QFileInfo(copy).path());
+    (void)await([&] { return transfers.activeCount() == 0; });
+    settle();
+    const auto mixedKey = QStringLiteral("transfer:") + transfers.idAt(row);
+    IS("42", transfers.stateAt(row) == 4 && problems.has(mixedKey), QStringLiteral("an upload over a file nobody has a record of is refused, and a problem"));
+    const auto stopped = [&](bool written) {
+        bool asked = false;
+        const auto stop = QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &transfers, [&] {
+            const auto at = transfers.index(row, 0);
+            using Role = ux::DeviceFileTransfers::Role;
+            const bool writing = transfers.data(at, Role::StepRole).toInt() == int(ux::DeviceFileTransfers::Step::Write) && transfers.data(at, Role::ReceivedRole).toULongLong() > 0;
+            if (!asked && transfers.data(at, Role::ActiveRole).toBool() && writing == written) {
+                asked = true;
+                transfers.cancel(row);
+            }
+        });
+        const bool again = transfers.retry(row, true);
+        (void)await([&] { return transfers.activeCount() == 0; });
+        QObject::disconnect(stop);
+        settle();
+        return again && transfers.stateAt(row) == 3;
+    };
+    const auto says = [&] { return problemRows().join(QStringLiteral(" / ")); };
+    IS("F2", stopped(true) && transfers.outcomeAt(row) == int(ux::DeviceFileTransfers::Outcome::Partial) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
+       QStringLiteral("cancelled in the middle of writing, Problems says what the device has now: \"%1\"").arg(says()));
+    IS("F2", stopped(false) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
+       QStringLiteral("tried again and cancelled before it wrote, it still says so: outcome %1").arg(transfers.outcomeAt(row)));
+    IS("F2", transfers.retry(row, true) && await([&] { return transfers.activeCount() == 0; }) && await([&] { return !problems.has(mixedKey); }),
+       QStringLiteral("written whole, it is gone: state %1").arg(transfers.stateAt(row)));
+    transfers.clearFinished();
+    settle();
+    // 32: whose log it is, after the connection ended and after another was tried in vain.
+    const auto owner = log.device();
+    connection.disconnect();
+    (void)await([&] { return !connection.ready() && !connection.connecting(); });
+    settle();
+    IS("32", !owner.isEmpty() && log.device() == owner, QStringLiteral("disconnected, it is still the log of \"%1\": \"%2\"").arg(owner, log.device()));
+    run(QStringLiteral("connectionController.select('tcp', { host: '127.0.0.1', port: 1 }); connectionController.connectSelected()"));
+    (void)await([&] { return !connection.ready() && !connection.connecting(); });
+    settle();
+    IS("32", window.title().contains(QStringLiteral("127.0.0.1")) || !run(QStringLiteral("deviceTitle")).toString().contains(owner), QStringLiteral("another device is tried in vain: \"%1\"").arg(run(QStringLiteral("deviceTitle")).toString()));
+    IS("32", log.device() == owner, QStringLiteral("and it is the log of \"%1\" all the same: \"%2\"").arg(owner, log.device()));
+    IS("32", connects() && log.device() == owner, QStringLiteral("connected again: \"%1\"").arg(log.device()));
 
     // ---- what is kept ----
     log.clear();
