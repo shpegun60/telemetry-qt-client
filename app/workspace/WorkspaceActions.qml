@@ -48,6 +48,7 @@ QtObject {
     signal closeProjectRequested()
     signal projectSettingsRequested()
     signal clearRecordingsRequested()
+    signal ownProgramRequested()
 
     // Words of the user's in the text of a menu: an & in them is a letter
     // there, not the mark of a key.
@@ -79,6 +80,7 @@ QtObject {
         { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
           reason: closeProjectAction.enabled ? "" : !commands.project.active ? qsTr("No project is open.")
                   : qsTr("Stop polling and wait for file transfers to finish.") },
+        { key: "ownProgram", category: qsTr("Device"), action: ownProgramAction, reason: "" },
         { key: "problems", category: qsTr("Workspace"), action: problemsAction, reason: "" },
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
@@ -196,6 +198,12 @@ QtObject {
         text: qsTr("Clear record&ings…")
         enabled: commands.project.active && !!commands.recordings && !commands.recordings.clearing
         onTriggered: commands.clearRecordingsRequested()
+    }
+    // A Qt program for this device, made outside the client: it needs neither a device nor a project.
+    readonly property Action ownProgramAction: Action {
+        objectName: "commandOwnProgram"
+        text: qsTr("Your &own Qt program…")
+        onTriggered: commands.ownProgramRequested()
     }
     readonly property Action readWatchAction: Action {
         objectName: "commandReadWatch"

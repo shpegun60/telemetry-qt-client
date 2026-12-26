@@ -94,7 +94,20 @@ set(client_module_qml
     watch/PollingChip.qml
     watch/WatchDock.qml
     diagnostics/LogDock.qml
-    diagnostics/ProblemsDock.qml)
+    diagnostics/ProblemsDock.qml
+    program/ByHand.js
+    program/CodeLines.qml
+    program/HandSheet.qml
+    program/MissingThings.qml
+    program/NewProgram.qml
+    program/OwnProgramList.qml
+    program/OwnProgramRow.qml
+    program/OwnProgramWindow.qml
+    program/ProblemBlock.qml
+    program/ProgramCreated.qml
+    program/ProgramFields.qml
+    program/Words.js
+    program/WorksWith.qml)
 
 # The program's own controls, a module of its own (DS-2c): TelemetryControls.
 # The style, TelemetryDark, is the library's (TelemetryUX::style, DS-4).
@@ -105,8 +118,8 @@ qt_add_library(telemetry_qt_client_lib STATIC ${client_app_sources})
 # every file, and its types reach each other through the module, so no file
 # imports a directory. A file's place under app/ is its place under
 # :/qt/qml/TelemetryClient.
-# Format.js is imported by its path where it is used, not as a type.
-set_source_files_properties(connection/Format.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+# These are imported by their path where they are used, not as types.
+set_source_files_properties(connection/Format.js program/ByHand.js program/Words.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 qt_add_qml_module(telemetry_qt_client_lib
     URI TelemetryClient
     VERSION 1.0

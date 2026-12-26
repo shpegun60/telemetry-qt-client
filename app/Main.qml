@@ -164,6 +164,7 @@ ApplicationWindow {
         onCloseProjectRequested: window.closeProject(false)
         onProjectSettingsRequested: projectSettings.open()
         onClearRecordingsRequested: clearRecordings.ask()
+        onOwnProgramRequested: window.showOwnProgram("")
         onPerspectiveRequested: function(key) { window.switchPerspective(key) }
         onOpenFileRequested: window.chooseFileToOpen()
         onFindRequested: window.findEndpoint()
@@ -540,6 +541,32 @@ ApplicationWindow {
         methodWindow.item.raise()
         methodWindow.item.requestActivate()
         return true
+    }
+
+    // "Your own Qt program", made when first opened. With a file: the descriptor.bin it was asked
+    // from, which counts while no device is connected.
+    Loader {
+        id: ownProgram
+        active: false
+        sourceComponent: OwnProgramWindow {
+            source: programSource
+            maker: programMaker
+            needs: programNeeds
+            programs: ownPrograms
+            controller: connectionController
+            curveColors: plotDock.curveColors
+        }
+    }
+    function showOwnProgram(localFile) {
+        ownProgram.active = true
+        ownProgram.item.show("new", localFile ? fileTransfers.urlOfLocalFile(localFile) : "")
+    }
+    // How the connected device is reached: a program made for it begins there.
+    Binding {
+        target: programSource
+        property: "link"
+        value: connectionController.linkEstablished && connectionController.activeMethod
+               ? Object.assign({}, connectionController.activeSettings, { method: connectionController.activeMethod.id }) : ({})
     }
 
     function togglePolling() {
@@ -1385,6 +1412,7 @@ ApplicationWindow {
             window.copyProject(file, leaveRecordingsOut)
         }
         onOpenRequested: function(path) { window.openProject(path) }
+        onOwnProgramRequested: window.showOwnProgram("")
         onRejected: window.forgetAfterProject()
     }
     FileDialog {

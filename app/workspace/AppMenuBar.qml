@@ -386,6 +386,8 @@ MenuBar {
             onTriggered: bar.exportModbusRequested()
         }
         MenuSeparator {}
+        MenuItem { objectName: "menuOwnProgram"; action: bar.commands.ownProgramAction }
+        MenuSeparator {}
         // Where the devices' files are kept on this computer: the connected
         // device's folder, or all of them while not connected.
         MenuItem {

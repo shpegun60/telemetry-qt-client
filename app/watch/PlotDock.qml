@@ -11,6 +11,7 @@ import com.kdab.dockwidgets 2.0 as KDDW
 KDDW.DockWidget {
     id: dock
     required property var host
+    readonly property alias curveColors: livePlot.curveColors
     uniqueName: "telemetry.plot"
     title: dock.host.views.titleFor("plot")
     onIsFocusedChanged: if (isFocused && device.plot.traces && !workspaceState.ordering) dock.host.lastPlotTraces = device.plot.traces
@@ -19,6 +20,7 @@ KDDW.DockWidget {
         anchors.fill: parent
         color: Theme.surfaceWindow
         TracePlot {
+            id: livePlot
             objectName: "livePlot"
             anchors.fill: parent
             reducedMotion: dock.host.reducedMotion

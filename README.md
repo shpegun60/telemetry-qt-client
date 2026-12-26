@@ -237,6 +237,11 @@ device.
     files: a log, a settings table, a 1 MiB capture and a note. Its id is derived
     from this computer; its name can be changed in **Device → Emulated device
     settings…** and reaches the client on the next connection.
+- **A Qt program of your own:** **Device → Your own Qt program…** makes a small Qt project for the
+  connected device, with the Fields of the Watchlist and a plot in its window, and shows later what a
+  new firmware changed for the programs you have. It needs Python 3.10, Qt 6.12 and the Telemetry libraries
+  on this computer and says which of them is missing. The programs are yours and know nothing of
+  this client; everything can be done by hand too. See [the window](doc/OWN_PROGRAM_WINDOW.md).
 - **Status bar:** the connection, the Watchlist's last result, running transfers
   and the current error/warning counts. Click progress to open **Transfers**, or
   the counts to open **Problems**. **Log** keeps event history, with filtering,
@@ -260,6 +265,7 @@ One CMake project, in subdirectories:
 | `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
 | `app/watch/` | The Watchlist, the Plots, the Arrays tab, the polling chip, the range warning |
 | `app/diagnostics/` | the docks of Log and Problems; the panels and the status bar's counts are the library's |
+| `app/program/` | "Your own Qt program": its window, the words of its states, and the models that ask the script, look for what is needed and keep the list of programs |
 | `app/TelemetryControls/` | The program's own controls, the QML module of that name |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, the same device without a window in a process of its own, for a client you write and for the checks |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device. The C++ checks and QML fixtures lie in directories by the same topics |
@@ -398,6 +404,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
 | Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
+| "Your own Qt program": every state with its words and its buttons, the keys, and no word cut at three widths; `--pictures <dir>` keeps a picture of each | `telemetry-own-program-window-checks -platform offscreen` |
 | Dependency initialization, version pins and preservation of staged/unstaged library edits | `python tests/check_dependencies.py --output-dir <new dir outside the source checkout>` |
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |
 | The project's tree in Qt Creator, read from CMake with the checks off and on: no folders the disk does not have, no source outside a target; the slow load profile only with the checks | `python tests/check_project_tree.py --build <build dir>` |

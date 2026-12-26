@@ -87,9 +87,11 @@ int main(int argc, char** argv)
     options.connectAtStart = arguments.isSet(connectOption);
     options.layoutFile = arguments.value(layoutOption);
     options.project = positional.isEmpty() ? arguments.value(projectOption) : positional.first();
-    // Recent projects: the one setting kept outside a project, paths and times only.
-    options.recentProjectsFile = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) +
-                                 QStringLiteral("/recent-projects.ini");
+    // Kept outside a project: the recent ones, paths and times only, and the Qt programs made
+    // here, with the choices made last.
+    const auto kept = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
+    options.recentProjectsFile = kept + QStringLiteral("/recent-projects.ini");
+    options.ownProgramsFile = kept + QStringLiteral("/own-programs.json");
     telemetry_client::App app(options);
     if (!app.load()) {
         for (const auto& error : app.errors())

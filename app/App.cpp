@@ -222,7 +222,10 @@ App::App(const Options& options)
     : options_(options), recent_(options.recentProjectsFile), noProjectLayout_(options.layoutFile),
       noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
       zoom_(options.settingsFile), protocolTerms_(options.settingsFile), columns_(options.settingsFile),
-      methods_(makeConnectionMethods(connection_))
+      methods_(makeConnectionMethods(connection_)), programMemory_(options.ownProgramsFile),
+      programNeeds_(&programMemory_, nullptr, options.programComputer ? *options.programComputer : ProgramComputer::thisOne()),
+      programMaker_(&programSource_, &programNeeds_, &programMemory_, nullptr, options.programScript),
+      ownPrograms_(&programSource_, &programNeeds_, &programMemory_, nullptr, options.programScript)
 {
     // Every item starts at the saved zoom; the window binds the rest.
     zoom_.apply();
@@ -245,6 +248,9 @@ App::App(const Options& options)
     const auto nameDevice = [this] { device_->setDeviceName(connection_.deviceName()); };
     QObject::connect(&connection_, &telemetry::integration::qt::ConnectionSession::identityChanged, device_, nameDevice);
     nameDevice();
+    programSource_.follow(&connection_);
+    programMaker_.follow(device_);
+    QObject::connect(&programMaker_, &ProgramMaker::created, &ownPrograms_, &OwnPrograms::addCreated);
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
     recordedTraces_ = std::make_unique<ProjectTraces>(&project_, &historyReader_);
@@ -371,6 +377,10 @@ App::App(const Options& options)
         columns_.setStorage(settings);
         (void)workspace_->setStorage(layout, settings, project_.active());
     });
+    context->setContextProperty(QStringLiteral("programSource"), &programSource_);
+    context->setContextProperty(QStringLiteral("programNeeds"), &programNeeds_);
+    context->setContextProperty(QStringLiteral("programMaker"), &programMaker_);
+    context->setContextProperty(QStringLiteral("ownPrograms"), &ownPrograms_);
     context->setContextProperty(QStringLiteral("connectionHistory"), &history_);
     context->setContextProperty(QStringLiteral("uiZoom"), &zoom_);
     context->setContextProperty(QStringLiteral("protocolTermsSetting"), &protocolTerms_);

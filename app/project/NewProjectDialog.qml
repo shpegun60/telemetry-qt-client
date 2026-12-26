@@ -25,6 +25,8 @@ Dialog {
     signal createRequested(string file)
     signal copyRequested(string file, bool leaveRecordingsOut)
     signal openRequested(string path)
+    // Whoever meant a program of their own took the wrong door.
+    signal ownProgramRequested()
     // A name typed, or Create pressed: only then is an empty name a problem.
     property bool touched: false
     // Create was pressed, or Enter, before the disk had answered for these words: it goes on
@@ -131,6 +133,25 @@ Dialog {
     ColumnLayout {
         width: parent.width
         spacing: Type.spacing
+        Label {
+            visible: !dialog.saving
+            text: qsTr("For recordings, files and the Watchlist.")
+            color: Theme.textSecondary
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
+        LinkButton {
+            objectName: "newProjectOwnProgram"
+            visible: !dialog.saving
+            text: qsTr("A Qt program of your own instead…")
+            tint: Theme.textSecondary
+            Layout.leftMargin: -Type.tight
+            Layout.bottomMargin: Type.spacing
+            onClicked: {
+                dialog.reject()
+                dialog.ownProgramRequested()
+            }
+        }
         Label { text: qsTr("Name"); color: Theme.textSecondary }
         TextField {
             id: nameField

@@ -19,6 +19,7 @@ FocusScope {
     signal recentProjectRequested(string path)
     signal localFileRequested(string localFile)
     signal showInFolderRequested(string localPath)
+    signal programRequested(string localFile)
     property int modelRevision: 0
     property var contextIndex: null
     property string contextPath: ""
@@ -291,6 +292,14 @@ FocusScope {
                     panel.localFileRequested(path)
                 }
             }
+        }
+        MenuItem {
+            objectName: "projectFileMenuProgram"
+            // What a device says of itself: a program of one's own is made from it.
+            visible: !panel.contextDirectory && panel.checkedContextPath().endsWith("/descriptor.bin")
+            height: visible ? implicitHeight : 0
+            text: qsTr("Your own &Qt program…")
+            onTriggered: panel.programRequested(panel.checkedContextPath())
         }
         MenuItem {
             objectName: "projectFileMenuCopyPath"

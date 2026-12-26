@@ -17,6 +17,7 @@
 | [WINDOW_DESIGN.md](WINDOW_DESIGN.md) | The program's window: header, menus, docks, the Watch table and Trend, first run |
 | [WINDOW_LAYOUT.md](WINDOW_LAYOUT.md) | The accepted layout A, design measurements, host workspace/palette boundaries and the editor-area work still to implement |
 | [DEVICE_TREE_AND_DETAILS.md](DEVICE_TREE_AND_DETAILS.md) | Device tree and Details: the agreed window plan |
+| [OWN_PROGRAM_WINDOW.md](OWN_PROGRAM_WINDOW.md) | "Your own Qt program": what the window writes and never does, who does what, the keys, what was decided |
 | [WATCHLIST_DESIGN.md](WATCHLIST_DESIGN.md) | The Watchlist as Live Expressions: the designer's spec and the decisions taken with it |
 | [TREND_AND_PLOT.md](TREND_AND_PLOT.md) | Trend and the live Plot: time, ranges and data, with the owner's choices |
 | [RECORDING_STORAGE.md](RECORDING_STORAGE.md) | The recording store a project uses: ownership, storage, values and the reader |

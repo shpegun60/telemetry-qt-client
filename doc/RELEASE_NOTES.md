@@ -1,5 +1,23 @@
 # Release notes
 
+## 1.5.0 (not released yet)
+
+On SDK 1.4.0 and UX 1.8.0.
+
+- **A Qt program of your own for your device, from the client.** *Device > Your own Qt program…* makes it: with a device connected and Fields in
+  the Watchlist, Enter is enough. A table says beforehand what each Field becomes, a number, a slider over the device's own range, a list,
+  a check box, and which ones get a curve. What comes out is a small project of Qt Creator, all yours; nothing of it knows this client.
+- **What it needs is one list**: Python, Qt and the Telemetry libraries, each with where it is or what to do.
+- **After a new firmware the tab *Your programs* shows what changed for each of them**: what is gone, another unit, another range, and where the
+  build will say it. *Update* replaces one file, `device\descriptor.bin`, and can be undone. A program works with any firmware or with only one, and
+  that can be changed later, both ways.
+- **Programs made by hand or taken from git** can be added to the list, and *Create it* writes the one file that git leaves out.
+- **Everything can be done without the window**: *The same by hand* has the commands, with your paths and your choices in them, and *Give it to
+  others…* and *Into a Qt program you have already…* are steps to follow. The window never runs git or a build, never sets a variable of the computer, and never
+  disconnects by itself.
+- *New project…* says what it is for, and leads on whoever meant a program.
+- A button in the accent's colour shows when it has the keys, and a check box that cannot be ticked looks so.
+
 ## 1.4.0 (not released yet)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.7.0; what changed for a host is in the UX's MIGRATION.md.

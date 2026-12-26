@@ -28,6 +28,12 @@
 #include "project/ProjectPlan.hpp"
 #include "project/ProjectPresentation.hpp"
 #include "project/RecentProjects.hpp"
+#include "program/OwnPrograms.hpp"
+#include "program/ProgramMaker.hpp"
+#include "program/ProgramMemory.hpp"
+#include "program/ProgramNeeds.hpp"
+#include "program/ProgramScripts.hpp"
+#include "program/ProgramSource.hpp"
 #include "device/EndpointSelection.hpp"
 #include "recording/WatchRecording.hpp"
 #include "recording/ProjectTraces.hpp"
@@ -39,6 +45,7 @@
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuick/QQuickWindow>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace telemetry_client {
@@ -74,6 +81,11 @@ struct Options {
     // The recent projects' INI file (QStandardPaths' AppConfigLocation in the
     // program, a temporary one in the checks); empty keeps them in memory.
     QString recentProjectsFile;
+    // What "Your own Qt program" keeps, beside it; empty keeps it in memory.
+    QString ownProgramsFile;
+    // A check stands in for this computer and for the script that makes a program.
+    std::optional<ProgramComputer> programComputer;
+    ProgramScripts::Ask programScript;
 };
 
 // Owns everything the window shows. Members are declared so that the QML engine
@@ -107,6 +119,10 @@ public:
     HistoryReader& historyReader() { return historyReader_; }
     ProjectRecordings& projectRecordings() { return *projectRecordings_; }
     ConnectionHistory& history() { return history_; }
+    ProgramSource& programSource() { return programSource_; }
+    ProgramNeeds& programNeeds() { return programNeeds_; }
+    ProgramMaker& programMaker() { return programMaker_; }
+    OwnPrograms& ownPrograms() { return ownPrograms_; }
     Zoom& zoom() { return zoom_; }
     WorkspaceState& workspaceState() { return *workspace_; }
     ProjectState& project() { return project_; }
@@ -178,6 +194,12 @@ private:
     ColumnSettings columns_;
     // The ways of reaching a device; they refer to the connection above.
     std::vector<std::unique_ptr<ConnectionMethod>> methods_;
+    // "Your own Qt program": they look, ask and read only while its window is open.
+    ProgramMemory programMemory_;
+    ProgramSource programSource_;
+    ProgramNeeds programNeeds_;
+    ProgramMaker programMaker_;
+    OwnPrograms ownPrograms_;
     unsigned warnings_ = 0;
     QStringList errors_;
     std::unique_ptr<QObject> closeFilter_;

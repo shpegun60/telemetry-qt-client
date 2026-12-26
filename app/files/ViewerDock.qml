@@ -164,6 +164,7 @@ KDDW.DockWidget {
                         // Its rows lead to the endpoints, greyed with why while its device is away.
                         endpointsShown: !connection.filesOnly
                         onEndpointRequested: function(path, place) { dock.host.showEndpoint(path, place) }
+                        onProgramRequested: function(localFile) { dock.host.showOwnProgram(localFile) }
                         onReloadRequested: dock.host.reopenDeviceFile(content.devicePath)
                         onCancelRequested: dock.closeViewerTab(index)
                         onOpenExternallyRequested: function(localFile) {
@@ -326,6 +327,14 @@ KDDW.DockWidget {
             text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !dock.host.uploading(tabMenu.viewer)
             onTriggered: tabMenu.viewer.askReload()
+        }
+        MenuItem {
+            objectName: "viewerTabMenuProgram"
+            // The view's own button is there only where it has room.
+            visible: !!tabMenu.viewer && tabMenu.viewer.ready && !!tabMenu.viewer.content.decoded && tabMenu.viewer.content.codecName === "Descriptor" // untranslated: a codec's name
+            height: visible ? implicitHeight : 0
+            text: qsTr("Your own &Qt program…")
+            onTriggered: dock.host.showOwnProgram(tabMenu.viewer.content.localFile)
         }
         MenuSeparator {}
         // The edits' actions, while there are edits.

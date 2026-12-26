@@ -283,11 +283,22 @@ if(TELEMETRY_CLIENT_SERIAL)
     endif()
 endif()
 
+# "Your own Qt program" over stand-ins of its models: its words, its keys and
+# its widths, without a device, a script or a disk.
+set(own_program_fixture program/WindowFixture.qml)
+qt_add_executable(telemetry-own-program-window-checks program/WindowCheck.cpp program/StandInRows.hpp)
+qt_add_resources(telemetry-own-program-window-checks own-program-fixture PREFIX "/" BASE program FILES ${own_program_fixture})
+target_compile_definitions(telemetry-own-program-window-checks PRIVATE
+    OWN_PROGRAM_PAGE="${telemetryux_SOURCE_DIR}/doc/YourDeviceIn15Minutes.md")
+target_link_libraries(telemetry-own-program-window-checks PRIVATE telemetry_qt_client_lib Qt6::Test)
+qt_import_qml_plugins(telemetry-own-program-window-checks)
+add_test(NAME own-program-window COMMAND telemetry-own-program-window-checks -platform offscreen)
+
 # Qt Creator shows the files as they lie on the disk: every target of this
 # directory by its own sources. Sources of ../app belong to app/ and the
 # generated ones to the build.
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
-    ${history_content_fixture} ${history_multi_fixture} ${details_ui_fixture} ${write_to_device_fixture})
+    ${history_content_fixture} ${history_multi_fixture} ${details_ui_fixture} ${write_to_device_fixture} ${own_program_fixture})
 get_property(client_check_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(target IN LISTS client_check_targets)
     get_target_property(sources ${target} SOURCES)

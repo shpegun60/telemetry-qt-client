@@ -27,6 +27,8 @@ Rectangle {
     signal openRequested(var file)
     signal openWithRequested(var file, string view)
     signal showInFolderRequested(string localPath)
+    // A program of one's own from the device's descriptor.bin; empty for the connected device's own.
+    signal programRequested(string localFile)
     color: Theme.surfaceWindow
 
     function fileName(path) {
@@ -137,6 +139,7 @@ Rectangle {
                 onRecentProjectRequested: function(path) { explorer.recentProjectRequested(path) }
                 onLocalFileRequested: function(localFile) { explorer.localFileRequested(localFile) }
                 onShowInFolderRequested: function(localPath) { explorer.showInFolderRequested(localPath) }
+                onProgramRequested: function(localFile) { explorer.programRequested(localFile) }
             }
         }
         ExplorerSection {
@@ -198,6 +201,7 @@ Rectangle {
                 onDownloadRequested: function(selection) { explorer.downloadRequested(selection) }
                 onOpenRequested: function(file) { explorer.openRequested(file) }
                 onOpenWithRequested: function(file, view) { explorer.openWithRequested(file, view) }
+                onProgramRequested: explorer.programRequested("")
                 onShowInFolderRequested: function(localPath) { explorer.showInFolderRequested(localPath) }
             }
         }
