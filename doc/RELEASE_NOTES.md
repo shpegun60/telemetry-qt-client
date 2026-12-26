@@ -13,7 +13,7 @@
   replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
 - A file downloaded over one that is open in the Viewer is shown there as it is now.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
-  the one of the project's files, until the program was started again.
+  the one of the project's files.
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they
   are opened again; on a slow line that takes time from the values in sight, and nothing told of it. *View > Advanced* says *Plot 2 (closed,
   still reads 3 values)*. Open it and take the curves off with ×, or let *New Plot* empty it.
