@@ -14,10 +14,12 @@ Rectangle {
     // ProgramMaker.
     required property QtObject maker
     property var curveColors: []
-    // What stands in the table instead of rows.
+    // What stands in the table instead of rows; with `closed` there are none, whatever the script says.
     property string empty: ""
+    property bool closed: false
+    onClosedChanged: look()
     signal pageRequested(string place)
-    readonly property bool picking: maker.fields.count > maker.mostPlaced
+    readonly property bool picking: !closed && maker.fields.count > maker.mostPlaced
     readonly property bool on: maker.takeWatchlist
     readonly property int shownRows: 16
     readonly property real firstColumn: Type.groupSpacing + (picking ? Type.checkSize + Type.padding : 0)
@@ -36,7 +38,7 @@ Rectangle {
     function look() {
         const words = filter.text.trim().toLocaleLowerCase().split(/\s+/).filter(word => word.length > 0)
         const found = []
-        for (let at = 0; at < maker.fields.count; ++at) {
+        for (let at = 0; !closed && at < maker.fields.count; ++at) {
             const path = String(maker.fields.get(at).path).toLocaleLowerCase()
             if (words.every(word => path.indexOf(word) >= 0))
                 found.push(at)
@@ -83,7 +85,7 @@ Rectangle {
                 readonly property bool arrow: mark.kind === "list"
                 anchors.horizontalCenterOffset: arrow ? 5 : 0
                 text: arrow ? "▾" : "✓"
-                font.pixelSize: 9
+                font.pointSize: Type.caption * 0.65
             }
         }
     }

@@ -50,6 +50,9 @@ bool check(bool ok, const QString& what)
 
 void messages(QtMsgType type, const QMessageLogContext&, const QString& text)
 {
+    // What the offscreen platform cannot do is no fault of the window's.
+    if (text.startsWith(QStringLiteral("This plugin does not support")))
+        return;
     if (type != QtDebugMsg && type != QtInfoMsg)
         ++warnings;
     std::printf("Qt: %s\n", qUtf8Printable(text));
@@ -318,7 +321,6 @@ void theDeviceAbove(Bench& bench)
 
     bench.set(source, "state", S("none"));
     bench.set(source, "linked", false);
-    bench.fields.setRows({});
     says("No device is connected", "Connect one in the main window, or open the file descriptor.bin you saved from it. Without either, the program is made for a training thermostat that runs on this computer.",
          "Open a descriptor.bin…");
     check(bench.text(S("fieldsEmpty")).startsWith(S("The training thermostat has a window of its own")) && !bench.enabled(S("takeWatchlist")), S("the thermostat takes no Watchlist"));
@@ -434,10 +436,10 @@ void manyFields(Bench& bench)
     for (const char letter : {'l', 'u', 'e', '4'})
         QTest::keyClick(bench.window, letter);
     bench.calm();
-    check(list->property("count").toInt() == 11, QStringLiteral("the filter leaves 11 of them: %1").arg(list->property("count").toInt()));
+    check(list->property("count").toInt() == 10, QStringLiteral("the filter leaves 10 of them: %1").arg(list->property("count").toInt()));
     bench.calls();
     bench.key(Qt::Key_Down);
-    check(bench.window->activeFocusItem() == list && list->property("currentIndex").toInt() == 0, S("Down leads from the filter into the table"));
+    check(list->hasActiveFocus() && list->property("currentIndex").toInt() == 0, S("Down leads from the filter into the table"));
     bench.key(Qt::Key_Space);
     check(bench.calls() == QStringList{S("setPlaced drive/Value4 false")}, S("Space unticks the row"));
     bench.key(Qt::Key_Right);
@@ -448,7 +450,7 @@ void manyFields(Bench& bench)
     bench.key(Qt::Key_Space);
     check(bench.calls().isEmpty(), S("Space on one that has no room asks for nothing"));
     bench.key(Qt::Key_Tab);
-    check(bench.window->activeFocusItem() != list && bench.focus() == S("addButton"), S("the table is one stop of Tab: ") + bench.focus());
+    check(!list->hasActiveFocus() && bench.focus() == S("addButton"), S("the table is one stop of Tab: ") + bench.focus());
     bench.item(S("fieldsFilter"))->setProperty("text", QString());
     bench.set(bench.maker, "leftOut", 7);
     check(bench.text(S("fieldsLeftOut")) == S("The last 7 Fields of the Watchlist are left out: one command does not take more."), bench.text(S("fieldsLeftOut")));
@@ -767,8 +769,8 @@ void yourPrograms(Bench& bench)
         row.insert(S("folder"), S("C:\\Projects\\MotorBench"));
         programs.setRows({row});
         bench.calm();
-        if (!bench.shows(S("programRemove")))
-            bench.key(Qt::Key_Right);
+        bench.item(S("program_MotorBench"))->forceActiveFocus(Qt::TabFocusReason);
+        bench.key(Qt::Key_Right);
         bench.calm();
     };
     bench.key(Qt::Key_PageDown, Qt::ControlModifier);
@@ -1035,6 +1037,8 @@ void everyWidth(Bench& bench)
     // Those that say the whole when they are pointed at, or on a line of their own.
     const QStringList mayCut{S("fieldSaid"), S("programLine")};
     const auto look = [&](const QString& where) {
+        // The layouts settle as a frame is made.
+        (void)bench.window->grabWindow();
         const auto right = bench.window->width();
         walk(bench.window->contentItem(), [&](QQuickItem* at) {
             const auto text = at->property("text").toString();

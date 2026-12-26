@@ -45,7 +45,6 @@
 #include <QtQml/QQmlApplicationEngine>
 #include <QtQuick/QQuickWindow>
 #include <memory>
-#include <optional>
 #include <vector>
 
 namespace telemetry_client {
@@ -84,7 +83,7 @@ struct Options {
     // What "Your own Qt program" keeps, beside it; empty keeps it in memory.
     QString ownProgramsFile;
     // A check stands in for this computer and for the script that makes a program.
-    std::optional<ProgramComputer> programComputer;
+    ProgramComputer programComputer;
     ProgramScripts::Ask programScript;
 };
 

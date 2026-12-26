@@ -61,7 +61,7 @@ function header(source, mine) {
                  button: source.canUseDevice ? qsTr("Use the connected device") : qsTr("Use another descriptor.bin…"),
                  act: source.canUseDevice ? "device" : "file" }
     case "not-a-description":
-        return Object.assign(notDescribed(source.why), source.canUseDevice ? { button: qsTr("Use the connected device"), act: "device" }
+        return Object.assign(notDescribed(source.why) || { title: "", text: "" }, source.canUseDevice ? { button: qsTr("Use the connected device"), act: "device" }
                                                                             : { button: otherFile(), act: "file" })
     case "undescribed":
         return { title: qsTr("This device does not describe itself"),
@@ -377,12 +377,10 @@ function failed(what, row) {
     const said = (text, actions) => ({ title: title, text: text + " " + nothing, bad: true, actions: actions })
     switch (what.state) {
     case "read-only": return said(qsTr("It is read-only. Clear that in its Properties, then try again."), [again, folder])
-    case "in-use": return said(qsTr("Another program has it open. Close that, then try again."), [again, folder])
     case "not-permitted": return said(qsTr("You may not write there. Ask who looks after the folder, or copy the program to one of yours."), [again, folder])
     case "disk-full": return said(qsTr("The disk is full. Make some room, then try again."), [again, folder])
     case "gone": return said(qsTr("The folder is not there any more."), [again])
-    case "changed-meanwhile": return said(qsTr("Somebody else has changed it since."), [folder])
-    case "no-device": return said(qsTr("The device is not connected any more. Connect it, then try again."), [again])
+    case "changed-since": return said(qsTr("Somebody else has changed it since."), [folder])
     case "failed": return said(what.reason ? qsTr("The system said: %1.").arg(String(what.reason).replace(/\.$/, "")) : qsTr("The system gave no reason."), [again, folder])
     }
     const script = problem(Object.assign({ about: "" }, what))

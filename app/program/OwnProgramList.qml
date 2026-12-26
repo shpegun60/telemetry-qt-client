@@ -98,7 +98,7 @@ ColumnLayout {
         model: list.programs
         OwnProgramRow {
             host: list.host
-            list: list
+            listing: list
             Layout.fillWidth: true
         }
     }

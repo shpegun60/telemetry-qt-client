@@ -223,7 +223,7 @@ App::App(const Options& options)
       noProjectSettings_(options.settingsFile), binding_(&connection_), history_(options.settingsFile),
       zoom_(options.settingsFile), protocolTerms_(options.settingsFile), columns_(options.settingsFile),
       methods_(makeConnectionMethods(connection_)), programMemory_(options.ownProgramsFile),
-      programNeeds_(&programMemory_, nullptr, options.programComputer ? *options.programComputer : ProgramComputer::thisOne()),
+      programNeeds_(&programMemory_, nullptr, options.programComputer),
       programMaker_(&programSource_, &programNeeds_, &programMemory_, nullptr, options.programScript),
       ownPrograms_(&programSource_, &programNeeds_, &programMemory_, nullptr, options.programScript)
 {

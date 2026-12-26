@@ -10,7 +10,8 @@ import "Words.js" as Words
 ColumnLayout {
     id: program
     required property var host
-    required property var list
+    // The list it stands in: what is open, and where the keys are.
+    required property var listing
     required property int index
     // The roles of OwnPrograms this row shows. Its state is `standing` here: an Item has a state of its own.
     required property var model
@@ -37,8 +38,8 @@ ColumnLayout {
     required property bool undoBlocked
 
     readonly property QtObject source: host.source
-    readonly property bool open: list.isOpen(folder, standing)
-    readonly property bool wide: list.width >= Type.bodyPixels * 52
+    readonly property bool open: listing.isOpen(folder, standing)
+    readonly property bool wide: listing.width >= Type.bodyPixels * 52
     readonly property var facts: ({ name: name, folder: folder, state: standing, slow: slow, firmware: firmware, device: device, changeCount: changeCount,
                                     common: common, total: total, description: description, only: only, said: said })
     readonly property var line: Words.program(facts, source) || ({ mark: "", text: "" })
@@ -68,16 +69,16 @@ ColumnLayout {
         const wanted = answer
         asking = false
         heading.forceActiveFocus(Qt.OtherFocusReason)
-        list.keepOpen(folder)
+        listing.keepOpen(folder)
         host.programs.changeFirmware(index, wanted)
     }
     function updateIt() {
-        list.keepOpen(folder)
+        listing.keepOpen(folder)
         heading.forceActiveFocus(Qt.OtherFocusReason)
         host.programs.update(index)
     }
     function undoIt() {
-        list.keepOpen(folder)
+        listing.keepOpen(folder)
         heading.forceActiveFocus(Qt.OtherFocusReason)
         host.programs.undo(index)
     }
@@ -107,7 +108,7 @@ ColumnLayout {
         Layout.fillWidth: true
         implicitHeight: Type.controlHeight + Type.spacing
         radius: Type.radius
-        activeFocusOnTab: program.list.current === program.index
+        activeFocusOnTab: activeFocus || program.listing.current === program.index
         color: program.open ? Theme.stateSelectedInactive : over.hovered ? Theme.stateHover : "transparent"
         border.width: activeFocus ? 2 : 0
         border.color: Theme.focusRing
@@ -117,14 +118,15 @@ ColumnLayout {
         Accessible.focusable: true
         Accessible.expandable: true
         Accessible.expanded: program.open
-        Accessible.onPressAction: program.list.toggle(program.index)
-        onActiveFocusChanged: if (activeFocus) program.list.current = program.index
-        Keys.onPressed: event => program.list.press(event, program.index)
+        Accessible.onPressAction: program.listing.toggle(program.index)
+        // Once the keys have come: the one they leave is a stop of Tab until then.
+        onActiveFocusChanged: if (activeFocus) Qt.callLater(row => program.listing.current = row, program.index)
+        Keys.onPressed: event => program.listing.press(event, program.index)
         HoverHandler { id: over }
         TapHandler {
             onTapped: {
                 heading.forceActiveFocus(Qt.MouseFocusReason)
-                program.list.toggle(program.index)
+                program.listing.toggle(program.index)
             }
         }
         RowLayout {
@@ -164,7 +166,7 @@ ColumnLayout {
                 textFormat: Text.PlainText
                 color: Theme.textMuted
                 elide: Text.ElideLeft
-                Layout.maximumWidth: program.list.width * 0.34
+                Layout.maximumWidth: program.listing.width * 0.34
             }
         }
     }
@@ -228,7 +230,7 @@ ColumnLayout {
                     actions: [{ act: "presets", text: qsTr("Create it") }] } : null
             Layout.fillWidth: true
             onChosen: {
-                program.list.keepOpen(program.folder)
+                program.listing.keepOpen(program.folder)
                 program.head.forceActiveFocus(Qt.OtherFocusReason)
                 program.host.programs.createPresets(program.index)
             }
@@ -372,7 +374,7 @@ ColumnLayout {
                 text: Words.undoing(program.undoes)
                 onClicked: program.undoIt()
             }
-            Link { objectName: "programRemove"; text: qsTr("Remove from the list"); onClicked: program.list.takeOff(program.index) }
+            Link { objectName: "programRemove"; text: qsTr("Remove from the list"); onClicked: program.listing.takeOff(program.index) }
         }
     }
 }

@@ -199,6 +199,7 @@ GridLayout {
             objectName: "programFields"
             maker: form.maker
             curveColors: form.host.curveColors
+            closed: form.none
             empty: form.none ? qsTr("The training thermostat has a window of its own: its temperature, a slider for the limit, and a plot.")
                  : form.cannotAsk ? qsTr("What each Field becomes is shown here once Python is there.")
                  : form.maker.watched === 0 ? qsTr("The Watchlist is empty. Tick Fields in the Device tree and they appear here. Or create the program now: its window then shows all the device has, as a tree.")
