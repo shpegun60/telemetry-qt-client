@@ -291,6 +291,27 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     says(QStringLiteral("a.bin was not written / It could not be started again. Write it to the device from its tab. > Close"), "and what was asked in vain says so");
     check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "none is left, and nothing was written");
 
+    // Locked, or another connection, while the question before the write is on the screen: its button writes nothing.
+    const auto wants = QStringLiteral("Write a.bin to the device? / 3 bytes differ from the bytes read at 10:00. The whole file, 9, is sent to the device's /cfg/a.bin.");
+    const auto wantsButtons = QStringLiteral(" > Write to the device, Cancel"), wantsNot = QStringLiteral(" > (Write to the device), Cancel");
+    run(QStringLiteral("ask('a.bin')"));
+    says(wants + wantsButtons, "the question before a write");
+    run(QStringLiteral("lock(true)"));
+    says(wants + QStringLiteral(" / ") + lockedWords + wantsNot, "changes are locked: it says so, and its button is grey");
+    run(QStringLiteral("acceptAnyway()"));
+    says(QStringLiteral("a.bin was not written / ") + lockedWords + QStringLiteral(" > Close"), "pressed all the same it says why nothing was written");
+    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing was");
+    run(QStringLiteral("write('a.bin')"));
+    says(QStringLiteral("a.bin was not written / Read-only: press Read-only in the header to allow changes. > Close"), "a write begun without a question says why it is not");
+    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing is written");
+    run(QStringLiteral("lock(false); ask('a.bin')"));
+    settle(60);
+    run(QStringLiteral("disconnect(); connectAgain()"));
+    says(wants + QStringLiteral(" / ") + endedWords + wantsNot, "connected again, with changes allowed: it was asked of the connection before");
+    run(QStringLiteral("acceptAnyway()"));
+    says(QStringLiteral("a.bin was not written / ") + endedWords + QStringLiteral(" > Close"), "pressed all the same it says so");
+    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing was written to the device connected now");
+
     // Another project is opened with a question on the screen and one waiting.
     run(QStringLiteral("write('a.bin'); write('b.bin')"));
     (void)asked();
@@ -433,5 +454,101 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(asks.press(QStringLiteral("Close")), "it closes");
     settle();
     check(asks.shown().isEmpty(), "none is left", asks.shown());
+
+    // Read-only, whatever way a write came: only what is being written already at that moment reaches the device.
+    const auto lock = [&](bool on) { app.device().setAllowMutations(!on); };
+    const auto viewer = [&](const Copy& copy) { return QStringLiteral("viewerDock.pages.itemAt(openFiles.rowOf('%1'))").arg(copy.local); };
+    const auto role = [&](int row, int which) { return transfers.data(transfers.index(row), which); };
+    const auto step = [&](int row) { return ux::DeviceFileTransfers::Step(role(row, ux::DeviceFileTransfers::StepRole).toInt()); };
+    const auto words = [&](int row) { return role(row, ux::DeviceFileTransfers::ResultRole).toString(); };
+    const auto lockedRow = QStringLiteral("Not written: changes to the device were locked");
+    const auto idle = [&] { return await([&] { return transfers.activeCount() == 0; }, 30000); };
+    const auto connects = [&] {
+        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+               await([&] { return connection.ready() && !connection.busy() && files.available() && !files.loading() &&
+                                  connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; });
+    };
+    // The copy with its first byte so, and a record of what the device has now: nothing but the lock is in the way.
+    const auto edit = [&](Copy& copy, char first) {
+        auto* content = app.openFiles().contentFor(copy.local);
+        const auto device = held(copy);
+        (void)ux::DeviceBytes::keepBytes(deviceFolder, copy.local, copy.path, device, QDateTime::currentDateTime());
+        content->setEditing(true);
+        (void)content->overwrite(0, QByteArray(1, first));
+        (void)content->save();
+        content->refreshReference();
+        copy.bytes = read(copy.local);
+        copy.device = device;
+        return copy.bytes != copy.device && content->referenceDiffers() == 1;
+    };
+    auto big = capture, small = settings;
+    check(connects() && edit(big, 'B') && edit(small, 'S'), "the device again, and two copies that differ from it");
+    const auto begins = [&](const Copy& copy) {
+        evaluate(root, QStringLiteral("deviceWriter.start(%1)").arg(viewer(copy)));
+        return transfers.rowCount() - 1;
+    };
+    lock(false);
+    const auto listed = files.fileAt(files.indexOfPath(big.path));
+    (void)transfers.download(big.path, listed.value(QStringLiteral("fileIndex")).toInt(), listed.value(QStringLiteral("size")).toULongLong(), QDir(folder).filePath(QStringLiteral("aside.bin")));
+    int row = begins(small);
+    check(transfers.stateAt(row) == int(State::Waiting), "a write waits behind a download");
+    lock(true);
+    (void)idle();
+    check(transfers.stateAt(row) == int(State::Cancelled) && words(row) == lockedRow, "locked: it is not written, and its row says why", QStringLiteral("state %1, %2").arg(transfers.stateAt(row)).arg(words(row)));
+    check(held(small) == small.device, "the device has what it had");
+    settle();
+    check(asks.shown().isEmpty(), "no question comes after it", asks.shown());
+
+    lock(false);
+    row = begins(big);
+    check(transfers.stateAt(row) == int(State::Writing) && step(row) == ux::DeviceFileTransfers::Step::Check, "another still reads the device's file to compare");
+    lock(true);
+    (void)idle();
+    check(transfers.stateAt(row) == int(State::Cancelled) && words(row) == lockedRow && held(big) == big.device, "locked: nothing of it is written", words(row));
+
+    lock(false);
+    row = begins(big);
+    check(await([&] { return step(row) == ux::DeviceFileTransfers::Step::Write && role(row, ux::DeviceFileTransfers::ReceivedRole).toULongLong() > 0; }), "one is being written");
+    lock(true);
+    (void)idle();
+    check(transfers.stateAt(row) == int(State::Written) && transfers.outcomeAt(row) == int(Outcome::Checked) && held(big) == big.bytes,
+          "locked: it is written to its end, not left part old, part new", words(row));
+
+    // Asked for while it is locked: by the window, and past it.
+    const int rows = transfers.rowCount();
+    (void)begins(small);
+    settle();
+    check(transfers.rowCount() == rows && asks.shown() == QStringLiteral("settings.csv was not written / Read-only: press Read-only in the header to allow changes. > Close"),
+          "a write asked for while changes are locked", asks.shown());
+    (void)asks.press(QStringLiteral("Close"));
+    settle();
+    const auto item = files.fileAt(files.indexOfPath(small.path));
+    row = transfers.upload(small.path, item.value(QStringLiteral("fileIndex")).toInt(), small.local, deviceFolder, true);
+    (void)idle();
+    check(words(row) == lockedRow && !transfers.retry(row, true) && held(small) == small.device, "neither past the window's own question", words(row));
+
+    // The name is a file of the device too.
+    lock(false);
+    evaluate(root, QStringLiteral("renameDevice.open()"));
+    auto* rename = root->findChild<QObject*>(QStringLiteral("renameDeviceDialog"));
+    if (auto* name = root->findChild<QObject*>(QStringLiteral("renameDeviceName")))
+        name->setProperty("text", QStringLiteral("Another name"));
+    settle();
+    const bool could = rename && rename->property("canRename").toBool();
+    lock(true);
+    settle();
+    check(could && !rename->property("canRename").toBool() && rename->property("problem").toString() == QStringLiteral("changes to the device are locked"),
+          "nor is it renamed", rename ? rename->property("problem").toString() : QString());
+    if (rename)
+        QMetaObject::invokeMethod(rename, "close");
+    settle();
+
+    // Allowed again, it is written from its tab.
+    lock(false);
+    row = begins(small);
+    (void)idle();
+    check(transfers.stateAt(row) == int(State::Written) && held(small) == small.bytes, "allowed again, it is written", words(row));
+    connection.disconnect();
+    settle();
     return finish();
 }

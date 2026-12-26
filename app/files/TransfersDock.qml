@@ -22,8 +22,6 @@ KDDW.DockWidget {
             fill: true
             reducedMotion: dock.host.reducedMotion
             transfers: fileTransfers
-            // Read-only holds for a file too: no write is begun again from here.
-            allowChanges: device.details.allowMutations
             onShowInFolderRequested: function(localPath) { dock.host.showInFolder(localPath) }
         }
     }

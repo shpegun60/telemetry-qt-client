@@ -116,6 +116,12 @@ Item {
             : qsTr("Changes to the device are locked now, so nothing is written from here. Press Read-only in the header to allow them, then write it to the device again from its tab.")
     }
 
+    // Why the question before a write, asked then, cannot be answered with yes now.
+    function whyNotNow(viewer, asked) {
+        const over = asked ? whyNotAgain(asked) : "", why = over.length > 0 ? "" : blocked(viewer)
+        return why.length > 0 ? qsTr("%1.").arg(why) : over
+    }
+
     function nameOf(path) {
         return path.substring(path.lastIndexOf("/") + 1)
     }
@@ -164,16 +170,24 @@ Item {
             return
         question.viewer = viewer
         question.problem = ""
+        question.asked = { connection: connectionNumber, project: projectFolder }
         question.open()
     }
     // Saved first, editing and Live stopped; then the run, checked again on
-    // the device. Without a record here it can only be written anyway.
-    function start(viewer) {
+    // the device. Without a record here it can only be written anyway. What the
+    // question was asked of may be gone by now, or locked: `asked` says when it was.
+    function start(viewer, asked) {
         const content = viewer.content
+        const why = whyNotNow(viewer, asked)
+        if (why.length > 0) {
+            askAbout({ devicePath: content.devicePath, outcome: 0, message: why })
+            return
+        }
         if (content.modified) {
             const problem = viewer.save()
             if (problem && problem.length > 0) {
                 question.viewer = viewer
+                question.asked = asked || { connection: connectionNumber, project: projectFolder }
                 question.problem = qsTr("Not written: the copy could not be saved: %1").arg(problem)
                 Qt.callLater(question.open)
                 return
@@ -234,6 +248,9 @@ Item {
         modal: true
         property var viewer: null
         property string problem: ""
+        // The connection and the project it is asked of.
+        property var asked: ({})
+        readonly property string over: visible && viewer ? writer.whyNotNow(viewer, asked) : ""
         readonly property var content: viewer ? viewer.content : null
         readonly property bool known: !!content && content.hasReference
         readonly property string name: content ? writer.nameOf(content.devicePath) : ""
@@ -274,16 +291,18 @@ Item {
                 text: question.problem
                 Accessible.role: Accessible.AlertMessage
             }
+            OverLabel { text: question.over }
         }
         onOpened: {
             standardButton(Dialog.Ok).text = known ? qsTr("Write to the device") : qsTr("Write anyway")
+            standardButton(Dialog.Ok).enabled = Qt.binding(() => question.over.length === 0)
             standardButton(Dialog.Cancel).forceActiveFocus(Qt.TabFocusReason)
         }
-        onAccepted: writer.start(viewer)
+        onAccepted: writer.start(viewer, asked)
         onClosed: Qt.callLater(writer.showNext)
     }
 
-    // What a dialog about an end says when nothing can follow any more.
+    // What a dialog says when nothing can follow any more.
     component OverLabel: Label {
         visible: text.length > 0
         Layout.fillWidth: true

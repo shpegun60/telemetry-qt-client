@@ -13,6 +13,8 @@ Dialog {
     id: dialog
     objectName: "renameDeviceDialog"
     required property QtObject session
+    // Whether changes to the device are allowed now: its name is a file of it too.
+    property bool allowChanges: true
     // The device's folder here once renamed, as { name, followed }: the host
     // asks for it, which renames it when nothing in it is open, and says
     // whether it now carries the device's name.
@@ -42,7 +44,7 @@ Dialog {
     property bool failed: false
     readonly property string typed: nameField.text
     readonly property bool unchanged: typed === session.deviceName
-    readonly property string problem: unchanged ? "" : session.nameProblem(typed)
+    readonly property string problem: !allowChanges && !running && !done ? qsTr("changes to the device are locked") : unchanged ? "" : session.nameProblem(typed)
     readonly property int bytes: {
         try {
             return encodeURIComponent(typed).replace(/%[0-9A-F]{2}/g, "x").length
