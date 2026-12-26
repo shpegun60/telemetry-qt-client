@@ -37,6 +37,7 @@ KDDW.DockWidget {
             operationActive: watchRecording.busy
             startHandler: function(polling) { dock.host.startRecordedWatch(polling) }
             stopHandler: function() { dock.host.stopRecordedWatch() }
+            onArrayPictureRequested: path => dock.host.showArray(path)
             expanded: true
             collapsible: false
             framed: false

@@ -27,6 +27,7 @@ KDDW.DockWidget {
             framed: false
             openOnLoad: false
             selectionHandler: function(index) { return endpointSelection.request(index) }
+            onArrayPictureRequested: path => dock.host.showArray(path)
             emptyText: dock.host.connections.recoveryPending
                 ? qsTr("Reconnect to see the device's Fields, Commands and Services.")
                 : qsTr("Connect to see the device's Fields, Commands and Services.")

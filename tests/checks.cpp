@@ -11,6 +11,7 @@
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include "connection/serial/SerialMethod.hpp"
 #endif
+#include "watch/ArraysTab.hpp"
 #include "watch/PlotDrops.hpp"
 #include "watch/Watchlist.hpp"
 #include "files/EndpointRequests.hpp"
@@ -335,6 +336,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("tree"), QStringLiteral("telemetry.tree")},
         {QStringLiteral("watch"), QStringLiteral("telemetry.watch")},
         {QStringLiteral("plot"), QStringLiteral("telemetry.plot")},
+        {QStringLiteral("arrays"), QStringLiteral("telemetry.arrays")},
         {QStringLiteral("trend"), QStringLiteral("telemetry.trend")},
         {QStringLiteral("details"), QStringLiteral("telemetry.endpoint")},
         {QStringLiteral("files"), QStringLiteral("telemetry.files")},
@@ -349,7 +351,7 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         {QStringLiteral("plot5"), QStringLiteral("telemetry.plot.5")}};
     QVariant keys = call(views, "keys");
     if (keys.metaType() == QMetaType::fromType<QJSValue>()) keys = keys.value<QJSValue>().toVariant();
-    expect(keys.toList().size() == names.size(), "the registry exposes the fifteen stable panel keys, Plot 2 to Plot 5 among them");
+    expect(keys.toList().size() == names.size(), "the registry exposes the sixteen stable panel keys, Plot 2 to Plot 5 among them");
     for (auto i = names.cbegin(); i != names.cend(); ++i) {
         auto* panel = dock(root, i.value());
         auto* item = panelMenuItem(root, i.key());
@@ -1060,6 +1062,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("value-limits-check"), QStringLiteral("Details shows the device's units, ranges and defaults")});
     arguments.addOption({QStringLiteral("kind-words-check"), QStringLiteral("Every kind glyph in every window sits on a row that says its kind in words, and every row's text stays inside its row")});
     arguments.addOption({QStringLiteral("plot-drops-check"), QStringLiteral("Values dragged onto the Plot from the Device tree and from the Watchlist, as a list and as a tree")});
+    arguments.addOption({QStringLiteral("arrays-check"), QStringLiteral("An array of the device as a picture, from the row menus of the Device tree, Details and the Watchlist, and kept in the project")});
     arguments.addOption({QStringLiteral("row-menus-check"), QStringLiteral("Every window's row menu opens at its row from the keyboard, stops only on items on show, in one order")});
     arguments.addOption({QStringLiteral("keyboard-walk-check"), QStringLiteral("Walk every perspective of the main window with Tab and Shift+Tab: named, visible, enabled stops in one cycle")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -1110,6 +1113,7 @@ int main(int argc, char** argv)
     const bool keyboardWalkCheck = arguments.isSet(QStringLiteral("keyboard-walk-check"));
     const bool kindWordsCheck = arguments.isSet(QStringLiteral("kind-words-check"));
     const bool plotDropsCheck = arguments.isSet(QStringLiteral("plot-drops-check"));
+    const bool arraysCheck = arguments.isSet(QStringLiteral("arrays-check"));
     const bool rowMenusCheck = arguments.isSet(QStringLiteral("row-menus-check"));
     const bool valueLimitsCheck = arguments.isSet(QStringLiteral("value-limits-check"));
     const bool perspectivesCheck = arguments.isSet(QStringLiteral("perspectives-check"));
@@ -1123,7 +1127,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
-                      int(commandPaletteCheck) + int(keyboardWalkCheck) + int(kindWordsCheck) + int(rowMenusCheck) + int(plotDropsCheck) + int(valueLimitsCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
+                      int(commandPaletteCheck) + int(keyboardWalkCheck) + int(kindWordsCheck) + int(rowMenusCheck) + int(plotDropsCheck) + int(arraysCheck) + int(valueLimitsCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
                       int(arguments.isSet(QStringLiteral("project-presentation-check"))) +
                       int(arguments.isSet(QStringLiteral("project-close-check"))) +
                       int(arguments.isSet(QStringLiteral("project-data-check"))) +
@@ -1269,6 +1273,8 @@ int main(int argc, char** argv)
             return runKindWordsCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (plotDropsCheck)
             return runPlotDropsCheck(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arraysCheck)
+            return runArraysCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (rowMenusCheck)
             return runRowMenusCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (valueLimitsCheck)

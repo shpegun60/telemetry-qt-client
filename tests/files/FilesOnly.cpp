@@ -174,6 +174,13 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         const auto* another = root->findChild<QQuickItem*>(QStringLiteral("filesOnlyPlotHint2"));
         check(another && another->isVisible() && another->property("text").toString() == QStringLiteral("No telemetry on this device."),
               "Plot 2 says so too");
+        // So does the Arrays tab, and it offers nothing beside it.
+        call(root, "showPanelByName", QStringLiteral("arrays"));
+        settle();
+        const auto* arraysHint = root->findChild<QQuickItem*>(QStringLiteral("filesOnlyArraysHint"));
+        const auto* arraysPanel = root->findChild<QQuickItem*>(QStringLiteral("arraysPanel"));
+        check(arraysHint && arraysHint->isVisible() && arraysHint->property("text").toString() == QStringLiteral("No telemetry on this device.") &&
+              arraysPanel && !arraysPanel->isVisible(), "the Arrays tab says so too");
         call(root, "showPanelByName", QStringLiteral("plot"));
         settle();
         bool hints = true;

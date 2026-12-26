@@ -24,6 +24,7 @@ KDDW.DockWidget {
             visible: !connection.filesOnly
             provider: device
             UndoScope.refusal: detailsPanel.undoRefusal
+            onArrayPictureRequested: path => dock.host.showArray(path)
         }
         Label {
             objectName: "filesOnlyDetailsHint"

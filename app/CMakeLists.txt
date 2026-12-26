@@ -88,6 +88,7 @@ set(client_module_qml
     device/EndpointDiscardDialog.qml
     device/RenameDevice.qml
     device/TreeDock.qml
+    watch/ArraysDock.qml
     watch/ExtraPlotDock.qml
     watch/PlotDock.qml
     watch/PollingChip.qml

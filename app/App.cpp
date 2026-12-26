@@ -233,6 +233,7 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
+    telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_);
     // The device's changes are steps of the workspace's history, and so is
     // Reset Columns (CO-1).
     device_->setHistory(&workspaceHistory_);
@@ -303,6 +304,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("connectionCloser"), &connectionCloser_);
     context->setContextProperty(QStringLiteral("device"), device_);
+    context->setContextProperty(QStringLiteral("telemetrySession"), telemetrySession_.get());
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());

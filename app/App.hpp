@@ -10,6 +10,7 @@
 #include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
+#include <Telemetry/TelemetrySession.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/SessionProblems.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
@@ -149,6 +150,9 @@ private:
     telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
+    // The library's elements that ask for a session (the Arrays tab), over the
+    // three above: it opens and closes nothing.
+    std::unique_ptr<telemetry::ux::TelemetrySession> telemetrySession_;
     // The Details panel's input decision; it borrows the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
     // The one reader of recordings: before its consumers, so it goes after them.

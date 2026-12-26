@@ -73,7 +73,7 @@ bool visible(QObject* item) { auto* view = dockView(item); return view && view->
 const QStringList& dockNames()
 {
     static const QStringList names{QStringLiteral("telemetry.tree"), QStringLiteral("telemetry.watch"),
-        QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
+        QStringLiteral("telemetry.plot"), QStringLiteral("telemetry.arrays"), QStringLiteral("telemetry.trend"), QStringLiteral("telemetry.endpoint"), QStringLiteral("telemetry.files"),
         QStringLiteral("telemetry.viewer"), QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"),
         QStringLiteral("telemetry.log"), QStringLiteral("telemetry.batch")};
     return names;
@@ -154,7 +154,7 @@ bool measureTabs(QObject* root)
     auto* tree = dock(root, QStringLiteral("telemetry.tree"));
     auto* trend = dock(root, QStringLiteral("telemetry.trend"));
     auto* watch = dock(root, QStringLiteral("telemetry.watch"));
-    const QStringList names{QStringLiteral("telemetry.files"), QStringLiteral("telemetry.viewer"),
+    const QStringList names{QStringLiteral("telemetry.files"), QStringLiteral("telemetry.viewer"), QStringLiteral("telemetry.arrays"),
         QStringLiteral("telemetry.problems"), QStringLiteral("telemetry.transfers"), QStringLiteral("telemetry.log")};
     QHash<QString, bool> wasOpen;
     for (const auto& name : names) {
@@ -169,6 +169,7 @@ bool measureTabs(QObject* root)
     const bool matches = sameGroup(tree, dock(root, QStringLiteral("telemetry.files"))) &&
         sameGroup(trend, dock(root, QStringLiteral("telemetry.viewer"))) &&
         sameGroup(trend, dock(root, QStringLiteral("telemetry.plot"))) &&
+        sameGroup(trend, dock(root, QStringLiteral("telemetry.arrays"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.problems"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.transfers"))) &&
         sameGroup(watch, dock(root, QStringLiteral("telemetry.log"))) && group(tree) != group(trend) &&

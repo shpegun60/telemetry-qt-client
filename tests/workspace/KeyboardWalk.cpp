@@ -353,6 +353,7 @@ bool runKeyboardWalkCheck(telemetry_client::App& app, QQuickWindow& window, cons
     } fronts[]{{"problems", "Problems", "ProblemsPanel"},
                {"transfers", "Transfers", "DeviceTransfersPanel"},
                {"batch", "the Batch", "BatchPanel"},
+               {"arrays", "Arrays", "arraysPanel"},
                {"details", "Details", "detailsPanel"}};
     const auto isPane = [](const QQuickItem* item, const QString& marker) {
         const QString type = QString::fromLatin1(item->metaObject()->className());
@@ -385,6 +386,10 @@ bool runKeyboardWalkCheck(telemetry_client::App& app, QQuickWindow& window, cons
             device.selectBatch(0);
             settle(200);
         }
+        // This model has no array: a path that names none has every control of
+        // the tab and its words on screen all the same.
+        if (QByteArray(front.key) == "arrays")
+            qml(app.root(), "showArray", QStringLiteral("device/Config"));
         qml(views, "show", QString::fromLatin1(front.key));
         settle(300);
         // The pane's item, and how many controls in it take Tab.

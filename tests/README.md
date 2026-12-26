@@ -447,6 +447,19 @@ refuses in words and leaves the Watchlist as it was. It draws offscreen, however
 no system to carry it, so that one begins is seen on the row and what it carries is handed to the Plot. The desktop's own
 mouse is not touched, and a drag through the window system is not covered.
 
+## An array as a picture: `--arrays-check`
+
+With the emulated device's Rich model, which has a wave of 32 numbers and a spectrum of 64: *Show as a picture* in the row menus
+of the Device tree, Details and the Watchlist opens the Arrays tab in front, beside the Plot, with that array and its numbers. In front it is
+read again and again; behind the Plot the device gets no request at all, by its own count. A picture being read does not keep a project
+from being made, closed or changed. The step typed for each array, line or bars, and the array shown are in the project's file: closed and
+opened, in a copy by *Save project as*, not in another project, and back again. A project's file and a layout made as 1.2 had them, without
+the tab, open without a word, and the tab opens beside the Plot when it is asked for, not in a window of its own. Alone at 360 px it is whole.
+It draws offscreen, as the drops do.
+
+The other checks know the tab too: every View route (`--workspace-check`), the palette's count, the keyboard walk with it in front, the files-only
+connection, and the perspectives, where it is one group with the Plot and the Trend.
+
 ## Pushes from the device: `check_push.py`
 
 Holds the device's `/telemetry/subscribe.bin` (SDK `doc/DevicePushedValues.md`)

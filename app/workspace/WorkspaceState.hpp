@@ -35,6 +35,9 @@ public:
     // Startup default construction only. Zero dimensions stay unchanged; the
     // returned size is the actual result after the dock's minimum/maximum clamps.
     Q_INVOKABLE QSize sizeDefaultDock(const QString& name, QSize requested, Qt::Edges resizeEdges);
+    // Whether the arrangement in use has a place for a closed panel: one saved
+    // before the panel was there has none, and the library would float it.
+    Q_INVOKABLE bool hasPlace(const QString& name) const;
     Q_INVOKABLE bool saveDefault(const QString& key);
     Q_INVOKABLE bool restoreDefault(const QString& key);
     Q_INVOKABLE bool initialize();

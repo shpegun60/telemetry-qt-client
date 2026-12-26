@@ -7,6 +7,12 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.4.0; what changed for a host is in the UX's MI
 - **The device's defaults, with one press.** Under the table of values in Details and in the Batch's pane there is a button:
   *Reset Gain to default (1 V/V)*, or *Reset 3 values to their defaults* and beside it what they become. It fills the
   draft, nothing is written before Apply, and *Undo* stands beside it. Until now only a right click led there.
+- **An array of the device as a picture.** A tab *Arrays* beside the Plot shows one at a time: the samples of a wave as a line, a
+  spectrum as bars. *Show as a picture* in the row menus of the Device tree, Details and the Watchlist opens it, and
+  so does *View > Arrays*. What one step of the array is, the device does not say: type it under the graph, `0.1 ms` or
+  `50 Hz`, and the axis, the cursor and *Copy* speak in it. The project keeps it for each array, with line or bars and
+  the array shown. The device is asked only while the tab is in sight. Over a serial line an array takes at most half of
+  it, and the Watchlist goes on beside it.
 - **Plots 2 to 5 take values from the Device tree**, by a drag, from the tree's menu and with a *+ Value* of their own;
   what the Watchlist does not read is read for them. The tree's menu plots where the Watchlist's does: on the Plot
   last in focus. A Plot that is full offers to open another.

@@ -5,6 +5,8 @@ QtObject {
     id: views
     objectName: "workspaceViews"
     required property var entries
+    // The window's WorkspaceState: whether the arrangement in use has a place for a panel.
+    required property var arrangement
     readonly property var panels: entries.filter(entry => !entry.advanced)
     readonly property var advancedPanels: entries.filter(entry => entry.advanced)
     // Showing a panel from the palette is idempotent; View's check marks still
@@ -29,6 +31,14 @@ QtObject {
     function showDock(dock) {
         if (!dock)
             return false
+        // An arrangement from before the panel was there: a tab beside the first
+        // of its neighbours in sight, never a window of its own.
+        const found = entries.find(candidate => candidate.dock === dock)
+        if (found && found.beside && !arrangement.hasPlace(dock.uniqueName)) {
+            const neighbour = found.beside.find(other => other.isOpen && !other.isFloating)
+            if (neighbour)
+                neighbour.addDockWidgetAsTab(dock)
+        }
         dock.show()
         dock.setAsCurrentTab()
         return dock.isOpen

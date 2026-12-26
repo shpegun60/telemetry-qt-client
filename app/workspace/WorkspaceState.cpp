@@ -298,6 +298,12 @@ QSize WorkspaceState::sizeDefaultDock(const QString& name, QSize requested, Qt::
     return dock ? dock->sizeInLayout() : QSize();
 }
 
+bool WorkspaceState::hasPlace(const QString& name) const
+{
+    const auto* dock = KDDockWidgets::Core::DockWidget::byName(name);
+    return dock && (dock->isOpen() || dock->hasPreviousDockedLocation());
+}
+
 bool WorkspaceState::saveDefault(const QString& key)
 {
     if (busy_ || ready_ || !knownKey(key)) return false;

@@ -99,12 +99,15 @@ ApplicationWindow {
 
     WorkspaceViews {
         id: workspaceViews
+        arrangement: workspaceState
         // name: the panel's title; menuText: the View menu's words, with
         // its mnemonic and, where there is one, its keys.
         entries: [
             { key: "tree", name: qsTr("Device tree"), menuText: qsTr("&Device tree"), dock: treeDock },
             { key: "watch", name: qsTr("Watchlist"), menuText: qsTr("&Watchlist"), dock: watchDock },
             { key: "plot", name: qsTr("Plot"), menuText: qsTr("&Plot"), dock: plotDock },
+            { key: "arrays", name: qsTr("Arrays"), menuText: qsTr("Arra&ys"), dock: arraysDock,
+              beside: [plotDock, trendDock, viewerDock] },
             { key: "trend", name: qsTr("Trend"), menuText: qsTr("&Trend"), dock: trendDock },
             { key: "details", name: qsTr("Details"), menuText: qsTr("D&etails"), dock: endpointDock },
             { key: "files", name: qsTr("Files"), menuText: qsTr("F&iles"), dock: filesDock },
@@ -427,6 +430,7 @@ ApplicationWindow {
         ExtraPlotDock { id: plotDock3; number: 3; host: window }
         ExtraPlotDock { id: plotDock4; number: 4; host: window }
         ExtraPlotDock { id: plotDock5; number: 5; host: window }
+        ArraysDock { id: arraysDock; host: window }
         TrendDock { id: trendDock; host: window; watchlistShown: watchDock.isOpen }
         DetailsDock { id: endpointDock; host: window }
         BatchDock { id: batchDock; host: window }
@@ -446,12 +450,14 @@ ApplicationWindow {
             docks.addDockWidget(endpointDock, KDDW.KDDockWidgets.Location_OnRight, plotDock, Qt.size(300, 500))
             treeDock.addDockWidgetAsTab(filesDock)
             treeDock.setAsCurrentTab()
+            plotDock.addDockWidgetAsTab(arraysDock)
             plotDock.addDockWidgetAsTab(trendDock)
             plotDock.addDockWidgetAsTab(viewerDock)
             for (const extra of window.extraPlots)
                 plotDock.addDockWidgetAsTab(extra)
             plotDock.setAsCurrentTab()
             viewerDock.close()
+            arraysDock.close()
             for (const extra of window.extraPlots)
                 extra.close()
             endpointDock.addDockWidgetAsTab(batchDock)
@@ -868,6 +874,13 @@ ApplicationWindow {
             }
         }
     }
+    // What a project is not changed in the middle of. The picture on the Arrays
+    // tab is read again and again while it is in sight and is nobody's work: with
+    // it the connection's own word says nothing, and the others say theirs.
+    function occupied() {
+        return projectImport.active || fileTransfers.activeCount > 0 || device.watch.active || device.details.busy || watchRecording.busy ||
+               (arraysDock.underWay ? device.watch.pending || device.watch.writing || deviceFiles.loading : connection.busy)
+    }
     // Why another project can't take the place of this one now.
     function projectOccupied() {
         if (!watchRecording.busy || device.watch.active)
@@ -934,14 +947,14 @@ ApplicationWindow {
     function activateProject(path, creating) {
         // Another project is on its way in: what waits is waiting for that one.
         if (projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+        if (occupied() || projectCopy.active) {
             forgetAfterProject()
             projectProblem(projectOccupied())
             return false
         }
         const finish = function() {
             // A modal edit decision can outlive the earlier idle check.
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+            if (occupied() || projectCopy.active) {
                 window.forgetAfterProject()
                 window.projectProblem(window.projectOccupied())
                 return
@@ -1052,6 +1065,7 @@ ApplicationWindow {
             state.livePlots = device.plot.traces ? extraPlots.map(dock => ({ number: dock.number,
                 plot: dock.plotTraces ? dock.plotTraces.capture() : ({}) })) : (project.state.livePlots || [])
         }
+        state.arrays = arraysDock.capture()
         state.filesExplorer = filesDock.explorer.state()
         // The Device tree's values (PV-2): off by default, and how often.
         state.devicePreviews = { values: treeDock.panel.previewValues, intervalMs: treeDock.panel.previewInterval }
@@ -1067,7 +1081,7 @@ ApplicationWindow {
     property string copyTarget: ""
     function saveProjectAs() {
         if (!project.active || projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+        if (occupied() || projectCopy.active) {
             projectProblem(projectOccupied())
             return false
         }
@@ -1082,7 +1096,7 @@ ApplicationWindow {
         return true
     }
     function copyProject(file, leaveRecordingsOut) {
-        if (!project.active || projectChanging || projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy) {
+        if (!project.active || projectChanging || occupied()) {
             projectProblem(projectOccupied())
             return false
         }
@@ -1205,6 +1219,9 @@ ApplicationWindow {
         if (!recordedTraces.restore(state.recordingView || ({})))
             projectProblem(recordedTraces.problem)
         plotsUnrestored = false
+        // A project made of what is on show keeps the array too.
+        if (keepCurrentWatch !== true)
+            arraysDock.restore(state.arrays)
         if (keepCurrentWatch === true) {
             // A new project adopts the Fields already chosen by its user,
             // connected or not. It must not clear them in the middle of
@@ -1296,6 +1313,7 @@ ApplicationWindow {
     function clearProjectView() {
         device.watch.clear()
         projectPresentation.resetView()
+        arraysDock.restore(({}))
         restoreLivePlot(({}))
         restoreExtraPlots([])
     }
@@ -1305,12 +1323,12 @@ ApplicationWindow {
     // waited for the project to close.
     function closeProject(withoutSaving, after) {
         if (!project.active || projectChanging) return false
-        if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+        if (occupied() || projectCopy.active) {
             projectProblem(projectOccupied())
             return false
         }
         const finish = function() {
-            if (projectImport.active || fileTransfers.activeCount > 0 || connection.busy || device.watch.active || device.details.busy || watchRecording.busy || projectCopy.active) {
+            if (occupied() || projectCopy.active) {
                 window.projectProblem(window.projectOccupied())
                 return
             }
@@ -2296,6 +2314,11 @@ ApplicationWindow {
     function menuTexts() { return window.menuBar.texts() }
     function newestLogEntry() {
         return eventLog.newest()
+    }
+    // "Show as a picture" in a row's menu: the Arrays tab in front, with that array.
+    function showArray(path) {
+        arraysDock.panel.path = path
+        return showPanelByName("arrays")
     }
     // Open a panel by its role.
     function showPanelByName(name) {

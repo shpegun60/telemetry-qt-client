@@ -63,7 +63,8 @@ The current release is 1.2.2; what it holds and what it leaves for later is in t
    or **F5** to read once. These window actions first require a project and save
    their terminal Watch results there; Cancel sends no read. Pick a recorded
    Field in **Trend** to inspect its history.
-   Double-click a writable value in the Watchlist to change it.
+   Double-click a writable value in the Watchlist to change it. An array of numbers has
+   **Show as a picture** in the same menu: a wave or a spectrum on the **Arrays** tab.
 6. **Device → Emulated device settings…** chooses the emulated device's model
    (Rich, the default, with power, types, actions, edge and waves; Basic; or
    Large, about 1,000 Fields) and changes its inputs (Voltage, Current) while
@@ -108,8 +109,8 @@ device.
   **Changes allowed** switch: writes, Commands and Services stay off until you
   allow them. Nothing connects by itself: at start the last successful connection
   is only selected.
-- **Docks in Measure:** Device tree and Files share the left stack; Trend and
-  Viewer share the centre; Details is on the right. Watchlist, Problems,
+- **Docks in Measure:** Device tree and Files share the left stack; Plot, Trend, Viewer and,
+  once it is asked for, Arrays share the centre; Details is on the right. Watchlist, Problems,
   Transfers and Log share one bottom stack. Drag, tab, float or close them;
   **View** reopens them. Existing saved arrangements are retained; use
   **Reset perspective** to adopt these defaults.
@@ -172,6 +173,12 @@ device.
   live while polling, a writable value changed in its own row. Only Fields are
   watched. The interval is one value for the list, in ms; 0 reads continuously at
   low priority, and writes always go first.
+- **Arrays:** one array of the device as a picture, live or held with **Pause**: samples as a
+  line, a spectrum as bars. Type under the graph what one step of it is (`0.1 ms`, `1/6400 s`,
+  `50 Hz`), since a device does not say it; until then the axis has each number's place.
+  The project keeps the step, line or bars and the array shown. **Copy** puts the numbers on
+  the clipboard for a spreadsheet, each with its place. The device is asked only while the
+  tab is in sight.
 - **Trend:** saved Watch history, available offline. Add up to 16 recorded Fields
   from one run/session, with stable colors and independent visibility. Curves
   share a time axis and a linear Y axis; there is no automatic normalization.
@@ -250,7 +257,7 @@ One CMake project, in subdirectories:
 | `app/recording/` | Recording to the project, and the Trend that reads it |
 | `app/connection/` | The connection panel, the recent connections, Disconnect, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `serial/`, `emulated/`) with its class and its QML |
 | `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
-| `app/watch/` | The Watchlist, the Plots, the polling chip, the range warning |
+| `app/watch/` | The Watchlist, the Plots, the Arrays tab, the polling chip, the range warning |
 | `app/diagnostics/` | Log, Problems and the status bar's counts |
 | `app/TelemetryControls/` | The program's own controls, the QML module of that name |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, the same device without a window in a process of its own, for a client you write and for the checks |

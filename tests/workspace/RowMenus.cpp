@@ -196,6 +196,8 @@ bool runRowMenusCheck(telemetry_client::App& app, QQuickWindow& window, const QS
             tidy = tidy && !(lines.at(i) == QStringLiteral("-") && lines.at(i - 1) == QStringLiteral("-"));
         std::printf("  %s: %s\n", qPrintable(where), qPrintable(QString(lines.join(QStringLiteral(" | "))).replace(QLatin1Char('\t'), QStringLiteral(" [")).replace(QStringLiteral(" | "), QStringLiteral(" | "))));
         check(tidy, QStringLiteral("%1: separators only between sections").arg(where));
+        // No row here is an array of numbers (--arrays-check has those).
+        check(!lines.contains(QStringLiteral("Show as a picture")), QStringLiteral("%1: no picture is offered of what is none").arg(where));
         for (const auto& line : lines)
             if (line.startsWith(QStringLiteral("Copy path")))
                 check(line == QStringLiteral("Copy path\tAlt+Shift+C"),
