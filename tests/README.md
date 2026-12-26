@@ -43,6 +43,10 @@ taken out one by one under polling, which begins a few sessions and not sixty), 
 while one of the list is), `plot-reads-alone` and `plot-reads-on` (the Watchlist does not start,
 or ends, while the Plot reads on: the recording ends with the reason), `read-once-half` (a read
 once that stops part way is not *History saved*),
+`name-being-read` (*Start* while the device's name is still on its way, held back by `HeldLink`: the
+recording waits for it and is the device's; stopped, or the device gone, before that, nothing is recorded),
+`trend-follows` (which run the Trend shows when another begins: the new one after the newest of the
+file, in a project opened again too, and never in place of an earlier one that was chosen),
 `what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
 of which the device has no value, at the start and after an edit), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that

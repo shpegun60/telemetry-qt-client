@@ -12,6 +12,10 @@
 - **Read again over edits that are not saved is one question**, with the ways out that lose nothing: the device's version beside your edits, your copy
   replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
 - A file downloaded over one that is open in the Viewer is shown there as it is now.
+- **A recording begun right after connecting is the device's.** Within the moment in which the device still says its name, *Start* made a
+  recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
+- **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written
+  since the program started gave way to the next. An earlier run that you chose stays, as before.
 
 ## 1.5.0 (December 2026)
 

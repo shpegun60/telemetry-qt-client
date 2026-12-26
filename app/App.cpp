@@ -256,15 +256,7 @@ App::App(const Options& options)
     recordedTraces_ = std::make_unique<ProjectTraces>(&project_, &historyReader_);
     projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
     QObject::connect(watchRecording_.get(), &WatchRecording::opened, recordedTraces_.get(),
-        [this](const QString& path, const QString& run) {
-            // The Trend follows a new run when it showed none, or the run
-            // before it as it was written; an earlier run chosen stays, and
-            // the new one waits in its run picker.
-            const bool following = recordedTraces_->showsLiveRun();
-            recordedTraces_->setLiveRunId(run);
-            if (!recordedTraces_->hasDatabase() || following)
-                recordedTraces_->open(path, run);
-        });
+        [this](const QString& path, const QString& run) { recordedTraces_->begun(path, run); });
     QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
         [this](const QString&) { recordedTraces_->setLiveRunId({}); });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);

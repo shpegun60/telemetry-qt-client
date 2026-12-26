@@ -8,6 +8,7 @@
 #include "Device.hpp"
 #include "DeviceServer.hpp"
 #include "LoadProfile.hpp"
+#include "device/HeldLink.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -684,6 +685,108 @@ void lostBeforeFirstRead(const QString& root)
     endedByItself(f, "The connection to the device was lost. No values were saved.");
     QObject::disconnect(ready);
 }
+// Start is pressed while the device's name is still being read, as it is for a moment after every connection: the
+// recording waits for it and is the device's, not that of a connection without a name.
+void nameBeingRead(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    HeldLink link;
+    CHECK(link.listen(f.device.port()));
+    QObject receiver;
+    bool hold = true;
+    QObject::connect(&f.session, &host::ConnectionSession::stateChanged, &receiver, [&] {
+        if (hold && f.session.ready()) link.hold(); // the name is asked for now, and not answered
+    });
+    const auto connectAgain = [&] {
+        f.session.disconnect();
+        CHECK(await([&] { return !f.session.ready() && !f.session.busy(); }));
+        CHECK(f.session.connectTcpReference(QStringLiteral("127.0.0.1"), link.port()));
+        CHECK(await([&] { return f.session.ready() && f.provider->connected(); }));
+        CHECK(f.session.identityState() == host::ConnectionSession::IdentityState::Reading);
+    };
+    const auto runs = [&] {
+        qint64 all = 0;
+        for (const auto paths = ProjectRecordings::databases(f.project.rootPath()); const auto& path : paths)
+            all += Database(path).scalar(QStringLiteral("SELECT count(*) FROM runs")).toLongLong();
+        return all;
+    };
+    connectAgain();
+    CHECK(f.recording->begin(true) && f.recording->busy() && f.recording->starting());
+    CHECK(!await([&] { return !f.recording->busy(); }, 300) && runs() == 0);
+    QTextStream(stdout) << "  " << f.recording->status() << Qt::endl;
+    link.letGo();
+    CHECK(await([&] { return f.recording->progress().committed >= 3; }));
+    CHECK(f.session.deviceId() == QStringLiteral("WATCH-RECORDING-CHECK") && f.recording->databasePath() == f.path);
+    f.recording->stop();
+    endedAsAsked(f);
+    CHECK(runs() == 1);
+    // Stop before the name is there: nothing is recorded, and nothing begins later.
+    int finished = 0;
+    QObject::connect(f.recording.get(), &WatchRecording::finished, &receiver, [&] { ++finished; });
+    connectAgain();
+    CHECK(f.recording->begin(true) && !f.recording->begin(true));
+    f.recording->stop();
+    CHECK(!f.recording->busy() && f.recording->error().isEmpty() && finished == 1);
+    link.letGo();
+    CHECK(await([&] { return f.session.identityState() == host::ConnectionSession::IdentityState::Known; }));
+    CHECK(!await([&] { return f.recording->busy(); }, 300) && runs() == 1);
+    // The device goes meanwhile: that it did not start is said, once and with the reason.
+    connectAgain();
+    hold = false;
+    CHECK(f.recording->begin(true));
+    f.device.stop();
+    CHECK(await([&] { return !f.session.ready(); }) && !f.recording->busy() && runs() == 1);
+    QTextStream(stdout) << "  " << f.recording->error() << Qt::endl;
+    CHECK(f.recording->error() == QStringLiteral("Recording did not start: The connection to the device was lost."));
+}
+// The run a Trend shows when another one begins in the same file.
+void trendFollows(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    f.once();
+    f.once();
+    HistoryReader reader;
+    const auto shown = [](ProjectTraces& trend) { return trend.run().value(QStringLiteral("runId")).toString(); };
+    const auto listed = [&](ProjectTraces& trend, int runs) { return await([&] { return !trend.busy() && trend.runs().size() == runs; }); };
+    // Recorded with this Trend looking on, as the window has it.
+    const auto record = [&](ProjectTraces& trend) {
+        QObject wired;
+        QObject::connect(f.recording.get(), &WatchRecording::opened, &wired, [&](const QString& path, const QString& run) { trend.begun(path, run); });
+        QObject::connect(f.recording.get(), &WatchRecording::finished, &wired, [&](const QString&) { trend.setLiveRunId({}); });
+        CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed >= 3; }));
+        const auto run = f.recording->runId();
+        CHECK(await([&] { return !trend.busy() && !trend.loading(); }));
+        f.recording->stop();
+        CHECK(await([&] { return !f.recording->busy(); }));
+        return run;
+    };
+    {
+        // The program starts again: the project shows the run it showed last, the newest of its file.
+        ProjectTraces trend(&f.project, &reader);
+        CHECK(trend.open(f.path) && listed(trend, 2) && trend.runIndex() == 0);
+        const auto first = record(trend);
+        CHECK(shown(trend) == first && listed(trend, 3));
+        // The next one after it, as ever.
+        const auto second = record(trend);
+        CHECK(shown(trend) == second && listed(trend, 4) && trend.runIndex() == 0);
+        // An earlier one, chosen: it stays, and the new run is in the list.
+        CHECK(trend.selectRun(2));
+        const auto earlier = shown(trend);
+        const auto next = record(trend);
+        CHECK(listed(trend, 5) && shown(trend) == earlier && trend.runs().front().toMap().value(QStringLiteral("runId")) == next);
+        // Every run on one axis stays too, with the new one among them.
+        CHECK(trend.selectAllRuns() && await([&] { return !trend.busy(); }));
+        (void)record(trend);
+        CHECK(listed(trend, 6) && trend.allRuns());
+    }
+    // Start opens the project and records at once: the list of its runs is not read yet.
+    ProjectTraces trend(&f.project, &reader);
+    CHECK(trend.open(f.path) && trend.runs().isEmpty());
+    const auto run = record(trend);
+    CHECK(shown(trend) == run && listed(trend, 7));
+}
 // Stop was pressed first, or Disconnect: what the link does after that changes nothing.
 void askedFirst(const QString& root)
 {
@@ -1126,6 +1229,8 @@ int main(int argc, char** argv)
         {"pause-of-the-disk", pauseOfTheDisk},
         {"connection-lost", connectionLost},
         {"lost-before-first-read", lostBeforeFirstRead},
+        {"name-being-read", nameBeingRead},
+        {"trend-follows", trendFollows},
         {"asked-first", askedFirst},
         {"project-closed", projectClosed},
         {"not-started", notStarted},

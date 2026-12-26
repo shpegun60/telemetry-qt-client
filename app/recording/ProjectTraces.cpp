@@ -1,10 +1,13 @@
 #include "ProjectTraces.hpp"
 #include "project/ProjectState.hpp"
+#include <QtCore/QFileInfo>
+#include <algorithm>
 
 namespace telemetry_client {
 ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObject* parent)
     : RecordedTraces(reader, parent), project_(project)
 {
+    QObject::connect(this, &RecordedTraces::runsChanged, this, &ProjectTraces::lookAtNewest);
     if (!project) return;
     QObject::connect(project, &ProjectState::stateChanged, this, &ProjectTraces::follow);
     QObject::connect(project, &QObject::destroyed, this, [this] { setFolder({}); });
@@ -14,6 +17,30 @@ ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObje
 void ProjectTraces::follow()
 {
     setFolder(project_ && project_->active() ? project_->rootPath() : QString());
+}
+
+void ProjectTraces::begun(const QString& file, const QString& run)
+{
+    const bool follows = !hasDatabase() || showsLiveRun();
+    const bool here = hasDatabase() && QFileInfo(databasePath()) == QFileInfo(file);
+    setLiveRunId(run);
+    newRun_ = !follows && here ? run : QString();
+    if (follows)
+        (void)open(file, run);
+    else
+        lookAtNewest();
+}
+
+void ProjectTraces::lookAtNewest()
+{
+    const auto listed = runs();
+    if (newRun_.isEmpty() || listed.isEmpty())
+        return;
+    const auto idOf = [](const QVariant& row) { return row.toMap().value(QStringLiteral("runId")).toString(); };
+    const auto fresh = std::exchange(newRun_, {});
+    const auto before = std::find_if(listed.cbegin(), listed.cend(), [&](const QVariant& row) { return idOf(row) != fresh; });
+    if (fresh == liveRunId() && !allRuns() && before != listed.cend() && idOf(run()) == idOf(*before))
+        (void)open(databasePath(), fresh);
 }
 
 bool ProjectTraces::accepts(const QString& file) const
