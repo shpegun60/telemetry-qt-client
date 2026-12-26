@@ -21,6 +21,7 @@
 #include <QtQml/QJSValue>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <QtTest/QTest>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -562,9 +563,21 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
     check(device.setScalarText(row(QStringLiteral("Gain")), QStringLiteral("2")) &&
               device.defaultsUnder(QString()).value(QStringLiteral("differing")).toInt() == before.value(QStringLiteral("differing")).toInt() + 1,
           QStringLiteral("Gain set to 2 in the draft differs from its default"));
-    check(device.resetDefaultsUnder(QString()) >= 1 && text(row(QStringLiteral("Gain")), "editorText") == QStringLiteral("1") &&
-              device.defaultsUnder(QString()).value(QStringLiteral("differing")).toInt() == 0,
-          QStringLiteral("\"Reset values to their defaults\" puts Gain back to 1 in the draft"));
+    // The line under Details' table says what the press does, and does it: the draft alone changes.
+    auto* bar = root->findChild<QQuickItem*>(QStringLiteral("detailsDefaultsButton"));
+    auto* note = root->findChild<QQuickItem*>(QStringLiteral("defaultsNote"));
+    const auto saysOf = [](const QQuickItem* item) { return item ? item->property("text").toString() : QString(); };
+    const bool offered = bar && note && await([&] {
+        return bar->isVisible() && bar->isEnabled() && saysOf(bar) == QStringLiteral("Reset Gain to default (1 V/V)");
+    });
+    if (check(offered, QStringLiteral("under Config's table, the one that differs by its name: \"%1\"").arg(saysOf(bar)))) {
+        if (!screenshot.isEmpty())
+            (void)window.grabWindow().save(QString(screenshot).replace(QStringLiteral(".png"), QStringLiteral("-defaults.png")));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bar->mapToScene(QPointF(bar->width() / 2, bar->height() / 2)).toPoint());
+    }
+    const bool back = await([&] { return text(row(QStringLiteral("Gain")), "editorText") == QStringLiteral("1"); });
+    check(back && device.defaultsUnder(QString()).value(QStringLiteral("differing")).toInt() == 0,
+          QStringLiteral("the press puts Gain back to 1 in the draft; then: \"%1\"").arg(saysOf(note)));
     device.cancelEdit();
     device.clearWatch();
     device.setAllowMutations(false);
