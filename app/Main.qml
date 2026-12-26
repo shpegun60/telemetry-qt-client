@@ -46,6 +46,7 @@ ApplicationWindow {
         if (dock.plotTraces)
             dock.plotTraces.restore(({}))
         plotDock.addDockWidgetAsTab(dock)
+        workspaceState.orderTabs()
         dock.setAsCurrentTab()
         lastPlotTraces = dock.plotTraces
         const feed = lines && lines.length > 0 && dock.plotTraces ? device.plot.forPlot(dock.plotTraces) : null
@@ -437,6 +438,7 @@ ApplicationWindow {
         // Measure: one Explorer stack, a central Plot/Trend/Viewer, Details on
         // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
+            workspaceState.setTabOrder([plotDock].concat(window.extraPlots).map(dock => dock.uniqueName))
             docks.addDockWidget(plotDock, KDDW.KDDockWidgets.Location_OnLeft)
             // Split the work area vertically before adding its right column.
             // The global left insertion then leaves the Explorer full height.

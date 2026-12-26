@@ -53,6 +53,9 @@
 #include <QtQml/QQmlExpression>
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
+#include <kddockwidgets/core/DockRegistry.h>
+#include <kddockwidgets/core/DockWidget.h>
+#include <kddockwidgets/core/Group.h>
 #include <QtCore/QDateTime>
 #include <QtGui/QWheelEvent>
 
@@ -525,9 +528,63 @@ bool workspaceChecks(telemetry_client::App& app, QQuickWindow& window, const QSt
         if (newPlot) QMetaObject::invokeMethod(newPlot, "trigger");
         wait(30);
         expect(second && second->property("isOpen").toBool() && plotted(secondTraces).isEmpty(), "New Plot gives Plot 2 back, empty");
-        for (const auto* name : {"telemetry.plot.2", "telemetry.plot.3", "telemetry.plot.4", "telemetry.plot.5"})
-            if (auto* extra = dock(root, QString::fromLatin1(name))) QMetaObject::invokeMethod(extra, "close");
+        // Their tabs stand behind the Plot by number, however and in whatever order they were opened.
+        const QString plot = QStringLiteral("telemetry.plot");
+        const auto tabs = [&] {
+            QStringList names;
+            for (auto* group : KDDockWidgets::DockRegistry::self()->groups()) {
+                if (!group->containsDockWidget(KDDockWidgets::Core::DockWidget::byName(plot))) continue;
+                for (auto* one : group->dockWidgets()) names += one->uniqueName();
+            }
+            return names;
+        };
+        const auto closeExtras = [&] {
+            for (int number = 2; number <= 5; ++number)
+                if (auto* extra = dock(root, plot + QStringLiteral(".%1").arg(number))) QMetaObject::invokeMethod(extra, "close");
+            wait(20);
+        };
+        const auto stand = [&](std::initializer_list<int> numbers) {
+            QStringList wanted{plot};
+            for (int number : numbers) wanted += plot + QStringLiteral(".%1").arg(number);
+            const auto now = tabs();
+            if (now.mid(0, wanted.size()) == wanted) return true;
+            std::printf("  the tabs: %s\n", qPrintable(now.join(QStringLiteral(", "))));
+            return false;
+        };
+        expect(stand({2, 3, 4}), "Plot 2 opened again stands before Plot 3 and Plot 4");
+        closeExtras();
+        for (int more = 0; more < 4; ++more) {
+            if (newPlot) QMetaObject::invokeMethod(newPlot, "trigger");
+            wait(20);
+        }
+        expect(stand({2, 3, 4, 5}), "New Plot four times: Plot, Plot 2, 3, 4, 5");
+        closeExtras();
+        call(root, "showPanelByName", QStringLiteral("arrays"));
+        for (int number : {2, 3, 4, 5}) call(root, "showPanelByName", QStringLiteral("plot%1").arg(number));
         wait(20);
+        expect(stand({2, 3, 4, 5}), "opened from View one after another: the same");
+        closeExtras();
+        for (int number : {4, 2, 5, 3}) {
+            call(root, "showPanelByName", QStringLiteral("plot%1").arg(number));
+            auto* front = KDDockWidgets::Core::DockWidget::byName(plot + QStringLiteral(".%1").arg(number));
+            expect(front && front->isCurrentTab(), "the Plot opened is the one in front");
+        }
+        expect(stand({2, 3, 4, 5}), "opened in any order: the same");
+        // An arrangement saved by a version that put them backwards comes back in order.
+        for (auto* group : KDDockWidgets::DockRegistry::self()->groups()) {
+            if (!group->containsDockWidget(KDDockWidgets::Core::DockWidget::byName(plot))) continue;
+            for (int number : {4, 3, 2}) {
+                auto* one = KDDockWidgets::Core::DockWidget::byName(plot + QStringLiteral(".%1").arg(number));
+                one->close();
+                group->insertWidget(one, group->dockWidgetCount());
+            }
+        }
+        const auto before = tabs();
+        expect(before.indexOf(plot + QStringLiteral(".2")) > before.indexOf(plot + QStringLiteral(".5")) &&
+                   app.workspaceState().switchTo(QStringLiteral("files")) && app.workspaceState().switchTo(QStringLiteral("measure")) && stand({2, 3, 4, 5}),
+               "a saved arrangement with them backwards comes back in order");
+        closeExtras();
+        call(root, "showPanelByName", QStringLiteral("plot"));
     }
     auto* read = root->findChild<QObject*>(QStringLiteral("commandReadWatch"));
     auto* poll = root->findChild<QObject*>(QStringLiteral("commandPollWatch"));

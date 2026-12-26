@@ -1,7 +1,9 @@
 // Saved views change placement, never session, providers, files or requests. MIT.
 #include "WorkspaceState.hpp"
 #include <kddockwidgets/LayoutSaver.h>
+#include <kddockwidgets/core/DockRegistry.h>
 #include <kddockwidgets/core/DockWidget.h>
+#include <kddockwidgets/core/Group.h>
 #include <QtCore/QPointer>
 
 #include <QtCore/QCryptographicHash>
@@ -233,7 +235,33 @@ bool WorkspaceState::restore(const QByteArray& bytes, bool preserveWindow) const
     for (const auto& name : std::as_const(dockNames_))
         if (!known.contains(name))
             if (auto* dock = KDDockWidgets::Core::DockWidget::byName(name)) dock->close();
+    orderTabs();
     return true;
+}
+
+void WorkspaceState::setTabOrder(const QStringList& names)
+{
+    tabOrder_ = names;
+}
+
+void WorkspaceState::orderTabs() const
+{
+    for (auto* group : KDDockWidgets::DockRegistry::self()->groups()) {
+        // Those of them that are here, as they should stand and as they do.
+        QList<KDDockWidgets::Core::DockWidget*> wanted, tabs;
+        for (const auto& name : tabOrder_)
+            if (auto* dock = KDDockWidgets::Core::DockWidget::byName(name); dock && group->containsDockWidget(dock)) wanted += dock;
+        if (wanted.size() < 2) continue;
+        auto* front = group->currentDockWidget();
+        for (int place = 1; place < wanted.size(); ++place) {
+            const int before = group->indexOfDockWidget(wanted[place - 1]);
+            if (group->indexOfDockWidget(wanted[place]) == before + 1) continue;
+            // Taken out and put in: the library moves no tab in Qt Quick.
+            wanted[place]->close();
+            group->insertWidget(wanted[place], group->indexOfDockWidget(wanted[place - 1]) + 1);
+        }
+        if (front) group->setCurrentDockWidget(front);
+    }
 }
 
 bool WorkspaceState::persist(const QString& key, QString& why)

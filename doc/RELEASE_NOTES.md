@@ -34,6 +34,8 @@ take too. They do all they did, with the mouse, the menus and the keys, and this
   have run, for the device answered with an internal error, is *not confirmed*, a warning. The Log called both refused, and who reads
   that asks again. What waited too long for the connection says so, not that the device did not answer.
 - **Disconnect no longer says "Resolved" of a value past its range.** Nothing was put right; the problem goes with the device.
+- **The Plots' tabs stand in their order**: Plot, Plot 2, 3, 4, 5, however they were opened. Each stood in front of the one opened
+  before it. An arrangement that was saved so comes back in order.
 
 ## 1.3.0 (December 2026)
 

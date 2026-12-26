@@ -8,6 +8,7 @@
 #include <QtCore/QSet>
 #include <QtCore/QHash>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
 #include <QtCore/QSize>
 
 namespace telemetry_client {
@@ -38,6 +39,12 @@ public:
     // Whether the arrangement in use has a place for a closed panel: one saved
     // before the panel was there has none, and the library would float it.
     Q_INVOKABLE bool hasPlace(const QString& name) const;
+    // The panels whose tabs stand one after another in this order, wherever two of
+    // them share a tab group: the Plots. The library puts a tab that is opened
+    // again behind the one in front, so Plot 2 to Plot 5 stood backwards.
+    Q_INVOKABLE void setTabOrder(const QStringList& names);
+    // After one of them was opened; a restored layout does it by itself.
+    Q_INVOKABLE void orderTabs() const;
     Q_INVOKABLE bool saveDefault(const QString& key);
     Q_INVOKABLE bool restoreDefault(const QString& key);
     Q_INVOKABLE bool initialize();
@@ -69,6 +76,7 @@ private:
     QString rollback(const QByteArray& bytes, const QString& why) const;
     QString preferredKey() const;
 
+    QStringList tabOrder_;
     QString saved_, defaults_, settings_, settingsKey_;
     // A project's perspective as stored before 14 November 2026, under the
     // layout file's hash: read while the plain key is absent.

@@ -40,6 +40,7 @@ QtObject {
                 neighbour.addDockWidgetAsTab(dock)
         }
         dock.show()
+        arrangement.orderTabs()
         dock.setAsCurrentTab()
         return dock.isOpen
     }
