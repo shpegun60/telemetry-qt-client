@@ -33,6 +33,10 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
+#include <cwchar>
+#ifdef Q_OS_WIN
+#include <QtCore/qt_windows.h>
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -50,6 +54,28 @@ void settle(int ms = 60)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         QThread::msleep(1);
     }
+}
+// The desktop's own dialog comes up in a thread of its own; closed before it is there, that thread is cut off, which
+// no person can do. Elsewhere, and offscreen, the dialog is Qt's and there at once.
+bool desktopDialogUp()
+{
+#ifdef Q_OS_WIN
+    if (QGuiApplication::platformName() != QStringLiteral("windows"))
+        return true;
+    bool up = false;
+    EnumWindows([](HWND window, LPARAM found) -> BOOL {
+        DWORD process = 0;
+        wchar_t kind[16] = {};
+        GetWindowThreadProcessId(window, &process);
+        if (process != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClassNameW(window, kind, 16) || std::wcscmp(kind, L"#32770") != 0)
+            return TRUE;
+        *reinterpret_cast<bool*>(found) = true;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&up));
+    return up;
+#else
+    return true;
+#endif
 }
 bool await(const std::function<bool()>& done, int ms = 15000)
 {
@@ -518,6 +544,8 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     const auto save = [&](const QString& to) {
         if (!dialog)
             return;
+        (void)await(desktopDialogUp, 5000);
+        settle();
         dialog->setProperty("selectedFile", QUrl::fromLocalFile(to));
         QMetaObject::invokeMethod(dialog, "accepted");
         QMetaObject::invokeMethod(dialog, "reject");
