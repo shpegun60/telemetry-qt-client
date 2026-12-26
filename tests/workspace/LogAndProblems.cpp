@@ -896,8 +896,19 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
        QStringLiteral("cancelled in the middle of writing, Problems says what the device has now: \"%1\"").arg(says()));
     IS("F2", stopped(false) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
        QStringLiteral("tried again and cancelled before it wrote, it still says so: outcome %1").arg(transfers.outcomeAt(row)));
-    IS("F2", transfers.retry(row, true) && await([&] { return transfers.activeCount() == 0; }) && await([&] { return !problems.has(mixedKey); }),
-       QStringLiteral("written whole, it is gone: state %1").arg(transfers.stateAt(row)));
+    // In the window's own loop: a check that waits in steps of its own holds up every piece of a megabyte.
+    QElapsedTimer writing;
+    writing.start();
+    const bool again = transfers.retry(row, true);
+    {
+        QEventLoop loop;
+        const auto over = QObject::connect(&transfers, &ux::DeviceFileTransfers::finished, &loop, &QEventLoop::quit);
+        QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+        if (again && transfers.activeCount() > 0)
+            loop.exec();
+        QObject::disconnect(over);
+    }
+    IS("F2", again && await([&] { return !problems.has(mixedKey); }), QStringLiteral("written whole, it is gone: state %1, 1 MiB in %2 ms").arg(transfers.stateAt(row)).arg(writing.elapsed()));
     transfers.clearFinished();
     settle();
     // 32: whose log it is, after the connection ended and after another was tried in vain.
