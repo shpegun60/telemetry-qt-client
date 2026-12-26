@@ -9,6 +9,7 @@
 #include "PlotDrops.hpp"
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
+#include <Telemetry/UX/DynamicModels.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -221,6 +222,34 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
                   QStringLiteral("Plot 2: %1 dragged from the Device tree is refused in words, the Watchlist as it was: \"%2\"")
                       .arg(path, second->property("notice").toString()));
         }
+        // Its curves are its own for as long as the window lives: a read in Details, and the
+        // device that goes and comes back, change nothing of them.
+        const auto keeps = [&](const QString& after) {
+            settle(200);
+            auto* now = second->property("traces").value<telemetry::ux::WatchTraces*>();
+            check(now && now == its && now->plotted() == QStringList{read},
+                  QStringLiteral("Plot 2 keeps its curve after %1: \"%2\"").arg(after, now ? now->plotted().join(QStringLiteral(", ")) : QString()));
+        };
+        const std::function<QModelIndex(const QModelIndex&, const QString&)> find = [&](const QModelIndex& parent, const QString& path) {
+            auto* model = device.endpoints();
+            for (int i = 0; i < model->rowCount(parent); ++i) {
+                const auto index = model->index(i, 0, parent);
+                if (model->data(index, telemetry::ux::EndpointModel::PathRole).toString() == path)
+                    return index;
+                if (const auto inside = find(index, path); inside.isValid())
+                    return inside;
+            }
+            return QModelIndex{};
+        };
+        check(device.selectEndpoint(find({}, unread)) && device.refresh() && await([&] { return !device.busy(); }),
+              QStringLiteral("%1 is read in Details").arg(unread));
+        keeps(QStringLiteral("a read in Details"));
+        QMetaObject::invokeMethod(controller, "connectOrDisconnect");
+        check(await([&] { return !app.connection().ready(); }), QStringLiteral("the device is gone"));
+        keeps(QStringLiteral("the device went"));
+        QMetaObject::invokeMethod(controller, "connectSelected");
+        check(await([&] { return app.connection().ready() && !app.connection().busy(); }, 15000), QStringLiteral("the device is back"));
+        keeps(QStringLiteral("the device came back"));
     }
     return failed == 0;
 }

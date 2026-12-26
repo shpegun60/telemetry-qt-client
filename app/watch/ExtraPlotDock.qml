@@ -16,7 +16,14 @@ KDDW.DockWidget {
     // The window it belongs to.
     required property var host
     readonly property string name: qsTr("Plot %1").arg(number)
-    readonly property var plotTraces: device.plot.traces ? device.plot.traces.newPlot(extra) : null
+    // Made once: the provider says "changed" at every read and connection, and newPlot() in the
+    // binding alone put new, empty curves in the place of these each time.
+    readonly property var made: ({})
+    readonly property var plotTraces: {
+        if (!made.traces && device.plot.traces)
+            made.traces = device.plot.traces.newPlot(extra)
+        return made.traces || null
+    }
     uniqueName: "telemetry.plot." + number
     title: name
     // Its steps go where the Plot's go, each step undoing its own Plot.
