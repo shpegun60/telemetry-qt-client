@@ -24,8 +24,10 @@ struct ProgramPlaces {
     QStringList path;
     // Folders a python.exe may be in beside those, as its installer puts them.
     QStringList pythons;
-    // Folders that hold Qt versions (C:/Qt), and folders that may hold the libraries.
+    // Folders that hold Qt versions (C:/Qt), and folders that may hold the libraries: first the one
+    // that Install.bat of the library's archive noted for this person, in noteFile().
     QStringList qtRoots, libraries;
+    static QString noteFile();
     static ProgramPlaces here();
 };
 
