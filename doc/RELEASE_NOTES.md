@@ -1,6 +1,8 @@
 # Release notes
 
-## 1.6.0 (not released yet)
+## 1.6.0 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.8.0 (`58cf235`), as 1.5.0.
 
 - **Nothing on this computer is replaced unasked by a file of the device.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
@@ -9,9 +11,13 @@
   asks first.
 - **Several files opened at once are all opened, or asked about, one after the other.** With two changed copies among them only the last was
   asked about, and the others stayed unopened without a word; without a project only the last one opened.
-- **Read again over edits that are not saved is one question**, with the ways out that lose nothing: the device's version beside your edits, your copy
-  replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
-- A file downloaded over one that is open in the Viewer is shown there as it is now.
+- **Read again over edits that are not saved is one question**, from the menus, the key and the Viewer's own buttons: the device's version
+  beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
+  just saved.
+- **An answer counts for what was asked.** With the Viewer in a window of its own a file can be edited, or saved, while the question about it is
+  up in the main window: *Replace* then asks again and does not take what you did meanwhile.
+- **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
+  which of the two you want; a *Save* put the file from before in the place of the download without a word.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files.
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they

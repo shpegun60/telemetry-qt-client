@@ -3,6 +3,7 @@
 #include "App.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
+#include "device/HeldLink.hpp"
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
@@ -287,6 +288,37 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(click(popupButton(clearDialog, QStringLiteral("Close"))) &&
         await([&] { return !clearDialog->property("visible").toBool(); }), "Close dismisses the result");
 
+    // Start while the device's name is still on its way: nothing is recorded, and nothing says that something is.
+    const int finishedSoFar = finishes;
+    HeldLink slow;
+    QObject held;
+    QObject::connect(&app.connection(), &telemetry::integration::qt::ConnectionSession::stateChanged, &held, [&] { if (app.connection().ready()) slow.hold(); });
+    app.connection().disconnect();
+    REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy(); }) && slow.listen(peer.port()) &&
+        app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), slow.port()) && await([&] { return app.connection().ready() && provider.connected(); }) &&
+        app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Reading, "a device is connected that has not said its name yet");
+    (void)call(root, "startRecordedWatch", true);
+    auto* waitingTag = root->findChild<QObject*>(QStringLiteral("historyRecordingProgress"));
+    const auto waitingSays = waitingTag ? waitingTag->property("text").toString() + QStringLiteral(" / ") + waitingTag->property("detail").toString() : QString();
+    const auto projectSays = expression(root, QStringLiteral("projectOccupied()")).toString();
+    const auto clearSaysNow = app.projectRecordings().survey().value(QStringLiteral("refusal")).toString();
+    std::printf("Recording UI while the name is awaited: %s | %s | %s\n", qPrintable(waitingSays), qPrintable(projectSays), qPrintable(clearSaysNow));
+    REQUIRE(recording.busy() && waitingSays == QStringLiteral("Waiting / Waiting for the device to say its name…"), "the Trend's tag says what is waited for, not that it records");
+    REQUIRE(projectSays.startsWith(QStringLiteral("Waiting for the device to say its name…")) && !projectSays.contains(QStringLiteral("saved")) &&
+        !clearSaysNow.contains(QStringLiteral("in progress")) && !clearSaysNow.isEmpty(), "so do the refusals to change the project and to clear the recordings");
+    call(root, "stopRecordedWatch");
+    REQUIRE(!recording.busy() && !provider.watchActive(), "Stop ends the waiting");
+    QObject::disconnect(&app.connection(), nullptr, &held, nullptr);
+    slow.letGo();
+    REQUIRE(await([&] { return app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known && !app.connection().busy(); }) &&
+        !recording.busy(), "the name comes, and nothing begins by itself");
+    app.connection().disconnect();
+    // The device takes one program at a time, and hears of the end through the link.
+    REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy() && !peer.clientConnected(); }) &&
+        app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }), "the device is connected as before");
+    finishes = finishedSoFar;
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&
         await([&] { return recording.busy() && provider.watchActive(); }),
         "a new run requires another explicit native Start");

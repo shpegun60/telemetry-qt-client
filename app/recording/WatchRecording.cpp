@@ -78,6 +78,9 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
     }
     if (project) connect(project, &ProjectState::stateChanged, this, [this] {
         if (project_ && project_->rootPath() == projectRoot_) return;
+        QPointer<WatchRecording> alive(this);
+        if (awaited_) halt(tr("Project changed"), End::Asked); // it was for that project
+        if (!alive) return;
         if (busy_) halt(tr("Project changed"), End::Asked);
         // What was said of the last run is no news of another project.
         else if (!runId_.isEmpty()) (void)forgetFinished();
@@ -366,6 +369,7 @@ bool WatchRecording::begin(bool polling)
     refusal_.clear();
     if (missing().isEmpty() && session_->identityState() == Session::IdentityState::Reading) {
         awaited_ = polling;
+        projectRoot_ = QFileInfo(project_->rootPath()).canonicalFilePath(); // for this project and no other
         Q_EMIT changed();
         return true;
     }

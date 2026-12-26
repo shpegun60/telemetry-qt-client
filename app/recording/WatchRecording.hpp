@@ -26,6 +26,8 @@ class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool starting READ starting NOTIFY changed)
+    // Start waits for the device's name: busy, and nothing is recorded yet.
+    Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
@@ -41,6 +43,7 @@ public:
                    telemetry::integration::qt::ConnectionSession* session, QObject* parent = nullptr);
     ~WatchRecording() override;
     bool busy() const { return busy_ || awaited_; }
+    bool waiting() const { return awaited_.has_value(); }
     bool starting() const { return awaited_ || (busy_ && !started_ && !stopping_); }
     QString status() const;
     // Why begin() was refused, or what a run that did not end as asked says

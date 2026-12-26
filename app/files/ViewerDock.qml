@@ -149,6 +149,7 @@ KDDW.DockWidget {
                     model: openFiles
                     // Its `content` comes from the OpenFiles row of the same name.
                     FileViewer {
+                        id: page
                         required property int index
                         // Editing's actions are on the window's toolbar, the
                         // file's in its tab's menu (a right click, or the Menu key).
@@ -164,6 +165,23 @@ KDDW.DockWidget {
                         onEndpointRequested: function(path, place) { dock.host.showEndpoint(path, place) }
                         onProgramRequested: function(localFile) { dock.host.showOwnProgram(localFile) }
                         onReloadRequested: dock.host.reopenDeviceFile(content.devicePath)
+                        // Its own buttons ask by this: the window asks about edits
+                        // not saved and about the copy, in one question.
+                        function askReload() { reloadRequested() }
+                        // Downloaded over while it had edits not saved: once they are
+                        // gone, by Undo or Discard, the file is read as it is now. A
+                        // Save has put them in its place.
+                        property bool downloadedOver: false
+                        function readNow() {
+                            if (!downloadedOver || content.modified) return
+                            downloadedOver = false
+                            content.reload()
+                        }
+                        Connections {
+                            target: page.content
+                            function onSaved() { page.downloadedOver = false }
+                            function onEditChanged() { if (page.downloadedOver) Qt.callLater(page.readNow) }
+                        }
                         onCancelRequested: dock.closeViewerTab(index)
                         onOpenExternallyRequested: function(localFile) {
                             Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localFile))
@@ -331,7 +349,7 @@ KDDW.DockWidget {
             height: visible ? implicitHeight : 0
             text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !dock.host.uploading(tabMenu.viewer)
-            onTriggered: dock.host.reopenDeviceFile(tabMenu.viewer.content.devicePath)
+            onTriggered: tabMenu.viewer.askReload()
         }
         MenuItem {
             objectName: "viewerTabMenuProgram"

@@ -1,0 +1,96 @@
+// A file of the device was downloaded over one that is open in the Viewer with
+// edits not saved, made before it or while it was read. The tab has the file
+// from before with the edits, the disk the download, and a Save would put the
+// one in the place of the other. So it is asked which is wanted: Keep the edits,
+// which has the keyboard, or Show the downloaded file. One at a time. MIT.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import Telemetry.UX
+
+Dialog {
+    id: dialog
+    objectName: "downloadedOverDialog"
+    // How many bytes the tab of a local file has changed and not saved; 0
+    // without a tab.
+    property var editsOf: function(localFile) { return 0 }
+    // The tab shows the file as it is on the disk, its edits dropped.
+    signal showRequested(string localFile)
+
+    property string file: ""
+    property int edits: 0
+    property var waiting: []
+    readonly property string fileName: file.substring(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1)
+
+    function ask(localFile) {
+        if (!waiting.includes(localFile))
+            waiting = waiting.concat([localFile])
+        next()
+    }
+    function next() {
+        while (!visible && waiting.length > 0) {
+            file = waiting[0]
+            waiting = waiting.slice(1)
+            edits = editsOf(file)
+            // Saved or taken back while it waited: nothing to choose between.
+            if (edits > 0) {
+                settling.restart()
+                open()
+            }
+        }
+    }
+    // It comes by itself, over whatever is done just then: a press that was on
+    // its way is not its answer.
+    Timer {
+        id: settling
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+    onClosed: Qt.callLater(next)
+
+    parent: Overlay.overlay
+    anchors.centerIn: parent
+    width: Math.max(280, Math.min(520, (parent ? parent.width : 520) - 2 * Type.groupSpacing))
+    modal: true
+    title: qsTr("%1 was downloaded over your edits").arg(fileName)
+    ColumnLayout {
+        width: parent.width
+        spacing: Type.spacing
+        Label {
+            objectName: "downloadedOverText"
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            textFormat: Text.PlainText
+            text: qsTr("The device's file is on the disk. The Viewer still has the one from before, with your edits, which are not saved: Save would put it in the place of the download.")
+        }
+        Label {
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.textSecondary
+            text: qsTr("To have both, keep the edits and choose Save a copy as… in the tab's menu.")
+        }
+    }
+    footer: DialogButtonBox {
+        Button {
+            id: keep
+            objectName: "downloadedOverKeep"
+            text: qsTr("Keep the edits")
+            // The safe way on carries the accent, not the accepting role.
+            primary: true
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: if (!settling.running) dialog.reject()
+        }
+        Button {
+            objectName: "downloadedOverShow"
+            text: qsTr("Show the downloaded file")
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: {
+                if (settling.running) return
+                dialog.close()
+                // Edited further in a Viewer of its own window: asked again.
+                if (dialog.editsOf(dialog.file) === dialog.edits) dialog.showRequested(dialog.file)
+                else dialog.ask(dialog.file)
+            }
+        }
+    }
+    onOpened: keep.forceActiveFocus(Qt.TabFocusReason)
+}
