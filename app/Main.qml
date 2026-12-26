@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import Telemetry
 import Telemetry.Client 1.0 as Client
 import Telemetry.UX
 import TelemetryControls
@@ -18,6 +19,9 @@ ApplicationWindow {
     readonly property QtObject localProjectFiles: projectFiles
     readonly property QtObject remoteFiles: deviceFiles
     readonly property QtObject transfersModel: fileTransfers
+    // The library keeps the copies of the device's files, in the open project (App), reads and saves
+    // them, and says what is to be asked first; this window asks, and says how it went.
+    readonly property TelemetryFiles files: telemetrySession.files
     width: 1360
     height: 860
     minimumWidth: 900
@@ -767,13 +771,9 @@ ApplicationWindow {
     function problemFix(key) {
         if (key === "session.connection")
             return connectionController.recoveryPending ? qsTr("Reconnect") : ""
-        if (key.startsWith("transfer:")) {
-            // Invokable row lookups have no notifier; follow the model's changes.
-            const revision = window.transferRevision
-            const row = transferRowOf(key.substring(9))
-            return row >= 0 && window.leftTransfers.indexOf(key) < 0 && !lockedTransfer(row) ? qsTr("Retry") : ""
-        }
-        return ""
+        // The library offers it as long as a press can do something. What is asked has no notifier: "offers" follows it.
+        return key.startsWith("transfer:") && window.problemsModel.offers && window.problemsModel.fixOf(key).length > 0
+            ? qsTr("Retry") : ""
     }
     // Go to the thing a problem is about.
     function goToProblem(key) {
@@ -809,82 +809,17 @@ ApplicationWindow {
         if (key === "session.connection") {
             connectionController.retry()
         } else if (key.startsWith("transfer:")) {
-            const row = transferRowOf(key.substring(9))
-            if (row < 0 || lockedTransfer(row))
-                return
-            if (fileTransfers.retry(row)) {
+            window.problemsModel.fix(key)
+            // Begun again, or failed again at once: Transfers shows it. In vain, the problem itself says why.
+            const row = fileTransfers.rowOfId(key.substring(9))
+            if (row >= 0 && (fileTransfers.stateAt(row) !== 4 || window.problemsModel.fixOf(key).length > 0))
                 showDock(transfersDock)
-                return
-            }
-            // It began on a connection that has ended, and only the row in Transfers would say so.
-            const name = fileNameOf(row)
-            leftTransfers = leftTransfers.concat([key])
-            window.problemsModel.raise(key, 2, qsTr("Transfers"), connection.ready || connection.filesOnly
-                ? qsTr("%1: not tried again, the connection is another one now. Choose the file again.").arg(name)
-                : qsTr("%1: not tried again, its connection has ended. Connect and choose the file again.").arg(name))
         }
     }
-    // The failed transfers whose Retry was asked for in vain: it is offered no more.
-    property var leftTransfers: []
-    function fileNameOf(row) {
-        const local = fileTransfers.localFileAt(row)
-        return local.substring(local.lastIndexOf("/") + 1)
-    }
-    // A stable job id, independent of row removal and shared destination paths.
-    property int transferRevision: 0
-    function transferRowOf(id) {
-        const row = fileTransfers.rowOfId(id)
-        return row >= 0 && fileTransfers.stateAt(row) === 4 ? row : -1
-    }
-    // A write to the device, while changes to it are not allowed. A download changes nothing there.
-    function lockedTransfer(row) {
-        return fileTransfers.outcomeAt(row) !== 0 && !fileTransfers.allowChanges
-    }
-    // Transfers' adapter: a failed transfer is an error until it is done
-    // again well, is given up, or its row is cleared. One that stopped in the middle
-    // of a write stays: the device's file may be part old, part new until it is
-    // written whole, whoever gives up.
-    property var mixedTransfers: []
+    // A copy among the project's was read, saved or written: its tree marks it again.
     Connections {
         target: fileTransfers
-        function onFinished(row, state, result) {
-            const id = fileTransfers.idAt(row)
-            if (id.length === 0)
-                return
-            const localFile = fileTransfers.localFileAt(row)
-            window.copiesChanged(localFile)
-            // Downloaded over a file that is open in the Viewer: its tab shows
-            // what is there now. A copy among the project's tells its tab itself.
-            const tab = state === 2 ? openFiles.rowOf(localFile) : -1
-            if (tab >= 0 && !downloadQuestions.amongCopies(localFile) && !viewerDock.pages.itemAt(tab).content.modified)
-                viewerDock.pages.itemAt(tab).content.reload()
-            const key = "transfer:" + id
-            // DeviceFileTransfers.Outcome.Partial.
-            const mixed = fileTransfers.outcomeAt(row) === 8
-            const wasMixed = window.mixedTransfers.indexOf(key) >= 0
-            if (mixed !== wasMixed && (mixed || state !== 3))
-                window.mixedTransfers = mixed ? window.mixedTransfers.concat([key]) : window.mixedTransfers.filter(each => each !== key)
-            if (state === 4 || (state === 3 && mixed && window.problemsModel.has(key)))
-                window.problemsModel.raise(key, 2, qsTr("Transfers"),
-                               qsTr("%1: %2").arg(window.fileNameOf(row)).arg(result))
-            else if (state === 2 || state === 6)
-                window.problemsModel.resolve(key)
-            else if (state === 3 && !wasMixed)
-                window.problemsModel.resolveWith(key, qsTr("%1: tried again and cancelled").arg(window.fileNameOf(row)))
-        }
-        function onDataChanged() { ++window.transferRevision }
-        function onRowsInserted() { ++window.transferRevision }
-        function onRowsRemoved() {
-            ++window.transferRevision
-            const keys = window.problemsModel.keys("transfer:")
-            for (const key of keys)
-                if (fileTransfers.rowOfId(key.substring(9)) < 0)
-                    window.problemsModel.resolve(key)
-            if (window.mixedTransfers.length > 0)
-                window.mixedTransfers = window.mixedTransfers.filter(key => fileTransfers.rowOfId(key.substring(9)) >= 0)
-            if (window.leftTransfers.length > 0)
-                window.leftTransfers = window.leftTransfers.filter(key => fileTransfers.rowOfId(key.substring(9)) >= 0)
-        }
+        function onFinished(row) { window.copiesChanged(fileTransfers.localFileAt(row)) }
     }
     // Ctrl+K: the Device tree comes forward with its search focused.
     function findEndpoint() {
@@ -1671,27 +1606,14 @@ ApplicationWindow {
         target: project
         function onStateChanged() { window.showProjectAlone() }
     }
-    // Device copies, byte references and conflict versions share the active
-    // project's device folder. There is no executable/app-data/temp fallback.
-    function deviceFolder() {
-        if (!project.active) return ""
-        const root = project.filePath("devices")
-        const folder = root.length > 0 ? fileTransfers.deviceFolder(root, deviceFolderLabel(), openFiles) : ""
-        // Made or renamed just now: the Device tree compares its copies there.
-        if (deviceFiles.available)
-            deviceFiles.copyFolder = folder
-        return folder
-    }
-    // The name the device's folder takes without an identity.
-    function deviceFolderLabel() {
-        const name = connectionController.activeFolderName
-        return "/" + (name.length > 0 ? name : qsTr("Unnamed device"))
-    }
-    // The connected device's folder as it is - nothing made or renamed - for
-    // the Device tree's marks (FL-1e) and the descriptor's check (FL-1f).
-    function updateCopyFolder() {
-        deviceFiles.copyFolder = project.active && deviceFiles.available
-            ? fileTransfers.deviceFolderFound(project.filePath("devices"), deviceFolderLabel()) : ""
+    // The connected device's folder in the project, made when it is missing; "" without a project, and
+    // until the device has said who it is.
+    function deviceFolder() { return files.deviceFolder() }
+    // The name it takes without an identity.
+    Binding {
+        target: window.files
+        property: "deviceLabel"
+        value: connectionController.activeFolderName
     }
     // Whether a copy in the project is one of the connected device's files.
     function ofConnectedDevice(localFile) {
@@ -1710,65 +1632,29 @@ ApplicationWindow {
             return qsTr("holds the device's name")
         return qsTr("one of the connection's own files")
     }
-    // A copy saved, read again or written: the trees mark it again.
+    // A copy saved, read again or written: the project's tree marks it again, as the device's does by itself.
     function copiesChanged(localFile) {
         projectFiles.refreshDeviceState(localFile)
-        deviceFiles.refreshCopies()
     }
     Connections {
         target: openFiles
         function onFileSaved(localFile) { window.copiesChanged(localFile) }
     }
     // FL-1f: the device's firmware changed since the project's copy of its
-    // descriptor was read. That copy is kept as a device version, once for
+    // descriptor was read. That copy was kept as a device version, once for
     // each fingerprint, and the Log says so; the copy itself stays until the
     // device's file is read again, its viewer saying it is not the connected
     // device's. Once a connection.
-    property string descriptorCheckedIn: ""
-    function checkDescriptorCopy() {
-        if (!project.active || !connection.ready) {
-            descriptorCheckedIn = ""
-            return
-        }
-        const folder = deviceFiles.copyFolder
-        if (folder.length === 0 || descriptorCheckedIn === folder)
-            return
-        descriptorCheckedIn = folder
-        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
-        const other = fileTransfers.keepOtherDescriptor(folder, folder + "/" + qsTr("device versions") + "/" + stamp)
-        if (other.copy === undefined)
-            return
+    function sayOtherFirmware(facts) {
         const start = function(fingerprint) { return String(fingerprint).substring(2, 6).toLowerCase() }
-        if (other.problem !== undefined)
+        if (facts.problem !== undefined)
             window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…), and could not be kept as a device version: %3")
-                            .arg(start(other.copy)).arg(start(other.connected)).arg(other.problem), true, qsTr("Files"))
+                            .arg(start(facts.copy)).arg(start(facts.connected)).arg(facts.problem), true, qsTr("Files"))
         else
             window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed. It is kept as a device version in %3.")
-                            .arg(start(other.copy)).arg(start(other.connected))
-                            .arg(project.relativePath(other.version)), false, qsTr("Files"))
-        window.copiesChanged(other.version || "")
-    }
-    Connections {
-        target: connection
-        function onStateChanged() {
-            window.updateCopyFolder()
-            window.checkDescriptorCopy()
-        }
-        function onIdentityChanged() {
-            window.updateCopyFolder()
-            window.checkDescriptorCopy()
-        }
-    }
-    Connections {
-        target: deviceFiles
-        function onStateChanged() { window.updateCopyFolder() }
-    }
-    Connections {
-        target: project
-        function onStateChanged() {
-            window.updateCopyFolder()
-            window.checkDescriptorCopy()
-        }
+                            .arg(start(facts.copy)).arg(start(facts.connected))
+                            .arg(project.relativePath(facts.version)), false, qsTr("Files"))
+        window.copiesChanged(facts.version || "")
     }
     // Whether anything was ever downloaded into the open project; nothing is
     // made to find out.
@@ -1792,10 +1678,14 @@ ApplicationWindow {
     }
     DownloadQuestions {
         id: downloadQuestions
-        transfers: fileTransfers
-        project: window.activeProject
-        onDownloadRequested: function(files, folder) { window.downloadInto(files, folder) }
-        onPlaceRequested: function(files) { window.downloadFiles(files) }
+        files: window.files
+        onStarted: function(folder) { window.downloadStarted(folder) }
+        onRefused: window.sayNotBegun(qsTr("Transfers"))
+        onPlaceRequested: function(chosen) { window.downloadFiles(chosen) }
+    }
+    function downloadStarted(folder) {
+        chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
+        showPanelByName("transfers")
     }
     function downloadFiles(selection) {
         if (!project.active) {
@@ -1830,64 +1720,43 @@ ApplicationWindow {
     function openDeviceFile(file) {
         openDeviceFileAs(file, "")
     }
-    // `replace` is true once the user chose to read over a saved copy.
-    function openDeviceFileAs(file, view, replace) {
+    function openDeviceFileAs(file, view) {
         // Several asked for at once wait for the project together.
         const asked = (afterProjectOpened && afterProjectOpened.files || []).concat([{ path: file.path, view: view }])
-        const go = function() { asked.forEach(function(each) { window.openDevicePath(each.path, each.view) }) }
+        const go = function() { asked.forEach(function(each) { window.openDeviceFileAs(each, each.view) }) }
         go.files = asked
-        if (!requireProject(go)) return
-        if (replace !== true && replaceCopy.waits(file.path, view)) return
-        const local = fileTransfers.localPathFor(deviceFolder(), file.path)
-        const open = openFiles.rowOf(local)
-        const viewer = open >= 0 ? viewerDock.pages.itemAt(open) : null
-        const edited = !!viewer && viewer.content.modified
-        // Reading replaces the project's copy: asked first when its tab has
-        // edits not saved, or when it was saved differently from the device's
-        // bytes as read, or those are not known.
-        if (replace !== true && local.length > 0) {
-            const copy = fileTransfers.copyState(local, file.path)
-            if (edited || replaceCopy.needed(copy)) {
-                replaceCopy.ask(file, view, copy, edited)
-                return
-            }
-        }
-        if (edited)
-            viewer.content.discard()
-        if (view === "external")
-            externalPending[local] = true
-        if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
-                                                       deviceFolder()) < 0) {
-            window.takeExternal(local)
-            return
-        }
-        const row = openFiles.rowOf(local)
-        showViewerTab(row)
-        if (view === "table" || view === "text" || view === "hex") {
+        if (requireProject(go) && !files.open(file.path, view))
+            sayNotBegun(qsTr("Files"))
+    }
+    // What the library could not begin, in its words.
+    function sayNotBegun(source) {
+        statusBar.say(files.problem)
+        window.logEvent(files.problem, true, source)
+    }
+    Connections {
+        target: window.files
+        // The question is on the screen (ReplaceCopyDialog), or was not needed: its tab is there.
+        function onOpening(path, file, view, beside) {
+            if (beside)
+                window.nameDeviceVersion(path, file)
+            else if (view === "external")
+                window.externalPending[file] = true
+            const row = openFiles.rowOf(file)
+            window.showViewerTab(row)
             const viewer = viewerDock.pages.itemAt(row)
-            if (viewer)
+            if (viewer && !beside && (view === "table" || view === "text" || view === "hex"))
                 viewer.mode = view
         }
-    }
-    // A file asked for a moment ago, by its path: the device's list may be
-    // another one by now, or gone, which is said and not passed over.
-    function openDevicePath(path, view, replace) {
-        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(path))
-        if (file.path !== undefined) openDeviceFileAs(file, view, replace)
-        else notOpened(path)
-    }
-    function notOpened(path) {
-        const words = (connection.ready || connection.filesOnly ? qsTr("%1 was not opened: the device does not list it now.")
-                                                                : qsTr("%1 was not opened: the connection ended."))
-                          .arg(path.substring(path.lastIndexOf("/") + 1))
-        statusBar.say(words)
-        window.logEvent(words, true, qsTr("Files"))
+        // One that waited for its turn and was not begun after all: the connection ended, or the device lists it no more.
+        function onFinished(path, problem) {
+            if (problem.length > 0 && problem === window.files.problem)
+                window.sayNotBegun(qsTr("Files"))
+        }
+        function onOtherFirmware(facts) { window.sayOtherFirmware(facts) }
     }
     ReplaceCopyDialog {
         id: replaceCopy
-        onOpenDeviceVersionRequested: function(file) { window.openDeviceVersion(file.path) }
-        onReplaceRequested: function(file, view) { window.openDevicePath(file.path, view, true) }
-        onOpenRequested: function(path, view) { window.openDevicePath(path, view) }
+        files: window.files
     }
     // Whether the viewer's copy is being written to the device.
     function uploading(viewer) {
@@ -1897,24 +1766,17 @@ ApplicationWindow {
     // The device's present version of a file, after a write found it changed:
     // read into a tab of its own, apart from the copy and its edits.
     function openDeviceVersion(devicePath) {
-        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
-        if (file.path === undefined) {
-            notOpened(devicePath)
-            return
-        }
-        const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
-        const local = fileTransfers.localPathFor(deviceFolder() + "/" + qsTr("device versions") + "/" + stamp,
-                                                 devicePath)
-        if (local.length === 0 || fileTransfers.openIn(openFiles, devicePath, file.fileIndex, file.size, local) < 0)
-            return
+        if (!files.openBeside(devicePath))
+            sayNotBegun(qsTr("Files"))
+    }
+    function nameDeviceVersion(devicePath, local) {
         const time = Qt.formatTime(new Date(), Locale.ShortFormat)
-        const versions = deviceVersions
+        const versions = Object.assign({}, deviceVersions)
         versions[local] = {
-            name: qsTr("%1 (device, %2)").arg(file.name).arg(time),
+            name: qsTr("%1 (device, %2)").arg(devicePath.substring(devicePath.lastIndexOf("/") + 1)).arg(time),
             tip: qsTr("The device's %1 as read today at %2").arg(devicePath).arg(time)
         }
         deviceVersions = versions
-        showViewerTab(openFiles.rowOf(local))
     }
     // The device's versions opened after a conflict: their tabs' names.
     property var deviceVersions: ({})
@@ -2243,7 +2105,7 @@ ApplicationWindow {
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
     // Read again from the device: the same device file read again, by its path.
-    function reopenDeviceFile(devicePath) { openDevicePath(devicePath, "") }
+    function reopenDeviceFile(devicePath) { openDeviceFile({ path: devicePath }) }
     function showInFolder(localPath) {
         const path = String(localPath).replace(/\\/g, "/")
         Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
@@ -2333,34 +2195,22 @@ ApplicationWindow {
         enabled: viewerDock.isOpen && openFiles.count > 1
         onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + openFiles.count - 1) % openFiles.count
     }
-    // The connection may have ended while the place was chosen.
-    function downloadRefused(what) {
-        const words = connection.ready || connection.filesOnly
-            ? qsTr("%1 could not be downloaded to the place chosen.").arg(what)
-            : qsTr("%1 not downloaded: the connection ended.").arg(what)
-        statusBar.say(words)
-        window.logEvent(words, true, qsTr("Transfers"))
-    }
     FileDialog {
         id: saveFileDialog
         property var pending: null
         title: qsTr("Download a device file")
         fileMode: FileDialog.SaveFile
         onAccepted: {
-            const local = fileTransfers.localFileOf(selectedFile)
+            const file = pending, local = fileTransfers.localFileOf(selectedFile)
             const folder = local.substring(0, local.lastIndexOf("/"))
-            if (pending && downloadQuestions.refused([local], [pending], folder)) {
-                pending = null
-                return
-            }
-            if (pending && local.length > 0 && fileTransfers.download(pending.path, pending.fileIndex,
-                                                                     pending.size, local) >= 0) {
-                window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
-                window.showPanelByName("transfers")
-            } else if (pending) {
-                window.downloadRefused(pending.name)
-            }
             pending = null
+            if (!file || downloadQuestions.amongCopies([local], [file], folder))
+                return
+            // The connection may have ended while the place was chosen.
+            if (window.files.download(file.path, local))
+                window.downloadStarted(folder)
+            else
+                window.sayNotBegun(qsTr("Transfers"))
         }
         onRejected: pending = null
     }
@@ -2370,27 +2220,11 @@ ApplicationWindow {
         // Two at least: one file has the dialog above.
         title: qsTr("Download %1 device files into a folder").arg(pending.length)
         onAccepted: {
-            const files = pending
+            const chosen = pending
             pending = []
-            downloadQuestions.ask(files, fileTransfers.localFileOf(selectedFolder))
+            downloadQuestions.ask(chosen, fileTransfers.localFileOf(selectedFolder))
         }
         onRejected: pending = []
-    }
-    // Several of the device's files into a local folder, whatever is there.
-    function downloadInto(files, folder) {
-        let queued = 0
-        for (const file of files) {
-            const local = folder.length > 0 ? fileTransfers.localPathFor(folder, file.path) : ""
-            if (local.length > 0 && fileTransfers.download(file.path, file.fileIndex, file.size, local) >= 0)
-                ++queued
-        }
-        if (queued > 0) {
-            chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
-            showPanelByName("transfers")
-        }
-        if (queued < files.length)
-            downloadRefused(files.length - queued === 1 ? qsTr("1 device file")
-                                                        : qsTr("%1 device files").arg(files.length - queued))
     }
 
     // For telemetry-qt-client-checks: the connection's state as the window shows it.

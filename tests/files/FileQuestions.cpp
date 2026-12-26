@@ -137,12 +137,13 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     demo::DemoDevice::Options options;
     options.paused = true;
     options.deviceId = QStringLiteral("FILE-QUESTIONS");
-    const auto connected = [&] {
-        return app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) && await([&] {
+    const auto connects = [&](const demo::DemoDevice& to) {
+        return app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), to.port()) && await([&] {
                    return app.connection().ready() && !app.connection().busy() && files.available() && !files.loading() &&
                           app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known;
                });
     };
+    const auto connected = [&] { return connects(peer); };
     if (!CHECK(peer.start(options) && connected(), QStringLiteral("a device with files is connected")))
         return finish();
 
@@ -252,6 +253,30 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(app.eventLog().text().contains(QStringLiteral("was not opened: the connection ended.")) && !visible(replace),
           QStringLiteral("the connection ends meanwhile: the file that waited is named in the Log"));
     CHECK(connected(), QStringLiteral("the device is back"));
+
+    // Another device of the kind is there by the time the question is answered: its copy is not the one that was asked about.
+    demo::DemoDevice twin;
+    auto other = options;
+    other.deviceId = QStringLiteral("FILE-QUESTIONS-2");
+    const auto leaves = [&] {
+        app.connection().disconnect();
+        return await([&] { return !app.connection().ready(); });
+    };
+    CHECK(change({settings}) && leaves() && twin.start(other) && connects(twin) && change({settings}), QStringLiteral("two devices, the copy of settings.csv changed of each"));
+    const auto ofTwin = copyOf(settings);
+    CHECK(leaves() && connected() && copyOf(settings) != ofTwin && enterOn({settings}) && opened(replace), QStringLiteral("the first one's is asked about"));
+    const auto ofFirst = copyOf(settings);
+    CHECK(leaves() && connects(twin), QStringLiteral("and the second is there meanwhile"));
+    settle(700);
+    press(replace, over);
+    settle(300);
+    CHECK(idle() && read(ofTwin) == changed(device.value(settings)) && read(ofFirst) == changed(device.value(settings)),
+          QStringLiteral("Replace takes the place of neither: %1 of the second's, %2 of the first's")
+              .arg(read(ofTwin) == changed(device.value(settings)) ? QStringLiteral("nothing") : QStringLiteral("the copy"),
+                   read(ofFirst) == changed(device.value(settings)) ? QStringLiteral("nothing") : QStringLiteral("the copy")));
+    if (visible(replace))
+        press(replace, cancel);
+    CHECK(leaves() && connected(), QStringLiteral("the first device again"));
 
     // Read again over edits not saved: one question, whatever is answered.
     CHECK(change({}) && !evaluate(root, QStringLiteral("openLocalFile('%1')").arg(copyOf(readme))).isNull() && await([&] { return shows(readme); }),

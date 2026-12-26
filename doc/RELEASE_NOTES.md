@@ -12,6 +12,14 @@
 - **Read again over edits that are not saved is one question**, with the ways out that lose nothing: the device's version beside your edits, your copy
   replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
 - A file downloaded over one that is open in the Viewer is shown there as it is now.
+- **An answer about your copy holds for the copy it was asked about.** With the question on the screen the connection could end and another
+  device come at the same address: *Replace the project's copy* then took the place of that device's copy, changed or not, without a word of it. The
+  question leaves with its connection now, and says so; a copy that was changed meanwhile is asked about anew, and one that changes while
+  the device's file is on its way stays.
+- **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, and one
+  that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
+- **A file you open goes before the downloads that wait**, not behind them.
+- A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files.
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they

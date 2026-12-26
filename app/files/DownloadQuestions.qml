@@ -6,56 +6,58 @@
 // And one place is refused for one file and for several: where a project keeps
 // its copies of the device's files, the ones the Viewer shows and changes. A
 // download there took the place of a changed copy, and its open tab went on
-// showing the bytes that were gone. Open is the way there, and asks first. MIT.
+// showing the bytes that were gone. Open is the way there, and asks first.
+//
+// What is there, and what is among the copies, the library knows (TelemetryFiles). MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Telemetry
 import Telemetry.UX
 
 Item {
     id: questions
-    // DeviceFileTransfers.
-    required property QtObject transfers
-    // ProjectState.
-    required property QtObject project
-    // Every question is answered: these files, into this local folder.
-    signal downloadRequested(var files, string folder)
+    required property TelemetryFiles files
+    // Saving into this local folder has begun; it was not to be, and `files.problem` says why.
+    signal started(string folder)
+    signal refused()
     // Another place is to be chosen for these files.
-    signal placeRequested(var files)
+    signal placeRequested(var chosen)
 
-    // Whether this file would lie among a project's copies: this project's, or
-    // any other's, by the record kept of each.
-    function amongCopies(localFile) {
-        return project.relativePath(localFile).toLowerCase().startsWith("devices/")
-               || transfers.devicePathOf(localFile).length > 0
-    }
     // True when these files are not to be saved there, in the folder chosen: why
     // is on the screen then.
-    function refused(localFiles, files, folder) {
-        if (!localFiles.some(amongCopies))
+    function amongCopies(places, chosen, folder) {
+        if (!places.some(function(place) { return files.amongCopies(place) }))
             return false
-        copies.files = files
+        copies.chosen = chosen
         copies.folder = folder
         copies.open()
         return true
     }
     // Several files of the device, each {path, …}, into a local folder.
-    function ask(files, folder) {
-        // No folder of this computer: nothing can be there, and the host says so.
-        if (folder.length === 0) {
-            downloadRequested(files, folder)
+    function ask(chosen, folder) {
+        const paths = chosen.map(function(file) { return file.path })
+        const places = folder.length > 0 ? paths.map(function(path) { return files.transfers.localPathFor(folder, path) }) : []
+        if (amongCopies(places, chosen, folder))
             return
-        }
-        const places = files.map(function(file) { return transfers.localPathFor(folder, file.path) })
-        if (refused(places, files, folder))
-            return
-        taken.folder = folder
-        taken.files = files
-        taken.there = files.filter(function(file, i) { return transfers.copyState(places[i], file.path).exists === true })
-        if (taken.there.length > 0)
+        if (!files.downloadInto(paths, folder))
+            refused()
+        else if (files.question.what !== "files")
+            started(folder)
+    }
+    Connections {
+        target: questions.files
+        function onAsked(question) {
+            if (question.what !== "files")
+                return
+            taken.question = question
             taken.open()
-        else
-            downloadRequested(files, folder)
+        }
+        // The connection has ended: nobody can have them now.
+        function onQuestionChanged() {
+            if (taken.visible && questions.files.question.number !== taken.question.number)
+                taken.close()
+        }
     }
     function nativePath(path) {
         return Qt.platform.os === "windows" ? String(path).split("/").join("\\") : String(path)
@@ -64,10 +66,16 @@ Item {
     Dialog {
         id: taken
         objectName: "replaceFilesDialog"
-        property string folder: ""
-        property var files: []
-        property var there: []
-        readonly property int others: files.length - there.length
+        // As the library asks it: { number, folder, total, files }.
+        property var question: ({})
+        readonly property var there: question.files || []
+        readonly property int others: (question.total || 0) - there.length
+        function answer(how) {
+            const folder = question.folder
+            close()
+            if (questions.files.answer(question.number, how) && how !== TelemetryFiles.Cancel && questions.files.question.what !== "files")
+                questions.started(folder)
+        }
 
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -83,7 +91,7 @@ Item {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: {
-                    const all = taken.files.length, folder = questions.nativePath(taken.folder)
+                    const all = taken.question.total || 0, folder = questions.nativePath(taken.question.folder || "")
                     if (taken.others === 0)
                         return qsTr("All %1 files are in %2 already.").arg(all).arg(folder)
                     return taken.there.length === 1 ? qsTr("1 of the %1 files is in %2 already.").arg(all).arg(folder)
@@ -123,10 +131,7 @@ Item {
                 objectName: "replaceFilesReplace"
                 text: qsTr("Replace")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: {
-                    taken.close()
-                    questions.downloadRequested(taken.files, taken.folder)
-                }
+                onClicked: taken.answer(TelemetryFiles.Replace)
             }
             Button {
                 objectName: "replaceFilesSkip"
@@ -135,10 +140,7 @@ Item {
                 // The safe way on carries the accent, not the accepting role.
                 primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: {
-                    taken.close()
-                    questions.downloadRequested(taken.files.filter(function(file) { return !taken.there.includes(file) }), taken.folder)
-                }
+                onClicked: taken.answer(TelemetryFiles.Skip)
             }
             Button {
                 id: takenCancel
@@ -148,13 +150,14 @@ Item {
             }
         }
         onOpened: takenCancel.forceActiveFocus(Qt.TabFocusReason)
+        onRejected: questions.files.answer(question.number, TelemetryFiles.Cancel)
     }
 
     Dialog {
         id: copies
         objectName: "copiesFolderDialog"
         property string folder: ""
-        property var files: []
+        property var chosen: []
 
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -188,7 +191,7 @@ Item {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     copies.close()
-                    questions.placeRequested(copies.files)
+                    questions.placeRequested(copies.chosen)
                 }
             }
             Button {

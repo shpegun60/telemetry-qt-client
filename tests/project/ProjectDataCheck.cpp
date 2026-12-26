@@ -645,8 +645,7 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
             auto* content = app.openFiles().contentFor(copy);
             return content && content->loaded() && app.fileTransfers().activeCount() == 0; }); };
         const int tabs = app.openFiles().count();
-        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")),
-                                  Q_ARG(QVariant, QVariant()));
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")));
         const int row = app.openFiles().rowOf(copy);
         REQUIRE(row >= 0 && !app.openFiles().contentFor(copy)->loaded(), "a device file is being read, for another program");
         call(root, "closeViewerTab", row);
@@ -655,8 +654,7 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
         REQUIRE(whole(), "the file is opened again, in the Viewer");
         settle();
         check(another.opened.isEmpty(), "and no other program is started");
-        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")),
-                                  Q_ARG(QVariant, QVariant()));
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(listed())), Q_ARG(QVariant, QStringLiteral("external")));
         REQUIRE(await([&] { return another.opened.size() == 1; }) && whole() && QFileInfo(another.opened.first()) == QFileInfo(copy),
                 "asked for, it is handed to the other program, once");
         call(root, "closeViewerTab", app.openFiles().rowOf(copy));
@@ -774,7 +772,10 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     const auto prepares = [&](const QString& devicePath, bool changedOnDevice) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
         const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(devicePath));
-        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(file)), Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+        QMetaObject::invokeMethod(root, "openDeviceFile", Q_ARG(QVariant, QVariant(file)));
+        // An earlier one here has left the copy changed: read over it.
+        if (const auto question = app.files().question(); !question.isEmpty())
+            (void)app.files().answer(question.value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Replace);
         if (!await([&] { auto* opened = app.openFiles().contentFor(copy); return opened && opened->loaded() && transfers.activeCount() == 0; }))
             return false;
         auto* opened = app.openFiles().contentFor(copy);

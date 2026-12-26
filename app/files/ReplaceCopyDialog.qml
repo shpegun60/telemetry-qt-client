@@ -6,51 +6,55 @@
 // has the keyboard. Edits not saved are part of the same question: a Save asked
 // for first led at once to a second one, about replacing what was just saved.
 //
-// One question at a time (FI-1). Files asked for while it is on the screen -
-// Enter on several - wait, in their order; each is asked for again once this is
-// answered, and opens or has a question of its own. MIT.
+// What is to be asked, and when, is the library's (TelemetryFiles.question): one
+// question at a time (FI-1), for what is asked for meanwhile waits in its order
+// there, and an answer holds for the copy as it stands here. This shows it. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Telemetry
 import Telemetry.UX
 
 Dialog {
     id: dialog
     objectName: "replaceCopyDialog"
-    // The device's file {path, name, …} and how it was to be opened.
-    property var file: ({})
-    property string view: ""
-    // DeviceFileTransfers.copyState() of the project's copy.
+    required property TelemetryFiles files
+    // The question on the screen: { number, path, edited, ... } with the copy's
+    // state as DeviceFileTransfers.copyState() has it.
     property var copy: ({})
     // Its tab has edits not saved.
-    property bool edited: false
-    // The primary way: read into a tab of its own, the copy left as it is.
-    signal openDeviceVersionRequested(var file)
-    // Read over the copy after all.
-    signal replaceRequested(var file, string view)
-    // One that waited, by its path: opened, or asked about, now.
-    signal openRequested(string path, string view)
+    readonly property bool edited: copy.edited === true
+    // The next one opens where the last one stood.
+    property bool following: false
 
-    // The files that wait, each {path, view}.
-    property var waiting: []
-    property bool passing: false
-    // Whether a file asked for now has to wait; it is kept then.
-    function waits(path, view) {
-        if (passing || (!visible && waiting.length === 0))
-            return false
-        waiting = waiting.concat([{ path: path, view: view }])
-        return true
-    }
-    function next() {
-        passing = true
-        while (!visible && waiting.length > 0) {
-            const one = waiting[0]
-            waiting = waiting.slice(1)
-            openRequested(one.path, one.view)
-        }
-        passing = false
-        if (visible)
+    function show() {
+        if (visible || files.question.what !== "copy")
+            return
+        copy = files.question
+        if (following)
             settling.restart()
+        open()
+    }
+    function answer(how) {
+        following = true
+        files.answer(copy.number, how)
+        // None is asked at once: a later one has nothing to do with this press.
+        if (!visible && files.question.what !== "copy")
+            following = false
+    }
+    Connections {
+        target: dialog.files
+        function onAsked() {
+            if (dialog.following)
+                Qt.callLater(dialog.show)
+            else
+                dialog.show()
+        }
+        // Its device has gone, or the copy is in another place now: there is nothing left to answer.
+        function onQuestionChanged() {
+            if (dialog.visible && dialog.files.question.number !== dialog.copy.number)
+                dialog.close()
+        }
     }
     // The next question opens where the last one stood, with its buttons under
     // the pointer: the second press of a double click is not its answer.
@@ -58,9 +62,10 @@ Dialog {
         id: settling
         interval: Application.styleHints.mouseDoubleClickInterval
     }
-    onClosed: Qt.callLater(next)
+    onClosed: Qt.callLater(show)
+    onRejected: answer(TelemetryFiles.Cancel)
 
-    readonly property string fileName: file && file.path ? file.path.substring(file.path.lastIndexOf("/") + 1) : ""
+    readonly property string fileName: copy.name || ""
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -71,13 +76,6 @@ Dialog {
     // Whether the copy is to be asked about before a read replaces it.
     function needed(state) {
         return !!state && state.exists === true && (state.known !== true || state.differs > 0)
-    }
-    function ask(deviceFile, how, state, unsaved) {
-        file = deviceFile
-        view = how
-        copy = state
-        edited = unsaved === true
-        open()
     }
     // "12:10", with the date when not today.
     function timeText(when) {
@@ -122,7 +120,7 @@ Dialog {
             onClicked: {
                 if (settling.running) return
                 dialog.close()
-                dialog.openDeviceVersionRequested(dialog.file)
+                dialog.answer(TelemetryFiles.Beside)
             }
         }
         Button {
@@ -132,7 +130,7 @@ Dialog {
             onClicked: {
                 if (settling.running) return
                 dialog.close()
-                dialog.replaceRequested(dialog.file, dialog.view)
+                dialog.answer(TelemetryFiles.Replace)
             }
         }
         Button {

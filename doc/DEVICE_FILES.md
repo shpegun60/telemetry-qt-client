@@ -419,6 +419,9 @@ panels:
   [Formats and codecs](#formats-and-codecs).
 - **The viewers:** `FileViewer` selects `TablePane`, `TextPane`, `HexPane`,
   `DescriptorView` and the other codec views. The host owns document tabs.
+- **`TelemetryFiles`, the `files` of a `TelemetrySession`** (C++, since 1.6.0 of the client): it owns the three models above and joins
+  them: the folder of the copies, Open and Download, what has to be asked before a copy is replaced and in which order, the versions beside a
+  copy, the old firmware's descriptor, the problems of the transfers. It has no window.
 
 ### telemetry-qt-client
 
@@ -427,6 +430,10 @@ panels:
 - The save and folder dialogs, and the remembered download folder.
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
+- Where the copies are kept: `files().setFolder()` in `App.cpp`, the open project's `devices/`, and `""` without a project, so none is
+  kept anywhere. `setAskFirst(true)` beside it: this window asks before the device's file opens beside a changed copy.
+- The questions on the screen (`ReplaceCopyDialog`, `DownloadQuestions`), which show what the library asks and give the answer; asking for
+  a project first; the tabs' names; the words in the Log and the status bar.
 
 ## Progress, everywhere, without blocking
 
@@ -1015,8 +1022,8 @@ at 12:10 and not written to the device. Reading the device's file replaces it.
   replaces it." The designer gave no words for this case; these are this
   slice's.
 - **Open the device's version** is the primary button: the device's file is
-  read into a tab of its own (`device versions/<time>/`, the existing
-  `openDeviceVersion`), the project's copy left as it is. **Replace the
+  read into a tab of its own (`device versions/latest/`; one that was another version
+  is kept under the time it was read), the project's copy left as it is. **Replace the
   project's copy** reads over it. **Cancel** has the keyboard and reads nothing.
 - **Edits not saved** keep today's Save / Discard / Cancel question first; once
   they are saved or discarded, the copy is looked at again and this question
