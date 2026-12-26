@@ -1188,6 +1188,11 @@ void everyWidth(Bench& bench)
 
 int main(int argc, char** argv)
 {
+#ifdef Q_OS_WIN
+    // Offscreen Qt has no fonts of its own here: every letter would be a square, and every word too wide.
+    if (!qEnvironmentVariableIsSet("QT_QPA_FONTDIR"))
+        qputenv("QT_QPA_FONTDIR", qgetenv("SystemRoot") + "/Fonts");
+#endif
     qInstallMessageHandler(messages);
     QGuiApplication application(argc, argv);
     QGuiApplication::setQuitOnLastWindowClosed(false);
