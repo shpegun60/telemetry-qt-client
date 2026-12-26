@@ -340,7 +340,7 @@ void changeWhileRecording(const QString& root)
     const auto added = f.provider->addWatchBindings({pathOf("device", "Config", "Gain")});
     CHECK(added.value(QStringLiteral("added")).toInt() == 1 && f.provider->watchActive() && f.recording->busy());
     CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
-    const auto split = f.recording->progress().committed;
+    const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 2; }));
     f.recording->stop();
     CHECK(await([&] { return !f.recording->busy(); }));
@@ -360,7 +360,7 @@ void clearWhileRecording(const QString& root)
     CHECK(f.provider->watchCount() == 0 && f.provider->watchActive() && f.recording->busy());
     CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
     CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
-    const auto split = f.recording->progress().committed;
+    const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 1; }));
     f.recording->stop();
     CHECK(await([&] { return !f.recording->busy(); }));
@@ -399,7 +399,7 @@ void pushedRecording(const QString& root)
     f.provider->clearWatch();
     CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
     CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
-    const auto split = f.recording->progress().committed;
+    const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 3; }));
     f.recording->stop();
     CHECK(await([&] { return !f.recording->busy(); }));
