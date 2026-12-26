@@ -227,6 +227,11 @@ bool runArraysCheck(telemetry_client::App& app, QQuickWindow& window, const QStr
         met = app.connection().busy();
     }
     check(met && !call(root, "occupied").toBool(), QStringLiteral("while it is read the program is not called busy"));
+    // A Batch on its way is somebody's: the project waits for it.
+    device.addBatchPaths({wave, QStringLiteral("measure/Voltage")});
+    check(device.executeBatch() && device.batchPending() && call(root, "occupied").toBool(), QStringLiteral("a Batch on its way is waited for"));
+    check(await([&] { return !device.batchPending(); }) && !call(root, "occupied").toBool(), QStringLiteral("and when it has ended the project may change"));
+    device.clearBatch();
     panel->setProperty("interval", 500);
 
     // The project keeps what was said of each array, and which one is shown.

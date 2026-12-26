@@ -15,7 +15,8 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.4.0; what changed for a host is in the UX's MI
   it, and the Watchlist goes on beside it.
 - **Plots 2 to 5 take values from the Device tree**, by a drag, from the tree's menu and with a *+ Value* of their own;
   what the Watchlist does not read is read for them. The tree's menu plots where the Watchlist's does: on the Plot
-  last in focus. A Plot that is full offers to open another.
+  last in focus. Past 8 curves *+ Value* offers to open another Plot for what is typed. A Plot that is closed goes on
+  reading its curves, as the first one always did, so that they have no gap when it is opened again; × takes them off.
 - **Importing a file and *Save project as*** left a line about a fault of this program in Windows' event log each
   time. Nothing was lost by it; it is gone.
 

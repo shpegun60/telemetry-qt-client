@@ -37,7 +37,7 @@ ApplicationWindow {
     // The Plot that Ctrl+P and the row menus of the Watchlist and the Device tree
     // put values on: the one last in focus, the Plot until another was.
     property var lastPlotTraces: device.plot.traces
-    // With lines, the paths that a Plot's "+ Value" had no room for, those are on it.
+    // With lines, the paths a Plot's "+ Value" offered another Plot for, those are on it.
     function newPlot(lines) {
         const dock = freePlot
         if (!dock)
