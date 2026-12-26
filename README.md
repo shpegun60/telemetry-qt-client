@@ -435,7 +435,11 @@ SDK side (links and framings) are in
 
 ## Licence
 
-This repository is MIT. The program links KDDockWidgets, which is GPL-2.0-only or
-GPL-3.0-only, or commercial from KDAB: using the program inside your organisation
-is not restricted; giving the built program to others means the GPL or a KDAB
-licence (a summary, not legal advice).
+This repository is MIT. The built program carries two parts with stricter terms:
+
+- KDDockWidgets, the docking: GPL-2.0-only or GPL-3.0-only, or commercial from KDAB;
+- Qt Canvas Painter, a part of Qt that draws the curves of the Plot and the Trend: GPL, version 3, or a bought Qt.
+
+Using the program inside your organisation is not restricted. Giving the built program to others means the GPL, version 3,
+or both licences bought (a summary, not legal advice). A program of your own over the UX library alone has no
+KDDockWidgets in it, and [can be built without Qt Canvas Painter](https://github.com/shpegun60/telemetry-ux#licences).
