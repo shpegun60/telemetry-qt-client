@@ -343,6 +343,23 @@ void makerChecks()
         bench.script->missing.clear();
     }
     {
+        // --- While a chosen file is read nobody can say what the program would be for: none is made, neither of the source before it.
+        Bench bench;
+        auto& maker = bench.maker;
+        bench.source.setConnected(true, drive140());
+        bench.open();
+        CHECK(maker.canCreate());
+        write(bench.computer.at("pump/descriptor.bin"), pump().descriptor);
+        bench.source.useFile(url(bench.computer.at("pump/descriptor.bin")));
+        CHECK(bench.source.reading() && !maker.canCreate() && !maker.create());
+        // Not that file after all: the device's again.
+        bench.source.useDevice();
+        CHECK(bench.rest() && maker.canCreate());
+        bench.source.useFile(url(bench.computer.at("pump/descriptor.bin")));
+        CHECK(await([&] { return !bench.source.reading(); }) && bench.rest() && maker.create());
+        CHECK(await([&] { return maker.state() == "created"; }) && bench.script->descriptions.last() == QString::number(pump().descriptor.size()));
+    }
+    {
         // --- 65 values: twelve have a place, the others a line; a thirteenth finds none.
         Bench bench;
         auto& maker = bench.maker;

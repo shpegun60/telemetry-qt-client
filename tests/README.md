@@ -165,7 +165,10 @@ for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated 
 one question at a time, each with its own file, path and words, and Write anyway writes
 that file. Once the connection ended or another project is open, a question that waited
 still comes, says so, and offers nothing that would write. So it is, too, while changes to
-the device are locked, except that the device's version can still be opened.
+the device are locked, except that the device's version can still be opened. The question
+before a write is held to the same. Then, with the device, Read-only at the moment a write
+waits, compares, is being written, is asked for by the window and past it: only the one that
+is being written reaches the device, and the other rows say why. Nor is the device renamed.
 
 ## A program of one's own, without its window: `telemetry-own-program-checks`
 
@@ -185,7 +188,7 @@ Nothing is built in it: a program that is built and connected is a check of the 
 
 ## A program of one's own, its window
 
-Three programs more, all offscreen:
+More of them, all offscreen:
 
 - **`telemetry-own-program-window-checks -platform offscreen`** has the window over stand-ins of its four models
   (`tests/program/WindowFixture.qml`). Every state that a model names has words in `app/program/Words.js`, and no words
@@ -198,6 +201,8 @@ Three programs more, all offscreen:
   a script made for the check: the ways into it, that no disk and no script is asked before it was opened nor after it was closed, that it
   follows the Watchlist, the Plot and the connection, and that Qt Creator, a stand-in, is started with the right file after the question.
   From the device's own `descriptor.bin` in Files it shows the connected device, whatever file was opened before.
+- **`telemetry-qt-client-checks -platform offscreen --own-program-close-check`** closes the client while the files of a program are being made:
+  no window is left that would keep it running, and what was begun is whole.
 - **`telemetry-qt-client-checks -platform offscreen --own-program-build-check <libraries> --python <python.exe>`** goes the whole way once, with
   the real script, compiler and training device of the installed libraries (`tools/install_packages.py` of telemetry-ux made that folder):
   a program for only firmware 1.0 is made, built, started and connected; the device gets firmware 2.0 and the program refuses it; *Update*

@@ -48,7 +48,7 @@ class ProgramSource final : public QObject {
     // The file as the system writes its path, and when it was last written.
     Q_PROPERTY(QString file READ file NOTIFY changed)
     Q_PROPERTY(QDateTime fileDate READ fileDate NOTIFY changed)
-    // A file is shown while a device that describes itself is connected.
+    // A file is shown, or being read, while a device that describes itself is connected.
     Q_PROPERTY(bool canUseDevice READ canUseDevice NOTIFY changed)
     // Anything is connected: it has to be let go before the new program can reach it.
     Q_PROPERTY(bool linked READ linked NOTIFY changed)
@@ -77,7 +77,7 @@ public:
     int serviceCount() const { return counts().services; }
     QString file() const;
     QDateTime fileDate() const { return file_ ? file_->saved : QDateTime(); }
-    bool canUseDevice() const { return file_ && linked_ && !connected_.descriptor.isEmpty(); }
+    bool canUseDevice() const { return (file_ || reading_) && linked_ && !connected_.descriptor.isEmpty(); }
     bool linked() const { return linked_; }
     bool reading() const { return reading_; }
     QVariantMap link() const { return link_; }

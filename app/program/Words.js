@@ -372,7 +372,7 @@ function failed(what, row) {
     const nothing = qsTr("Nothing was changed.")
     const title = what.what === "presets" ? qsTr("CMakeUserPresets.json was not created")
         : what.what === "undo" ? qsTr("%1 could not be put back").arg(file)
-        : what.what === "change" && !row.only ? qsTr("%1 could not be put there").arg(file)
+        : what.what === "change" && (what.only !== undefined ? what.only : !row.only) ? qsTr("%1 could not be put there").arg(file)
         : what.what === "change" ? qsTr("%1 could not be deleted").arg(file) : qsTr("%1 could not be replaced").arg(file)
     const said = (text, actions) => ({ title: title, text: text + " " + nothing, bad: true, actions: actions })
     switch (what.state) {
@@ -380,7 +380,7 @@ function failed(what, row) {
     case "not-permitted": return said(qsTr("You may not write there. Ask who looks after the folder, or copy the program to one of yours."), [again, folder])
     case "disk-full": return said(qsTr("The disk is full. Make some room, then try again."), [again, folder])
     case "gone": return said(qsTr("The folder is not there any more."), [again])
-    case "other-device": return said(what.device ? qsTr("%1 is connected now, and this program is for another device.").arg(what.device) : qsTr("Another device is connected now."), [])
+    case "other-device": return said(what.device ? qsTr("This program is for another device than %1.").arg(what.device) : qsTr("This program is for another device."), [])
     case "changed-since": return said(qsTr("Somebody else has changed it since."), [folder])
     case "failed": return said(what.reason ? qsTr("The system said: %1.").arg(String(what.reason).replace(/\.$/, "")) : qsTr("The system gave no reason."), [again, folder])
     }

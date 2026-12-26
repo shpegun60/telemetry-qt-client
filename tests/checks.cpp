@@ -1150,6 +1150,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("plot-drops-check"), QStringLiteral("Values dragged onto the Plot from the Device tree and from the Watchlist, as a list and as a tree")});
     arguments.addOption({QStringLiteral("arrays-check"), QStringLiteral("An array of the device as a picture, from the row menus of the Device tree, Details and the Watchlist, and kept in the project")});
     arguments.addOption({QStringLiteral("own-program-check"), QStringLiteral("\"Your own Qt program\": where it starts, nothing asked before it is opened, it follows the Watchlist, the Plot and the connection, Qt Creator after the question")});
+    arguments.addOption({QStringLiteral("own-program-close-check"), QStringLiteral("\"Your own Qt program\": the client closed while the files of a program are made ends, with no window left")});
     arguments.addOption({QStringLiteral("own-program-build-check"), QStringLiteral("\"Your own Qt program\" once from end to end with the libraries installed in this folder: made, built, started, connected; the firmware changed, refused, updated, built, connected"), QStringLiteral("libraries")});
     arguments.addOption({QStringLiteral("python"), QStringLiteral("own-program-build-check: a Python 3.10 or newer to look at first"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("row-menus-check"), QStringLiteral("Every window's row menu opens at its row from the keyboard, stops only on items on show, in one order")});
@@ -1215,7 +1216,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
                       int(arguments.isSet(QStringLiteral("log-and-problems-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
-                      int(arguments.isSet(QStringLiteral("own-program-check"))) + int(arguments.isSet(QStringLiteral("own-program-build-check"))) +
+                      int(arguments.isSet(QStringLiteral("own-program-check"))) + int(arguments.isSet(QStringLiteral("own-program-close-check"))) + int(arguments.isSet(QStringLiteral("own-program-build-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
                       int(commandPaletteCheck) + int(keyboardWalkCheck) + int(kindWordsCheck) + int(rowMenusCheck) + int(plotDropsCheck) + int(arraysCheck) + int(valueLimitsCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
@@ -1309,14 +1310,14 @@ int main(int argc, char** argv)
     if (arguments.isSet(QStringLiteral("project-close-check")) || arguments.isSet(QStringLiteral("project-data-check")) ||
         arguments.isSet(QStringLiteral("close-during-write-check")) || arguments.isSet(QStringLiteral("write-questions-check")) ||
         arguments.isSet(QStringLiteral("close-during-call-check")) || arguments.isSet(QStringLiteral("close-together-check")) ||
-        arguments.isSet(QStringLiteral("close-while-saving-check"))) {
+        arguments.isSet(QStringLiteral("close-while-saving-check")) || arguments.isSet(QStringLiteral("own-program-close-check"))) {
         options.layoutFile.clear();
         options.settingsFile.clear();
     }
     // Never this person's own list of programs, nor their choices.
     options.ownProgramsFile = temporary.filePath(QStringLiteral("own-programs.json"));
     OwnProgramClientCheck ownProgram;
-    if (arguments.isSet(QStringLiteral("own-program-check")))
+    if (arguments.isSet(QStringLiteral("own-program-check")) || arguments.isSet(QStringLiteral("own-program-close-check")))
         ownProgram.prepare(options);
     OwnProgramBuildCheck ownProgramBuild(temporary.path(), arguments.value(QStringLiteral("own-program-build-check")), arguments.value(QStringLiteral("python")));
     if (arguments.isSet(QStringLiteral("own-program-build-check")))
@@ -1387,6 +1388,8 @@ int main(int argc, char** argv)
                                             arguments.value(QStringLiteral("close-while-saving-check")));
         if (arguments.isSet(QStringLiteral("own-program-check")))
             return ownProgram.run(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("own-program-close-check")))
+            return ownProgram.runClose(app, window);
         if (arguments.isSet(QStringLiteral("own-program-build-check")))
             return ownProgramBuild.run(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("endpoint-requests-check")))

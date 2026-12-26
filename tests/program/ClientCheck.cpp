@@ -24,6 +24,7 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
+#include <atomic>
 #include <cstdio>
 #include <functional>
 
@@ -158,6 +159,9 @@ struct OwnProgramClientCheck::Stage {
     std::shared_ptr<QMutex> lock = std::make_shared<QMutex>();
     std::shared_ptr<QList<QStringList>> asked = std::make_shared<QList<QStringList>>();
     std::shared_ptr<int> looks = std::make_shared<int>(0);
+    // Closed, it holds up the script while it makes a program.
+    std::shared_ptr<program_checks::Gate> gate = std::make_shared<program_checks::Gate>();
+    std::shared_ptr<std::atomic<bool>> gated = std::make_shared<std::atomic<bool>>(false);
 
     int count() const { const QMutexLocker locked(lock.get()); return int(asked->size()); }
     int looked() const { const QMutexLocker locked(lock.get()); return *looks; }
@@ -178,7 +182,7 @@ void OwnProgramClientCheck::prepare(Options& options)
         ++*looks;
         return places();
     };
-    options.programScript = [lock = stage.lock, asked = stage.asked](const QString&, const QStringList& given) -> ProgramAnswer {
+    options.programScript = [lock = stage.lock, asked = stage.asked, gate = stage.gate, gated = stage.gated](const QString&, const QStringList& given) -> ProgramAnswer {
         {
             const QMutexLocker locked(lock.get());
             asked->append(given);
@@ -188,6 +192,8 @@ void OwnProgramClientCheck::prepare(Options& options)
         for (const auto& path : after(given, S("--fields")))
             fields.append(QVariantMap{{S("path"), path}, {S("becomes"), S("number")}, {S("unit"), S("V")}, {S("plot"), given.contains(S("--plot")) ? plotted.contains(path) : true}});
         const bool plan = given.contains(S("--plan"));
+        if (!plan && gated->load())
+            gate->pass();
         const auto name = valueOf(given, S("--name")), folder = valueOf(given, S("--output"));
         QVariantMap facts{{S("name"), name.isEmpty() ? S("Bench") : name}, {S("folder"), folder}, {S("fields"), fields}, {S("commands"), 1}, {S("services"), 0},
                           {S("inCpp"), QVariantMap()}, {S("files"), QStringList{S("CMakeLists.txt"), S("Main.qml")}}, {S("command"), QStringList{S("create_project.py")}}};
@@ -342,6 +348,36 @@ bool OwnProgramClientCheck::run(App& app, QQuickWindow& window, const QString& s
     hands.check(hands.await([&] { return hands.own()->isVisible() && app.programSource().state() == S("file") && hands.text(S("sourceText")).startsWith(S("From the file descriptor.bin of ")); }),
                 S("with none connected, with that file: ") + hands.text(S("sourceText")));
     hands.own()->close();
+    return hands.failed == 0;
+}
+
+bool OwnProgramClientCheck::runClose(App& app, QQuickWindow& window)
+{
+    Hands hands{app, window, {}};
+    auto& stage = *stage_;
+    auto& maker = app.programMaker();
+    if (!hands.check(hands.connect(S("emulated"), {}), S("the emulated device is connected")))
+        return false;
+    hands.trigger("commandOwnProgram");
+    if (!hands.check(hands.own() && hands.own()->isVisible(), S("the window is open")))
+        return false;
+    maker.setFolder(stage.computer.native(S("Projects")));
+    hands.check(hands.await([&] { return maker.canCreate(); }), S("a program can be made"));
+    *stage.gated = true;
+    hands.press(S("createButton"));
+    hands.check(hands.await([&] { return stage.gate->count() == 1; }) && maker.busy(), S("its files are being made"));
+    // By itself it stays until that has ended.
+    hands.own()->close();
+    hands.check(hands.own()->isVisible(), S("its window does not close meanwhile"));
+    // Qt asks every window before it quits, as it does here without the checks: one that says no keeps the program running,
+    // with nothing to be seen of it.
+    QGuiApplication::setQuitOnLastWindowClosed(true);
+    window.close();
+    hands.check(hands.await([&] { return !window.isVisible(); }, 3000) && maker.busy(), S("the client's window closes"));
+    hands.check(hands.await([&] { return !hands.own() || !hands.own()->isVisible(); }, 3000) && maker.busy(), S("and this one with it, so that the client ends"));
+    QGuiApplication::setQuitOnLastWindowClosed(false);
+    stage.gate->open.release(1);
+    hands.check(hands.await([&] { return maker.state() == S("created"); }) && app.ownPrograms().count() == 1, S("what was begun is whole"));
     return hands.failed == 0;
 }
 

@@ -780,7 +780,8 @@ void ProgramMaker::takeProposal(int row)
 
 bool ProgramMaker::canCreate() const
 {
-    return active_ && ready_ && !planning_ && !busy_ && problems_.isEmpty() && needs_->complete() && state_ != text("created");
+    // While a file is read the plan is still of the source before it.
+    return active_ && ready_ && !planning_ && !busy_ && !source_->reading() && problems_.isEmpty() && needs_->complete() && state_ != text("created");
 }
 
 bool ProgramMaker::create()

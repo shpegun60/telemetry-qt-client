@@ -32,6 +32,9 @@ TelemetryWindow {
     // Create was pressed, or Enter, before the script had said what is in the way of these choices:
     // "create" or "open", done once it has.
     property string waiting: ""
+    // It is for the device or the file that was there: with another one it has to be asked for again.
+    readonly property string from: [source.state, source.file, source.reading].join()
+    onFromChanged: waiting = ""
     // Where the device was when Create was pressed: it goes with the connection.
     property var made: ({ place: "", training: false, inside: false, open: false, link: ({}), fromDevice: false })
     // The emulated device is a part of the client: no other program reaches it, so there is nothing to let go.
@@ -164,7 +167,7 @@ TelemetryWindow {
         needs.openInCreator(folder)
     }
     function create(open) {
-        if (maker.busy || created)
+        if (maker.busy || created || source.reading)
             return
         waiting = open ? "open" : "create"
         goOn()
@@ -212,7 +215,8 @@ TelemetryWindow {
     }
 
     // --- Keys ---
-    onClosing: close => { if (maker.busy) close.accepted = false }
+    // It stays until the files are made, but not without the client's window: Qt asks every window before it quits.
+    onClosing: close => { if (maker.busy && (!transientParent || transientParent.visible)) close.accepted = false }
     Shortcut {
         sequence: "Escape"
         // A sheet closes itself; while files are being made Esc does nothing.
@@ -281,6 +285,8 @@ TelemetryWindow {
             RowLayout {
                 id: device
                 readonly property var said: Words.header(window.source, window.mine) || ({ title: "", text: "", button: "", act: "" })
+                // While a file is read, from a drive that may never answer, the device is the way back too.
+                readonly property bool back: window.source.reading && window.source.canUseDevice
                 anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: Type.sectionSpacing; rightMargin: Type.sectionSpacing }
                 spacing: Type.sectionSpacing
                 ColumnLayout {
@@ -305,8 +311,8 @@ TelemetryWindow {
                 }
                 Button {
                     objectName: "sourceButton"
-                    text: device.said.button
-                    onClicked: window.act(device.said.act)
+                    text: device.back ? qsTr("Use the connected device") : device.said.button
+                    onClicked: window.act(device.back ? "device" : device.said.act)
                 }
             }
         }
@@ -469,7 +475,7 @@ TelemetryWindow {
                     visible: !window.mine && !window.created && !window.maker.busy
                     text: qsTr("Create")
                     highlighted: true
-                    enabled: window.maker.canCreate || window.maker.planning && window.needs.complete && form.problems.length === 0
+                    enabled: !window.source.reading && (window.maker.canCreate || window.maker.planning && window.needs.complete && form.problems.length === 0)
                     onClicked: window.create(false)
                 }
                 Button {

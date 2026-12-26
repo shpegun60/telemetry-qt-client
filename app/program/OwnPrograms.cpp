@@ -537,9 +537,10 @@ void OwnPrograms::run(const Ref& program, Task task)
         slowTimer_.start(slowMs);
     const auto kind = task.kind;
     askApart(QStringLiteral("One of your programs"), [task = std::move(task)] { return work(task); })
-        .then(this, [this, program, kind, number = program->turns.next()](const Outcome& outcome) {
-            // A look that was overtaken: by a newer one, or by a change that has looked itself.
-            if (!program->turns.take(number) || (kind == Task::Kind::Look && program->busy))
+        .then(this, [this, program, kind, folder = program->folder, number = program->turns.next()](const Outcome& outcome) {
+            // Of the place where it was before it was found elsewhere; or a look that was overtaken: by a
+            // newer one, or by a change that has looked itself.
+            if (!program->turns.take(number) || folder != program->folder || (kind == Task::Kind::Look && program->busy))
                 return;
             take(program, outcome);
         });
@@ -590,6 +591,11 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
                 outcome.failed = failure(text("other-device"), {{text("device"), task.with->name}});
             else if (!needless)
                 outcome.failed = failure(text("changed-since"));
+            break;
+        }
+        // It has a description by now, or none, or one for each of two devices.
+        if (task.kind == Kind::Only ? !seen.description.isEmpty() : any && (seen.description.isEmpty() || seen.several)) {
+            outcome.failed = failure(text("changed-since"));
             break;
         }
         const auto file = seen.description.isEmpty() ? text("device/descriptor.bin") : seen.description;
@@ -680,6 +686,8 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
         static const QHash<int, QString> named{{int(Kind::Update), text("update")}, {int(Kind::Any), text("change")}, {int(Kind::Only), text("change")},
                                                {int(Kind::Undo), text("undo")}, {int(Kind::Presets), text("presets")}};
         outcome.failed.insert(text("what"), named.value(int(task.kind)));
+        if (task.kind == Kind::Only || task.kind == Kind::Any)
+            outcome.failed.insert(text("only"), task.kind == Kind::Only);
     }
     lookAt(seen, task.with);
     return outcome;
@@ -826,6 +834,10 @@ void OwnPrograms::inspect(const QUrl& folder, const QString& moved)
             (*program)->folder = path;
             (*program)->state = text("checking");
             (*program)->known = false;
+            // What was still under way is of the old place.
+            (*program)->busy = false;
+            (*program)->said.clear();
+            (*program)->failed.clear();
             store(*program);
             row = indexOf(*program);
             // Beside the question to its old place, which may never be answered.

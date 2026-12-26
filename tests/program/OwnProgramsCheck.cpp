@@ -271,6 +271,58 @@ void programsChecks()
         CHECK(bench.becomes("any") && bench.role("failed").toMap().value("state") == "changed-since" && !QFileInfo::exists(bench.at("P/device/descriptor.bin")));
     }
     {
+        // --- Change it looks as well: what somebody has done since the row was drawn is not undone by the way.
+        Bench bench;
+        makeProgram(bench.at("P"));
+        bench.source.setConnected(true, drive140());
+        bench.programs->setActive(true);
+        bench.add("P");
+        CHECK(bench.state() == "any" && bench.role("canChange").toBool());
+        write(bench.at("P/device/descriptor.bin"), pump().descriptor);
+        const auto theirs = treeOf(bench.at("P"));
+        bench.programs->changeFirmware(0, true);
+        CHECK(bench.rest() && otherwise(theirs, bench.at("P")).isEmpty() && bench.role("undoes").toString().isEmpty());
+        CHECK_SAID(bench.role("failed").toMap().value("state") == "changed-since" && bench.role("failed").toMap().value("what") == "change", bench.role("said").toString());
+        CHECK(bench.state() == "other" && bench.role("only").toBool());
+        // It has two devices by now: which one it is for is no longer to be said here.
+        write(bench.at("P/device/pump/descriptor.bin"), pump().descriptor);
+        const auto two = treeOf(bench.at("P"));
+        bench.programs->changeFirmware(0, false);
+        CHECK(bench.rest() && otherwise(two, bench.at("P")).isEmpty() && bench.role("failed").toMap().value("state") == "changed-since" && !bench.role("canChange").toBool());
+        // Its descriptions are gone meanwhile: it works with any firmware already.
+        CHECK(QDir(bench.at("P/device/pump")).removeRecursively());
+        bench.programs->check();
+        CHECK(await([&] { return bench.role("canChange").toBool(); }) && QFile::remove(bench.at("P/device/descriptor.bin")));
+        bench.programs->changeFirmware(0, false);
+        CHECK(bench.becomes("any") && bench.role("failed").toMap().value("state") == "changed-since" && bench.role("undoes").toString().isEmpty());
+    }
+    {
+        // --- Found elsewhere while a change has not answered: the row is free for the new place, and what answers later is of the old one.
+        Bench bench;
+        makeProgram(bench.at("P"), drive130().descriptor);
+        makeProgram(bench.at("Moved"), drive130().descriptor);
+        QFile::remove(bench.at("P/CMakeUserPresets.json"));
+        auto gate = std::make_shared<Gate>();
+        bench.programs = std::make_unique<OwnPrograms>(&bench.source, &bench.needs, &bench.memory, nullptr, [gate](const QString&, const QStringList&) {
+            gate->pass();
+            return ProgramAnswer{"refused", {}, {}};
+        });
+        bench.needs.lookAgain();
+        CHECK(await([&] { return bench.needs.complete(); }));
+        bench.source.setConnected(true, drive140());
+        bench.programs->setActive(true);
+        bench.add("P");
+        bench.programs->createPresets(0);
+        CHECK(await([&] { return gate->count() == 1; }) && bench.role("busy").toBool());
+        bench.programs->find(0, url(bench.at("Moved")));
+        CHECK(await([&] { return bench.role("folder").toString() == QDir::toNativeSeparators(bench.at("Moved")) && bench.state() == "changed"; }) && !bench.role("busy").toBool());
+        bench.programs->update(0);
+        CHECK(bench.becomes("agrees") && read(bench.at("Moved/device/descriptor.bin")) == drive140().descriptor && bench.role("said").toString() == "updated");
+        gate->open.release(1);
+        turn(300);
+        CHECK(bench.state() == "agrees" && !bench.role("busy").toBool() && bench.role("said").toString() == "updated" && bench.role("failed").toMap().isEmpty() && bench.role("undoes").toString() == "update");
+    }
+    {
         // --- To any firmware and back where the folder device has gone meanwhile, as with git; not where the program has.
         Bench bench;
         makeProgram(bench.at("P"), drive130().descriptor);
