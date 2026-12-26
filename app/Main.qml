@@ -351,6 +351,7 @@ ApplicationWindow {
     RenameDevice {
         id: renameDevice
         session: connection
+        allowChanges: device.details.allowMutations
         history: workspaceHistory
         folderAfter: function() {
             const folder = window.deviceFolder()
@@ -826,7 +827,7 @@ ApplicationWindow {
     }
     // A write to the device, while changes to it are not allowed. A download changes nothing there.
     function lockedTransfer(row) {
-        return fileTransfers.outcomeAt(row) !== 0 && !device.details.allowMutations
+        return fileTransfers.outcomeAt(row) !== 0 && !fileTransfers.allowChanges
     }
     // Transfers' adapter: a failed transfer is an error until it is done
     // again well, is given up, or its row is cleared. One that stopped in the middle

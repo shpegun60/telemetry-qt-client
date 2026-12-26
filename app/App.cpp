@@ -328,6 +328,10 @@ App::App(const Options& options)
     // A file read for the Viewer leaves the device's bytes as read in its
     // device's folder (.device-bytes); each copy is compared against them.
     transfers_.setKeepDeviceBytes(true);
+    // Read-only holds for the device's files as for its Fields, whichever way a write is asked for.
+    const auto lockFiles = [this] { transfers_.setAllowChanges(device_->allowMutations()); };
+    QObject::connect(device_, &telemetry::ux::DynamicConfiguratorProvider::stateChanged, &transfers_, lockFiles);
+    lockFiles();
     openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
     // The connection's own files are not edited in the Viewer: the firmware
     // makes the descriptor, the rename writes the identity, the rest belong

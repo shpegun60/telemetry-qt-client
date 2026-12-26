@@ -222,6 +222,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-own-program-window-checks'), '-platform', 'offscreen', '--pictures', output / 'own-program']),
         run('Your own Qt program in the client: where it starts, nothing asked before it is opened, it follows the client, Qt Creator after the question',
             [checks, '-platform', 'offscreen', '--own-program-check', '--screenshot', output / 'own-program.png']),
+        run('Your own Qt program: the client closed while the files are made ends, with no window left',
+            [checks, '-platform', 'offscreen', '--own-program-close-check']),
         run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
             [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',

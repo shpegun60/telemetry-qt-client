@@ -15,6 +15,8 @@ public:
     ~OwnProgramClientCheck();
     void prepare(telemetry_client::Options& options);
     bool run(telemetry_client::App& app, QQuickWindow& window, const QString& screenshot);
+    // The client closed while the files of a program are made: it ends, and nothing of it stays open.
+    bool runClose(telemetry_client::App& app, QQuickWindow& window);
 private:
     struct Stage;
     std::unique_ptr<Stage> stage_;

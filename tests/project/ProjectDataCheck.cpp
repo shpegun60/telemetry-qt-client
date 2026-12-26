@@ -740,9 +740,12 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     options.paused = true;
     options.deviceId = QStringLiteral("CLOSE-DURING-WRITE");
     const auto connects = [&] {
-        return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        const bool there = connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
                await([&] { return connection.ready() && !connection.busy() && app.deviceFiles().available() && !app.deviceFiles().loading() &&
                    connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; });
+        // Every connection begins at Read-only.
+        app.device().setAllowMutations(true);
+        return there && app.device().allowMutations();
     };
     REQUIRE(peer.start(options) && connects(), "a real localhost device with files is connected");
     REQUIRE(call(root, "activateProject", QDir(folder).filePath(QStringLiteral("W/W.tproj")), true).toBool() &&
@@ -768,7 +771,6 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     REQUIRE(await([&] { return !asked->property("visible").toBool(); }), "it closes");
     // The user waits, and the write is not written: the window stays, with
     // what happened on the screen, and closes only when asked again.
-    expression(root, QStringLiteral("workspaceActions.allowChangesAction.trigger()"));
     const auto prepares = [&](const QString& devicePath, bool changedOnDevice) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
         const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(devicePath));
@@ -778,7 +780,8 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
         auto* opened = app.openFiles().contentFor(copy);
         auto known = read(copy);
         opened->setEditing(true);
-        if (!opened->overwrite(0, QByteArray("Z")) || !opened->save().isEmpty()) return false;
+        // Other than what the device has, which an earlier write here may have left: the same bytes are not written.
+        if (!opened->overwrite(0, QByteArray(known.startsWith('Z') ? "Y" : "Z")) || !opened->save().isEmpty()) return false;
         if (changedOnDevice) {
             known[1] = char(known[1] ^ 0x20);
             (void)ux::DeviceBytes::keepBytes(deviceFolder, copy, devicePath, known, QDateTime::currentDateTime());

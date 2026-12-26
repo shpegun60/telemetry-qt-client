@@ -297,6 +297,20 @@ void theDeviceAbove(Bench& bench)
     bench.set(source, "name", S("Motor drive"));
     bench.set(source, "firmware", S("1.4.0"));
 
+    // A file is being read, from a drive that may never answer: the device is the way back, and nothing is created meanwhile.
+    bench.set(source, "reading", true);
+    bench.set(source, "canUseDevice", true);
+    says("Motor drive", "Reading the file…", "Use the connected device");
+    bench.calls();
+    bench.press(S("sourceButton"));
+    check(bench.calls() == QStringList{S("useDevice")}, S("Use the connected device asks for it while a file is read"));
+    bench.set(bench.maker, "canCreate", false);
+    bench.set(bench.maker, "planning", true);
+    check(!bench.item(S("createButton"))->isEnabled() && !bench.item(S("createAndOpenButton"))->isEnabled(), S("while a file is read nothing can be created"));
+    bench.set(bench.maker, "planning", false);
+    bench.set(bench.maker, "canCreate", true);
+    bench.set(source, "reading", false);
+
     bench.set(source, "state", S("file"));
     bench.set(source, "file", S("C:\\Users\\me\\descriptor.bin"));
     bench.set(source, "canUseDevice", true);
@@ -770,6 +784,24 @@ void creating(Bench& bench)
     QMetaObject::invokeMethod(maker, "changed");
     bench.calm();
     check(bench.calls().isEmpty(), S("closed before the answer came, nothing is created when it is opened again"));
+    // The device has gone, a file is chosen, another one: what was asked for is not made for that.
+    const struct { const char* name; QVariant now; const char* words; } others[] = {
+        {"state", S("none"), "the device has gone"}, {"reading", true, "a file is chosen"}, {"file", S("D:\\Pump\\descriptor.bin"), "it is another file"}};
+    for (const auto& other : others) {
+        const auto before = bench.source->property(other.name);
+        bench.set(maker, "planning", true);
+        bench.set(maker, "canCreate", false);
+        bench.item(S("programName"))->forceActiveFocus(Qt::TabFocusReason);
+        bench.key(Qt::Key_Return);
+        bench.calls();
+        bench.set(bench.source, other.name, other.now);
+        maker->setProperty("canCreate", true);
+        maker->setProperty("planning", false);
+        QMetaObject::invokeMethod(maker, "changed");
+        bench.calm();
+        check(bench.calls().isEmpty(), S("Create was pressed before that, and nothing is created: ") + S(other.words));
+        bench.set(bench.source, other.name, before);
+    }
     // One that is still held down from the menu.
     QKeyEvent held(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, S("\r"), true);
     QCoreApplication::sendEvent(bench.window, &held);
@@ -965,6 +997,31 @@ void yourPrograms(Bench& bench)
     bench.calls();
     bench.press(S("programFailed_again"));
     check(bench.calls() == QStringList{S("update 0")}, S("Try again updates again"));
+    check(!bench.shows(S("programUpdate")), S("and Update stands not beside it"));
+    only(V{{state, S("changed")}, {S("changes"), changesOf()}, {S("changeCount"), 4}, {S("only"), true}, {S("failed"), V{{S("what"), S("update")}, {state, S("other-device")}, {S("device"), S("Pump 3")}}}});
+    check(bench.text(S("programFailed_text")) == S("This program is for another device than Pump 3. Nothing was changed."), bench.text(S("programFailed_text")));
+    only(V{{state, S("changed")}, {S("changes"), changesOf()}, {S("changeCount"), 4}, {S("only"), true}, {S("failed"), V{{S("what"), S("update")}, {state, S("other-device")}}}});
+    check(bench.text(S("programFailed_text")) == S("This program is for another device. Nothing was changed."), bench.text(S("programFailed_text")));
+
+    // What was said last hides nothing that can be done next.
+    for (const auto* what : {"presets", "undo", "change"}) {
+        only(V{{state, S("changed")}, {S("changes"), changesOf()}, {S("changeCount"), 4}, {S("only"), true}, {S("canChange"), true}, {S("needsPresets"), true}, {S("undoes"), S("update")},
+               {S("failed"), V{{S("what"), S(what)}, {state, S("changed-since")}}}});
+        check(bench.shows(S("programFailed_title")) && bench.shows(S("programUpdate")) && bench.shows(S("programChange")), S("it can be updated though this could not be done: ") + S(what));
+    }
+    bench.picture(S("mine-change-failed"));
+    // Which way it was, also where the row is of what somebody else has made of it since.
+    only(V{{state, S("other")}, {S("only"), true}, {S("failed"), V{{S("what"), S("change")}, {S("only"), true}, {state, S("changed-since")}}}});
+    check(bench.text(S("programFailed_title")) == S("device\\descriptor.bin could not be put there"), bench.text(S("programFailed_title")));
+    for (const auto* what : {"undone", "presets-created"}) {
+        only(V{{state, S("agrees")}, {S("only"), true}, {S("canChange"), true}, {said, S(what)}});
+        check(bench.shows(S("programDoneText")) && bench.shows(S("programChange")), S("its firmware can be changed after ") + S(what));
+    }
+    bench.picture(S("mine-presets-created"));
+    for (const auto* what : {"works-with-any", "works-with-only"}) {
+        only(V{{state, S("agrees")}, {S("only"), true}, {S("canChange"), true}, {said, S(what)}});
+        check(bench.shows(S("programDoneText")) && !bench.shows(S("programWorks")), S("the line says what was just changed: ") + S(what));
+    }
 
     // Every kind of change: the order, the three weights; many scroll and Update stays in sight.
     only(V{{state, S("changed")}, {S("firmware"), S("1.3.0")}, {S("changes"), allChanges()}, {S("changeCount"), 9}, {S("only"), true}});

@@ -55,7 +55,8 @@ void sourceChecks()
     write(in.filePath("a/identity.bin"), identity("Motor on the stand", "1.3.0"));
     write(in.filePath("b/descriptor.bin"), drive130().descriptor);
     source.useFile(url(in.filePath("a/descriptor.bin")));
-    CHECK(source.reading());
+    // While it is read, on a drive that may never answer, the device is the way back.
+    CHECK(source.reading() && source.state() == "device" && source.canUseDevice());
     CHECK(await([&] { return !source.reading(); }));
     CHECK(source.state() == "file" && source.name() == "Motor on the stand" && source.firmware() == "1.3.0" && source.canUseDevice());
     CHECK(source.fieldCount() == 8 && source.place().isEmpty() && source.fileDate().isValid());
@@ -86,6 +87,9 @@ void sourceChecks()
     turn(200);
     CHECK(source.state() == "device" && source.name() == "Motor drive" && !source.canUseDevice());
     source.setConnected(false, {});
+    source.useFile(url(in.filePath("a/descriptor.bin")));
+    CHECK(source.reading() && !source.canUseDevice());
+    source.useDevice();
     CHECK(source.state() == "none" && !source.linked());
 }
 } // namespace program_checks

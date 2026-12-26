@@ -909,6 +909,8 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
         QFile bytes(copy);
         IS("F2", bytes.open(QIODevice::WriteOnly) && bytes.write(QByteArray(capture.value(QStringLiteral("size")).toInt(), 'x')) > 0, QStringLiteral("a file of the same size"));
     }
+    // Every connection begins at Read-only.
+    provider.setAllowMutations(true);
     const int row = transfers.upload(QStringLiteral("/data/capture.bin"), capture.value(QStringLiteral("fileIndex")).toInt(), copy, QFileInfo(copy).path());
     (void)await([&] { return transfers.activeCount() == 0; });
     settle();
@@ -926,7 +928,6 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
         settle(100);
         return inTransfers + QStringLiteral(", ") + (one("problemFix") ? text(one("problemFix")) : QStringLiteral("no fix"));
     };
-    provider.setAllowMutations(true);
     const auto unlocked = offers();
     int begun = 0;
     const auto counting = QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &transfers, [&] { begun += transfers.stateAt(row) < 2; });

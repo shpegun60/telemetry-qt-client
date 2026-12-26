@@ -47,6 +47,8 @@ ColumnLayout {
     readonly property bool updatable: (standing === "changed" || standing === "unreadable") && (source.state === "device" || source.state === "file")
     readonly property bool hasFolder: standing !== "gone" && standing !== "checking"
     readonly property bool isProgram: hasFolder && standing !== "not-a-program"
+    // Said in the place of the line "Works with": what it says was just changed.
+    readonly property bool justChanged: said === "works-with-any" || said === "works-with-only"
     // Change… was pressed: both answers stand there, the new one marked; nothing is written yet.
     property bool asking: false
     property bool answer: false
@@ -199,7 +201,8 @@ ColumnLayout {
             onChosen: act => program.act(act)
         }
         RowLayout {
-            visible: program.updatable && (!program.failed || !program.failed.state)
+            // Its own failure has Try again; another one is no reason against it.
+            visible: program.updatable && (!program.failed || program.failed.what !== "update")
             spacing: Type.groupSpacing
             Layout.fillWidth: true
             Button {
@@ -237,7 +240,7 @@ ColumnLayout {
         // As it is: a line, nothing that could be pressed by the way.
         RowLayout {
             objectName: "programWorks"
-            visible: program.isProgram && program.standing !== "no-telemetry" && !program.asking && !happened.visible
+            visible: program.isProgram && program.standing !== "no-telemetry" && !program.asking && !program.justChanged
             spacing: Type.spacing
             Label { text: qsTr("Works with"); color: Theme.textSecondary }
             Label {
@@ -326,7 +329,7 @@ ColumnLayout {
             }
             LinkButton {
                 objectName: "programUndoHere"
-                visible: program.undoes.length > 0 && (program.said === "works-with-any" || program.said === "works-with-only")
+                visible: program.undoes.length > 0 && program.justChanged
                 enabled: !program.undoBlocked && !program.busy
                 text: qsTr("Undo")
                 onClicked: program.undoIt()

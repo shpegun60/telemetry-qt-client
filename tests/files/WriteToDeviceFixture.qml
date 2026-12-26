@@ -14,9 +14,19 @@ Item {
     function write(name) {
         writer.start(viewerOf(name))
     }
+    function ask(name) {
+        writer.ask(viewerOf(name))
+    }
+    // As a press on Write to the device would, whether it is grey or not.
+    function acceptAnyway() {
+        for (const dialog of writer.data)
+            if (dialog.objectName === "writeToDeviceQuestion")
+                dialog.accept()
+    }
     function open(name, label) {
         const next = Object.assign({}, tabs)
-        next[name] = { content: { localFile: "copies/" + name, devicePath: "/cfg/" + name, modified: false, editing: false,
+        next[name] = { deviceConnected: true,
+                       content: { localFile: "copies/" + name, devicePath: "/cfg/" + name, modified: false, editing: false, loaded: true, size: 9, referenceDiffers: 3,
                                   live: null, hasReference: label.length > 0, referenceLabel: label,
                                   history: { noteIrreversible: function(words) {} } } }
         tabs = next
@@ -94,6 +104,7 @@ Item {
     QtObject {
         id: session
         property bool ready: true
+        function protocolFile(path) { return false }
         property bool filesOnly: false
         // The provider's part: whether changes are allowed.
         readonly property QtObject details: QtObject { property bool allowMutations: true }
@@ -101,7 +112,8 @@ Item {
     QtObject {
         id: files
         function indexOfPath(path) { return path }
-        function fileAt(index) { return { path: index, fileIndex: 3 } }
+        readonly property bool loading: false
+        function fileAt(index) { return { path: index, fileIndex: 3, writable: true, sizeKnown: true, size: 9 } }
         function formatSize(bytes) { return String(bytes) }
     }
     WriteToDevice {
