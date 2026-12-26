@@ -17,6 +17,8 @@
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they
   are opened again; on a slow line that takes time from the values in sight, and nothing told of it. *View > Advanced* says *Plot 2 (closed,
   still reads 3 values)*. Open it and take the curves off with ×, or let *New Plot* empty it.
+- **Your programs, with two windows of the client:** a program that the other window had found elsewhere stood as *gone*, with its new
+  folder, until this window came to the front. It is looked at in its new place at once.
 - **A recording begun right after connecting is the device's.** Within the moment in which the device still says its name, *Start* made a
   recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
 - **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written
