@@ -238,6 +238,7 @@ private:
     void remember();
     Question question(bool plan) const;
     QVariantList formProblems() const;
+    bool showable(const QString& path) const;
     QStringList placed() const;
     std::optional<QStringList> plotted() const;
     static ProgramAnswer asked(const ProgramScripts::Ask& ask, const Question& question);
@@ -256,7 +257,7 @@ private:
     bool own_ = false;
     // What the person ticked otherwise than it is at first.
     std::optional<QStringList> places_, curves_;
-    QSet<QString> absent_;
+    QSet<QString> absent_, arrays_; // of the values asked about: not there, and not to be shown as one
     ProgramFields fields_;
     int leftOut_ = 0, writable_ = 0, commands_ = 0, services_ = 0;
     QVariantMap inCpp_, facts_;

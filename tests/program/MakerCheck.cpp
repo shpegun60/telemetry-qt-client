@@ -34,11 +34,12 @@ QString value(const QStringList& options, const QString& name)
 }
 
 // Answers as create_project.py does, about a device where every value is a number in rpm but
-// "motor/Mode"; what is called gone/... it does not have.
+// "motor/Mode", or an array where it is called array/...; what is called gone/... it does not have.
 struct Script {
     QMutex lock;
     QList<QStringList> asked;
     QStringList descriptions; // the bytes' sizes, to see that the file is there when it is read
+    QStringList missing; // and these it does not have either
     QVariantList problems;
     ProgramAnswer other; // instead of all this
     Gate* gate = nullptr;
@@ -63,7 +64,9 @@ struct Script {
         for (const auto* option : {"--fields", "--list"})
             for (const auto& path : after(options, QString::fromLatin1(option))) {
                 QVariantMap row{{"path", path}, {"becomes", option == QStringLiteral("--list") ? "line" : "number"}, {"unit", "rpm"}};
-                if (path.startsWith(QStringLiteral("gone/")))
+                if (path.startsWith(QStringLiteral("array/")))
+                    row = {{"path", path}, {"becomes", "nothing"}, {"why", "array"}, {"count", 128}};
+                else if (path.startsWith(QStringLiteral("gone/")) || missing.contains(path))
                     row = {{"path", path}, {"becomes", "nothing"}, {"why", "absent"}};
                 else if (path == QStringLiteral("motor/Mode"))
                     row = {{"path", path}, {"becomes", "list"}, {"names", QStringList{"Off", "On"}}, {"plot", false}};
@@ -290,6 +293,54 @@ void makerChecks()
         ProgramMaker later(&bench.source, &bench.needs, &bench.memory, nullptr, bench.ask());
         later.setActive(true);
         CHECK(later.folder() == bench.projects && later.network() && !later.serialPort() && later.onlyThisFirmware() && !later.allowWriting() && !later.nameTyped());
+    }
+    {
+        Bench bench;
+        auto& maker = bench.maker;
+        QStringList many;
+        for (int at = 0; at < 65; ++at)
+            many.append(QStringLiteral("motor/V%1").arg(at));
+        bench.source.setConnected(true, drive140());
+        bench.open();
+
+        // --- An array takes nobody's place: the thirteenth has it, at first and after a tick.
+        auto mixed = many.first(14);
+        mixed.insert(3, QStringLiteral("array/Samples"));
+        maker.setWatched(mixed, {});
+        CHECK(bench.rest());
+        auto placed = after(bench.script->last(), "--fields");
+        CHECK_SAID(maker.placedCount() == 12 && placed.size() == 12 && !placed.contains("array/Samples") && placed.last() == "motor/V11" && bench.field("array/Samples").count == 128, QString::number(maker.placedCount()));
+        maker.setPlaced("motor/V0", false);
+        maker.setPlaced("motor/V13", true);
+        CHECK(bench.rest() && maker.placedCount() == 12 && !bench.field("motor/V12").canPlace && !bench.field("array/Samples").canPlace);
+        // --- Nor does one that another firmware does not have, though the person chose it; back again, it is chosen still.
+        bench.script->missing = {QStringLiteral("motor/V5"), QStringLiteral("motor/V6")};
+        bench.source.setConnected(true, drive130());
+        CHECK(bench.rest() && bench.field("motor/V5").why == "absent");
+        CHECK_SAID(maker.placedCount() == 10 && bench.field("motor/V12").canPlace, QString::number(maker.placedCount()));
+        bench.script->missing.clear();
+        bench.source.setConnected(true, drive140());
+        CHECK(bench.rest() && maker.placedCount() == 12 && bench.field("motor/V5").placed);
+        bench.script->missing = {QStringLiteral("motor/V5"), QStringLiteral("motor/V6")};
+        bench.source.setConnected(true, drive130());
+        CHECK(bench.rest());
+        maker.setPlaced("motor/V12", true);
+        maker.setPlaced("motor/V0", true);
+        CHECK(bench.rest() && maker.placedCount() == 12 && after(bench.script->last(), "--fields").size() == 12);
+        bench.script->missing.clear();
+        bench.source.setConnected(true, drive140());
+        // --- The same for the sixteen curves.
+        maker.setWatched(many, many.first(16));
+        CHECK(bench.rest() && maker.plottedCount() == 16);
+        maker.setPlotted("motor/V3", false);
+        maker.setPlotted("motor/V20", true);
+        CHECK(bench.rest() && maker.plottedCount() == 16 && !bench.field("motor/V21").plotable);
+        bench.script->missing = {QStringLiteral("motor/V5")};
+        bench.source.setConnected(true, drive130());
+        CHECK(bench.rest() && maker.plottedCount() == 15 && bench.field("motor/V21").plotable);
+        maker.setPlotted("motor/V21", true);
+        CHECK(bench.rest() && maker.plottedCount() == 16);
+        bench.script->missing.clear();
     }
     {
         // --- 65 values: twelve have a place, the others a line; a thirteenth finds none.

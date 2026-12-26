@@ -33,7 +33,7 @@ TelemetryWindow {
     // "create" or "open", done once it has.
     property string waiting: ""
     // Where the device was when Create was pressed: it goes with the connection.
-    property var made: ({ place: "", training: false, inside: false, open: false })
+    property var made: ({ place: "", training: false, inside: false, open: false, link: ({}), fromDevice: false })
     // The emulated device is a part of the client: no other program reaches it, so there is nothing to let go.
     readonly property bool emulated: source.linked && source.link.method === "emulated"
     // A program that Qt Creator is about to open while the client holds the device.
@@ -81,6 +81,8 @@ TelemetryWindow {
         }
     }
     onMineChanged: page.contentY = 0
+    // What was asked for and waited goes with the window: nobody sees it when it is opened again.
+    onVisibleChanged: if (!visible) waiting = opening = ""
     // Looked at again when it comes to the front: a folder may have moved, something been installed.
     onActiveChanged: {
         if (!active || !visible)
@@ -174,7 +176,9 @@ TelemetryWindow {
         waiting = ""
         if (!maker.canCreate)
             return
-        made = { place: source.state === "device" ? source.place : "", training: source.state === "none", inside: source.state === "device" && emulated, open: open }
+        const device = source.state === "device"
+        made = { place: device ? source.place : "", training: source.state === "none", inside: device && emulated, open: open,
+                 link: device ? source.link : {}, fromDevice: device }
         maker.create()
     }
     Connections {

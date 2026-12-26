@@ -201,6 +201,93 @@ void programsChecks()
         bench.programs->undo(0);
         CHECK(bench.becomes("any") && otherwise(without, bench.at("Q")).isEmpty() && !QFileInfo::exists(bench.at("Q/device")));
     }
+    // --- A change that was refused leaves the Undo of the one before it, with a file for its bytes and without one.
+    for (const bool kept : {true, false}) {
+        Bench bench;
+        if (!kept)
+            bench.memory = ProgramMemory();
+        makeProgram(bench.at("P"), drive130().descriptor);
+        const auto file = bench.at("P/device/descriptor.bin");
+        const auto writable = [&](bool on) {
+            const QFileDevice::Permissions may = on ? QFileDevice::WriteOwner | QFileDevice::WriteUser : QFileDevice::Permissions();
+            return QFile(file).setPermissions(QFileDevice::ReadOwner | QFileDevice::ReadUser | may);
+        };
+        const auto backups = [&] { return QDir(bench.memory.folder()).entryList({"*.bin"}, QDir::Files); };
+        bench.source.setConnected(true, drive140());
+        bench.programs->setActive(true);
+        bench.add("P");
+        CHECK(bench.becomes("changed"));
+        bench.programs->update(0);
+        CHECK(bench.becomes("agrees") && bench.role("undoes").toString() == "update");
+        bench.source.setConnected(true, drive130());
+        CHECK(bench.becomes("changed") && writable(false));
+        bench.programs->update(0);
+        CHECK(bench.rest() && bench.role("failed").toMap().value("state") == "read-only" && bench.role("undoes").toString() == "update" && !bench.role("undoBlocked").toBool());
+        bench.programs->changeFirmware(0, false);
+        CHECK(bench.rest() && bench.role("failed").toMap().value("state") == "read-only" && bench.role("undoes").toString() == "update");
+        CHECK(writable(true));
+        if (kept) {
+            CHECK_SAID(backups().size() == 1, backups().join(u' '));
+            // At the next start too.
+            bench.programs = bench.window();
+            bench.programs->setActive(true);
+            CHECK(bench.rest());
+        }
+        bench.programs->undo(0);
+        CHECK_SAID(bench.rest() && bench.role("said").toString() == "undone" && read(file) == drive130().descriptor, bench.role("failed").toMap().value("state").toString());
+        // Nothing is kept that nobody needs: after Undo, and after the program was taken off.
+        bench.source.setConnected(true, drive140());
+        CHECK(!kept || (bench.becomes("changed") && backups().isEmpty()));
+        bench.programs->update(0);
+        CHECK(bench.becomes("agrees") && (!kept || backups().size() == 1));
+        bench.programs->remove(0);
+        CHECK(!kept || backups().isEmpty());
+    }
+    {
+        // --- Update pressed before the list has looked at the device that is there now.
+        Bench bench;
+        makeProgram(bench.at("P"), drive130().descriptor);
+        const auto before = treeOf(bench.at("P"));
+        bench.source.setConnected(true, drive140());
+        bench.programs->setActive(true);
+        bench.add("P");
+        CHECK(bench.becomes("changed"));
+        bench.source.setConnected(true, pump());
+        CHECK(bench.state() == "changed");
+        bench.programs->update(0);
+        CHECK(bench.becomes("other") && bench.role("said").toString().isEmpty() && otherwise(before, bench.at("P")).isEmpty());
+        CHECK_SAID(bench.role("failed").toMap().value("state") == "other-device" && bench.role("failed").toMap().value("what") == "update", bench.role("failed").toMap().value("state").toString());
+        CHECK(bench.role("undoes").toString().isEmpty());
+        // The firmware it was made for is back: there is nothing to do, and nothing is done or said.
+        bench.source.setConnected(true, drive140());
+        CHECK(bench.becomes("changed") && bench.role("failed").toMap().isEmpty());
+        bench.source.setConnected(true, drive130());
+        bench.programs->update(0);
+        CHECK(bench.becomes("agrees") && bench.role("said").toString().isEmpty() && bench.role("failed").toMap().isEmpty() && bench.role("undoes").toString().isEmpty() && otherwise(before, bench.at("P")).isEmpty());
+        // Somebody took its description away meanwhile: it is for any firmware now, and stays so.
+        bench.source.setConnected(true, drive140());
+        CHECK(bench.becomes("changed") && QFile::remove(bench.at("P/device/descriptor.bin")));
+        bench.programs->update(0);
+        CHECK(bench.becomes("any") && bench.role("failed").toMap().value("state") == "changed-since" && !QFileInfo::exists(bench.at("P/device/descriptor.bin")));
+    }
+    {
+        // --- To any firmware and back where the folder device has gone meanwhile, as with git; not where the program has.
+        Bench bench;
+        makeProgram(bench.at("P"), drive130().descriptor);
+        const auto before = treeOf(bench.at("P"));
+        bench.programs->setActive(true);
+        bench.add("P");
+        bench.programs->changeFirmware(0, false);
+        CHECK(bench.becomes("any") && QDir().rmdir(bench.at("P/device")));
+        bench.programs->undo(0);
+        CHECK_SAID(bench.becomes("not-connected") && bench.role("said").toString() == "undone" && otherwise(before, bench.at("P")).size() <= 1, bench.role("failed").toMap().value("state").toString());
+        CHECK(read(bench.at("P/device/descriptor.bin")) == drive130().descriptor);
+        bench.programs->changeFirmware(0, false);
+        CHECK(bench.becomes("any"));
+        CHECK(QDir(bench.at("P")).removeRecursively());
+        bench.programs->undo(0);
+        CHECK(bench.becomes("gone") && bench.role("failed").toMap().value("state") == "gone" && !QFileInfo::exists(bench.at("P")) && bench.role("undoes").toString() == "any");
+    }
     {
         // --- One from git: the folders of this computer, through the script.
         Bench bench;

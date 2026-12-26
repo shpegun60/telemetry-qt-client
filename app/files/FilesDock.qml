@@ -31,7 +31,8 @@ KDDW.DockWidget {
         onOpenRequested: function(file) { dock.host.openDeviceFile(file) }
         onOpenWithRequested: function(file, view) { dock.host.openDeviceFileAs(file, view) }
         onLocalFileRequested: function(localFile) { dock.host.openLocalFile(localFile) }
-        onProgramRequested: function(localFile) { dock.host.showOwnProgram(localFile) }
+        // Without a file it was the connected device's own.
+        onProgramRequested: function(localFile) { dock.host.showOwnProgram(localFile, localFile.length === 0) }
         onShowInFolderRequested: function(localPath) {
             if (localPath === project.rootPath)
                 Qt.openUrlExternally(fileTransfers.urlOfLocalFile(localPath))

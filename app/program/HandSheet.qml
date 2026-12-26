@@ -17,13 +17,16 @@ Dialog {
     // Of into: Qt Widgets in the place of Qt Quick.
     property bool widgets: false
     readonly property QtObject source: host.source
-    readonly property string programName: host.maker.name || "MyDevice" // untranslated: the name of a program
+    readonly property string programName: (host.created ? host.maker.facts.name : host.maker.name) || "MyDevice" // untranslated: the name of a program
     // What the steps are made of (ByHand.js).
     readonly property var now: {
         const needs = host.needs, maker = host.maker, first = maker.fields.count > 0 ? maker.fields.get(0) : null
+        // After Create it is about the program that was made, whatever is connected by now.
+        const made = host.created, words = (made ? maker.facts.command : maker.command) || []
         return { windows: Qt.platform.os === "windows", folder: kind === "give" ? folder : maker.folder, name: programName,
-                 target: kind === "give" ? target : programName.toLowerCase(), link: source.link || {}, fromDevice: source.state === "device",
-                 field: first && first.path ? first.path : "motor/Speed", command: maker.commandLine(["python"].concat(maker.command)),
+                 target: kind === "give" ? target : programName.toLowerCase(), link: (made && kind !== "give" ? host.made.link : source.link) || {},
+                 fromDevice: made ? host.made.fromDevice : source.state === "device", python: needs.python.length > 0,
+                 field: first && first.path ? first.path : "motor/Speed", command: words.length > 0 ? maker.commandLine(["python"].concat(words)) : "",
                  qt: needs.qtFolder, compiler: needs.compilerFolder, cmake: needs.cmakeFolder, ninja: needs.ninjaFolder,
                  sdk: needs.sdkFolder, ux: needs.uxFolder, sdkVersion: needs.sdkVersion, uxVersion: needs.uxVersion, codegen: needs.codegenFolder }
     }

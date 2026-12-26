@@ -221,6 +221,7 @@ ProgramMaker::ProgramMaker(ProgramSource* source, ProgramNeeds* needs, ProgramMe
             description_ = device ? std::make_shared<Description>(device->descriptor) : nullptr;
             // What this device has and what it becomes is another matter; so is its name.
             absent_.clear();
+            arrays_.clear();
             said_.clear();
             own_ = !description_;
         }
@@ -382,31 +383,34 @@ void ProgramMaker::setTakeWatchlist(bool on)
 
 // --- The ticks
 
+// Something can stand for it in the window: it is there, and no array. Until the script has answered every one may.
+bool ProgramMaker::showable(const QString& path) const
+{
+    return !absent_.contains(path) && !arrays_.contains(path);
+}
+
 QStringList ProgramMaker::placed() const
 {
-    if (places_)
-        return *places_;
-    QStringList first;
-    for (const auto& path : watched_) {
-        if (first.size() >= placesMost)
+    // What the person chose stays chosen where this device does not have it, and takes nobody's place.
+    QStringList places;
+    for (const auto& path : places_ ? *places_ : watched_) {
+        if (places.size() >= placesMost)
             break;
-        if (!absent_.contains(path))
-            first.append(path);
+        if (showable(path))
+            places.append(path);
     }
-    return first;
+    return places;
 }
 
 // The curves in the order of their colours; nothing while the script chooses: the numbers in the
 // unit of the first.
 std::optional<QStringList> ProgramMaker::plotted() const
 {
-    if (curves_)
-        return curves_;
     QStringList there;
-    for (const auto& path : plottedThere_)
-        if (watched_.contains(path) && !absent_.contains(path) && there.size() < curvesMost)
+    for (const auto& path : curves_ ? *curves_ : plottedThere_)
+        if (watched_.contains(path) && showable(path) && there.size() < curvesMost)
             there.append(path);
-    return there.isEmpty() ? std::nullopt : std::optional(there);
+    return there.isEmpty() && !curves_ ? std::nullopt : std::optional(there);
 }
 
 void ProgramMaker::setPlaced(const QString& path, bool on)
@@ -692,6 +696,7 @@ void ProgramMaker::take(const Question& question, const ProgramAnswer& answer)
     leftOut_ = question.leftOut;
     if (answer.state == text("ready")) {
         const auto absentBefore = absent_.size();
+        const auto placedBefore = placed();
         own_ = !question.description;
         said_.clear();
         for (const auto& path : std::as_const(absent_))
@@ -703,6 +708,8 @@ void ProgramMaker::take(const Question& question, const ProgramAnswer& answer)
             const auto path = row.value(text("path")).toString();
             const auto why = row.value(text("why")).toString();
             // Called and not read, or not there: for the window both are "this device does not have it".
+            if (why == text("array"))
+                arrays_.insert(path);
             if (!why.isEmpty() && why != text("array")) {
                 row.insert(text("why"), text("absent"));
                 absent_.insert(path);
@@ -714,8 +721,8 @@ void ProgramMaker::take(const Question& question, const ProgramAnswer& answer)
         inCpp_ = facts.value(text("inCpp")).toMap();
         if (question.proposes)
             proposed_ = facts.value(text("name")).toString();
-        // Once more: with the name it proposes, or without what this device does not have.
-        if ((question.proposes && !proposed_.isEmpty()) || absent_.size() != absentBefore) {
+        // Once more: with the name it proposes, without what this device does not have, or with another in an array's place.
+        if ((question.proposes && !proposed_.isEmpty()) || absent_.size() != absentBefore || placed() != placedBefore) {
             showTicks();
             planAgain();
             return;

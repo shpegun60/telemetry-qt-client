@@ -8,7 +8,7 @@ function quoted(path) { return /\s/.test(path) ? '"' + path + '"' : path }
 function version(full, least) { return full ? full.split(".").slice(0, 2).join(".") : least }
 
 // `now` has the window's own: windows, folder, name, target, linked, link {method, host, port, baud},
-// fromDevice, field, command (create_project.py's line), and what ProgramNeeds found: qt, compiler,
+// fromDevice, field, command (create_project.py's line, or empty), python (it is there), and what ProgramNeeds found: qt, compiler,
 // cmake, ninja, sdk, ux, sdkVersion, uxVersion, codegen.
 function native(now, path) { return now.windows ? String(path).replace(/\//g, "\\") : String(path) }
 function change(now, folder) { return (now.windows ? "cd /d " : "cd ") + quoted(native(now, folder)) } // untranslated: a command
@@ -32,7 +32,10 @@ function making(now) {
             ? { words: qsTr("Disconnect here, for a device talks to one program at a time. Then save its file descriptor.bin. If python is not found, type py in its place."),
                 lines: fetching(now), letGo: true }
             : { words: qsTr("Save the device's file descriptor.bin into this folder: in the main window under Files, in its menu, Download…"), lines: "" })
-    steps.push({ words: qsTr("Make the program. The Fields, the plot and writing are as chosen in this window."), lines: now.command })
+    // The script gives the line: without an answer of it there is none to type.
+    steps.push({ words: now.command.length > 0 ? qsTr("Make the program. The Fields, the plot and writing are as chosen in this window.")
+                      : now.python ? qsTr("Make the program. Its command stands here once the window says what each Field becomes.")
+                      : qsTr("Make the program. Its command stands here once Python is there: the list in the window says how."), lines: now.command })
     steps.push({ words: qsTr("Build it and start it. Type the word \"here\" exactly so: it is a name."),
                  lines: ["cd " + now.name, "cmake --preset here", "cmake --build --preset here", native(now, "build/" + now.target)].join("\n") }) // untranslated: commands
     return steps

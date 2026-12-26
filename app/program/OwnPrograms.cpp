@@ -116,6 +116,22 @@ QVariantMap whyNot(const QString& path, qsizetype need, QFileDevice::FileError e
     return failure(text("failed"), {{text("reason"), reason}});
 }
 
+// The file for the bytes of one Undo is called after what is in it: a change that is refused leaves the one before it
+// alone, and that goes once the change is done.
+QString undoFile(const QString& folder, const QString& id, const QString& sum)
+{
+    return under(folder, id + u'-' + sum.first(16) + text(".bin"));
+}
+
+void clearUndo(const QString& folder, const QString& id, const QString& but = {})
+{
+    if (folder.isEmpty())
+        return;
+    for (const auto& each : QDir(folder).entryInfoList({id + text("-*.bin")}, QDir::Files))
+        if (but.isEmpty() || each.absoluteFilePath() != QFileInfo(but).absoluteFilePath())
+            QFile::remove(each.absoluteFilePath());
+}
+
 // Puts the bytes in the file's place whole or not at all; empty when it did.
 QVariantMap put(const QString& path, const QByteArray& bytes)
 {
@@ -171,7 +187,7 @@ struct OwnPrograms::Program {
 struct OwnPrograms::Task {
     enum class Kind { Look, Update, Any, Only, Undo, Presets } kind = Kind::Look;
     // Copies: the thread knows neither the window nor the list.
-    QString folder, undoPath, sum, firmware, device;
+    QString id, folder, undoFolder, sum, firmware, device; // undoFolder: empty without a file to keep them in
     telemetry_client::Undo undo;
     QByteArray undoBytes;
     std::optional<DescribedDevice> with;
@@ -314,7 +330,7 @@ QStringList OwnPrograms::states()
 
 QStringList OwnPrograms::failures()
 {
-    return {text("read-only"), text("not-permitted"), text("disk-full"), text("gone"), text("changed-since"), text("failed"),
+    return {text("read-only"), text("not-permitted"), text("disk-full"), text("gone"), text("changed-since"), text("other-device"), text("failed"),
             text("already-there"), text("not-a-program"), text("no-library"), text("library-older"), text("library-without-serial"),
             text("refused"), text("no-answer")};
 }
@@ -507,8 +523,9 @@ void OwnPrograms::run(const Ref& program, Task task)
     task.undo = program->undo;
     task.undoBytes = program->undoBytes;
     task.with = source_->device();
-    if (memory_ && !memory_->folder().isEmpty())
-        task.undoPath = under(memory_->folder(), program->id + text(".bin"));
+    task.id = program->id;
+    if (memory_)
+        task.undoFolder = memory_->folder();
     program->again = false;
     if (task.kind != Task::Kind::Look) {
         program->busy = true;
@@ -546,16 +563,7 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
         return outcome;
     }
     using Kind = Task::Kind;
-    const auto keepBytes = [&](const std::optional<QByteArray>& bytes) -> QVariantMap {
-        if (task.undoPath.isEmpty()) {
-            seen.undoBytes = bytes.value_or(QByteArray());
-            return {};
-        }
-        if (!bytes)
-            return {};
-        QDir().mkpath(QFileInfo(task.undoPath).absolutePath());
-        return put(task.undoPath, *bytes);
-    };
+    bool needless = false; // there was nothing to do, so nothing is said
     switch (task.kind) {
     case Kind::Look:
         break;
@@ -575,6 +583,15 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
             outcome.failed = failure(text("gone"), {{text("folder"), QDir::toNativeSeparators(task.folder)}});
             break;
         }
+        // What the row said when it was pressed may be of another device, or of a file that somebody changed since.
+        if (task.kind == Kind::Update && seen.state != text("changed") && seen.state != text("unreadable")) {
+            needless = seen.state == text("agrees");
+            if (seen.state == text("other"))
+                outcome.failed = failure(text("other-device"), {{text("device"), task.with->name}});
+            else if (!needless)
+                outcome.failed = failure(text("changed-since"));
+            break;
+        }
         const auto file = seen.description.isEmpty() ? text("device/descriptor.bin") : seen.description;
         const auto path = under(task.folder, file);
         const auto old = contentOf(path);
@@ -584,8 +601,13 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
             outcome.failed = failure(text("not-permitted"), {{text("folder"), QDir::toNativeSeparators(QFileInfo(path).absolutePath())}});
             break;
         }
-        // First what Undo needs: no change that cannot be taken back.
-        outcome.failed = keepBytes(old);
+        // First what Undo needs, beside what the last one needs: no change that cannot be taken back.
+        QString bytes;
+        if (old && !task.undoFolder.isEmpty()) {
+            QDir().mkpath(task.undoFolder);
+            bytes = undoFile(task.undoFolder, task.id, undo.was);
+            outcome.failed = put(bytes, *old);
+        }
         if (!outcome.failed.isEmpty())
             break;
         if (any) {
@@ -598,8 +620,13 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
             if (!outcome.failed.isEmpty() && undo.madeFolder)
                 QDir().rmdir(QFileInfo(path).absolutePath());
         }
-        if (!outcome.failed.isEmpty())
+        if (!outcome.failed.isEmpty()) {
+            if (undo.was != task.undo.was)
+                QFile::remove(bytes);
             break;
+        }
+        clearUndo(task.undoFolder, task.id, bytes);
+        seen.undoBytes = task.undoFolder.isEmpty() ? old.value_or(QByteArray()) : QByteArray();
         undo.now = any ? QString() : sumOf(task.with->descriptor);
         seen.undo = undo;
         seen.sum = undo.now;
@@ -608,6 +635,10 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
         break;
     }
     case Kind::Undo: {
+        if (seen.state == text("gone")) {
+            outcome.failed = failure(text("gone"), {{text("folder"), QDir::toNativeSeparators(task.folder)}});
+            break;
+        }
         const auto path = under(task.folder, task.undo.file);
         const auto there = contentOf(path);
         if (sumOf(there) != task.undo.now || (!there && QFileInfo::exists(path))) {
@@ -619,11 +650,18 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
             if (outcome.failed.isEmpty() && task.undo.madeFolder)
                 QDir().rmdir(QFileInfo(path).absolutePath()); // only an empty one goes
         } else {
-            const auto bytes = task.undoPath.isEmpty() ? std::optional(task.undoBytes) : contentOf(task.undoPath);
-            if (sumOf(bytes) != task.undo.was)
-                outcome.failed = failure(text("failed"), {{text("reason"), QDir::toNativeSeparators(task.undoPath)}});
-            else
+            const auto kept = task.undoFolder.isEmpty() ? QString() : undoFile(task.undoFolder, task.id, task.undo.was);
+            const auto bytes = kept.isEmpty() ? std::optional(task.undoBytes) : contentOf(kept);
+            if (sumOf(bytes) != task.undo.was) {
+                outcome.failed = failure(text("failed"), {{text("reason"), QDir::toNativeSeparators(kept)}});
+            } else {
+                // Git keeps no empty folder: the one it stood in may be gone.
+                const auto folder = QFileInfo(path).absolutePath();
+                const bool made = !QFileInfo::exists(folder) && QDir().mkpath(folder);
                 outcome.failed = put(path, *bytes);
+                if (!outcome.failed.isEmpty() && made)
+                    QDir().rmdir(folder);
+            }
         }
         if (!outcome.failed.isEmpty())
             break;
@@ -631,12 +669,14 @@ OwnPrograms::Outcome OwnPrograms::work(const Task& task)
         seen.firmware = task.undo.firmware;
         seen.device = task.undo.device;
         seen.undo = {};
+        seen.undoBytes.clear();
+        clearUndo(task.undoFolder, task.id);
         break;
     }
     }
-    outcome.done = outcome.failed.isEmpty();
+    outcome.done = outcome.failed.isEmpty() && !needless;
     outcome.keeps = outcome.done && task.kind != Kind::Presets;
-    if (!outcome.done) {
+    if (!outcome.failed.isEmpty()) {
         static const QHash<int, QString> named{{int(Kind::Update), text("update")}, {int(Kind::Any), text("change")}, {int(Kind::Only), text("change")},
                                                {int(Kind::Undo), text("undo")}, {int(Kind::Presets), text("presets")}};
         outcome.failed.insert(text("what"), named.value(int(task.kind)));
@@ -845,8 +885,7 @@ void OwnPrograms::remove(int row)
                 }
             all.insert(programsKey, list);
         });
-        if (!memory_->folder().isEmpty())
-            QFile::remove(under(memory_->folder(), program->id + text(".bin")));
+        clearUndo(memory_->folder(), program->id);
     }
     Q_EMIT changed();
 }

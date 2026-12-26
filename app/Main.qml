@@ -544,7 +544,7 @@ ApplicationWindow {
     }
 
     // "Your own Qt program", made when first opened. With a file: the descriptor.bin it was asked
-    // from, which counts while no device is connected.
+    // from, which counts while no device is connected; ofDevice: asked from the connected device's own.
     Loader {
         id: ownProgram
         active: false
@@ -557,8 +557,10 @@ ApplicationWindow {
             curveColors: plotDock.curveColors
         }
     }
-    function showOwnProgram(localFile) {
+    function showOwnProgram(localFile, ofDevice) {
         ownProgram.active = true
+        if (ofDevice)
+            programSource.useDevice()
         ownProgram.item.show("new", localFile ? fileTransfers.urlOfLocalFile(localFile) : "")
     }
     // How the connected device is reached: a program made for it begins there.

@@ -380,6 +380,7 @@ function failed(what, row) {
     case "not-permitted": return said(qsTr("You may not write there. Ask who looks after the folder, or copy the program to one of yours."), [again, folder])
     case "disk-full": return said(qsTr("The disk is full. Make some room, then try again."), [again, folder])
     case "gone": return said(qsTr("The folder is not there any more."), [again])
+    case "other-device": return said(what.device ? qsTr("%1 is connected now, and this program is for another device.").arg(what.device) : qsTr("Another device is connected now."), [])
     case "changed-since": return said(qsTr("Somebody else has changed it since."), [folder])
     case "failed": return said(what.reason ? qsTr("The system said: %1.").arg(String(what.reason).replace(/\.$/, "")) : qsTr("The system gave no reason."), [again, folder])
     }

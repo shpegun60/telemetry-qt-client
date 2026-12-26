@@ -77,6 +77,8 @@ void walk(QQuickItem* from, const std::function<void(QQuickItem*)>& visit)
 }
 
 
+const auto S = [](const char* text) { return QString::fromUtf8(text); };
+
 // The window with all its stand-ins as a drive with five Fields is connected.
 struct Bench {
     StandInRows fields{{{QStringLiteral("path"), QString()}, {QStringLiteral("becomes"), QString()}, {QStringLiteral("unit"), QString()},
@@ -167,6 +169,7 @@ struct Bench {
         QTest::keyClick(window, key, with);
         calm(10);
     }
+    void openButtonFocus() { item(S("openButton"))->forceActiveFocus(Qt::TabFocusReason); }
     QString focus() const { return window->activeFocusItem() ? window->activeFocusItem()->objectName() : QString(); }
     // What was asked of the stand-ins since the last time.
     QStringList calls()
@@ -206,8 +209,6 @@ struct Bench {
         calm(60);
     }
 };
-
-const auto S = [](const char* text) { return QString::fromUtf8(text); };
 
 // Which states a function of Words.js has words for: the labels of its cases.
 QStringList casesOf(const QString& words, const QString& function)
@@ -648,7 +649,8 @@ void creating(Bench& bench)
     maker->setProperty("state", QString());
 
     // Done.
-    const QVariantMap facts{{S("name"), S("MotorDrive")}, {S("folder"), S("C:/Projects/MotorDrive")}, {S("files"), QStringList{S("1"), S("2"), S("3"), S("4"), S("5"), S("6"), S("7")}}};
+    const QVariantMap facts{{S("name"), S("MotorDrive")}, {S("folder"), S("C:/Projects/MotorDrive")}, {S("files"), QStringList{S("1"), S("2"), S("3"), S("4"), S("5"), S("6"), S("7")}},
+                            {S("command"), QStringList{S("C:\\Client\\create_project.py"), S("--name"), S("MotorDrive"), S("--description"), S("descriptor.bin")}}};
     start("createButton");
     finish("created", facts);
     check(bench.text(S("createdTitle")) == S("MotorDrive is created") && bench.text(S("createdText")) == S("In C:\\Projects\\MotorDrive: 7 files, all yours. This window changes none of them unless you press Update."),
@@ -658,6 +660,38 @@ void creating(Bench& bench)
           S("the three steps after it"));
     check(bench.focus() == S("openButton"), S("the keys are at Open in Qt Creator: ") + bench.focus());
     bench.picture(S("created-880"));
+    // The same by hand is about the program that was made, also when the device is let go: the line that made it, whole.
+    const auto typed = [&](int step) {
+        QString text;
+        if (auto* at = bench.item(QStringLiteral("sheetStep%1").arg(step)))
+            walk(at, [&](QQuickItem* each) { if (each->objectName() == S("codeText")) text = each->property("text").toString(); });
+        return text.replace(QRegularExpression(S("\\n    +(?=\\S)")), S(" "));
+    };
+    const auto lineOf = [&](const char* tab) {
+        bench.key(tab == QByteArray("mine") ? Qt::Key_PageDown : Qt::Key_PageUp, Qt::ControlModifier);
+        bench.press(S("byHand"));
+        bench.calm(150);
+        const auto lines = QStringList{typed(0), typed(1), typed(2), typed(3)};
+        bench.key(Qt::Key_Escape);
+        bench.calm(200);
+        return lines;
+    };
+    const auto planned = maker->property("command");
+    maker->setProperty("command", QStringList());
+    bench.set(bench.source, "linked", false);
+    bench.set(bench.source, "state", S("none"));
+    bench.set(bench.source, "link", QVariantMap());
+    for (const auto* tab : {"new", "mine"}) {
+        const auto lines = lineOf(tab);
+        check(lines[1].contains(S("fetch --link serial --device COM6 --baud 115200")) && lines[2] == S("python C:\\Client\\create_project.py --name MotorDrive --description descriptor.bin") && lines[3].startsWith(S("cd MotorDrive")),
+              S(tab) + S(", after Create, by hand: ") + lines.join(S(" | ")));
+    }
+    bench.key(Qt::Key_PageUp, Qt::ControlModifier);
+    maker->setProperty("command", planned);
+    bench.set(bench.source, "linked", true);
+    bench.set(bench.source, "state", S("device"));
+    bench.set(bench.source, "link", QVariantMap{{S("method"), S("serial")}, {S("port"), S("COM6")}, {S("baud"), 115200}});
+    bench.openButtonFocus();
     // Qt Creator would cover the window: asked first, and nothing disconnects by itself.
     bench.calls();
     bench.press(S("openButton"));
@@ -723,6 +757,19 @@ void creating(Bench& bench)
     QMetaObject::invokeMethod(maker, "changed");
     bench.calm();
     check(bench.calls() == QStringList{S("create")}, S("and creates once it is there"));
+    // Closed before the answer came, it is not asked for any more.
+    bench.set(maker, "planning", true);
+    bench.set(maker, "canCreate", false);
+    bench.key(Qt::Key_Return);
+    bench.key(Qt::Key_Escape);
+    check(!bench.window->isVisible(), S("Esc closes it while the script is asked"));
+    bench.open("new");
+    bench.calls();
+    maker->setProperty("canCreate", true);
+    maker->setProperty("planning", false);
+    QMetaObject::invokeMethod(maker, "changed");
+    bench.calm();
+    check(bench.calls().isEmpty(), S("closed before the answer came, nothing is created when it is opened again"));
     // One that is still held down from the menu.
     QKeyEvent held(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier, S("\r"), true);
     QCoreApplication::sendEvent(bench.window, &held);
@@ -989,6 +1036,20 @@ void sheets(Bench& bench)
     bench.key(Qt::Key_Escape);
     bench.calm(200);
     check(!bench.shows(S("sheetStep0")) && bench.window->isVisible(), S("Esc closes the sheet and not the window"));
+    // Without an answer of the script there is no line to type, and that is said.
+    const auto command = bench.maker->property("command");
+    const auto python = bench.needs->property("python");
+    bench.set(bench.maker, "command", QStringList());
+    bench.set(bench.needs, "python", QString());
+    bench.press(S("byHand"));
+    bench.calm(150);
+    QString words;
+    walk(bench.item(S("sheetStep2")), [&](QQuickItem* at) { words += at->property("text").toString(); });
+    check(lines(2).isEmpty() && words.contains(S("Its command stands here once Python is there")), S("without Python no line is shown: ") + words);
+    bench.key(Qt::Key_Escape);
+    bench.calm(200);
+    bench.set(bench.maker, "command", command);
+    bench.set(bench.needs, "python", python);
     bench.press(S("intoExisting"));
     bench.calm(150);
     check(lines(0).contains(S("find_package(TelemetryUX 1.8 CONFIG REQUIRED COMPONENTS qml_serial)")) && lines(2).contains(S("portName: \"COM6\"; baudRate: 115200")) && lines(2).contains(S("path: \"motor/Speed\"")), lines(2));
