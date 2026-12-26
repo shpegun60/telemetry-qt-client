@@ -214,6 +214,8 @@ def main() -> int:
             [program(arguments.build, 'telemetry-project-plan-checks')]),
         run('Recent projects: one list for two windows, a file another program holds, a drive that does not answer',
             [program(arguments.build, 'telemetry-recent-projects-checks')]),
+        run('Your own Qt program, without its window: what the computer has, the plan, one made by the script, the programs against a device, one file changed and undone',
+            [program(arguments.build, 'telemetry-own-program-checks'), '--python', python]),
         run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
             [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',

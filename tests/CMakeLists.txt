@@ -117,6 +117,21 @@ target_include_directories(telemetry-recent-projects-checks PRIVATE ../app)
 target_compile_features(telemetry-recent-projects-checks PRIVATE cxx_std_20)
 target_link_libraries(telemetry-recent-projects-checks PRIVATE Qt6::Core)
 add_test(NAME recent-projects COMMAND telemetry-recent-projects-checks)
+# "Your own Qt program" without its window, over folders made for it. run_all.py gives it a Python
+# besides, for the real create_project.py; here that part looks only at what goes along.
+qt_add_executable(telemetry-own-program-checks
+    program/ProgramChecksMain.cpp
+    program/ProgramChecks.cpp program/ProgramChecks.hpp
+    program/FakeComputer.hpp
+    program/Devices.cpp
+    program/SourceCheck.cpp
+    program/NeedsCheck.cpp
+    program/MakerCheck.cpp
+    program/OwnProgramsCheck.cpp
+    program/ScriptCheck.cpp)
+target_link_libraries(telemetry-own-program-checks PRIVATE telemetry_qt_client_lib Telemetry::core Qt6::Core)
+qt_import_qml_plugins(telemetry-own-program-checks)
+add_test(NAME own-program COMMAND telemetry-own-program-checks)
 
 # The recording store's and reader's own checks are telemetry-ux's, where they are.
 qt_add_executable(telemetry-watch-recording-checks recording/WatchRecordingCheck.cpp

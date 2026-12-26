@@ -8,7 +8,7 @@ configuration for an already configured command-line toolchain.
 
 The Python checks, `checks.cpp` and the headers that several checks share lie in
 this directory. The other C++ checks and the QML fixtures lie in subdirectories
-by the topics of `app/`: `connection/`, `device/`, `files/`, `project/`,
+by the topics of `app/`: `connection/`, `device/`, `files/`, `program/`, `project/`,
 `recording/`, `serial/`, `watch/` and `workspace/`.
 
 - **Output:** goes to a fresh directory outside the enclosing source workspace
@@ -165,6 +165,21 @@ for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated 
 one question at a time, each with its own file, path and words, and Write anyway writes
 that file. Once the connection ended or another project is open, a question that waited
 still comes, says so, and offers nothing that would write.
+
+## A program of one's own, without its window: `telemetry-own-program-checks`
+
+Runs `ProgramSource`, `ProgramNeeds`, `ProgramMaker` and `OwnPrograms` of `app/program/` over folders made for the check. It
+looks for nothing on the real computer and keeps nothing in this person's settings. Its parts may be named; without a name all run:
+
+| Part | |
+| --- | --- |
+| `source` | the device in the window's header: connected, a file with and without its `identity.bin`, five kinds of files that are no description |
+| `needs` | Python, Qt and the libraries, each missing, too old, not whole and there; the folder a person names; *Look again*; the console window that sets up Python and Qt Creator, through stand-ins; a drive that does not answer |
+| `maker` | over a stand-in for the script: what it is asked and when, the ticks, 65 values and 8,000, the problems and what mends them, a plan that is overtaken, the making, a script that is held up |
+| `programs` | every state of a program in the list; *Update*, *Works with*, *Undo* and the file of this computer's folders each change one file and no other, by bytes and times; *Undo* after a restart, and refused once somebody else changed the file; two windows with one list; a computer in the network that does not answer |
+| `scripts` | `own-program` beside the program is whole, and the states of `create_project.py` are the ones the client knows. With `--python <python.exe>`, as `run_all.py` gives it, the real script plans and makes a program |
+
+Nothing is built in it: a program that is built and connected is a check of the window's.
 
 ## The emulated device's Modbus map
 
