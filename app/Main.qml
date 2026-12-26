@@ -34,6 +34,16 @@ ApplicationWindow {
                 return dock
         return null
     }
+    // How many values are read now for this Plot alone while it is closed: they
+    // are neither in the Watchlist nor on a Plot that is open. It goes on
+    // reading so that its curves have no gap when it is opened again.
+    function readForClosed(dock) {
+        if (dock.isOpen || !dock.plotTraces || !device.watch.active)
+            return 0
+        const others = [plotDock].concat(extraPlots).filter(other => other.isOpen && other.plotTraces)
+                                 .reduce((paths, other) => paths.concat(other.plotTraces.plotted), device.watch.paths())
+        return dock.plotTraces.plotted.filter(path => !others.includes(path)).length
+    }
     // The Plot that Ctrl+P and the row menus of the Watchlist and the Device tree
     // put values on: the one last in focus, the Plot until another was.
     property var lastPlotTraces: device.plot.traces
@@ -313,6 +323,7 @@ ApplicationWindow {
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: workspaceViews.panels
         advancedPanels: workspaceViews.advancedPanels
+        readForClosed: function(dock) { return window.readForClosed(dock) }
         onPanelToggled: function(dock, item) { window.togglePanel(dock, item) }
         onMethodWindowRequested: window.showMethodWindow()
         onDeviceMenuOpening: {

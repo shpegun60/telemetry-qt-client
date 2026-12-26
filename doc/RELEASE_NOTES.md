@@ -14,6 +14,9 @@
 - A file downloaded over one that is open in the Viewer is shown there as it is now.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files, until the program was started again.
+- **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they
+  are opened again; on a slow line that takes time from the values in sight, and nothing told of it. *View > Advanced* says *Plot 2 (closed,
+  still reads 3 values)*. Open it and take the curves off with ×, or let *New Plot* empty it.
 - **A recording begun right after connecting is the device's.** Within the moment in which the device still says its name, *Start* made a
   recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
 - **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written

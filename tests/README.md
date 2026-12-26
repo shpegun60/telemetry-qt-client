@@ -274,6 +274,9 @@ device requests or establishes human usability.
 
 ## Window checks
 
+`telemetry-qt-client-checks -platform offscreen --plot-drops-check` holds, beside what is dragged onto the Plots, that View names the
+values that are read for a closed Plot alone, and none that the Watchlist or an open Plot has too.
+
 `telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)
 with mouse and key events.
 - It never touches the user's layout or settings: a temporary file stands in for
