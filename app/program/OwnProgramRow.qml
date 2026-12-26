@@ -43,14 +43,14 @@ ColumnLayout {
     readonly property var facts: ({ name: name, folder: folder, state: standing, slow: slow, firmware: firmware, device: device, changeCount: changeCount,
                                     common: common, total: total, description: description, only: only, said: said })
     readonly property var line: Words.program(facts, source) || ({ mark: "", text: "" })
-    readonly property bool compared: standing === "changed" || standing === "unreadable"
+    // There is a description to put there: the device's, or the file's.
+    readonly property bool updatable: (standing === "changed" || standing === "unreadable") && (source.state === "device" || source.state === "file")
     readonly property bool hasFolder: standing !== "gone" && standing !== "checking"
     readonly property bool isProgram: hasFolder && standing !== "not-a-program"
     // Change… was pressed: both answers stand there, the new one marked; nothing is written yet.
     property bool asking: false
     property bool answer: false
     readonly property alias head: heading
-    readonly property alias updateButton: update
     spacing: 0
     onOpenChanged: if (!open) asking = false
     onSaidChanged: if (said.length > 0 && visible) Accessible.announce(qsTr("%1: %2").arg(name).arg(said === "updated" ? line.text : Words.done(facts) || line.text))
@@ -95,8 +95,7 @@ ColumnLayout {
             updateIt()
     }
 
-    component Link: LinkButton { }
-    component Words2: Label {
+    component Said: Label {
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
         Layout.fillWidth: true
@@ -179,8 +178,8 @@ ColumnLayout {
         Layout.topMargin: Type.groupSpacing
         Layout.bottomMargin: Type.sectionSpacing
 
-        Words2 { objectName: "programLead"; visible: text.length > 0; text: Words.programLead(program.facts, program.source) }
-        Words2 {
+        Said { objectName: "programLead"; visible: text.length > 0; text: Words.programLead(program.facts, program.source) }
+        Said {
             objectName: "programPlace"
             visible: !program.wide
             text: program.folder
@@ -200,7 +199,7 @@ ColumnLayout {
             onChosen: act => program.act(act)
         }
         RowLayout {
-            visible: program.compared && (!program.failed || !program.failed.state)
+            visible: program.updatable && (!program.failed || !program.failed.state)
             spacing: Type.groupSpacing
             Layout.fillWidth: true
             Button {
@@ -213,10 +212,10 @@ ColumnLayout {
                 onClicked: program.updateIt()
                 Accessible.description: updating.text
             }
-            Words2 { id: updating; objectName: "programUpdating"; text: Words.updating(program.facts, program.source); color: Theme.textSecondary; Layout.topMargin: 3 }
+            Said { id: updating; objectName: "programUpdating"; text: Words.updating(program.facts, program.source); color: Theme.textSecondary; Layout.topMargin: 3 }
         }
         ProblemBlock {
-            objectName: "programLine2"
+            objectName: "programNeedsLine"
             said: program.isProgram && program.needsLine && program.standing !== "no-telemetry"
                 ? { title: qsTr("CMakeLists.txt has no line about the device yet"),
                     text: qsTr("Add telemetry_device_types(%1). Until then the file alone does nothing.").arg(program.cmakeTarget), actions: [] } : null
@@ -298,7 +297,7 @@ ColumnLayout {
                         }
                         Button { id: leave; objectName: "programLeaveIt"; text: qsTr("Leave it"); onClicked: program.leaveIt() }
                     }
-                    Words2 {
+                    Said {
                         id: changing
                         objectName: "programChanging"
                         text: program.answer === program.only ? qsTr("That is how it is now.") : Words.changing(program.answer, program.facts)
@@ -333,7 +332,7 @@ ColumnLayout {
                 onClicked: program.undoIt()
             }
         }
-        Words2 {
+        Said {
             objectName: "programUndoBlocked"
             visible: program.undoes.length > 0 && program.undoBlocked
             text: qsTr("Undo is not possible: somebody else has changed %1 since.").arg(program.description || Words.descriptionFile())
@@ -343,14 +342,14 @@ ColumnLayout {
             spacing: Type.groupSpacing
             Layout.fillWidth: true
             Layout.leftMargin: -Type.tight
-            Link { objectName: "programFind"; visible: program.standing === "gone"; text: qsTr("Find it…"); onClicked: program.host.act("find", { row: program.index }) }
-            Link {
+            LinkButton { objectName: "programFind"; visible: program.standing === "gone"; text: qsTr("Find it…"); onClicked: program.host.act("find", { row: program.index }) }
+            LinkButton {
                 objectName: "programInto"
                 visible: program.standing === "no-telemetry"
                 text: qsTr("Into a Qt program you have already…")
                 onClicked: program.host.showSheet("into")
             }
-            Link {
+            LinkButton {
                 objectName: "programOpen"
                 visible: program.isProgram
                 text: qsTr("Open in Qt Creator")
@@ -360,21 +359,21 @@ ColumnLayout {
                 ToolTip.visible: hovered && !enabled
                 ToolTip.text: program.host.noCreator
             }
-            Link { objectName: "programShow"; visible: program.hasFolder; text: qsTr("Show in folder"); onClicked: program.host.showFolder(program.folder) }
-            Link {
+            LinkButton { objectName: "programShow"; visible: program.hasFolder; text: qsTr("Show in folder"); onClicked: program.host.showFolder(program.folder) }
+            LinkButton {
                 objectName: "programGive"
                 visible: program.isProgram && program.standing !== "no-telemetry"
                 text: qsTr("Give it to others…")
                 onClicked: program.host.showSheet("give", program.folder, program.name, program.cmakeTarget)
             }
-            Link {
+            LinkButton {
                 objectName: "programUndo"
                 visible: program.undoes.length > 0 && !(happened.visible && program.said !== "presets-created" && program.said !== "undone")
                 enabled: !program.undoBlocked && !program.busy
                 text: Words.undoing(program.undoes)
                 onClicked: program.undoIt()
             }
-            Link { objectName: "programRemove"; text: qsTr("Remove from the list"); onClicked: program.listing.takeOff(program.index) }
+            LinkButton { objectName: "programRemove"; text: qsTr("Remove from the list"); onClicked: program.listing.takeOff(program.index) }
         }
     }
 }

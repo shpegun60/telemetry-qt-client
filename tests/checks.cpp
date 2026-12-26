@@ -12,6 +12,7 @@
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include "connection/serial/SerialMethod.hpp"
 #endif
+#include "program/ClientCheck.hpp"
 #include "watch/ArraysTab.hpp"
 #include "watch/PlotDrops.hpp"
 #include "watch/Watchlist.hpp"
@@ -1148,6 +1149,9 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("kind-words-check"), QStringLiteral("Every kind glyph in every window sits on a row that says its kind in words, and every row's text stays inside its row")});
     arguments.addOption({QStringLiteral("plot-drops-check"), QStringLiteral("Values dragged onto the Plot from the Device tree and from the Watchlist, as a list and as a tree")});
     arguments.addOption({QStringLiteral("arrays-check"), QStringLiteral("An array of the device as a picture, from the row menus of the Device tree, Details and the Watchlist, and kept in the project")});
+    arguments.addOption({QStringLiteral("own-program-check"), QStringLiteral("\"Your own Qt program\": where it starts, nothing asked before it is opened, it follows the Watchlist, the Plot and the connection, Qt Creator after the question")});
+    arguments.addOption({QStringLiteral("own-program-build-check"), QStringLiteral("\"Your own Qt program\" once from end to end with the libraries installed in this folder: made, built, started, connected; the firmware changed, refused, updated, built, connected"), QStringLiteral("libraries")});
+    arguments.addOption({QStringLiteral("python"), QStringLiteral("own-program-build-check: a Python 3.10 or newer to look at first"), QStringLiteral("path")});
     arguments.addOption({QStringLiteral("row-menus-check"), QStringLiteral("Every window's row menu opens at its row from the keyboard, stops only on items on show, in one order")});
     arguments.addOption({QStringLiteral("keyboard-walk-check"), QStringLiteral("Walk every perspective of the main window with Tab and Shift+Tab: named, visible, enabled stops in one cycle")});
     arguments.addOption({QStringLiteral("command-palette-check"), QStringLiteral("Check command search with actual keys, disabled execution, shared Actions and floating-window focus")});
@@ -1211,6 +1215,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
                       int(arguments.isSet(QStringLiteral("log-and-problems-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
+                      int(arguments.isSet(QStringLiteral("own-program-check"))) + int(arguments.isSet(QStringLiteral("own-program-build-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
                       int(commandPaletteCheck) + int(keyboardWalkCheck) + int(kindWordsCheck) + int(rowMenusCheck) + int(plotDropsCheck) + int(arraysCheck) + int(valueLimitsCheck) + int(arguments.isSet(QStringLiteral("project-check"))) +
@@ -1308,6 +1313,14 @@ int main(int argc, char** argv)
         options.layoutFile.clear();
         options.settingsFile.clear();
     }
+    // Never this person's own list of programs, nor their choices.
+    options.ownProgramsFile = temporary.filePath(QStringLiteral("own-programs.json"));
+    OwnProgramClientCheck ownProgram;
+    if (arguments.isSet(QStringLiteral("own-program-check")))
+        ownProgram.prepare(options);
+    OwnProgramBuildCheck ownProgramBuild(temporary.path(), arguments.value(QStringLiteral("own-program-build-check")), arguments.value(QStringLiteral("python")));
+    if (arguments.isSet(QStringLiteral("own-program-build-check")))
+        ownProgramBuild.prepare(options);
     auto ownedApp = std::make_unique<telemetry_client::App>(options);
     auto& app = *ownedApp;
     if (!temporary.isValid() || !app.load()) {
@@ -1372,6 +1385,10 @@ int main(int argc, char** argv)
         if (arguments.isSet(QStringLiteral("close-while-saving-check")))
             return runCloseWhileSavingCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")),
                                             arguments.value(QStringLiteral("close-while-saving-check")));
+        if (arguments.isSet(QStringLiteral("own-program-check")))
+            return ownProgram.run(app, window, arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("own-program-build-check")))
+            return ownProgramBuild.run(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("endpoint-requests-check")))
             return runEndpointRequestsCheck(app, window);
         if (arguments.isSet(QStringLiteral("endpoint-selection-check")))
@@ -3372,6 +3389,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Read all now"), QStringLiteral("&Start polling"),
                 QStringLiteral("&Allow changes and calls"), QStringLiteral("Re&name the device…"),
                 QStringLiteral("Export &Modbus Map (none kept in the project)"),
+                QStringLiteral("Your &own Qt program…"),
                 QStringLiteral("Show &downloaded files (nothing downloaded yet)"),
                 QStringLiteral("&Help"), QStringLiteral("&About Telemetry Client")};
             if (menus != expectedMenus)

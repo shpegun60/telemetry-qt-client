@@ -12,6 +12,8 @@ ColumnLayout {
     // Where the device was when it was made: it goes with the connection.
     property string place: ""
     property bool training: false
+    // For the emulated device, which is a part of this client.
+    property bool inside: false
     readonly property string name: facts.name || ""
     readonly property int files: (facts.files || []).length
     spacing: Type.sectionSpacing
@@ -77,16 +79,17 @@ ColumnLayout {
         Step {
             number: 2
             words: done.training ? qsTr("Start training-device.exe, in the folder of the libraries: %1.").arg(done.host.needs.librariesFolder)
+                 : done.inside ? qsTr("The emulated device is a part of this client: your program does not reach it. telemetry-demo-device --port 5577, from a build of the client, is the same one by itself.")
                  : qsTr("Disconnect here: a device talks to one program at a time.")
             Label {
                 objectName: "createdDisconnected"
-                visible: !done.training && !done.host.source.linked
+                visible: !done.training && !done.inside && !done.host.source.linked
                 text: qsTr("✓ Not connected")
                 color: Theme.success
             }
             Button {
                 objectName: "createdDisconnect"
-                visible: !done.training && done.host.source.linked
+                visible: !done.training && !done.inside && done.host.source.linked
                 text: qsTr("Disconnect")
                 onClicked: done.host.letGo()
             }

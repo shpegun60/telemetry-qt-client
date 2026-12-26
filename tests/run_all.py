@@ -114,6 +114,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--build', type=Path, required=True, help='The CMake build directory')
     parser.add_argument('--output-dir', type=Path, required=True, help='New directory for results; outside the source workspace')
+    parser.add_argument('--libraries', type=Path, help='The folder with the installed SDK and UX: a program is made and built with them')
     arguments = parser.parse_args()
     output = arguments.output_dir.resolve()
     workspace = HERE.parent.parent
@@ -216,6 +217,11 @@ def main() -> int:
             [program(arguments.build, 'telemetry-recent-projects-checks')]),
         run('Your own Qt program, without its window: what the computer has, the plan, one made by the script, the programs against a device, one file changed and undone',
             [program(arguments.build, 'telemetry-own-program-checks'), '--python', python]),
+        # Offscreen, all of them: they type into windows and take no focus from the desktop.
+        run('Your own Qt program, its window: every state with its words and what its buttons ask for, the list, the keys, no word cut at three widths',
+            [program(arguments.build, 'telemetry-own-program-window-checks'), '-platform', 'offscreen', '--pictures', output / 'own-program']),
+        run('Your own Qt program in the client: where it starts, nothing asked before it is opened, it follows the client, Qt Creator after the question',
+            [checks, '-platform', 'offscreen', '--own-program-check', '--screenshot', output / 'own-program.png']),
         run('Trend traces: runs, whole reads, a zoomed view in full, the changes of a state, Follow and the saved Trend',
             [program(arguments.build, 'telemetry-recorded-traces-checks')]),
         run('Watch recording: real TCP, prepare-before-read, drain and storage refusal',
@@ -280,6 +286,13 @@ def main() -> int:
         run('Batch: ordered Mixed Batch, refusal without Batch',
             [python, HERE / 'check_batch.py', '--emulator', device, '--client', checks, '--output-dir', output / 'batch']),
     ]
+    # A program is made, built and connected: this needs the libraries as a person installs them.
+    if arguments.libraries:
+        results.append(run('Your own Qt program from end to end: made, built, started, connected; the firmware changed, refused, updated, built, connected',
+                           [checks, '-platform', 'offscreen', '--own-program-build-check', arguments.libraries.resolve(), '--python', python,
+                            '--screenshot', output / 'own-program.png'], timeout=2400))
+    else:
+        print('NOT RUN    Your own Qt program from end to end: say where the libraries are, --libraries <what install_packages.py made>')
     # A device on a serial port. Its ports are inside the check, at the pace of
     # a real line; the program draws its windows offscreen by itself.
     if configured_tool(arguments.build, 'TELEMETRY_CLIENT_SERIAL', 'ON').upper() in ('OFF', '0', 'NO', 'FALSE'):

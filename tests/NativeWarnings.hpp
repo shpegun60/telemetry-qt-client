@@ -51,7 +51,8 @@ private:
         // and a separate counter instead of calling it a QML/model warning.
         bool platform = type == QtWarningMsg && qGuiApp &&
             QGuiApplication::platformName() == QStringLiteral("offscreen") &&
-            text == QStringLiteral("This plugin does not support propagateSizeHints()");
+            (text == QStringLiteral("This plugin does not support propagateSizeHints()") ||
+             text == QStringLiteral("This plugin does not support raise()"));
 #ifdef Q_OS_WIN
         platform = platform || (type == QtWarningMsg && text.startsWith(QStringLiteral("setGeometry: Unable to set geometry ")));
 #endif

@@ -328,7 +328,7 @@ function programLead(row, source) {
     case "gone": return qsTr("It was moved or renamed, or it is on a drive that is not connected.")
     case "not-a-program": return qsTr("Its CMakeLists.txt is gone. Put it back, or take the program off the list.")
     case "no-telemetry": return qsTr("Its CMakeLists.txt has nothing of Telemetry. A few lines give it a value of the device.")
-    case "unreadable": return ""
+    case "unreadable": return source.state === "device" || source.state === "file" ? "" : qsTr("Connect the device it is for: Update then puts the right one there.")
     case "checking": return row.slow ? qsTr("Nothing else waits for it.") : ""
     }
     return ""

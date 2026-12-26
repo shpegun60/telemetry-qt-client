@@ -33,7 +33,9 @@ TelemetryWindow {
     // "create" or "open", done once it has.
     property string waiting: ""
     // Where the device was when Create was pressed: it goes with the connection.
-    property var made: ({ place: "", training: false, open: false })
+    property var made: ({ place: "", training: false, inside: false, open: false })
+    // The emulated device is a part of the client: no other program reaches it, so there is nothing to let go.
+    readonly property bool emulated: source.linked && source.link.method === "emulated"
     // A program that Qt Creator is about to open while the client holds the device.
     property string opening: ""
     // What did not open, in words.
@@ -84,6 +86,8 @@ TelemetryWindow {
         if (!active || !visible)
             return
         programs.check()
+        if (!needs.known || needs.looking)
+            return
         if (!needs.complete)
             needs.lookAgain()
         else if (!maker.busy && !created)
@@ -142,7 +146,7 @@ TelemetryWindow {
     // Qt Creator covers this window, and with it the word that the device talks to one program.
     function openInCreator(folder) {
         notOpened = ""
-        if (source.linked) {
+        if (source.linked && !emulated) {
             opening = folder
             Qt.callLater(() => letGoAndOpen.forceActiveFocus(Qt.TabFocusReason))
         } else {
@@ -170,7 +174,7 @@ TelemetryWindow {
         waiting = ""
         if (!maker.canCreate)
             return
-        made = { place: source.state === "device" ? source.place : "", training: source.state === "none", open: open }
+        made = { place: source.state === "device" ? source.place : "", training: source.state === "none", inside: source.state === "device" && emulated, open: open }
         maker.create()
     }
     Connections {
@@ -393,6 +397,7 @@ TelemetryWindow {
                     host: window
                     place: window.made.place
                     training: window.made.training
+                    inside: window.made.inside
                     visible: !window.mine && window.created
                     Layout.fillWidth: true
                 }

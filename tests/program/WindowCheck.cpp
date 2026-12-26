@@ -692,6 +692,21 @@ void creating(Bench& bench)
     bench.press(S("anotherButton"));
     bench.set(bench.source, "linked", true);
 
+    // Made for the emulated device: nothing to let go, and it says that no other program reaches it.
+    const auto link = bench.source->property("link");
+    bench.set(bench.source, "link", QVariantMap{{S("method"), S("emulated")}});
+    bench.set(bench.source, "place", QString());
+    start("createButton");
+    finish("created", facts);
+    check(bench.text(S("createdStep2")).startsWith(S("The emulated device is a part of this client: your program does not reach it.")) && !bench.shows(S("createdDisconnect")) &&
+              bench.text(S("createdStep3")) == S("Press Connect in your program."), bench.text(S("createdStep2")));
+    bench.calls();
+    bench.press(S("openButton"));
+    check(bench.calls() == QStringList{S("openInCreator C:/Projects/MotorDrive")}, S("and Qt Creator opens without a question"));
+    bench.press(S("anotherButton"));
+    bench.set(bench.source, "link", link);
+    bench.set(bench.source, "place", S("COM6"));
+
     // Enter before the script has answered: done once it has, and once.
     bench.set(maker, "planning", true);
     bench.set(maker, "canCreate", false);
@@ -851,6 +866,9 @@ void yourPrograms(Bench& bench)
     check(line(0) == S("Nothing of a device in it yet") && bench.shows(S("programInto")), line(0));
     only(V{{state, S("unreadable")}, {S("only"), true}});
     check(line(0) == S("device\\descriptor.bin is not a description") && bench.shows(S("programUpdate")), line(0));
+    bench.set(bench.source, "state", S("none"));
+    check(!bench.shows(S("programUpdate")) && lead() == S("Connect the device it is for: Update then puts the right one there."), lead());
+    bench.set(bench.source, "state", S("device"));
     only(V{{state, S("not-a-program")}});
     check(line(0) == S("No Qt program any more") && !bench.shows(S("programOpen")), line(0));
     only(V{{state, S("checking")}, {S("slow"), true}});
@@ -890,7 +908,7 @@ void yourPrograms(Bench& bench)
     only(V{{state, S("agrees")}, {S("only"), true}, {said, S("presets-created")}});
     check(bench.text(S("programDoneText")) == S("CMakeUserPresets.json is created. Open the program in Qt Creator."), bench.text(S("programDoneText")));
     only(V{{state, S("agrees")}, {S("only"), true}, {S("needsLine"), true}, {S("cmakeTarget"), S("motorbench")}});
-    check(bench.text(S("programLine2_text")) == S("Add telemetry_device_types(motorbench). Until then the file alone does nothing."), bench.text(S("programLine2_text")));
+    check(bench.text(S("programNeedsLine_text")) == S("Add telemetry_device_types(motorbench). Until then the file alone does nothing."), bench.text(S("programNeedsLine_text")));
     only(V{{state, S("changed")}, {S("changes"), changesOf()}, {S("changeCount"), 4}, {S("only"), true}, {S("failed"), V{{S("what"), S("update")}, {state, S("read-only")}}}});
     check(bench.text(S("programFailed_title")) == S("device\\descriptor.bin could not be replaced") && bench.text(S("programFailed_text")) == S("It is read-only. Clear that in its Properties, then try again. Nothing was changed."), bench.text(S("programFailed_text")));
     bench.picture(S("mine-update-failed"));

@@ -373,6 +373,12 @@ directory are used by the build, including edits in the default `third-party/`
 checkouts. CMake preserves them. Existing source overrides remain in a build's
 cache; use a new short build directory when returning to the documented defaults.
 
+### Giving the program to others
+
+What Qt needs beside `telemetry-qt-client.exe` is gathered by `windeployqt`, as for any Qt program. **The folder `own-program` beside it goes
+along too:** the build puts it there, and *Your own Qt program* asks the scripts in it. Without it that window says that Python gave
+no answer; everything else works.
+
 ## Checks
 
 The normal app build does not require Python or Qt Test. For checks, enable

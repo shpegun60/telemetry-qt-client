@@ -181,6 +181,25 @@ looks for nothing on the real computer and keeps nothing in this person's settin
 
 Nothing is built in it: a program that is built and connected is a check of the window's.
 
+## A program of one's own, its window
+
+Three programs more, all offscreen:
+
+- **`telemetry-own-program-window-checks -platform offscreen`** has the window over stand-ins of its four models
+  (`tests/program/WindowFixture.qml`). Every state that a model names has words in `app/program/Words.js`, and no words
+  are there for a state that is none; each state is brought about and its words read off the window; each button is pressed
+  and what it asks of the models is looked at. Then the list with every kind of change, the walk of Tab, Enter, Esc and
+  the arrows, what a screen reader is told, and at 520, 880 and 1200 px with two sizes of letters that no word is cut and none stands
+  outside. The page behind each link is there in this checkout's `telemetry-ux`. `--pictures <dir>` keeps a picture of each state:
+  look at them after a change. `QT_SCALE_FACTOR=2` before it draws them twice as large.
+- **`telemetry-qt-client-checks -platform offscreen --own-program-check`** is the client's own window with a computer and
+  a script made for the check: the ways into it, that no disk and no script is asked before it was opened nor after it was closed, that it
+  follows the Watchlist, the Plot and the connection, and that Qt Creator, a stand-in, is started with the right file after the question.
+- **`telemetry-qt-client-checks -platform offscreen --own-program-build-check <libraries> --python <python.exe>`** goes the whole way once, with
+  the real script, compiler and training device of the installed libraries (`tools/install_packages.py` of telemetry-ux made that folder):
+  a program for only firmware 1.0 is made, built, started and connected; the device gets firmware 2.0 and the program refuses it; *Update*
+  changes one file; built again it names the line to look at and connects. Some minutes. `run_all.py` runs it with `--libraries`.
+
 ## The emulated device's Modbus map
 
 `telemetry-demo-modbus-file-checks` starts the emulated device in each model and
