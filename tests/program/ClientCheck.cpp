@@ -17,6 +17,8 @@
 #include <QtCore/QMutex>
 #include <QtCore/QProcess>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QScopeGuard>
+#include <QtCore/QSettings>
 #include <QtCore/QUrl>
 #include <QtNetwork/QTcpServer>
 #include <QtQuick/QQuickItem>
@@ -348,6 +350,16 @@ bool OwnProgramBuildCheck::run(App& app, QQuickWindow& window, const QString& sc
         return false;
     maker.setFolder(QDir::toNativeSeparators(QDir(folder_).filePath(S("Programs"))));
     maker.setOnlyThisFirmware(true);
+    // The program remembers under its name where it connected last, in this person's settings: a name of this run's own,
+    // whose settings go with it.
+    maker.setName(S("OwnProgramCheck%1").arg(QCoreApplication::applicationPid()));
+    const auto forget = qScopeGuard([kept = maker.name()] {
+#ifdef Q_OS_WIN
+        QSettings(S("HKEY_CURRENT_USER\\Software\\Own"), QSettings::NativeFormat).remove(kept);
+#else
+        QFile::remove(QSettings(S("Own"), kept).fileName());
+#endif
+    });
     hands.check(hands.await([&] { return !maker.planning() && maker.fields()->count() == 3; }, 30000), S("the real script says what each Field becomes"));
     const auto becomes = [&](int row) { return maker.fields()->get(row).value(S("becomes")).toString(); };
     hands.check(becomes(0) == S("number") && becomes(1) == S("slider") && becomes(2) == S("number"), becomes(0) + S(", ") + becomes(1) + S(", ") + becomes(2));
@@ -366,6 +378,7 @@ bool OwnProgramBuildCheck::run(App& app, QQuickWindow& window, const QString& sc
     auto text = QString::fromUtf8(program_checks::read(qml));
     text.insert(text.lastIndexOf(QLatin1Char('}')), S("    autoConnect: true\n    onStateChanged: console.warn(\"check: \" + (refused ? \"refused\" : connected ? \"connected\" : \"waiting\"))\n"));
     program_checks::write(qml, text.toUtf8());
+    hands.check(text.contains(S("host: \"127.0.0.1\"; port: %1").arg(port)), S("where the device is stands in Device.qml"));
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert(S("PATH"), QStringList{needs.qtFolder() + S("/bin"), needs.compilerFolder(), needs.cmakeFolder(), needs.ninjaFolder(), environment.value(S("PATH"))}.join(QDir::listSeparator()));
     environment.insert(S("QT_QPA_PLATFORM"), S("offscreen"));
@@ -392,7 +405,8 @@ bool OwnProgramBuildCheck::run(App& app, QQuickWindow& window, const QString& sc
         process.setWorkingDirectory(folder);
         process.setProcessEnvironment(environment);
         process.setProcessChannelMode(QProcess::MergedChannels);
-        process.start(folder + S("/build/") + name.toLower(), {});
+        // The folder of its QML is called as the program is, so the file is named whole.
+        process.start(folder + S("/build/") + name.toLower() + program_checks::suffix, {});
         said.clear();
         static const QRegularExpression answer(S("check: (refused|connected)"));
         (void)hands.await([&] { said += QString::fromUtf8(process.readAll()); return answer.match(said).hasMatch() || process.state() == QProcess::NotRunning; }, 40000);
