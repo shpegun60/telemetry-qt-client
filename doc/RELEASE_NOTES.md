@@ -1,6 +1,6 @@
 # Release notes
 
-## 1.4.0 (not released yet)
+## 1.4.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.7.0; what changed for a host is in the UX's MIGRATION.md.
 
