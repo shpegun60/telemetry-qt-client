@@ -9,6 +9,7 @@ On SDK 1.1.0 (`9cfab44`) and UX 1.3.1. Corrections only; most of them were found
   several rows at once too, and a value from the tree is drawn without joining the Watchlist. Plots 2 to 5 take what is
   dragged from the Watchlist; from the tree they still ask for it to be in the Watchlist first.
 - **+ Value is on the Plot again.** It was missing since 1.1.0, for the same reason as the drop from the tree.
+- **Plots 2 to 5 keep their curves.** A read in Details, or the device that connected or went, took them away.
 - **Units stay in the Watchlist's tree.** They vanished on the change from List to Tree.
 - **A state on the Trend keeps its name** with *All runs*; it was *Code 1* there.
 - Several values of other runs, laid over the one shown, all come with one look, those with a late first reading too.
