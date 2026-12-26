@@ -11,6 +11,7 @@
 #include <QtCore/QProcess>
 #include <QtCore/QProcessEnvironment>
 #include <QtCore/QRegularExpression>
+#include <QtCore/QStandardPaths>
 #include <QtCore/QVersionNumber>
 #include <algorithm>
 #include <utility>
@@ -200,6 +201,12 @@ QVariantMap rowOf(const char* key, const char* state, const QString& needed)
 
 // --- This computer
 
+// { "format": 1, "libraries": "C:/Telemetry" }, written by telemetry-ux's packaging/archive/install.py.
+QString ProgramPlaces::noteFile()
+{
+    return under(QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation), text("Telemetry/libraries.json"));
+}
+
 ProgramPlaces ProgramPlaces::here()
 {
     const auto environment = QProcessEnvironment::systemEnvironment();
@@ -220,6 +227,8 @@ ProgramPlaces ProgramPlaces::here()
 #else
     const auto drive = text("/opt/");
 #endif
+    if (const auto noted = QJsonDocument::fromJson(contentOf(noteFile()).toUtf8()).object().value(text("libraries")).toString(); QDir::isAbsolutePath(noted))
+        places.libraries.append(QDir::cleanPath(noted));
     places.qtRoots = {drive + text("Qt"), QDir::home().filePath(text("Qt"))};
     // One given to CMake by hand is as good.
     for (const auto& prefix : prefixes) {

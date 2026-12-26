@@ -8,6 +8,7 @@
 
 using telemetry_client::ProgramMemory;
 using telemetry_client::ProgramNeeds;
+using telemetry_client::ProgramPlaces;
 namespace program_checks {
 namespace {
 QVariantMap row(const ProgramNeeds& needs, int at) { return needs.rows().value(at).toMap(); }
@@ -156,6 +157,19 @@ void needsChecks()
     CHECK(await([&] { return opened.size() == 4; }));
     opened.sort();
     CHECK(fake.started->size() == before && opened == QStringList({"creator+", "creator-", "folder+", "folder-"}));
+
+    // --- What Install.bat noted for this person is looked at first (here in the checks' own settings).
+    const auto notedNow = [] { return ProgramPlaces::here().libraries.value(0); };
+    CHECK(ProgramPlaces::noteFile().endsWith("/Telemetry/libraries.json"));
+    QFile::remove(ProgramPlaces::noteFile());
+    const auto without = notedNow();
+    write(ProgramPlaces::noteFile(), "{ \"format\": 1, \"libraries\": \"" + fake.at("elsewhere/libs").toUtf8() + "\" }\n");
+    CHECK_SAID(notedNow() == fake.at("elsewhere/libs") && without != notedNow(), notedNow());
+    for (const auto* broken : {"", "{", "[]", "{ \"libraries\": 3 }", "{ \"libraries\": \"Telemetry\" }"}) {
+        write(ProgramPlaces::noteFile(), broken);
+        CHECK_SAID(notedNow() == without, QString::fromLatin1(broken));
+    }
+    QFile::remove(ProgramPlaces::noteFile());
 
     // --- A drive that does not answer: the window's thread goes on, says so, and Python is known.
     Fake away;
