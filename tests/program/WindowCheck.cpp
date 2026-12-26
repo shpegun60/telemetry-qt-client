@@ -1046,6 +1046,7 @@ void sheets(Bench& bench)
     QString words;
     walk(bench.item(S("sheetStep2")), [&](QQuickItem* at) { words += at->property("text").toString(); });
     check(lines(2).isEmpty() && words.contains(S("Its command stands here once Python is there")), S("without Python no line is shown: ") + words);
+    bench.picture(S("sheet-without-python"));
     bench.key(Qt::Key_Escape);
     bench.calm(200);
     bench.set(bench.maker, "command", command);

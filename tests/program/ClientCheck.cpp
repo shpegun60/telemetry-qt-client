@@ -302,9 +302,45 @@ bool OwnProgramClientCheck::run(App& app, QQuickWindow& window, const QString& s
     // --- From a file, where no device is connected.
     const auto file = stage.computer.at(S("files/descriptor.bin"));
     program_checks::write(file, program_checks::drive140().descriptor);
-    QMetaObject::invokeMethod(app.root(), "showOwnProgram", Q_ARG(QVariant, file));
+    QMetaObject::invokeMethod(app.root(), "showOwnProgram", Q_ARG(QVariant, file), Q_ARG(QVariant, false));
     hands.check(hands.await([&] { return app.programSource().state() == S("file") && hands.text(S("sourceText")).startsWith(S("From the file descriptor.bin of ")); }), S("asked from a descriptor.bin, the header shows that file"));
     hands.shot("file");
+    hands.own()->close();
+
+    // --- From the connected device's own descriptor.bin: its menu shows that device, whatever was opened before.
+    QVariant opened;
+    QMetaObject::invokeMethod(app.root(), "activateProject", Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, stage.computer.at(S("bench/bench.tproj"))), Q_ARG(QVariant, true));
+    if (!hands.check(opened.toBool() && hands.await([&] { return app.project().active() && !app.root()->property("projectChanging").toBool(); }) && hands.connect(S("emulated"), {}), S("a project and a device")))
+        return false;
+    const QString path = S("/telemetry/descriptor.bin");
+    auto& files = app.deviceFiles();
+    QMetaObject::invokeMethod(app.root(), "showPanelByName", Q_ARG(QVariant, S("files")));
+    auto* menu = app.root()->findChild<QObject*>(S("deviceFileMenu"));
+    auto* panel = menu ? menu->property("panel").value<QQuickItem*>() : nullptr;
+    if (!hands.check(panel && hands.await([&] { return files.indexOfPath(path).isValid(); }), S("the device's files are there")))
+        return false;
+    QMetaObject::invokeMethod(panel, "openMenu", Q_ARG(QVariant, QVariant::fromValue(files.indexOfPath(path))), Q_ARG(QVariant, QVariant::fromValue(panel)), Q_ARG(QVariant, 10), Q_ARG(QVariant, 10));
+    QTest::qWait(100);
+    auto* item = app.root()->findChild<QQuickItem*>(S("deviceFileMenuProgram"));
+    hands.check(item && item->isVisible() && item->isEnabled(), S("the menu of the device's own descriptor.bin has it"));
+    if (item)
+        QMetaObject::invokeMethod(item, "click");
+    hands.check(hands.await([&] { return hands.own()->isVisible() && app.programSource().state() == S("device") && hands.text(S("sourceTitle")) == app.connection().deviceName(); }),
+                S("and shows the connected device, not the file from before: ") + app.programSource().state() + S(", ") + hands.text(S("sourceTitle")));
+    hands.own()->close();
+    // Opened in the Viewer: the button over it, and its tab's menu where the row has no room.
+    window.resize(1600, 900);
+    QMetaObject::invokeMethod(app.root(), "openDeviceFile", Q_ARG(QVariant, QVariant(files.fileAt(files.indexOfPath(path)))));
+    hands.check(hands.await([&] { return hands.item(S("fileViewerProgram"), &window) != nullptr; }), S("over the opened descriptor.bin stands the button"));
+    QTest::qWait(300);
+    hands.press(S("fileViewerProgram"), &window);
+    hands.check(hands.await([&] { return hands.own()->isVisible(); }, 3000) && app.programSource().state() == S("device"), S("and it opens the window, with the device that is connected"));
+    hands.own()->close();
+    hands.disconnect();
+    QTest::qWait(300);
+    hands.press(S("fileViewerProgram"), &window);
+    hands.check(hands.await([&] { return hands.own()->isVisible() && app.programSource().state() == S("file") && hands.text(S("sourceText")).startsWith(S("From the file descriptor.bin of ")); }),
+                S("with none connected, with that file: ") + hands.text(S("sourceText")));
     hands.own()->close();
     return hands.failed == 0;
 }
