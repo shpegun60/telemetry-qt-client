@@ -79,7 +79,9 @@ FocusScope {
         contextIndex = index
         contextPath = path
         contextDirectory = projectFiles.isDirectory(index)
-        contextMenu.popup(anchor, x, y)
+        // Over the tree and not on the row, which may go while it is open.
+        const at = anchor.mapToItem(tree, x, y)
+        contextMenu.popup(tree, at.x, at.y)
     }
     function clearContext() {
         // Release the borrowed model index before bindings or popup callbacks run.

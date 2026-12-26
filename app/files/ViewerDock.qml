@@ -113,16 +113,14 @@ KDDW.DockWidget {
                             acceptedButtons: Qt.RightButton
                             onTapped: function(point) {
                                 viewerTabs.currentIndex = viewerTab.index
-                                tabMenu.row = viewerTab.index
-                                tabMenu.popup(viewerTab, point.position.x, point.position.y)
+                                tabMenu.openOn(viewerTab, point.position.x, point.position.y)
                             }
                         }
                         // The same menu from the keyboard: the Menu key or Shift+F10.
                         Keys.onPressed: function(event) {
                             if (event.key === Qt.Key_Menu
                                     || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-                                tabMenu.row = viewerTab.index
-                                tabMenu.popup(viewerTab, 0, viewerTab.height)
+                                tabMenu.openOn(viewerTab, 0, viewerTab.height)
                                 event.accepted = true
                             }
                         }
@@ -284,17 +282,24 @@ KDDW.DockWidget {
         // count read here so a binding calling this follows the pages too.
         return openFiles.count > 0 && viewerPages.count > 0 ? viewerPages.itemAt(viewerTabs.currentIndex) : null
     }
+    // Its row is a number, another file's once a tab before it goes.
+    Connections {
+        target: openFiles
+        function onRowsAboutToBeRemoved() { tabMenu.close() }
+    }
     // A Viewer tab's menu: the closes first, as in an editor, then the file.
     Menu {
         id: tabMenu
         objectName: "viewerTabMenu"
         property int row: -1
-        // Opened from a tab, the menu takes that tab as its parent; it goes
-        // back to its own as it hides, so a tab closed from it leaves it no
-        // parent that is gone (that crashed the next opening).
-        property Item homeParent: null
-        Component.onCompleted: homeParent = parent
-        onAboutToHide: parent = homeParent
+        // It stands over the row of tabs and not on one: an item that goes
+        // under an open menu takes the window's shortcuts with it, and left
+        // the next opening a parent that was gone.
+        function openOn(tab, x, y) {
+            const at = tab.mapToItem(viewerTabs, x, y)
+            row = tab.index
+            popup(viewerTabs, at.x, at.y)
+        }
         readonly property var viewer: row >= 0 && row < openFiles.count ? viewerPages.itemAt(row) : null
         MenuItem {
             objectName: "viewerTabMenuClose"

@@ -19,6 +19,7 @@
 #include "files/EndpointRequests.hpp"
 #include "files/WideValues.hpp"
 #include "files/FileLifecycle.hpp"
+#include "files/FileMenus.hpp"
 #include "files/FileQuestions.hpp"
 #include "files/FilesOnly.hpp"
 #include "files/WriteQuestions.hpp"
@@ -1141,6 +1142,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("window-words-check"), QStringLiteral("The Log's filter, names with an &, why a command is off, where a problem leads, a download refused after its dialog")});
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy, the state line and the trees' marks, a changed firmware")});
+    arguments.addOption({QStringLiteral("file-menus-check"), QStringLiteral("The menus of a tab of the Viewer and of a file of the project: the tab, or the file, goes while they are open")});
     arguments.addOption({QStringLiteral("file-questions-check"), QStringLiteral("What is asked before a device's file takes the place of one here: several opened at once, edits not saved, downloads into a folder that has them")});
     arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
     arguments.addOption({QStringLiteral("log-and-problems-check"), QStringLiteral("Everything a person can do with the Log and with Problems, point by point: mouse, menus, keys, a saved log, one log in the window; what operations and a Batch write; a failed transfer cancelled, or tried again on another connection")});
@@ -1234,6 +1236,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("project-start-check"))) +
                       int(arguments.isSet(QStringLiteral("recording-window-check"))) +
                       int(arguments.isSet(QStringLiteral("close-while-saving-check"))) +
+                      int(arguments.isSet(QStringLiteral("file-menus-check"))) +
                       int(arguments.isSet(QStringLiteral("file-questions-check"))) +
                       int(arguments.isSet(QStringLiteral("file-lifecycle-check")));
     if (modes != 1 || (batchLifecycle && arguments.isSet(QStringLiteral("lifecycle-test"))) ||
@@ -1270,7 +1273,7 @@ int main(int argc, char** argv)
     // Never the user's own list of recent projects.
     options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
     if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || keyboardWalkCheck || kindWordsCheck || rowMenusCheck || valueLimitsCheck || logLinesCheck ||
-        arguments.isSet(QStringLiteral("endpoint-requests-check"))) {
+        arguments.isSet(QStringLiteral("endpoint-requests-check")) || arguments.isSet(QStringLiteral("file-menus-check"))) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
         // A check's project file is made the first time it is named; the
@@ -1362,6 +1365,8 @@ int main(int argc, char** argv)
             return runWindowWordsCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
             return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("file-menus-check")))
+            return runFileMenusCheck(app, window);
         if (arguments.isSet(QStringLiteral("file-questions-check")))
             return runFileQuestionsCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("log-and-problems-check")))

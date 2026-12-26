@@ -182,6 +182,9 @@ dialogs, which is why it is offscreen: the place offered, the folder of the proj
 three, a folder that has some of the files asked about once (*Cancel*, *Skip those*, *Replace*), and the tab of a file
 that was downloaded over.
 
+`--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
+the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.
+
 ## A program of one's own, without its window: `telemetry-own-program-checks`
 
 Runs `ProgramSource`, `ProgramNeeds`, `ProgramMaker` and `OwnPrograms` of `app/program/` over folders made for the check. It
