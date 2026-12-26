@@ -12,7 +12,6 @@
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
 #include <atomic>
-#include <exception>
 #include <functional>
 
 namespace telemetry_client {
@@ -44,8 +43,8 @@ ProjectImport::~ProjectImport()
         job_->cancelled.store(true, std::memory_order_relaxed);
     // No detached thread or QObject callback can outlive the owner. Cancellation
     // waits for the current filesystem read, not a GUI event or native session.
-    if (worker_.joinable())
-        worker_.join();
+    if (worker_)
+        worker_->wait();
 }
 
 bool ProjectImport::refuse(QString error)
@@ -77,27 +76,28 @@ bool ProjectImport::start(const QString& source)
     progress_ = 0;
     error_.clear();
     job_ = job;
-    try {
-        worker_ = std::thread([this, job] {
-            const auto result = copy(job, [this, job] {
-                // Coalesce progress: at most one queued event, even if the GUI
-                // is busy while a very large file is copied.
-                if (job->progressQueued.exchange(true, std::memory_order_acq_rel))
+    // Qt's own thread: one of the standard library that used Qt touches what is gone as it ends (MinGW).
+    worker_.reset(QThread::create([this, job] {
+        const auto result = copy(job, [this, job] {
+            // Coalesce progress: at most one queued event, even if the GUI
+            // is busy while a very large file is copied.
+            if (job->progressQueued.exchange(true, std::memory_order_acq_rel))
+                return;
+            QMetaObject::invokeMethod(this, [this, job] {
+                job->progressQueued.store(false, std::memory_order_release);
+                if (job_ != job || !active_)
                     return;
-                QMetaObject::invokeMethod(this, [this, job] {
-                    job->progressQueued.store(false, std::memory_order_release);
-                    if (job_ != job || !active_)
-                        return;
-                    progress_ = job->size > 0 ? double(job->copied.load(std::memory_order_relaxed)) / double(job->size) : 0;
-                    Q_EMIT stateChanged();
-                }, Qt::QueuedConnection);
-            });
-            QMetaObject::invokeMethod(this, [this, job, result] { complete(job, result); }, Qt::QueuedConnection);
+                progress_ = job->size > 0 ? double(job->copied.load(std::memory_order_relaxed)) / double(job->size) : 0;
+                Q_EMIT stateChanged();
+            }, Qt::QueuedConnection);
         });
-    } catch (const std::exception& exception) {
+        QMetaObject::invokeMethod(this, [this, job, result] { complete(job, result); }, Qt::QueuedConnection);
+    }));
+    worker_->start();
+    if (!worker_->isRunning() && !worker_->isFinished()) {
         job_.reset();
         active_ = false;
-        return refuse(tr("Could not start the import worker: %1").arg(QString::fromLocal8Bit(exception.what())));
+        return refuse(tr("Could not start the import worker."));
     }
     Q_EMIT stateChanged();
     return true;
@@ -183,8 +183,8 @@ void ProjectImport::complete(const std::shared_ptr<Job>& job, const Result& resu
 {
     if (job_ != job)
         return;
-    if (worker_.joinable())
-        worker_.join();
+    if (worker_)
+        worker_->wait();
     job_.reset();
     active_ = false;
     progress_ = result.local.isEmpty() ? progress_ : 1;

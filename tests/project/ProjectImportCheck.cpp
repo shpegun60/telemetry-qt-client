@@ -11,11 +11,25 @@
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QThread>
 #include <QtCore/QTimer>
+#include <atomic>
 #include <cstdio>
 #include <functional>
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
 
 namespace {
 unsigned checks = 0, failures = 0;
+// Windows goes on after a fault in what a thread does as it ends, and only writes it down.
+std::atomic<unsigned> faults{0};
+#ifdef Q_OS_WIN
+LONG CALLBACK seen(EXCEPTION_POINTERS* what)
+{
+    if (what->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+        ++faults;
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
 void check(bool value, const char* message)
 {
     ++checks;
@@ -77,6 +91,9 @@ bool noStaging(const telemetry_client::ProjectState& project)
 
 int main(int argc, char** argv)
 {
+#ifdef Q_OS_WIN
+    AddVectoredExceptionHandler(1, seen);
+#endif
     QCoreApplication app(argc, argv);
     QTemporaryDir fixture;
     if (!fixture.isValid()) return 2;
@@ -228,6 +245,7 @@ int main(int argc, char** argv)
     });
     check(deleted->start(source) && await([&] { return alive.isNull(); }) && noStaging(project),
           "direct deletion from terminal stateChanged is safe after joining worker");
+    check(faults == 0, "no worker touches memory that is gone, as it ends either");
     std::printf("ProjectImport: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
 }

@@ -15,7 +15,6 @@
 #include <QtCore/QThread>
 #include <algorithm>
 #include <atomic>
-#include <exception>
 #include <utility>
 #include <vector>
 #ifdef Q_OS_WIN
@@ -200,8 +199,8 @@ ProjectCopy::~ProjectCopy()
         job_->cancelled.store(true, std::memory_order_relaxed);
     // No thread or callback outlives the owner: cancellation waits for the
     // block being copied, then the worker removes what it made.
-    if (worker_.joinable())
-        worker_.join();
+    if (worker_)
+        worker_->wait();
 }
 
 QString ProjectCopy::sizeText(qint64 bytes)
@@ -271,27 +270,28 @@ bool ProjectCopy::start(const QString& file, const QVariantMap& state, bool leav
     copied_ = total_ = 0;
     error_.clear();
     job_ = job;
-    try {
-        worker_ = std::thread([this, job] {
-            const auto result = run(job, [this, job] {
-                // At most one queued update, however busy the GUI is.
-                if (job->progressQueued.exchange(true, std::memory_order_acq_rel))
+    // Qt's own thread: one of the standard library that used Qt touches what is gone as it ends (MinGW).
+    worker_.reset(QThread::create([this, job] {
+        const auto result = run(job, [this, job] {
+            // At most one queued update, however busy the GUI is.
+            if (job->progressQueued.exchange(true, std::memory_order_acq_rel))
+                return;
+            QMetaObject::invokeMethod(this, [this, job] {
+                job->progressQueued.store(false, std::memory_order_release);
+                if (job_ != job || !active_)
                     return;
-                QMetaObject::invokeMethod(this, [this, job] {
-                    job->progressQueued.store(false, std::memory_order_release);
-                    if (job_ != job || !active_)
-                        return;
-                    copied_ = job->copied.load(std::memory_order_relaxed);
-                    total_ = job->total.load(std::memory_order_relaxed);
-                    Q_EMIT stateChanged();
-                }, Qt::QueuedConnection);
-            });
-            QMetaObject::invokeMethod(this, [this, job, result] { complete(job, result); }, Qt::QueuedConnection);
+                copied_ = job->copied.load(std::memory_order_relaxed);
+                total_ = job->total.load(std::memory_order_relaxed);
+                Q_EMIT stateChanged();
+            }, Qt::QueuedConnection);
         });
-    } catch (const std::exception& exception) {
+        QMetaObject::invokeMethod(this, [this, job, result] { complete(job, result); }, Qt::QueuedConnection);
+    }));
+    worker_->start();
+    if (!worker_->isRunning() && !worker_->isFinished()) {
         job_.reset();
         active_ = false;
-        return refuse(tr("Could not start the copy: %1").arg(QString::fromLocal8Bit(exception.what())));
+        return refuse(tr("Could not start the copy."));
     }
     Q_EMIT stateChanged();
     return true;
@@ -421,8 +421,8 @@ void ProjectCopy::complete(const std::shared_ptr<Job>& job, const Result& result
 {
     if (job_ != job)
         return;
-    if (worker_.joinable())
-        worker_.join();
+    if (worker_)
+        worker_->wait();
     job_.reset();
     active_ = false;
     cancelling_ = false;

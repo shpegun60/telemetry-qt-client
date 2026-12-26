@@ -8,9 +8,9 @@
 #include <QtCore/QPointer>
 #include <QtCore/QString>
 #include <QtCore/QVariantMap>
+#include <QtCore/QThread>
 #include <functional>
 #include <memory>
-#include <thread>
 
 class QFile;
 class QIODevice;
@@ -89,7 +89,7 @@ private:
     QPointer<ProjectState> project_;
     Flush flush_;
     std::shared_ptr<Job> job_;
-    std::thread worker_;
+    std::unique_ptr<QThread> worker_;
     QString error_;
     qint64 copied_ = 0, total_ = 0, projectBytes_ = -1, recordingBytes_ = -1;
     int measuring_ = 0;

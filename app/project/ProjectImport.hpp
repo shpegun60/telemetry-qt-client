@@ -6,9 +6,9 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QString>
+#include <QtCore/QThread>
 #include <functional>
 #include <memory>
-#include <thread>
 
 namespace telemetry_client {
 class ProjectState;
@@ -42,7 +42,7 @@ private:
 
     QPointer<ProjectState> project_;
     std::shared_ptr<Job> job_;
-    std::thread worker_;
+    std::unique_ptr<QThread> worker_;
     QString error_;
     double progress_ = 0;
     bool active_ = false, publishing_ = false;
