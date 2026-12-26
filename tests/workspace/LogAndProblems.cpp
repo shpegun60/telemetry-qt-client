@@ -55,13 +55,20 @@ void settle(int ms = 60)
         QThread::msleep(1);
     }
 }
-// The desktop's own dialog comes up in a thread of its own; closed before it is there, that thread is cut off, which
-// no person can do. Elsewhere, and offscreen, the dialog is Qt's and there at once.
+// The desktop's own dialog lives in a thread of its own, which Qt waits for only half a second when the next one is
+// opened: closed before it is there, or opened again before it is gone, it is cut off with a warning. No person is so
+// quick. Elsewhere, and offscreen, the dialog is Qt's: there at once, and gone at once.
+bool desktopDialogs()
+{
+#ifdef Q_OS_WIN
+    return QGuiApplication::platformName() == QStringLiteral("windows");
+#else
+    return false;
+#endif
+}
 bool desktopDialogUp()
 {
 #ifdef Q_OS_WIN
-    if (QGuiApplication::platformName() != QStringLiteral("windows"))
-        return true;
     bool up = false;
     EnumWindows([](HWND window, LPARAM found) -> BOOL {
         DWORD process = 0;
@@ -74,7 +81,7 @@ bool desktopDialogUp()
     }, reinterpret_cast<LPARAM>(&up));
     return up;
 #else
-    return true;
+    return false;
 #endif
 }
 bool await(const std::function<bool()>& done, int ms = 15000)
@@ -544,11 +551,16 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     const auto save = [&](const QString& to) {
         if (!dialog)
             return;
-        (void)await(desktopDialogUp, 5000);
+        if (desktopDialogs())
+            (void)await(desktopDialogUp, 5000);
         settle();
         dialog->setProperty("selectedFile", QUrl::fromLocalFile(to));
         QMetaObject::invokeMethod(dialog, "accepted");
         QMetaObject::invokeMethod(dialog, "reject");
+        if (desktopDialogs()) {
+            (void)await([] { return !desktopDialogUp(); }, 5000);
+            settle(1200);
+        }
         settle();
         back();
     };

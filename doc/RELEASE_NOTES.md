@@ -31,6 +31,8 @@ take too. They do all they did, with the mouse, the menus and the keys, and this
   writing: Problems says that the device's file may be part old, part new, until it is written whole.
 - ***Retry* after another connection** says in Problems that the transfer is not tried again and what to do. Nothing one
   could see happened.
+- **Execute Batch asks first** where an item may have run already: a Command that the device answered with an error of its own, after it
+  may have begun. It asked only where the answer was lost, and a second press ran the Command again.
 - **"Refused" is what the device did not do.** A Command that ran and failed is *failed on the device*, and one that may
   have run, for the device answered with an internal error, is *not confirmed*, a warning. The Log called both refused, and who reads
   that asks again. What waited too long for the connection says so, not that the device did not answer.
