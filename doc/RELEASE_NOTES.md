@@ -1,5 +1,18 @@
 # Release notes
 
+## 1.6.0 (not released yet)
+
+- **Nothing on this computer is replaced unasked by a file of the device.** Several files downloaded into a folder that has some of them
+  took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
+- **Download no longer offers the folder of the project's own copies**, where it took the place of a copy you had changed, while its tab
+  went on showing the old bytes. It offers the project's *files* folder, and says so when the other one is chosen: *Open* reads a file there, and
+  asks first.
+- **Several files opened at once are all opened, or asked about, one after the other.** With two changed copies among them only the last was
+  asked about, and the others stayed unopened without a word; without a project only the last one opened.
+- **Read again over edits that are not saved is one question**, with the ways out that lose nothing: the device's version beside your edits, your copy
+  replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
+- A file downloaded over one that is open in the Viewer is shown there as it is now.
+
 ## 1.5.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.8.0; what changed for a host is in the UX's MIGRATION.md.

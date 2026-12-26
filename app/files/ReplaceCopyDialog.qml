@@ -3,7 +3,12 @@
 // written to the device - or those bytes are not known, the window asks first
 // (FL-1d, the designer's words): Open the device's version beside it (the
 // primary way: nothing is lost), Replace the project's copy, or Cancel, which
-// has the keyboard. Edits not saved are asked about before this, as ever. MIT.
+// has the keyboard. Edits not saved are part of the same question: a Save asked
+// for first led at once to a second one, about replacing what was just saved.
+//
+// One question at a time (FI-1). Files asked for while it is on the screen -
+// Enter on several - wait, in their order; each is asked for again once this is
+// answered, and opens or has a question of its own. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -17,10 +22,43 @@ Dialog {
     property string view: ""
     // DeviceFileTransfers.copyState() of the project's copy.
     property var copy: ({})
+    // Its tab has edits not saved.
+    property bool edited: false
     // The primary way: read into a tab of its own, the copy left as it is.
     signal openDeviceVersionRequested(var file)
     // Read over the copy after all.
     signal replaceRequested(var file, string view)
+    // One that waited, by its path: opened, or asked about, now.
+    signal openRequested(string path, string view)
+
+    // The files that wait, each {path, view}.
+    property var waiting: []
+    property bool passing: false
+    // Whether a file asked for now has to wait; it is kept then.
+    function waits(path, view) {
+        if (passing || (!visible && waiting.length === 0))
+            return false
+        waiting = waiting.concat([{ path: path, view: view }])
+        return true
+    }
+    function next() {
+        passing = true
+        while (!visible && waiting.length > 0) {
+            const one = waiting[0]
+            waiting = waiting.slice(1)
+            openRequested(one.path, one.view)
+        }
+        passing = false
+        if (visible)
+            settling.restart()
+    }
+    // The next question opens where the last one stood, with its buttons under
+    // the pointer: the second press of a double click is not its answer.
+    Timer {
+        id: settling
+        interval: Application.styleHints.mouseDoubleClickInterval
+    }
+    onClosed: Qt.callLater(next)
 
     readonly property string fileName: file && file.path ? file.path.substring(file.path.lastIndexOf("/") + 1) : ""
 
@@ -34,10 +72,11 @@ Dialog {
     function needed(state) {
         return !!state && state.exists === true && (state.known !== true || state.differs > 0)
     }
-    function ask(deviceFile, how, state) {
+    function ask(deviceFile, how, state, unsaved) {
         file = deviceFile
         view = how
         copy = state
+        edited = unsaved === true
         open()
     }
     // "12:10", with the date when not today.
@@ -56,6 +95,8 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: {
+                if (!dialog.needed(dialog.copy))
+                    return qsTr("Your edits to it are not saved. Reading the device's file drops them.")
                 const saved = dialog.timeText(dialog.copy.savedAt)
                 if (dialog.copy.known !== true)
                     return qsTr("The device's bytes are not known for the project's copy, so it may differ from the device's file. It was saved at %1. Reading the device's file replaces it.").arg(saved)
@@ -63,6 +104,12 @@ Dialog {
                     ? qsTr("The project's copy differs from the device's file in 1 byte. It was saved at %1 and not written to the device. Reading the device's file replaces it.").arg(saved)
                     : qsTr("The project's copy differs from the device's file in %L1 bytes. It was saved at %2 and not written to the device. Reading the device's file replaces it.").arg(dialog.copy.differs).arg(saved)
             }
+        }
+        Label {
+            visible: dialog.edited && dialog.needed(dialog.copy)
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Your edits since then are not saved and go with it.")
         }
     }
     footer: DialogButtonBox {
@@ -73,6 +120,7 @@ Dialog {
             primary: true
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
+                if (settling.running) return
                 dialog.close()
                 dialog.openDeviceVersionRequested(dialog.file)
             }
@@ -82,6 +130,7 @@ Dialog {
             text: qsTr("Replace the project's copy")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
+                if (settling.running) return
                 dialog.close()
                 dialog.replaceRequested(dialog.file, dialog.view)
             }

@@ -167,6 +167,14 @@ that file. Once the connection ended or another project is open, a question that
 still comes, says so, and offers nothing that would write. So it is, too, while changes to
 the device are locked, except that the device's version can still be opened.
 
+`--file-questions-check -platform offscreen` holds that no file of the device takes the place of one here unasked: Enter on
+three files without a project opens all three once there is one; with two changed copies among them each is asked about in its
+turn, the third opens, a double click answers one question and not the next, and a file that still waited when the connection
+ended is named in the Log; *Read again from the device* over edits not saved is one question. Then downloads, through Qt's own
+dialogs, which is why it is offscreen: the place offered, the folder of the project's copies refused for one file and for
+three, a folder that has some of the files asked about once (*Cancel*, *Skip those*, *Replace*), and the tab of a file
+that was downloaded over.
+
 ## A program of one's own, without its window: `telemetry-own-program-checks`
 
 Runs `ProgramSource`, `ProgramNeeds`, `ProgramMaker` and `OwnPrograms` of `app/program/` over folders made for the check. It

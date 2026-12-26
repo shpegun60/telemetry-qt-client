@@ -273,6 +273,8 @@ def main() -> int:
             [checks, '--files-check']),
         run('File lifecycle: Files buttons say why not; descriptor in words; protocol files read-only; replace asked; state line and marks; firmware changed',
             [checks, '--file-lifecycle-check', '--screenshot', output / 'file-lifecycle.png']),
+        run('File questions: several opened at once, edits not saved, downloads into a folder that has them or of the copies',
+            [checks, '-platform', 'offscreen', '--file-questions-check', '--screenshot', output / 'file-questions.png']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),
         with_device('Smoke test: read, edit, write, Command, Service, reconnect', checks, device, '--smoke-test'),
         run('Watchlist: 65 Fields, Stop, individual reads, reconnect',

@@ -326,7 +326,7 @@ KDDW.DockWidget {
             height: visible ? implicitHeight : 0
             text: qsTr("&Read again from the device%1\tCtrl+R").arg(tabMenu.viewer && tabMenu.viewer.reloadable ? "" : qsTr(" (not connected)"))
             enabled: !!tabMenu.viewer && tabMenu.viewer.reloadable && !dock.host.uploading(tabMenu.viewer)
-            onTriggered: tabMenu.viewer.askReload()
+            onTriggered: dock.host.reopenDeviceFile(tabMenu.viewer.content.devicePath)
         }
         MenuItem {
             objectName: "viewerTabMenuProgram"

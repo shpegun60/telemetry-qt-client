@@ -23,6 +23,8 @@ MenuBar {
     property string writeBlocked: ""
     property bool writing: false
     signal writeRequested()
+    // File > Read again from the device: the host asks about edits not saved.
+    signal readAgainRequested()
     // Device > Rename the device…
     signal renameRequested()
     // Device > Export Modbus Map… (MB-1c): the connected device's map, or
@@ -152,7 +154,7 @@ MenuBar {
             visible: !bar.viewerContent || bar.viewerContent.devicePath.length > 0
             height: visible ? implicitHeight : 0
             enabled: !!bar.viewer && bar.viewer.reloadable && !bar.viewer.reading && !bar.writing
-            onTriggered: bar.viewer.askReload()
+            onTriggered: bar.readAgainRequested()
         }
         MenuSeparator {}
         MenuItem {

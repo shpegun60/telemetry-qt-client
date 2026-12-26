@@ -35,6 +35,7 @@ qt_add_executable(telemetry-qt-client-checks
     recording/RecordingWindowCheck.cpp recording/RecordingWindowCheck.hpp
     files/ProjectFiles.cpp files/ProjectFiles.hpp
     files/WriteQuestions.cpp files/WriteQuestions.hpp
+    files/FileQuestions.cpp files/FileQuestions.hpp
     project/ProjectWorkflow.cpp project/ProjectWorkflow.hpp
     project/ProjectPresentationCheck.cpp project/ProjectPresentationCheck.hpp
     project/ChangedDescriptor.cpp project/ChangedDescriptor.hpp

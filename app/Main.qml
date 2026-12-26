@@ -323,6 +323,7 @@ ApplicationWindow {
         }
         keptModbus: deviceModelCopy.map
         onDeviceFolderRequested: window.showDeviceFolder()
+        onReadAgainRequested: window.reopenDeviceFile(window.frontViewer.content.devicePath)
         onAboutRequested: about.open()
         onExitRequested: window.close()
         recentProjects: window.recentList
@@ -838,7 +839,13 @@ ApplicationWindow {
             const id = fileTransfers.idAt(row)
             if (id.length === 0)
                 return
-            window.copiesChanged(fileTransfers.localFileAt(row))
+            const localFile = fileTransfers.localFileAt(row)
+            window.copiesChanged(localFile)
+            // Downloaded over a file that is open in the Viewer: its tab shows
+            // what is there now. A copy among the project's tells its tab itself.
+            const tab = state === 2 ? openFiles.rowOf(localFile) : -1
+            if (tab >= 0 && !downloadQuestions.amongCopies(localFile) && !viewerDock.pages.itemAt(tab).content.modified)
+                viewerDock.pages.itemAt(tab).content.reload()
             const key = "transfer:" + id
             // DeviceFileTransfers.Outcome.Partial.
             const mixed = fileTransfers.outcomeAt(row) === 8
@@ -1764,11 +1771,19 @@ ApplicationWindow {
             Qt.openUrlExternally(fileTransfers.urlOfLocalFile(folder))
     }
     // One file is saved where a save dialog says, several into a chosen folder
-    // under their device paths; a place chosen once is offered again.
+    // under their device paths; a place chosen once is offered again. The first
+    // offered is the project's files folder, never the one of its copies.
     property url chosenDownloadFolder
     function downloadFolder() {
         return chosenDownloadFolder.toString().length > 0 ? chosenDownloadFolder
-                                                          : fileTransfers.urlOfLocalFile(deviceFolder())
+                                                          : fileTransfers.urlOfLocalFile(project.documentsRoot)
+    }
+    DownloadQuestions {
+        id: downloadQuestions
+        transfers: fileTransfers
+        project: window.activeProject
+        onDownloadRequested: function(files, folder) { window.downloadInto(files, folder) }
+        onPlaceRequested: function(files) { window.downloadFiles(files) }
     }
     function downloadFiles(selection) {
         if (!project.active) {
@@ -1805,30 +1820,28 @@ ApplicationWindow {
     }
     // `replace` is true once the user chose to read over a saved copy.
     function openDeviceFileAs(file, view, replace) {
-        if (!requireProject(function() {
-            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
-            if (current.path !== undefined) window.openDeviceFileAs(current, view)
-        })) return
+        // Several asked for at once wait for the project together.
+        const asked = (afterProjectOpened && afterProjectOpened.files || []).concat([{ path: file.path, view: view }])
+        const go = function() { asked.forEach(function(each) { window.openDevicePath(each.path, each.view) }) }
+        go.files = asked
+        if (!requireProject(go)) return
+        if (replace !== true && replaceCopy.waits(file.path, view)) return
         const local = fileTransfers.localPathFor(deviceFolder(), file.path)
-        // Read again over a tab with edits not saved: asked first.
         const open = openFiles.rowOf(local)
         const viewer = open >= 0 ? viewerDock.pages.itemAt(open) : null
-        if (viewer && viewer.content.modified) {
-            const name = file.path.substring(file.path.lastIndexOf("/") + 1)
-            unsavedChanges.ask([name], function() { return viewer.content.save() },
-                               function() { viewer.content.discard() },
-                               function() { window.openDeviceFileAs(file, view) })
-            return
-        }
-        // Reading replaces the project's copy: asked first when it was saved
-        // differently from the device's bytes as read, or those are not known.
+        const edited = !!viewer && viewer.content.modified
+        // Reading replaces the project's copy: asked first when its tab has
+        // edits not saved, or when it was saved differently from the device's
+        // bytes as read, or those are not known.
         if (replace !== true && local.length > 0) {
             const copy = fileTransfers.copyState(local, file.path)
-            if (replaceCopy.needed(copy)) {
-                replaceCopy.ask(file, view, copy)
+            if (edited || replaceCopy.needed(copy)) {
+                replaceCopy.ask(file, view, copy, edited)
                 return
             }
         }
+        if (edited)
+            viewer.content.discard()
         if (view === "external")
             externalPending[local] = true
         if (local.length === 0 || fileTransfers.openIn(openFiles, file.path, file.fileIndex, file.size, local,
@@ -1844,14 +1857,25 @@ ApplicationWindow {
                 viewer.mode = view
         }
     }
+    // A file asked for a moment ago, by its path: the device's list may be
+    // another one by now, or gone, which is said and not passed over.
+    function openDevicePath(path, view, replace) {
+        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(path))
+        if (file.path !== undefined) openDeviceFileAs(file, view, replace)
+        else notOpened(path)
+    }
+    function notOpened(path) {
+        const words = (connection.ready || connection.filesOnly ? qsTr("%1 was not opened: the device does not list it now.")
+                                                                : qsTr("%1 was not opened: the connection ended."))
+                          .arg(path.substring(path.lastIndexOf("/") + 1))
+        statusBar.say(words)
+        window.logEvent(words, true, qsTr("Files"))
+    }
     ReplaceCopyDialog {
         id: replaceCopy
         onOpenDeviceVersionRequested: function(file) { window.openDeviceVersion(file.path) }
-        onReplaceRequested: function(file, view) {
-            const current = deviceFiles.fileAt(deviceFiles.indexOfPath(file.path))
-            if (current.path !== undefined)
-                window.openDeviceFileAs(current, view, true)
-        }
+        onReplaceRequested: function(file, view) { window.openDevicePath(file.path, view, true) }
+        onOpenRequested: function(path, view) { window.openDevicePath(path, view) }
     }
     // Whether the viewer's copy is being written to the device.
     function uploading(viewer) {
@@ -1862,8 +1886,10 @@ ApplicationWindow {
     // read into a tab of its own, apart from the copy and its edits.
     function openDeviceVersion(devicePath) {
         const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
-        if (file.path === undefined)
+        if (file.path === undefined) {
+            notOpened(devicePath)
             return
+        }
         const stamp = Qt.formatDateTime(new Date(), "yyyy-MM-dd HH-mm-ss")  // untranslated: a folder name, made the same in every language
         const local = fileTransfers.localPathFor(deviceFolder() + "/" + qsTr("device versions") + "/" + stamp,
                                                  devicePath)
@@ -2205,11 +2231,7 @@ ApplicationWindow {
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
     // Read again from the device: the same device file read again, by its path.
-    function reopenDeviceFile(devicePath) {
-        const file = deviceFiles.fileAt(deviceFiles.indexOfPath(devicePath))
-        if (file.path !== undefined)
-            openDeviceFile(file)
-    }
+    function reopenDeviceFile(devicePath) { openDevicePath(devicePath, "") }
     function showInFolder(localPath) {
         const path = String(localPath).replace(/\\/g, "/")
         Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
@@ -2229,7 +2251,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().reloadable
-        onActivated: window.currentViewer().askReload()
+        onActivated: window.reopenDeviceFile(window.currentViewer().content.devicePath)
     }
     // Ctrl+S saves the file in front from anywhere in the window; inside the
     // Viewer its own Ctrl+S does, so the two are never both on. The Device
@@ -2314,9 +2336,14 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         onAccepted: {
             const local = fileTransfers.localFileOf(selectedFile)
+            const folder = local.substring(0, local.lastIndexOf("/"))
+            if (pending && downloadQuestions.refused([local], [pending], folder)) {
+                pending = null
+                return
+            }
             if (pending && local.length > 0 && fileTransfers.download(pending.path, pending.fileIndex,
                                                                      pending.size, local) >= 0) {
-                window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(local.substring(0, local.lastIndexOf("/")))
+                window.chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
                 window.showPanelByName("transfers")
             } else if (pending) {
                 window.downloadRefused(pending.name)
@@ -2331,23 +2358,27 @@ ApplicationWindow {
         // Two at least: one file has the dialog above.
         title: qsTr("Download %1 device files into a folder").arg(pending.length)
         onAccepted: {
-            const folder = fileTransfers.localFileOf(selectedFolder)
-            let queued = 0
-            for (let i = 0; i < pending.length; ++i) {
-                const local = fileTransfers.localPathFor(folder, pending[i].path)
-                if (local.length > 0
-                        && fileTransfers.download(pending[i].path, pending[i].fileIndex, pending[i].size, local) >= 0)
-                    ++queued
-            }
-            window.chosenDownloadFolder = selectedFolder
-            if (queued > 0)
-                window.showPanelByName("transfers")
-            if (queued < pending.length)
-                window.downloadRefused(pending.length - queued === 1 ? qsTr("1 device file")
-                                                                     : qsTr("%1 device files").arg(pending.length - queued))
+            const files = pending
             pending = []
+            downloadQuestions.ask(files, fileTransfers.localFileOf(selectedFolder))
         }
         onRejected: pending = []
+    }
+    // Several of the device's files into a local folder, whatever is there.
+    function downloadInto(files, folder) {
+        let queued = 0
+        for (const file of files) {
+            const local = folder.length > 0 ? fileTransfers.localPathFor(folder, file.path) : ""
+            if (local.length > 0 && fileTransfers.download(file.path, file.fileIndex, file.size, local) >= 0)
+                ++queued
+        }
+        if (queued > 0) {
+            chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
+            showPanelByName("transfers")
+        }
+        if (queued < files.length)
+            downloadRefused(files.length - queued === 1 ? qsTr("1 device file")
+                                                        : qsTr("%1 device files").arg(files.length - queued))
     }
 
     // For telemetry-qt-client-checks: the connection's state as the window shows it.
