@@ -18,6 +18,7 @@ On SDK 1.4.0 (`2854d01`) and UX 1.8.0; what changed for a host is in the UX's MI
 - **Read-only holds for files too.** While changes are locked no file goes to the device, whichever way it was asked for: not one that waits its
   turn, whose row in Transfers then says why, not one begun again from Transfers or from Problems, and not from a question that is still on the screen.
   What is being written at that moment goes on to its end, for a file part old, part new helps nobody.
+- **A CSV table in the Viewer could stop the whole window for good** when its tab had certain sizes, most easily in a narrow one with few columns.
 - *New project…* says what it is for, and leads on whoever meant a program.
 - A button in the accent's colour shows when it has the keys, and a check box that cannot be ticked looks so.
 
