@@ -3269,7 +3269,7 @@ int main(int argc, char** argv)
                 QStringLiteral("&Next difference\tF8"), QStringLiteral("Prev&ious difference\tShift+F8"),
                 QStringLiteral("&Edit the bytes"), QStringLiteral("Restore the device's &version…"),
                 QStringLiteral("&Discard the changes…"),
-                QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Plot"), QStringLiteral("&Trend"),
+                QStringLiteral("&View"), QStringLiteral("&Device tree"), QStringLiteral("&Watchlist"), QStringLiteral("&Plot"), QStringLiteral("Arra&ys"), QStringLiteral("&Trend"),
                 QStringLiteral("D&etails"), QStringLiteral("F&iles"), QStringLiteral("Pro&blems\tCtrl+Shift+M"),
                 QStringLiteral("Tra&nsfers"), QStringLiteral("&Log"), QStringLiteral("&Viewer"),
                 QStringLiteral("New Pl&ot"), QStringLiteral("&Advanced"),
