@@ -914,6 +914,34 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     settle();
     const auto mixedKey = QStringLiteral("transfer:") + transfers.idAt(row);
     IS("42", transfers.stateAt(row) == 4 && problems.has(mixedKey), QStringLiteral("an upload over a file nobody has a record of is refused, and a problem"));
+    // Read-only holds for a file too: no write to the device is begun again while changes are locked.
+    const auto offers = [&] {
+        show("transfers");
+        settle(100);
+        auto* anyway = one("deviceFileTransferWriteAnyway");
+        const auto inTransfers = !anyway ? QStringLiteral("no button") : anyway->isEnabled() ? QStringLiteral("offered") : QStringLiteral("grey");
+        if (anyway && !anyway->isEnabled())
+            press(anyway);
+        run(QStringLiteral("showProblems()"));
+        settle(100);
+        return inTransfers + QStringLiteral(", ") + (one("problemFix") ? text(one("problemFix")) : QStringLiteral("no fix"));
+    };
+    provider.setAllowMutations(true);
+    const auto unlocked = offers();
+    int begun = 0;
+    const auto counting = QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &transfers, [&] { begun += transfers.stateAt(row) < 2; });
+    provider.setAllowMutations(false);
+    const auto locked = offers();
+    run(QStringLiteral("fixProblem('%1')").arg(mixedKey));
+    (void)await([&] { return transfers.activeCount() == 0; });
+    QObject::disconnect(counting);
+    IS("42", unlocked == QStringLiteral("offered, Retry") && locked == QStringLiteral("grey, no fix"),
+       QStringLiteral("locked, neither Transfers nor Problems begins that write again: \"%1\", then \"%2\"").arg(unlocked, locked));
+    IS("42", begun == 0 && transfers.stateAt(row) == 4 && problems.has(mixedKey),
+       QStringLiteral("pressed and asked all the same, nothing goes to the device: %1 begun, state %2").arg(begun).arg(transfers.stateAt(row)));
+    provider.setAllowMutations(true);
+    const auto restored = offers();
+    IS("42", restored == unlocked, QStringLiteral("allowed again, both are back: \"%1\"").arg(restored));
     const auto stopped = [&](bool written) {
         bool asked = false;
         const auto stop = QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &transfers, [&] {

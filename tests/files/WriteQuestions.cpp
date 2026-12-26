@@ -128,6 +128,8 @@ private:
 
 const auto endedWords = QStringLiteral("The connection it was started on has ended, so nothing more is written from here. "
                                        "Once connected, write it to the device again from its tab.");
+const auto lockedWords = QStringLiteral("Changes to the device are locked now, so nothing is written from here. "
+                                        "Press Read-only in the header to allow them, then write it to the device again from its tab.");
 const auto projectWords = QStringLiteral("Its project is no longer open, so nothing more is written from here.");
 QString conflictWords(const char* name, const char* readAt)
 {
@@ -140,6 +142,7 @@ QString partialWords(const char* name, const char* said)
     return QStringLiteral("Writing %1 stopped part way / %2").arg(QString::fromLatin1(name), QString::fromLatin1(said));
 }
 const auto conflictButtons = QStringLiteral(" > Open the device's version, Write anyway, Cancel");
+const auto conflictLocked = QStringLiteral(" > Open the device's version, (Write anyway), Close");
 const auto conflictClosed = QStringLiteral(" > (Open the device's version), (Write anyway), Close");
 const auto partialButtons = QStringLiteral(" > Write again, Close");
 const auto partialClosed = QStringLiteral(" > (Write again), Close");
@@ -268,6 +271,25 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                         "written. / ") + endedWords + conflictClosed, "and so does the last");
     check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(),
           "nothing was written to the device connected now");
+
+    // Changes were locked while the writes ran: the questions that follow begin none again.
+    run(QStringLiteral("write('a.bin'); write('b.bin')"));
+    (void)asked();
+    run(QStringLiteral("lock(true)"));
+    end("a.bin", changed, "Not written: changed");
+    end("b.bin", partial, "Writing stopped at 1 of 2 KiB.");
+    says(QStringLiteral("The device's a.bin has changed / /cfg/a.bin was different from the bytes read at 10:00, so nothing was written. / ") +
+             lockedWords + conflictLocked, "changes are locked: the question says so, and only reading the device's version is left");
+    run(QStringLiteral("answerAnyway('a.bin')"));
+    check(asked().isEmpty(), "asked all the same, nothing is written");
+    check(questions.press(QStringLiteral("Close")), "it closes");
+    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + QStringLiteral(" / ") + lockedWords + partialClosed,
+         "one that stopped part way says the same");
+    run(QStringLiteral("lock(false)"));
+    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + partialButtons, "allowed again, it is offered again");
+    check(questions.press(QStringLiteral("Close")), "it closes");
+    says(QStringLiteral("a.bin was not written / It could not be started again. Write it to the device from its tab. > Close"), "and what was asked in vain says so");
+    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "none is left, and nothing was written");
 
     // Another project is opened with a question on the screen and one waiting.
     run(QStringLiteral("write('a.bin'); write('b.bin')"));

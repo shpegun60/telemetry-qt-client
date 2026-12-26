@@ -64,7 +64,7 @@ Item {
     function writeAgain(end) {
         const row = transfers.rowOfId(end.id)
         remember(end.localFile, end.devicePath)
-        if (whyOver(end).length === 0 && row >= 0 && transfers.retry(row, true)) {
+        if (whyNotAgain(end).length === 0 && row >= 0 && transfers.retry(row, true)) {
             writeStarted()
             return
         }
@@ -106,6 +106,14 @@ Item {
         if (!connected || end.connection !== connectionNumber)
             return qsTr("The connection it was started on has ended, so nothing more is written from here. Once connected, write it to the device again from its tab.")
         return ""
+    }
+
+    // Why an end cannot be written again: it is over, or changes were locked
+    // while the write ran or its question waited. Reading stays possible.
+    function whyNotAgain(end) {
+        const over = whyOver(end)
+        return over.length > 0 || provider.details.allowMutations ? over
+            : qsTr("Changes to the device are locked now, so nothing is written from here. Press Read-only in the header to allow them, then write it to the device again from its tab.")
     }
 
     function nameOf(path) {
@@ -300,6 +308,7 @@ Item {
         // Changed since it was read (true), or never read here (false).
         readonly property bool known: end.outcome === writer.outcomeChanged
         readonly property string over: visible ? writer.whyOver(end) : ""
+        readonly property string notAgain: visible ? writer.whyNotAgain(end) : ""
         function show(next) {
             const viewer = writer.viewerFor(next.localFile)
             end = next
@@ -312,7 +321,7 @@ Item {
             width: parent.width
             spacing: Type.padding
             Label {
-                readonly property bool still: conflict.over.length === 0
+                readonly property bool still: conflict.notAgain.length === 0
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: !conflict.known
@@ -327,7 +336,7 @@ Item {
                                : qsTr("%1 had changed on the device since it was read, so nothing was written."))
                             .arg(conflict.devicePath)
             }
-            OverLabel { text: conflict.over }
+            OverLabel { text: conflict.notAgain }
         }
         footer: DialogButtonBox {
             // The safe way on is the primary one; writing over the device's
@@ -346,13 +355,13 @@ Item {
             Button {
                 objectName: "writeToDeviceAnyway"
                 text: qsTr("Write anyway")
-                enabled: conflict.over.length === 0
+                enabled: conflict.notAgain.length === 0
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: conflict.accept()
             }
             Button {
                 id: conflictCancel
-                text: conflict.over.length === 0 ? qsTr("Cancel") : qsTr("Close")
+                text: conflict.notAgain.length === 0 ? qsTr("Cancel") : qsTr("Close")
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             }
         }
@@ -369,7 +378,7 @@ Item {
         width: Math.max(300, Math.min(500, (parent ? parent.width : 500) - 32))
         modal: true
         property var end: ({ devicePath: "", message: "" })
-        readonly property string over: visible ? writer.whyOver(end) : ""
+        readonly property string notAgain: visible ? writer.whyNotAgain(end) : ""
         function show(next) {
             end = next
             open()
@@ -385,13 +394,13 @@ Item {
                 text: partial.end.message
                 Accessible.role: Accessible.AlertMessage
             }
-            OverLabel { text: partial.over }
+            OverLabel { text: partial.notAgain }
         }
         footer: DialogButtonBox {
             Button {
                 objectName: "writeToDeviceAgain"
                 text: qsTr("Write again")
-                enabled: partial.over.length === 0
+                enabled: partial.notAgain.length === 0
                 DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             }
             Button {

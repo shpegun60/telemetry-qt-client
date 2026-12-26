@@ -757,7 +757,8 @@ ApplicationWindow {
         if (key.startsWith("transfer:")) {
             // Invokable row lookups have no notifier; follow the model's changes.
             const revision = window.transferRevision
-            return transferRowOf(key.substring(9)) >= 0 && window.leftTransfers.indexOf(key) < 0 ? qsTr("Retry") : ""
+            const row = transferRowOf(key.substring(9))
+            return row >= 0 && window.leftTransfers.indexOf(key) < 0 && !lockedTransfer(row) ? qsTr("Retry") : ""
         }
         return ""
     }
@@ -796,7 +797,7 @@ ApplicationWindow {
             connectionController.retry()
         } else if (key.startsWith("transfer:")) {
             const row = transferRowOf(key.substring(9))
-            if (row < 0)
+            if (row < 0 || lockedTransfer(row))
                 return
             if (fileTransfers.retry(row)) {
                 showDock(transfersDock)
@@ -821,6 +822,10 @@ ApplicationWindow {
     function transferRowOf(id) {
         const row = fileTransfers.rowOfId(id)
         return row >= 0 && fileTransfers.stateAt(row) === 4 ? row : -1
+    }
+    // A write to the device, while changes to it are not allowed. A download changes nothing there.
+    function lockedTransfer(row) {
+        return fileTransfers.outcomeAt(row) !== 0 && !device.details.allowMutations
     }
     // Transfers' adapter: a failed transfer is an error until it is done
     // again well, is given up, or its row is cleared. One that stopped in the middle

@@ -164,7 +164,8 @@ of a project that is gone or damaged stays on the screen.
 for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
 one question at a time, each with its own file, path and words, and Write anyway writes
 that file. Once the connection ended or another project is open, a question that waited
-still comes, says so, and offers nothing that would write.
+still comes, says so, and offers nothing that would write. So it is, too, while changes to
+the device are locked, except that the device's version can still be opened.
 
 ## A program of one's own, without its window: `telemetry-own-program-checks`
 
@@ -196,6 +197,7 @@ Three programs more, all offscreen:
 - **`telemetry-qt-client-checks -platform offscreen --own-program-check`** is the client's own window with a computer and
   a script made for the check: the ways into it, that no disk and no script is asked before it was opened nor after it was closed, that it
   follows the Watchlist, the Plot and the connection, and that Qt Creator, a stand-in, is started with the right file after the question.
+  From the device's own `descriptor.bin` in Files it shows the connected device, whatever file was opened before.
 - **`telemetry-qt-client-checks -platform offscreen --own-program-build-check <libraries> --python <python.exe>`** goes the whole way once, with
   the real script, compiler and training device of the installed libraries (`tools/install_packages.py` of telemetry-ux made that folder):
   a program for only firmware 1.0 is made, built, started and connected; the device gets firmware 2.0 and the program refuses it; *Update*
@@ -333,7 +335,8 @@ with mouse and key events.
   status bar's counts, the docks' titles, what is kept nowhere. Then on the
   emulated device and on one with a slow Service: the line of each operation and
   of a Batch, the protocol's terms, a failed transfer tried again and cancelled,
-  and one tried again on another connection. The panels are the UX library's;
+  one tried again on another connection, and a refused write to the device that
+  nothing begins again while changes are locked. The panels are the UX library's;
   this holds them to what this window needs of them. Their objects have the names they
   had here, but for `statusProblems`, `problemsButton` now, whose two counts are
   `problemsButtonErrors` and `problemsButtonWarnings` with a `number` each, and

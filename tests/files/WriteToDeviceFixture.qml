@@ -48,8 +48,15 @@ Item {
                 return transfers.retry(row, true)
         return false
     }
+    // As a press on the question's button would, whether it is grey or not.
+    function answerAnyway(name) {
+        const job = transfers.rows.filter(row => row.file === "copies/" + name).pop()
+        writer.writeAgain({ id: job.id, localFile: job.file, devicePath: "/cfg/" + name, outcome: job.outcome,
+                            connection: writer.connectionNumber, project: writer.projectFolder })
+    }
     function clearRows() { transfers.rows = transfers.rows.filter(job => job.outcome === 0) }
     function disconnect() { session.ready = false }
+    function lock(on) { session.details.allowMutations = !on }
     // Another connection, to the same device or to another one.
     function connectAgain() {
         ++transfers.connection
@@ -88,6 +95,8 @@ Item {
         id: session
         property bool ready: true
         property bool filesOnly: false
+        // The provider's part: whether changes are allowed.
+        readonly property QtObject details: QtObject { property bool allowMutations: true }
     }
     QtObject {
         id: files
