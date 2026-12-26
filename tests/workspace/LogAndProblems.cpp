@@ -33,6 +33,10 @@
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
+#include <cwchar>
+#ifdef Q_OS_WIN
+#include <QtCore/qt_windows.h>
+#endif
 #include <algorithm>
 #include <cstdio>
 #include <functional>
@@ -50,6 +54,35 @@ void settle(int ms = 60)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
         QThread::msleep(1);
     }
+}
+// The desktop's own dialog lives in a thread of its own, which Qt waits for only half a second when the next one is
+// opened: closed before it is there, or opened again before it is gone, it is cut off with a warning. No person is so
+// quick. Elsewhere, and offscreen, the dialog is Qt's: there at once, and gone at once.
+bool desktopDialogs()
+{
+#ifdef Q_OS_WIN
+    return QGuiApplication::platformName() == QStringLiteral("windows");
+#else
+    return false;
+#endif
+}
+bool desktopDialogUp()
+{
+#ifdef Q_OS_WIN
+    bool up = false;
+    EnumWindows([](HWND window, LPARAM found) -> BOOL {
+        DWORD process = 0;
+        wchar_t kind[16] = {};
+        GetWindowThreadProcessId(window, &process);
+        if (process != GetCurrentProcessId() || !IsWindowVisible(window) || !GetClassNameW(window, kind, 16) || std::wcscmp(kind, L"#32770") != 0)
+            return TRUE;
+        *reinterpret_cast<bool*>(found) = true;
+        return FALSE;
+    }, reinterpret_cast<LPARAM>(&up));
+    return up;
+#else
+    return false;
+#endif
 }
 bool await(const std::function<bool()>& done, int ms = 15000)
 {
@@ -518,9 +551,16 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     const auto save = [&](const QString& to) {
         if (!dialog)
             return;
+        if (desktopDialogs())
+            (void)await(desktopDialogUp, 5000);
+        settle();
         dialog->setProperty("selectedFile", QUrl::fromLocalFile(to));
         QMetaObject::invokeMethod(dialog, "accepted");
         QMetaObject::invokeMethod(dialog, "reject");
+        if (desktopDialogs()) {
+            (void)await([] { return !desktopDialogUp(); }, 5000);
+            settle(1200);
+        }
         settle();
         back();
     };
@@ -896,8 +936,19 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
        QStringLiteral("cancelled in the middle of writing, Problems says what the device has now: \"%1\"").arg(says()));
     IS("F2", stopped(false) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
        QStringLiteral("tried again and cancelled before it wrote, it still says so: outcome %1").arg(transfers.outcomeAt(row)));
-    IS("F2", transfers.retry(row, true) && await([&] { return transfers.activeCount() == 0; }) && await([&] { return !problems.has(mixedKey); }),
-       QStringLiteral("written whole, it is gone: state %1").arg(transfers.stateAt(row)));
+    // In the window's own loop: a check that waits in steps of its own holds up every piece of a megabyte.
+    QElapsedTimer writing;
+    writing.start();
+    const bool again = transfers.retry(row, true);
+    {
+        QEventLoop loop;
+        const auto over = QObject::connect(&transfers, &ux::DeviceFileTransfers::finished, &loop, &QEventLoop::quit);
+        QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+        if (again && transfers.activeCount() > 0)
+            loop.exec();
+        QObject::disconnect(over);
+    }
+    IS("F2", again && await([&] { return !problems.has(mixedKey); }), QStringLiteral("written whole, it is gone: state %1, 1 MiB in %2 ms").arg(transfers.stateAt(row)).arg(writing.elapsed()));
     transfers.clearFinished();
     settle();
     // 32: whose log it is, after the connection ended and after another was tried in vain.
