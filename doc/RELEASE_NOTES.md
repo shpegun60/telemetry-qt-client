@@ -1,8 +1,8 @@
 # Release notes
 
-## 1.5.0 (not released yet)
+## 1.5.0 (December 2026)
 
-On SDK 1.4.0 and UX 1.8.0.
+On SDK 1.4.0 (`2854d01`) and UX 1.8.0; what changed for a host is in the UX's MIGRATION.md.
 
 - **A Qt program of your own for your device, from the client.** *Device > Your own Qt program…* makes it: with a device connected and Fields in
   the Watchlist, Enter is enough. A table says beforehand what each Field becomes, a number, a slider over the device's own range, a list,
