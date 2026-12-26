@@ -58,7 +58,14 @@ Dialog {
         open()
     }
     component Rare: LinkButton { Layout.leftMargin: -Type.tight; Layout.alignment: Qt.AlignTop }
-    component About: Label { color: Theme.textSecondary; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.topMargin: 2 }
+    component About: Label {
+        color: Theme.textSecondary
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
+        Layout.alignment: Qt.AlignTop
+        // On the line of the link before it.
+        Layout.topMargin: Math.round((Type.rowHeight - Type.bodyPixels * 1.33) / 2)
+    }
 
     header: RowLayout {
         Label {
@@ -131,7 +138,7 @@ Dialog {
                                 visible: !!step.modelData.letGo && sheet.source.linked
                                 text: qsTr("Disconnect")
                                 onClicked: {
-                                    closing.forceActiveFocus(Qt.OtherFocusReason)
+                                    closing.forceActiveFocus(Qt.TabFocusReason)
                                     sheet.host.letGo()
                                 }
                             }
@@ -174,7 +181,7 @@ Dialog {
         }
     }
     footer: Item {
-        implicitHeight: closing.implicitHeight + 2 * Type.columnGap
+        implicitHeight: closing.implicitHeight + Type.columnGap
         Button {
             id: closing
             objectName: "sheetClose"

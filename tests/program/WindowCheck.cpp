@@ -684,6 +684,7 @@ void creating(Bench& bench)
     start("createAndOpenButton");
     finish("created", facts);
     check(bench.text(S("openingText")).startsWith(S("MotorDrive is created. Disconnect here before Qt Creator opens?")), bench.text(S("openingText")));
+    check(bench.focus() == S("disconnectAndOpen") && bench.window->activeFocusItem()->property("visualFocus").toBool(), S("its first answer has the keys, and shows it: ") + bench.focus());
     bench.picture(S("state-before-creator"));
     bench.calls();
     bench.press(S("disconnectAndOpen"));
@@ -1053,6 +1054,7 @@ void everyWidth(Bench& bench)
             check(written <= at->width() + 1.5, QStringLiteral("%1: \"%2\" is wider than its place").arg(where, text));
         });
     };
+    const auto whole = bench.needs->property("rows");
     const auto longest = S("C:\\Projects\\A folder of a department with a long name\\Tests of the summer\\Drives and pumps");
     for (const auto step : {1.0, 1.125}) {
         type->setProperty("body", body * step);
@@ -1073,12 +1075,18 @@ void everyWidth(Bench& bench)
             bench.problem({});
             bench.maker->setProperty("folder", S("C:\\Projects"));
             bench.set(bench.needs, "missingCount", 1);
+            bench.set(bench.maker, "canCreate", false);
             bench.set(bench.needs, "rows", QVariantList{QVariantMap{{S("key"), S("python")}, {S("state"), S("there")}, {S("version"), S("3.13.1")}},
                                                         QVariantMap{{S("key"), S("qt")}, {S("state"), S("missing")}}, QVariantMap{{S("key"), S("ux")}, {S("state"), S("old")}, {S("version"), S("1.4.0")}}});
             look(name + S(", missing"));
             if (step == 1.0 && width != 880)
                 bench.picture(QStringLiteral("missing-%1").arg(width));
             bench.set(bench.needs, "missingCount", 0);
+            bench.set(bench.needs, "rows", whole);
+            bench.set(bench.maker, "canCreate", true);
+            // A bar stands there only while there is something to scroll.
+            const auto* page = bench.item(S("programPage"));
+            check(bench.shows(S("pageBar")) == (page->property("contentHeight").toReal() > page->height()), name + S(": the bar at the side"));
             bench.key(Qt::Key_PageDown, Qt::ControlModifier);
             look(name + S(", the programs"));
         }

@@ -59,27 +59,27 @@ ColumnLayout {
         answer = !only
         asking = true
         // The keys stand on the answer that changes nothing where the other deletes a file.
-        ;(only ? leave : works.second).forceActiveFocus(Qt.OtherFocusReason)
+        ;(only ? leave : works.second).forceActiveFocus(Qt.TabFocusReason)
     }
     function leaveIt() {
         asking = false
-        change.forceActiveFocus(Qt.OtherFocusReason)
+        change.forceActiveFocus(Qt.TabFocusReason)
     }
     function changeIt() {
         const wanted = answer
         asking = false
-        heading.forceActiveFocus(Qt.OtherFocusReason)
+        heading.forceActiveFocus(Qt.TabFocusReason)
         listing.keepOpen(folder)
         host.programs.changeFirmware(index, wanted)
     }
     function updateIt() {
         listing.keepOpen(folder)
-        heading.forceActiveFocus(Qt.OtherFocusReason)
+        heading.forceActiveFocus(Qt.TabFocusReason)
         host.programs.update(index)
     }
     function undoIt() {
         listing.keepOpen(folder)
-        heading.forceActiveFocus(Qt.OtherFocusReason)
+        heading.forceActiveFocus(Qt.TabFocusReason)
         host.programs.undo(index)
     }
     function act(act) {
@@ -231,7 +231,7 @@ ColumnLayout {
             Layout.fillWidth: true
             onChosen: {
                 program.listing.keepOpen(program.folder)
-                program.head.forceActiveFocus(Qt.OtherFocusReason)
+                program.head.forceActiveFocus(Qt.TabFocusReason)
                 program.host.programs.createPresets(program.index)
             }
         }

@@ -23,8 +23,21 @@ ColumnLayout {
         default property alias more: extra.data
         spacing: Type.groupSpacing
         Layout.fillWidth: true
-        Label { text: qsTr("%1.").arg(step.number); color: Theme.textSecondary; Layout.alignment: Qt.AlignTop; Layout.preferredWidth: Type.bodyPixels }
-        Label { objectName: "createdStep" + step.number; text: step.words; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
+        Label {
+            text: qsTr("%1.").arg(step.number)
+            color: Theme.textSecondary
+            Layout.alignment: Qt.AlignTop
+            // On the line of its words, which stand in the middle of their button.
+            Layout.topMargin: Math.max(0, Math.round((extra.implicitHeight - implicitHeight) / 2))
+            Layout.preferredWidth: Type.bodyPixels
+        }
+        Label {
+            objectName: "createdStep" + step.number
+            text: step.words
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+        }
         RowLayout { id: extra }
     }
 

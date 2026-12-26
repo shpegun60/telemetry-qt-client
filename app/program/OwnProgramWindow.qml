@@ -126,7 +126,7 @@ TelemetryWindow {
     function letGo() {
         controller.closeConnection()
         if (created && !mine)
-            openButton.forceActiveFocus(Qt.OtherFocusReason)
+            openButton.forceActiveFocus(Qt.TabFocusReason)
     }
     function openPage(place) { openAddress(Words.page + (Words.places[place] || "")) }
     // A check stands in for the browser.
@@ -144,7 +144,7 @@ TelemetryWindow {
         notOpened = ""
         if (source.linked) {
             opening = folder
-            Qt.callLater(() => letGoAndOpen.forceActiveFocus(Qt.OtherFocusReason))
+            Qt.callLater(() => letGoAndOpen.forceActiveFocus(Qt.TabFocusReason))
         } else {
             needs.openInCreator(folder)
         }
@@ -199,7 +199,7 @@ TelemetryWindow {
         } else if (outcome.length > 0) {
             // The buttons were gone while it was made.
             page.contentY = 0
-            Qt.callLater(() => createButton.forceActiveFocus(Qt.OtherFocusReason))
+            Qt.callLater(() => createButton.forceActiveFocus(Qt.TabFocusReason))
         }
     }
 
@@ -328,7 +328,7 @@ TelemetryWindow {
             contentHeight: content.implicitHeight + 2 * margin
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: page.contentHeight > page.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
+            ScrollBar.vertical: ScrollBar { objectName: "pageBar"; policy: ScrollBar.AlwaysOn; visible: page.contentHeight > page.height }
             function reveal(item) {
                 let at = item
                 while (at && at !== content)

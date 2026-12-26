@@ -35,7 +35,7 @@ GridLayout {
         else
             host.act(act, problems[at])
         // The button goes with its problem; the keys stay beside where it was.
-        Qt.callLater(() => { if (!host.activeFocusItem || host.activeFocusItem === host.contentItem) nameEntry.forceActiveFocus(Qt.OtherFocusReason) })
+        Qt.callLater(() => { if (!host.activeFocusItem || host.activeFocusItem === host.contentItem) nameEntry.forceActiveFocus(Qt.TabFocusReason) })
     }
 
     component Caption: Label {

@@ -23,7 +23,7 @@ Rectangle {
     readonly property bool on: maker.takeWatchlist
     readonly property int shownRows: 16
     readonly property real firstColumn: Type.groupSpacing + (picking ? Type.checkSize + Type.padding : 0)
-    readonly property real plotWidth: Type.bodyPixels * 2.8
+    readonly property real plotWidth: Type.bodyPixels * 2.8 + (list.interactive ? bar.width : 0)
     readonly property real saidAt: Math.round(Math.min(width * 0.36, Type.bodyPixels * 13) + (picking ? Type.checkSize : 0))
     readonly property int callable: maker.commands + maker.services
     color: Theme.surfaceWindow
@@ -157,7 +157,7 @@ Rectangle {
             Keys.onLeftPressed: onPlot = false
             Keys.onRightPressed: onPlot = true
             Keys.onSpacePressed: if (currentItem) currentItem.tick(onPlot)
-            ScrollBar.vertical: ScrollBar { policy: list.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
+            ScrollBar.vertical: ScrollBar { id: bar; policy: list.interactive ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff }
             delegate: Rectangle {
                 id: row
                 required property int modelData
