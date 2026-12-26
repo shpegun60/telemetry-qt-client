@@ -44,6 +44,12 @@ set(client_app_sources
     recording/ProjectTraces.cpp recording/ProjectTraces.hpp
     recording/ProjectRecordings.cpp recording/ProjectRecordings.hpp
     device/EndpointSelection.cpp device/EndpointSelection.hpp
+    program/ProgramSource.cpp program/ProgramSource.hpp
+    program/ProgramNeeds.cpp program/ProgramNeeds.hpp
+    program/ProgramMaker.cpp program/ProgramMaker.hpp
+    program/OwnPrograms.cpp program/OwnPrograms.hpp
+    program/ProgramScripts.cpp program/ProgramScripts.hpp
+    program/ProgramMemory.cpp program/ProgramMemory.hpp
     connection/ConnectionHistory.cpp connection/ConnectionHistory.hpp
     connection/ConnectionCloser.hpp
     ${client_methods_sources})
@@ -136,6 +142,8 @@ source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES
 # the target itself; the slash keeps CMake from reading its own keyword TREE.
 source_group("/TREE" FILES Main.qml)
 target_include_directories(telemetry_qt_client_lib PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+# The scripts "Your own Qt program" asks, in own-program beside the program.
+add_dependencies(telemetry_qt_client_lib client_own_program)
 target_compile_features(telemetry_qt_client_lib PUBLIC cxx_std_20)
 target_link_libraries(telemetry_qt_client_lib PUBLIC
     TelemetryUX::style
