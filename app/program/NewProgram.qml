@@ -83,6 +83,9 @@ GridLayout {
                 Accessible.name: qsTr("Name of the program")
                 maximumLength: 120
                 Binding on text { value: form.maker.name }
+                // The device's own name comes a moment after the window: it is selected too, so that typing replaces it.
+                readonly property string offered: form.maker.name
+                onOfferedChanged: Qt.callLater(() => { if (activeFocus && !form.maker.nameTyped) selectAll() })
                 onTextEdited: {
                     form.host.waiting = ""
                     form.maker.name = text

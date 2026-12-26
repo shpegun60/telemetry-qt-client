@@ -629,6 +629,9 @@ void creating(Bench& bench)
     bench.picture(S("state-creating"));
     bench.key(Qt::Key_Escape);
     check(bench.window->isVisible(), S("Esc does nothing while files are made"));
+    bench.window->close();
+    bench.calm();
+    check(bench.window->isVisible(), S("nor does the window's own Close"));
     // Not done: why, and what became of the folder.
     finish("disk-full", {{S("disk"), S("C:")}, {S("left"), QStringList()}, {S("name"), S("MotorDrive")}});
     check(bench.text(S("notCreated_title")) == S("MotorDrive was not created") && bench.text(S("notCreated_text")) == S("The disk C: is full. The unfinished folder MotorDrive was removed; nothing else was touched."),
@@ -1045,6 +1048,13 @@ void keys(Bench& bench)
     check(!bench.window->isVisible() && !bench.maker->property("active").toBool() && !bench.programs.active(), S("Esc closes the window, and nothing is asked any more"));
     bench.open("new");
     check(bench.text(S("programName")) == S("Pump") && bench.focus() == S("programName"), S("what was typed stays: ") + bench.text(S("programName")));
+    // One that comes from the device while the keys are there is selected as the first was.
+    bench.maker->setProperty("name", S("MotorDrive"));
+    bench.maker->setProperty("proposed", S("PumpStand"));
+    bench.maker->setProperty("name", S("PumpStand"));
+    bench.calm();
+    check(bench.window->activeFocusItem()->property("selectedText").toString() == S("PumpStand"), S("a name that comes later is selected too"));
+    bench.maker->setProperty("proposed", S("MotorDrive"));
     bench.maker->setProperty("name", S("MotorDrive"));
 }
 

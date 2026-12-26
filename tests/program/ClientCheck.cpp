@@ -239,6 +239,8 @@ bool OwnProgramClientCheck::run(App& app, QQuickWindow& window, const QString& s
     maker.setFolder(stage.computer.native(S("Projects")));
     hands.check(hands.await([&] { return maker.canCreate(); }), S("nothing has to be filled in"));
     hands.check(hands.text(S("sourceTitle")) == app.connection().deviceName() && hands.text(S("sourceText")).contains(S("connected")), hands.text(S("sourceTitle")) + S(": ") + hands.text(S("sourceText")));
+    auto* named = hands.own()->activeFocusItem();
+    hands.check(named && named->objectName() == S("programName") && !maker.name().isEmpty() && named->property("selectedText").toString() == maker.name(), S("the keys are in Name, and the name it was given is selected"));
     hands.check(hands.text(S("takeWatchlist")) == S("Take the 2 Fields of the Watchlist, with a plot"), hands.text(S("takeWatchlist")));
     hands.shot("new");
 

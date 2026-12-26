@@ -31,8 +31,9 @@ QtObject {
     }
     readonly property QtObject maker: QtObject {
         property bool active: false
-        property string name: "MotorDrive"
-        property bool nameTyped: false
+        property string proposed: "MotorDrive"
+        property string name: proposed
+        readonly property bool nameTyped: name !== proposed
         property string folder: "C:\\Projects"
         readonly property string target: name.length > 0 ? folder + "\\" + name : ""
         property bool network: true
