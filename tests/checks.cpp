@@ -919,8 +919,7 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     wait(30);
     if (list) {
         list->forceActiveFocus();
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_F, Qt::ControlModifier);
-        QGuiApplication::sendEvent(&window, &press);
+        QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier);
     }
     expect(filter && filter->hasFocus(), "Ctrl+F from Log chooses its filter as the keyboard focus target");
     if (filter) {
