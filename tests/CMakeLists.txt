@@ -130,8 +130,9 @@ qt_add_executable(telemetry-own-program-checks
     program/NeedsCheck.cpp
     program/MakerCheck.cpp
     program/OwnProgramsCheck.cpp
-    program/ScriptCheck.cpp)
-target_link_libraries(telemetry-own-program-checks PRIVATE telemetry_qt_client_lib Telemetry::core Qt6::Core)
+    program/ScriptCheck.cpp
+    program/FollowCheck.cpp)
+target_link_libraries(telemetry-own-program-checks PRIVATE telemetry_qt_client_lib telemetry_demo_device_lib Telemetry::core Qt6::Core)
 qt_import_qml_plugins(telemetry-own-program-checks)
 add_test(NAME own-program COMMAND telemetry-own-program-checks)
 

@@ -1,7 +1,7 @@
 // "Your own Qt program" without its window: what the computer has, what the script says of the
 // choices, the programs against a device. Each part may be named: source, needs, maker, programs,
-// scripts; with --python <python> scripts asks the real create_project.py. --here alone checks
-// nothing: it says what is found on this computer. MIT.
+// scripts, follow; with --python <python> the last two ask the real create_project.py. --here alone
+// checks nothing: it says what is found on this computer. MIT.
 #include "ProgramChecks.hpp"
 
 #include "program/ProgramNeeds.hpp"
@@ -35,7 +35,7 @@ int main(int argc, char** argv)
     const auto wanted = [&](const char* name) { return parts.isEmpty() || parts.contains(QString::fromLatin1(name)); };
     const struct { const char* name; void (*run)(); } all[] = {
         {"source", program_checks::sourceChecks}, {"needs", program_checks::needsChecks}, {"maker", program_checks::makerChecks},
-        {"programs", program_checks::programsChecks}, {"scripts", program_checks::scriptChecks}};
+        {"programs", program_checks::programsChecks}, {"scripts", program_checks::scriptChecks}, {"follow", program_checks::followChecks}};
     for (const auto& part : all)
         if (wanted(part.name)) {
             const auto before = program_checks::failures();

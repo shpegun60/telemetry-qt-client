@@ -177,6 +177,7 @@ looks for nothing on the real computer and keeps nothing in this person's settin
 | `needs` | Python, Qt and the libraries, each missing, too old, not whole and there; the folder a person names; *Look again*; the console window that sets up Python and Qt Creator, through stand-ins; a drive that does not answer |
 | `maker` | over a stand-in for the script: what it is asked and when, the ticks, 65 values and 8,000, the problems and what mends them, a plan that is overtaken, the making, a script that is held up |
 | `programs` | every state of a program in the list; *Update*, *Works with*, *Undo* and the file of this computer's folders each change one file and no other, by bytes and times; *Undo* after a restart, and refused once somebody else changed the file; two windows with one list; a computer in the network that does not answer |
+| `follow` | the models on the client's connection to the emulated device: who it is, and with `--python` that the script knows every value the Watchlist can hold by the Watchlist's own name |
 | `scripts` | `own-program` beside the program is whole, and the states of `create_project.py` are the ones the client knows. With `--python <python.exe>`, as `run_all.py` gives it, the real script plans and makes a program |
 
 Nothing is built in it: a program that is built and connected is a check of the window's.
