@@ -275,6 +275,9 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         await([&] { return clearSays().startsWith(QStringLiteral("Cleared 1 run (")); }) &&
         clearDialog->property("visible").toBool() && popupButton(clearDialog, QStringLiteral("Close")),
         "the destructive button clears and the dialog stays to say what was cleared");
+    REQUIRE(await([&] { return app.eventLog().newest() == clearSays(); }) &&
+        app.eventLog().index(0).data(telemetry::ux::LogModel::SourceRole).toString() == QStringLiteral("History"),
+        "and the Log keeps the same words");
     REQUIRE(!QFileInfo::exists(database) && !QFileInfo::exists(database + QStringLiteral("-wal")) &&
         !QFileInfo::exists(database + QStringLiteral("-shm")) && !QFileInfo::exists(database + QStringLiteral(".lock")),
         "the database, its sidecars and its lock are gone");

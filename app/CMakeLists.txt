@@ -92,13 +92,9 @@ set(client_module_qml
     watch/ExtraPlotDock.qml
     watch/PlotDock.qml
     watch/PollingChip.qml
-    watch/RangeProblems.qml
     watch/WatchDock.qml
     diagnostics/LogDock.qml
-    diagnostics/LogPanel.qml
-    diagnostics/ProblemsDock.qml
-    diagnostics/ProblemsPanel.qml
-    diagnostics/StatusProblems.qml)
+    diagnostics/ProblemsDock.qml)
 
 # The program's own controls, a module of its own (DS-2c): TelemetryControls.
 # The style, TelemetryDark, is the library's (TelemetryUX::style, DS-4).

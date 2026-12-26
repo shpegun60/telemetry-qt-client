@@ -240,7 +240,8 @@ device.
 - **Status bar:** the connection, the Watchlist's last result, running transfers
   and the current error/warning counts. Click progress to open **Transfers**, or
   the counts to open **Problems**. **Log** keeps event history, with filtering,
-  Copy, Save as and Clear; clearing history does not dismiss current problems.
+  Copy, Save as and Clear, which can be undone; clearing history does not dismiss
+  current problems.
 
 The design and its next steps: [doc/WINDOW_DESIGN.md](doc/WINDOW_DESIGN.md).
 
@@ -258,7 +259,7 @@ One CMake project, in subdirectories:
 | `app/connection/` | The connection panel, the recent connections, Disconnect, the `ConnectionMethod` base class, the list `Methods.cpp`, and one directory per method (`tcp/`, `serial/`, `emulated/`) with its class and its QML |
 | `app/device/` | The Device tree, Details, Batch, endpoint selection, rename |
 | `app/watch/` | The Watchlist, the Plots, the Arrays tab, the polling chip, the range warning |
-| `app/diagnostics/` | Log, Problems and the status bar's counts |
+| `app/diagnostics/` | the docks of Log and Problems; the panels and the status bar's counts are the library's |
 | `app/TelemetryControls/` | The program's own controls, the QML module of that name |
 | `demo-device/` | The emulated device: a library the program builds in, and `telemetry-demo-device`, the same device without a window in a process of its own, for a client you write and for the checks |
 | `tests/` | `telemetry-qt-client-checks`, which drives the real window, and the Python checks that start the windowless device. The C++ checks and QML fixtures lie in directories by the same topics |
@@ -403,6 +404,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | First run: the emulated device on the start card, one click connects, its window from the Device menu, an input reaching the device, a model chosen there (Rich, Large, then Basic again) reconnecting with the window open, the Rich model's slow and failing Services, Disconnect closing it | `telemetry-qt-client-checks --demo-device-check` |
 | The selector and its panel: nothing connects at start, every method's form opens, missing settings named, `host:port` pasted or typed, Recent keeps an entry this build cannot use and survives a restart | `telemetry-qt-client-checks --connection-check --port <port of telemetry-demo-device>` |
 | The start card and the connection panel with the keyboard alone, the device that failed marked and no other, a double click in Recent | `telemetry-qt-client-checks --start-keys-check` |
+| Log and Problems: everything a person can do with them, one log in the window, a Batch's line, a transfer cancelled or tried again on another connection | `telemetry-qt-client-checks --log-and-problems-check` |
 | What the window says: the Log's filter at every width, an & in a name, why a command is off, where each problem leads, a download refused after its dialog | `telemetry-qt-client-checks --window-words-check` |
 | A device on a serial port, on ports inside the check at a real line's pace: settings and refusals, the port taken, absent, silent or pulled out, a driver that does not answer, the form, a whole session, a slow link; on Linux the computer's own port code over a pseudo-terminal | `telemetry-serial-checks [method] [looking] [link] [form] [offer] [session] [pushes] [slow] [pty]` |
 | Shared menu/toolbar Actions, keyboard shortcuts, disabled commands and every panel's registry entry | `telemetry-qt-client-checks --workspace-check` |

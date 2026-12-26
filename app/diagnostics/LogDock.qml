@@ -1,20 +1,22 @@
-// The Log dock (DS-2c): its own file; the window it belongs to is host.
+// The Log dock (DS-2c): the library's log panel over the window's log; the dock
+// says its name. Ctrl+Z is the window's own Undo here, so a cleared log comes
+// back from its menu and its notice.
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
-import Telemetry.UX
-import TelemetryControls
+import Telemetry
 import com.kdab.dockwidgets 2.0 as KDDW
 
 KDDW.DockWidget {
     id: dock
     required property var host
+    readonly property alias panel: logPanel
     uniqueName: "telemetry.log"
     title: dock.host.views.titleFor("log")
-    LogPanel {
+    TelemetryLogPanel {
+        id: logPanel
         anchors.fill: parent
         log: eventLog
-        shown: eventLogShown
-        onSaveRequested: function(capturedText, title) { dock.host.saveLog(capturedText, title) }
+        title: ""
+        takesUndoKey: false
     }
 }

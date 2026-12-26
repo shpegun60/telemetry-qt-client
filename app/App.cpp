@@ -233,7 +233,9 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_);
+    log_.follow(&connection_);
+    log_.follow(device_);
+    telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_, log_);
     // The device's changes are steps of the workspace's history, and so is
     // Reset Columns (CO-1).
     device_->setHistory(&workspaceHistory_);
@@ -270,8 +272,8 @@ App::App(const Options& options)
     // A conversion at start (a project from before the file, given on the
     // command line) asks nothing; the Log says what it did.
     QObject::connect(&project_, &ProjectState::converted, &engine_, [this](const QString& name, const QString& file) {
-        log_.append(0, QCoreApplication::translate("App", "Project"),
-                    QCoreApplication::translate("App", "Converted %1 to %2.").arg(name, QDir::toNativeSeparators(file)));
+        log_.add(QCoreApplication::translate("App", "Converted %1 to %2.").arg(name, QDir::toNativeSeparators(file)),
+                 QCoreApplication::translate("App", "Project"));
     });
     // Every project created or opened goes first in Recent, the one given at
     // start included.
@@ -342,8 +344,6 @@ App::App(const Options& options)
     });
     context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
     context->setContextProperty(QStringLiteral("eventLog"), &log_);
-    context->setContextProperty(QStringLiteral("eventLogShown"), &logShown_);
-    context->setContextProperty(QStringLiteral("sessionProblems"), &problems_);
     context->setContextProperty(QStringLiteral("project"), &project_);
     context->setContextProperty(QStringLiteral("recentProjects"), &recent_);
     context->setContextProperty(QStringLiteral("projectFiles"), &projectFiles_);

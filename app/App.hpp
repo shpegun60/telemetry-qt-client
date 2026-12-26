@@ -6,13 +6,12 @@
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
-#include <Telemetry/UX/EventLog.hpp>
 #include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/TelemetryCodecs.hpp>
+#include <Telemetry/TelemetryLog.hpp>
 #include <Telemetry/TelemetrySession.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
-#include <Telemetry/UX/SessionProblems.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 
@@ -122,8 +121,8 @@ public:
     telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
     telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
     DeviceModelCopy& deviceModelCopy() { return deviceModelCopy_; }
-    telemetry::ux::LogModel& eventLog() { return log_; }
-    telemetry::ux::ProblemsModel& problems() { return problems_; }
+    telemetry::ux::LogModel& eventLog() { return *log_.lines(); }
+    telemetry::ux::ProblemsModel& problems() { return *log_.problems(); }
     // The method with this id, or null when the build has none.
     ConnectionMethod* method(const QString& id) const;
     unsigned warnings() const { return warnings_; }
@@ -150,8 +149,12 @@ private:
     telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;
     telemetry::ux::DynamicConfiguratorProvider* device_ = nullptr;
+    // The window's one log: what happened, and what is wrong now. The library
+    // puts in the connection's problems, the writes, the calls and the Batches
+    // of the panels, and the values past their range; the window its own.
+    telemetry::ux::TelemetryLog log_;
     // The library's elements that ask for a session (the Arrays tab), over the
-    // three above: it opens and closes nothing.
+    // four above: it opens and closes nothing, and keeps no log of its own.
     std::unique_ptr<telemetry::ux::TelemetrySession> telemetrySession_;
     // The Details panel's input decision; it borrows the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
@@ -169,13 +172,6 @@ private:
     // The project's copy of the device's descriptor and Modbus map (MB-1c).
     DeviceModelCopy deviceModelCopy_{&connection_};
     std::unique_ptr<ProjectPresentation> projectPresentation_;
-    // The Log - every event, newest first - as the Log dock shows it, and
-    // Problems - what is wrong now - which tells the Log of each new one.
-    telemetry::ux::LogModel log_;
-    telemetry::ux::LogFilterModel logShown_{&log_};
-    telemetry::ux::ProblemsModel problems_{&log_};
-    // The connection's problems: dropped, files only, identity.
-    telemetry::ux::SessionProblems sessionProblems_{&connection_, &problems_};
     ConnectionHistory history_;
     Zoom zoom_;
     ProtocolTerms protocolTerms_;

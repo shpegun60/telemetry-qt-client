@@ -151,7 +151,7 @@ bool runWindowWordsCheck(telemetry_client::App& app, QQuickWindow& window, const
             severity->window()->resize(on ? 700 : 320, 240);
         settle(150);
         auto* panel = shown(QStringLiteral("logPanel"));
-        return panel && panel->property("narrow").toBool() == !on;
+        return panel && (panel->width() < 360) == !on;
     };
     const auto fits = [&] {
         auto* text = severity->property("contentItem").value<QQuickItem*>();

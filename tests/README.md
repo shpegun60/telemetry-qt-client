@@ -291,6 +291,19 @@ with mouse and key events.
   problem counts, navigation from the status bar, filtered export captured before
   later log updates, one report of a dropped connection and the selected log row
   retained when a new event arrives. It uses isolated settings and localhost.
+- `--log-and-problems-check` goes through everything a person can do with the Log and
+  with Problems (SH-1), each line of its output under the number of its point: the
+  mouse, the menus and the keys of both panels, Clear and its undo beside the
+  window's own Ctrl+Z, a saved log from the window and from a floating dock, the
+  status bar's counts, the docks' titles, what is kept nowhere. Then on the
+  emulated device and on one with a slow Service: the line of each operation and
+  of a Batch, the protocol's terms, a failed transfer tried again and cancelled,
+  and one tried again on another connection. The panels are the UX library's;
+  this holds them to what this window needs of them. Their objects have the names they
+  had here, but for `statusProblems`, `problemsButton` now, whose two counts are
+  `problemsButtonErrors` and `problemsButtonWarnings` with a `number` each, and
+  `saveLogDialog`, `logSaveDialog` now. A row of the Log is opened with the list's
+  `choose(row)`, not by its `currentIndex`.
 - `--log-lines-check` checks that each Log line names what it acted on (LG-1).
   It needs a project, which the check makes, and connects the emulated device.
   - Saved watched values restored with no device connected are one warning

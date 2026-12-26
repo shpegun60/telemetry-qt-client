@@ -350,7 +350,7 @@ bool runKeyboardWalkCheck(telemetry_client::App& app, QQuickWindow& window, cons
         const char* key;
         const char* title;
         const char* marker; // the pane's own item: its QML type or object name
-    } fronts[]{{"problems", "Problems", "ProblemsPanel"},
+    } fronts[]{{"problems", "Problems", "TelemetryProblemsPanel"},
                {"transfers", "Transfers", "DeviceTransfersPanel"},
                {"batch", "the Batch", "BatchPanel"},
                {"arrays", "Arrays", "arraysPanel"},

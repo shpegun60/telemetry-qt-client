@@ -332,7 +332,7 @@ ApplicationWindow {
         controller: connectionController
         session: connection
         provider: device
-        problems: window.problemsModel
+        log: eventLog
         transfers: fileTransfers
         zoom: uiZoom
         lasting: watchRecording.held
@@ -414,11 +414,6 @@ ApplicationWindow {
     readonly property alias views: workspaceViews
     readonly property alias actions: workspaceActions
     readonly property alias connections: connectionController
-    function saveLog(capturedText, title) {
-        saveLogDialog.capturedText = capturedText
-        saveLogDialog.title = title
-        saveLogDialog.open()
-    }
     KDDW.DockingArea {
         id: docks
         anchors.fill: parent
@@ -554,24 +549,23 @@ ApplicationWindow {
         item.checked = Qt.binding(function() { return dock.isOpen })
     }
 
-    // The Log (App's LogModel): connection events and operation results,
-    // newest first, bounded; a problem is an error there. What is wrong now
-    // is Problems', which the status bar counts.
-    readonly property var problemsModel: sessionProblems
+    // The window's one log (App's TelemetryLog): what happened, newest first,
+    // and what is wrong now, which the status bar counts. The connection's
+    // problems, every write, Command, Service and Batch of the panels and the
+    // values past their range are put in by the library; the window's own words
+    // come from here.
+    readonly property var problemsModel: eventLog.problems
     readonly property int errorCount: window.problemsModel.errorCount
     function logEvent(text, problem, source) {
-        eventLog.append(problem ? 2 : 0, source || "", text)
+        if (problem) eventLog.error(text, source)
+        else eventLog.add(text, source)
     }
-    // Every write, Command and Service as one line naming what it acted on
-    // (LG-1): the provider tells its target and its outcome's kind, which
-    // alone makes the line an error, a warning or neither; the Log shows a
-    // pending one only past its threshold and puts the outcome in its place.
+    // Whose log it is, on the first line of a saved one and in the name it is
+    // offered: the device that was connected last.
+    onDeviceTitleChanged: if (deviceTitle.length > 0) eventLog.lines.device = deviceTitle
     Connections {
         target: device
-        function onOperationOutcome(outcome) {
-            eventLog.record(outcome)
-            window.noteCall(outcome)
-        }
+        function onOperationOutcome(outcome) { window.noteCall(outcome) }
     }
     // What was sent to the device and is not answered: a value written from Details or the
     // Watchlist, a Command, a Service, each {what, kind: "write", "command" or "service", path,
@@ -670,19 +664,12 @@ ApplicationWindow {
                 window.problemsModel.resolve("workspace.layout")
         }
     }
-    // Watched values outside their device's range: one grouped warning,
-    // resolved once none has been out for 2 s (VL-3 V1).
-    RangeProblems {
-        id: rangeProblems
-        problems: window.problemsModel
-        provider: device
-    }
     // The project's watched values waiting for a device and its unavailable
     // documents: each one grouped warning, and what changed when it ends.
     ProjectProblems {
         id: projectProblems
         problems: window.problemsModel
-        log: eventLog
+        log: eventLog.lines
         presentation: projectPresentation
         deviceTitle: window.deviceTitle
     }
@@ -735,7 +722,7 @@ ApplicationWindow {
         if (key.startsWith("transfer:")) {
             // Invokable row lookups have no notifier; follow the model's changes.
             const revision = window.transferRevision
-            return transferRowOf(key.substring(9)) >= 0 ? qsTr("Retry") : ""
+            return transferRowOf(key.substring(9)) >= 0 && window.leftTransfers.indexOf(key) < 0 ? qsTr("Retry") : ""
         }
         return ""
     }
@@ -757,14 +744,16 @@ ApplicationWindow {
             showDock(trendDock)
         } else if (key.startsWith("transfer:")) {
             showDock(transfersDock)
-        } else if (key === rangeProblems.key || key === projectProblems.watchKey) {
-            const paths = key === rangeProblems.key ? rangeProblems.beyond : projectPresentation.notFound
+        } else if (key === "watch.range" || key === projectProblems.watchKey) {
+            const paths = key === "watch.range" ? device.watch.limits.rangeBeyond : projectPresentation.notFound
             showDock(watchDock)
             if (paths.length > 0)
                 Qt.callLater(function() { watchDock.revealPath(paths[0]) })
         } else {
-            // It has no place of its own; its line in the Log says when it began.
+            // It has no place of its own: its line in the Log, opened, says when it began.
+            const line = window.problemsModel.lineOf(key)
             showDock(logDock)
+            Qt.callLater(function() { if (logDock.isOpen) logDock.panel.reveal(line) })
         }
     }
     function fixProblem(key) {
@@ -772,9 +761,25 @@ ApplicationWindow {
             connectionController.retry()
         } else if (key.startsWith("transfer:")) {
             const row = transferRowOf(key.substring(9))
-            if (row >= 0 && fileTransfers.retry(row))
+            if (row < 0)
+                return
+            if (fileTransfers.retry(row)) {
                 showDock(transfersDock)
+                return
+            }
+            // It began on a connection that has ended, and only the row in Transfers would say so.
+            const name = fileNameOf(row)
+            leftTransfers = leftTransfers.concat([key])
+            window.problemsModel.raise(key, 2, qsTr("Transfers"), connection.ready || connection.filesOnly
+                ? qsTr("%1: not tried again, the connection is another one now. Choose the file again.").arg(name)
+                : qsTr("%1: not tried again, its connection has ended. Connect and choose the file again.").arg(name))
         }
+    }
+    // The failed transfers whose Retry was asked for in vain: it is offered no more.
+    property var leftTransfers: []
+    function fileNameOf(row) {
+        const local = fileTransfers.localFileAt(row)
+        return local.substring(local.lastIndexOf("/") + 1)
     }
     // A stable job id, independent of row removal and shared destination paths.
     property int transferRevision: 0
@@ -783,21 +788,22 @@ ApplicationWindow {
         return row >= 0 && fileTransfers.stateAt(row) === 4 ? row : -1
     }
     // Transfers' adapter: a failed transfer is an error until it is done
-    // again well, or its row is cleared.
+    // again well, is given up, or its row is cleared.
     Connections {
         target: fileTransfers
         function onFinished(row, state, result) {
             const id = fileTransfers.idAt(row)
             if (id.length === 0)
                 return
-            const local = fileTransfers.localFileAt(row)
-            window.copiesChanged(local)
+            window.copiesChanged(fileTransfers.localFileAt(row))
             const key = "transfer:" + id
             if (state === 4)
                 window.problemsModel.raise(key, 2, qsTr("Transfers"),
-                               qsTr("%1: %2").arg(local.substring(local.lastIndexOf("/") + 1)).arg(result))
+                               qsTr("%1: %2").arg(window.fileNameOf(row)).arg(result))
             else if (state === 2 || state === 6)
                 window.problemsModel.resolve(key)
+            else if (state === 3)
+                window.problemsModel.resolveWith(key, qsTr("%1: tried again and cancelled").arg(window.fileNameOf(row)))
         }
         function onDataChanged() { ++window.transferRevision }
         function onRowsInserted() { ++window.transferRevision }
@@ -807,19 +813,8 @@ ApplicationWindow {
             for (const key of keys)
                 if (fileTransfers.rowOfId(key.substring(9)) < 0)
                     window.problemsModel.resolve(key)
-        }
-    }
-    FileDialog {
-        id: saveLogDialog
-        objectName: "saveLogDialog"
-        property string capturedText: ""
-        fileMode: FileDialog.SaveFile
-        nameFilters: [qsTr("Text files (*.txt)"), qsTr("All files (*)")]
-        defaultSuffix: "txt"
-        onAccepted: {
-            const why = eventLog.saveText(fileTransfers.localFileOf(selectedFile), capturedText)
-            if (why.length > 0)
-                window.logEvent(why, true, qsTr("Log"))
+            if (window.leftTransfers.length > 0)
+                window.leftTransfers = window.leftTransfers.filter(key => fileTransfers.rowOfId(key.substring(9)) >= 0)
         }
     }
     // Ctrl+K: the Device tree comes forward with its search focused.
@@ -2313,7 +2308,7 @@ ApplicationWindow {
     function select(id, settings) { return connectionController.select(id, settings) }
     function menuTexts() { return window.menuBar.texts() }
     function newestLogEntry() {
-        return eventLog.newest()
+        return eventLog.lines.newest()
     }
     // "Show as a picture" in a row's menu: the Arrays tab in front, with that array.
     function showArray(path) {

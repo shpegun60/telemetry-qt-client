@@ -1,5 +1,40 @@
 # Release notes
 
+## 1.4.0 (not released yet)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.7.0; what changed for a host is in the UX's MIGRATION.md.
+
+The panels *Log* and *Problems* are the library's now, the first of this program's windows that a program of one's own can
+take too. They do all they did, with the mouse, the menus and the keys, and this besides:
+
+- **A Batch leaves a line in the Log.** Its writes, Commands and Services left none. It is one line for the whole run,
+  *Batch  5 of 6 done · 1 refused*; opened, it lists every item with what became of it. A Batch that only reads writes none,
+  as before.
+- **Clear can be undone**, from the line that says *15 events cleared* and from the Log's menu. One press on a small
+  picture took everything. Ctrl+Z stays the window's own Undo.
+- **What you read stays in its place.** An event that is open below the newest one no longer moves away as others come; a button
+  counts them, and Home follows the newest again. End is there at once, however long the log; it crawled before. Page Up and Page Down work.
+- **The filter looks everywhere:** through all of a list, not its first 20 lines, for the words in any order, `refused 28`, and
+  for the time, `14:02`. A filter that hides the open event keeps it, and brings it back in the middle of the list.
+- **A saved or copied line says its day**, a saved log also which device it is of, how many events are in it and what
+  they were chosen by; the dialog offers a name. In the list the day stands over the events of another day.
+- **Copy is never grey while there are events**: with none open it copies all that are shown, and Ctrl+C too. The menu opens
+  without an open event as well.
+- **An arrow marks a line that has a list under it.** Nothing said that it opens. An empty Log says what will come, or
+  *Show all events* where a filter hides them, and at the end of a full one it says that older events are gone.
+- **Ctrl+F goes to the Log's filter from every control of the Log**, and from the rest of the window while the Log is in front
+  and what has the keys finds nothing in itself. Down goes from the filter into the list.
+- **In Problems *Go to* and the fix stand on the row**, always, and the time beside them. The fix was seen only under the
+  pointer. *Go to* of a problem that has no place of its own opens its line in the Log; it showed the Log and left you to
+  look for it.
+- **A failed transfer that is tried again and then cancelled** leaves Problems. It stayed there as an error.
+- ***Retry* after another connection** says in Problems that the transfer is not tried again and what to do. Nothing one
+  could see happened.
+- **"Refused" is what the device did not do.** A Command that ran and failed is *failed on the device*, and one that may
+  have run, for the device answered with an internal error, is *not confirmed*, a warning. The Log called both refused, and who reads
+  that asks again. What waited too long for the connection says so, not that the device did not answer.
+- **Disconnect no longer says "Resolved" of a value past its range.** Nothing was put right; the problem goes with the device.
+
 ## 1.3.0 (December 2026)
 
 On SDK 1.1.0 (`9cfab44`) and UX 1.4.0; what changed for a host is in the UX's MIGRATION.md.

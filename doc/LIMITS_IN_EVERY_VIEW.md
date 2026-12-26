@@ -684,6 +684,7 @@ Measure, 280-320 px (3 figures): Name, Unit, Newest, Min, Max.
 1. With one watched row past its range: `problemsModel.has("watch.range")`, severity 1, text V1, list = [path].
 2. Back in range for 2 s: resolved.
 3. Back in range for 1 s and out again: still one problem, its since unchanged.
+4. The device gone: the problem goes with it, and no line says that it was resolved.
 
 ## 11. Log
 

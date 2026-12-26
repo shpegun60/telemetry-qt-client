@@ -4,9 +4,7 @@
 // In its own file (DS-2c); host is the window it belongs to.
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
-import Telemetry.UX
-import TelemetryControls
+import Telemetry
 import com.kdab.dockwidgets 2.0 as KDDW
 
 KDDW.DockWidget {
@@ -14,15 +12,16 @@ KDDW.DockWidget {
     required property var host
     readonly property alias panel: problemsPanel
     uniqueName: "telemetry.problems"
-    title: dock.host.problemsModel.count > 0 ? qsTr("%1 %L2").arg(dock.host.views.titleFor("problems")).arg(dock.host.problemsModel.count)
-                                         : dock.host.views.titleFor("problems")
-    ProblemsPanel {
+    title: eventLog.problems.count > 0 ? qsTr("%1 %L2").arg(dock.host.views.titleFor("problems")).arg(eventLog.problems.count)
+                                       : dock.host.views.titleFor("problems")
+    TelemetryProblemsPanel {
         id: problemsPanel
         property var kddockwidgets_min_size: Qt.size(300, 120)
         anchors.fill: parent
-        problems: dock.host.problemsModel
+        log: eventLog
+        title: ""
         fixFor: dock.host.problemFix
-        onGoToRequested: function(key) { dock.host.goToProblem(key) }
-        onFixRequested: function(key) { dock.host.fixProblem(key) }
+        onFix: key => dock.host.fixProblem(key)
+        onGoTo: key => dock.host.goToProblem(key)
     }
 }

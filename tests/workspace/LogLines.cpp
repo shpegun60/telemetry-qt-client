@@ -154,7 +154,7 @@ bool runLogLinesCheck(telemetry_client::App& app, QQuickWindow& window, const QS
         if (screenshot.isEmpty())
             return true;
         if (logView) {
-            logView->setProperty("currentIndex", current);
+            QMetaObject::invokeMethod(logView, "choose", Q_ARG(QVariant, current));
             logView->forceActiveFocus();
         }
         settle(250);
@@ -163,11 +163,11 @@ bool runLogLinesCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     };
     // The glyph and the words a row of the real Log shows.
     const auto shownRow = [&](int row) -> QQuickItem* {
+        // The row stands under the day of its events.
         auto* content = logView ? logView->property("contentItem").value<QQuickItem*>() : nullptr;
         for (auto* child : content ? content->childItems() : QList<QQuickItem*>{})
-            if (child->objectName() == QStringLiteral("logRow") && child->property("index").toInt() == row &&
-                child->isVisible())
-                return child;
+            if (auto* line = named(child, QStringLiteral("logRow")); line && line->property("index").toInt() == row)
+                return line;
         return nullptr;
     };
     const auto glyphOf = [&](int row) {

@@ -173,6 +173,8 @@ def main() -> int:
             [checks, '--bottom-panel-check']),
         run('Log lines: the start-up warning and its resolution, a Command, a refused write, a Service; severity never from words',
             [checks, '--log-lines-check', '--screenshot', output / 'log-lines.png']),
+        run('Log and Problems: all a person can do with them, one log in the window, a Batch\'s line, a transfer cancelled or tried again on another connection',
+            [checks, '--log-and-problems-check', '--screenshot', output / 'log-and-problems.png']),
         run('Files-only: missing/malformed Descriptor keeps List and Read connected',
             [checks, '--files-only-check']),
         run('Workspace: shared Actions and all named Views', [checks, '--workspace-check']),

@@ -193,6 +193,30 @@ bool runFilesOnlyCheck(telemetry_client::App& app, QQuickWindow& window, const Q
               "one explanation replaces Telemetry empty states without overlapping the old Watchlist");
         check(app.problems().has(QStringLiteral("session.limitation")) && app.eventLog().errorCount() == 0,
               "a usable files-only connection is a warning rather than a connection error");
+        bool said = false;
+        for (int line = 0; line < app.eventLog().count(); ++line) {
+            const auto at = app.eventLog().index(line);
+            const auto words = at.data(telemetry::ux::LogModel::TextRole).toString();
+            said = said || (words.startsWith(QStringLiteral("Connected to ")) && words.contains(QStringLiteral(". Telemetry is unavailable: ")) &&
+                            at.data(telemetry::ux::LogModel::SeverityRole).toInt() == telemetry::ux::Severity::Info &&
+                            at.data(telemetry::ux::LogModel::SourceRole).toString() == QStringLiteral("Connection"));
+        }
+        check(said, "and the Log's line of the connection says that telemetry is unavailable, and why");
+        auto* details = root->findChild<QObject*>(QStringLiteral("filesOnlyDetails"));
+        const auto keysIn = [&](const QString& name) {
+            for (auto* at = window.activeFocusItem(); at; at = at->parentItem())
+                if (at->objectName() == name)
+                    return true;
+            return false;
+        };
+        call(root, "showPanelByName", QStringLiteral("watch"));
+        settle();
+        if (details)
+            QMetaObject::invokeMethod(details, "clicked");
+        check(details && await([&] { return keysIn(QStringLiteral("problemsList")); }),
+              "Show details in Problems on the Watchlist's card brings Problems, with the keys in it");
+        call(root, "showPanelByName", QStringLiteral("watch"));
+        settle();
         check(await([&] { return app.deviceFiles().available() && !app.deviceFiles().loading() &&
                                 app.deviceFiles().indexOfPath(QStringLiteral("/README.txt")).isValid(); }),
               "the device file list remains usable");

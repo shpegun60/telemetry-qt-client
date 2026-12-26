@@ -559,10 +559,10 @@ bool runPerspectivesCheck(telemetry_client::App& app, QQuickWindow& window, cons
     auto* diagnoseMenu = root->findChild<QObject*>(QStringLiteral("perspective_diagnose"));
     const bool dispatched = blocked && diagnoseMenu && QMetaObject::invokeMethod(diagnoseMenu, "click");
     const bool refused = dispatched && !state.error().isEmpty();
-    auto* status = root->findChild<QObject*>(QStringLiteral("statusProblems"));
+    auto* status = root->findChild<QObject*>(QStringLiteral("problemsButtonWarnings"));
     check(refused && state.currentKey() == QStringLiteral("files") && window.geometry() == geometryBeforeFailure && floating(viewer) &&
           app.problems().has(QStringLiteral("workspace.layout")) && app.problems().warningCount() == 1 &&
-          app.problems().errorCount() == 0 && status && status->property("warnings").toInt() == 1 &&
+          app.problems().errorCount() == 0 && status && status->property("number").toInt() == 1 &&
           !opened(problems) && !opened(log) && app.eventLog().count() == beforeFailureLog + 1 &&
           exclusiveMenus(root, QStringLiteral("files")),
           "a refused save keeps placement and raises one discoverable warning without opening a panel");

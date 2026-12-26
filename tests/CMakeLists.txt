@@ -18,6 +18,7 @@ qt_add_executable(telemetry-qt-client-checks
     files/WideValues.cpp files/WideValues.hpp
     files/FilesOnly.cpp files/FilesOnly.hpp
     files/EndpointRequests.cpp files/EndpointRequests.hpp
+    workspace/LogAndProblems.cpp workspace/LogAndProblems.hpp
     workspace/LogLines.cpp workspace/LogLines.hpp
     files/FileLifecycle.cpp files/FileLifecycle.hpp
     workspace/Perspectives.cpp workspace/Perspectives.hpp

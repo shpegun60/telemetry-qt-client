@@ -1,6 +1,7 @@
 // Check drivers for the Telemetry Client program, kept out of the program itself.
 // They run the real program window (App + Main.qml) against disposable emulators. MIT.
 #include "App.hpp"
+#include <Telemetry/TelemetryLog.hpp>
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
 #include "device/CloseDuringCall.hpp"
@@ -19,6 +20,7 @@
 #include "files/FileLifecycle.hpp"
 #include "files/FilesOnly.hpp"
 #include "files/WriteQuestions.hpp"
+#include "workspace/LogAndProblems.hpp"
 #include "workspace/LogLines.hpp"
 #include "workspace/Perspectives.hpp"
 #include "workspace/RetiredPanels.hpp"
@@ -744,9 +746,16 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
         std::printf("bottom %s: %s\n", ok ? "PASS" : "FAIL", what);
         (ok ? passed : failed)++;
     };
-    auto* counts = findItem(QStringLiteral("statusProblems"));
-    expect(counts && counts->property("problems").value<QObject*>() == &problems,
-           "status bar binds the App's one Problems model");
+    auto* counts = findItem(QStringLiteral("problemsButton"));
+    const auto counted = [&](const char* which) {
+        auto* number = findItem(QString::fromLatin1(which));
+        return number ? number->property("number").toInt() : -1;
+    };
+    const auto problemsOf = [](QObject* item) -> QObject* {
+        auto* of = item ? item->property("log").value<telemetry::ux::TelemetryLog*>() : nullptr;
+        return of ? of->problems() : nullptr;
+    };
+    expect(problemsOf(counts) == &problems, "status bar binds the App's one Problems model");
     auto* problemDock = dock(root, QStringLiteral("telemetry.problems"));
     expect(problemDock && !problemDock->property("isOpen").toBool(), "Problems stays closed at start");
     expect(call(root, "showPanelByName", QStringLiteral("problems")).toBool() &&
@@ -758,7 +767,7 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     problems.raise(QStringLiteral("test.error"), Severity::Error, QStringLiteral("Test"),
                    QStringLiteral("One error"));
     wait(100);
-    expect(counts && counts->property("errors").toInt() == 1 && counts->property("warnings").toInt() == 1 &&
+    expect(counted("problemsButtonErrors") == 1 && counted("problemsButtonWarnings") == 1 &&
            problemDock && !problemDock->property("isOpen").toBool(),
            "counts update without raising a dock");
     QMetaObject::invokeMethod(counts, "clicked");
@@ -766,8 +775,8 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     auto* problemPanel = findItem(QStringLiteral("problemsPanel"));
     auto* problemList = findItem(QStringLiteral("problemsList"));
     expect(problemDock && problemDock->property("isOpen").toBool() && problemPanel &&
-           problemPanel->property("problems").value<QObject*>() == &problems && problemList &&
-           problemList->hasFocus(), "status action raises Problems and chooses its keyboard focus target");
+           problemsOf(problemPanel) == &problems && problemList &&
+           problemList->hasActiveFocus(), "status action raises Problems and chooses its keyboard focus target");
     if (problemList) {
         problemList->setProperty("currentIndex", 0);
         QKeyEvent down(QEvent::KeyPress, Qt::Key_Down, Qt::NoModifier);
@@ -794,7 +803,7 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     if (problemMenu) QMetaObject::invokeMethod(problemMenu, "close");
     problems.resolve(QStringLiteral("test.warning"));
     wait(100);
-    expect(counts && counts->property("errors").toInt() == 0 && counts->property("warnings").toInt() == 0 &&
+    expect(counted("problemsButtonErrors") == 0 && counted("problemsButtonWarnings") == 0 &&
            (findItem(QStringLiteral("problemsEmpty")) && findItem(QStringLiteral("problemsEmpty"))->isVisible()), "resolved problems disappear and counts return to zero");
 
     call(root, "showPanelByName", QStringLiteral("log"));
@@ -806,8 +815,10 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("First retained event"));
     log.append(Severity::Warning, QStringLiteral("Test"), QStringLiteral("Second event"));
     wait(100);
+    // As a click or the keys open a row.
+    const auto open = [&](int row) { QMetaObject::invokeMethod(list, "choose", Q_ARG(QVariant, row)); };
     if (list)
-        list->setProperty("currentIndex", 1);
+        open(1);
     log.append(Severity::Info, QStringLiteral("Test"), QStringLiteral("New event"));
     wait(100);
     expect(list && list->property("currentIndex").toInt() == 2,
@@ -830,13 +841,13 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     if (logMenu) QMetaObject::invokeMethod(logMenu, "close");
     // NT-1: an event's path alone, as every window copies one (Alt+Shift+C).
     log.clear();
-    log.record(QVariantMap{{QStringLiteral("result"), QStringLiteral("ok")}, {QStringLiteral("source"), QStringLiteral("Test")},
+    log.record(QVariantMap{{QStringLiteral("result"), int(telemetry::ux::Outcome::Done)}, {QStringLiteral("source"), QStringLiteral("Test")},
                            {QStringLiteral("kind"), QStringLiteral("value")}, {QStringLiteral("path"), QStringLiteral("device/Config.Gain")},
                            {QStringLiteral("values"), QStringLiteral("= 2")}, {QStringLiteral("text"), QStringLiteral("written")}});
     wait(30);
     QGuiApplication::clipboard()->clear();
     if (list) {
-        list->setProperty("currentIndex", 0);
+        open(0);
         list->forceActiveFocus();
         QKeyEvent copyPath(QEvent::KeyPress, Qt::Key_C, Qt::AltModifier | Qt::ShiftModifier);
         QGuiApplication::sendEvent(&window, &copyPath);
@@ -889,8 +900,8 @@ bool bottomPanelCheck(telemetry_client::App& app, QQuickWindow& window, const QS
     if (logPanel)
         QMetaObject::invokeMethod(logPanel, "save");
     wait(100);
-    auto* saveDialog = root->findChild<QObject*>(QStringLiteral("saveLogDialog"));
-    const auto captured = saveDialog ? saveDialog->property("capturedText").toString() : QString{};
+    auto* saveDialog = root->findChild<QObject*>(QStringLiteral("logSaveDialog"));
+    const auto captured = saveDialog ? saveDialog->property("captured").toString() : QString{};
     log.append(Severity::Error, QStringLiteral("Test"), QStringLiteral("A newer retained event"));
     const auto target = folder + QStringLiteral("/saved-log.txt");
     if (saveDialog) {
@@ -1056,6 +1067,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("bottom-panel-check"), QStringLiteral("Check Problems, Log filtering, captured export and one connection-failure report")});
     arguments.addOption({QStringLiteral("file-lifecycle-check"), QStringLiteral("The lifecycle of a device's files: the Files explorer's buttons, protocol files, overwriting a saved copy, the state line and the trees' marks, a changed firmware")});
     arguments.addOption({QStringLiteral("log-lines-check"), QStringLiteral("Check that each Log line names what it acted on: the start-up warning and its resolution on the emulated device, a Command, a refused write, a Service")});
+    arguments.addOption({QStringLiteral("log-and-problems-check"), QStringLiteral("Everything a person can do with the Log and with Problems, point by point: mouse, menus, keys, a saved log, one log in the window; what operations and a Batch write; a failed transfer cancelled, or tried again on another connection")});
     arguments.addOption({QStringLiteral("files-only-check"), QStringLiteral("Keep missing or malformed Descriptor peers connected for Resource List and Read")});
     arguments.addOption({QStringLiteral("workspace-check"), QStringLiteral("Check shared Actions and every named View route and checkmark")});
     arguments.addOption({QStringLiteral("endpoint-requests-check"), QStringLiteral("a decoded file's row leads to the device's endpoint")});
@@ -1124,6 +1136,7 @@ int main(int argc, char** argv)
                       int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(logLinesCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
                       int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
+                      int(arguments.isSet(QStringLiteral("log-and-problems-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-selection-ui-check"))) +
@@ -1259,6 +1272,8 @@ int main(int argc, char** argv)
             return runWindowWordsCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("file-lifecycle-check")))
             return runFileLifecycleCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("log-and-problems-check")))
+            return runLogAndProblemsCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (logLinesCheck)
             return runLogLinesCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (filesOnlyCheck)
@@ -3332,11 +3347,12 @@ int main(int argc, char** argv)
                 expect(grew && shrank && back, "View > Zoom scales the controls and comes back to 100 %");
             }
             // Every action is reachable from the keyboard and named for a screen reader.
-            auto* problemsLink = findItem(QStringLiteral("statusProblems"));
+            auto* problemsLink = findItem(QStringLiteral("problemsButton"));
             auto* selectorItem = findItem(QStringLiteral("connectionSelector"));
-            expect(problemsLink && problemsLink->property("errors").toInt() == 0 &&
-                   problemsLink->property("warnings").toInt() == 0 &&
-                   problemsLink->property("words").toString() == QStringLiteral("No problems"),
+            auto* problemErrors = findItem(QStringLiteral("problemsButtonErrors"));
+            auto* problemWarnings = findItem(QStringLiteral("problemsButtonWarnings"));
+            expect(problemsLink && problemErrors && problemErrors->property("number").toInt() == 0 &&
+                   problemWarnings && problemWarnings->property("number").toInt() == 0,
                    "Problems counts read zero until a current problem appears");
             expect(problemsLink && problemsLink->property("focusPolicy").toInt() == Qt::StrongFocus &&
                    selectorItem && !selectorItem->property("text").toString().isEmpty(),

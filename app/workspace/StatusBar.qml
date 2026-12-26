@@ -6,7 +6,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import Telemetry.UX
+import Telemetry
 import TelemetryControls
 
 Rectangle {
@@ -14,8 +14,8 @@ Rectangle {
     required property QtObject controller
     required property QtObject session
     required property QtObject provider
-    // telemetry::ux::ProblemsModel and DeviceFileTransfers.
-    required property var problems
+    // The window's log, whose problems are counted, and DeviceFileTransfers.
+    required property TelemetryLog log
     property var transfers: null
     // The program's Zoom: its percentage shows here while it is not 100 %.
     property QtObject zoom: null
@@ -133,8 +133,12 @@ Rectangle {
                 description: transferProgress.text
             }
         }
-        StatusProblems {
-            problems: bar.problems
+        // The count of Problems, always there so the target never moves; a click
+        // shows Problems wherever it is docked.
+        TelemetryProblemsButton {
+            log: bar.log
+            quiet: true
+            opensList: false
             onClicked: bar.problemsRequested()
         }
         LinkButton {
