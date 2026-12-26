@@ -25,6 +25,8 @@ KDDW.DockWidget {
             visible: !connection.filesOnly
             // Its curves, "+ Value", and what a drag from the Device tree puts on it.
             provider: device
+            newPlotAvailable: dock.host.freePlot !== null
+            onNewPlot: lines => dock.host.newPlot(lines)
         }
         Label {
             objectName: "filesOnlyPlotHint"

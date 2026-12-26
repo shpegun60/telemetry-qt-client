@@ -34,10 +34,11 @@ ApplicationWindow {
                 return dock
         return null
     }
-    // The Plot the Watchlist's Ctrl+P and row menu put values on: the one
-    // last in focus, the Plot until another was.
+    // The Plot that Ctrl+P and the row menus of the Watchlist and the Device tree
+    // put values on: the one last in focus, the Plot until another was.
     property var lastPlotTraces: device.plot.traces
-    function newPlot() {
+    // With lines, the paths that a Plot's "+ Value" had no room for, those are on it.
+    function newPlot(lines) {
         const dock = freePlot
         if (!dock)
             return false
@@ -47,6 +48,9 @@ ApplicationWindow {
         plotDock.addDockWidgetAsTab(dock)
         dock.setAsCurrentTab()
         lastPlotTraces = dock.plotTraces
+        const feed = lines && lines.length > 0 && dock.plotTraces ? device.plot.forPlot(dock.plotTraces) : null
+        if (feed)
+            feed.addPaths(lines)
         return true
     }
     readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText

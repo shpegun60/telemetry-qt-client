@@ -10,6 +10,8 @@
 #include "App.hpp"
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <Telemetry/UX/PlotFeed.hpp>
+#include <Telemetry/UX/TreeDrops.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -195,10 +197,10 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     dragged(QStringLiteral("endpointRow"), read, QStringLiteral("Device tree, a watched value"));
     dragged(QStringLiteral("endpointRow"), unread, QStringLiteral("Device tree, one that is not watched"));
 
-    // Plot 2 has its own curves. From the Watchlist it takes them; a drag from the tree it
-    // refuses, a group larger than its curves too, and changes nothing.
+    // Plot 2 has its own curves, from the Watchlist and from the tree. A group larger than what
+    // it has free it refuses in words, and changes nothing.
     QVariant opened;
-    QMetaObject::invokeMethod(root, "newPlot", Q_RETURN_ARG(QVariant, opened));
+    QMetaObject::invokeMethod(root, "newPlot", Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, QVariant()));
     settle(400);
     auto* second = named(content, QStringLiteral("livePlot2"));
     if (check(second != nullptr, QStringLiteral("Plot 2 is on show"))) {
@@ -214,20 +216,34 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         const auto before = traces->plotted();
         check(drop(QStringLiteral("watchlistRow"), read) && its && its->plotted() == QStringList{read} && traces->plotted() == before,
               QStringLiteral("Plot 2: %1 dragged from the Watchlist is drawn there and not on the first Plot").arg(read));
-        for (const auto& path : {unread, QStringLiteral("signals")}) {
-            const auto watched = device.watchCount();
-            const bool carried = drop(QStringLiteral("endpointRow"), path);
-            check(carried && its && its->plotted() == QStringList{read} && device.watchCount() == watched &&
-                      !second->property("notice").toString().isEmpty(),
-                  QStringLiteral("Plot 2: %1 dragged from the Device tree is refused in words, the Watchlist as it was: \"%2\"")
-                      .arg(path, second->property("notice").toString()));
-        }
+        check(second->property("adds").toBool(), QStringLiteral("Plot 2: + Value is offered"));
+        const auto watched = device.watchCount();
+        const QStringList both{read, unread};
+        check(drop(QStringLiteral("endpointRow"), unread) && its && its->plotted() == both && traces->plotted() == before && device.watchCount() == watched,
+              QStringLiteral("Plot 2: %1 dragged from the Device tree is drawn there, the Watchlist as it was").arg(unread));
+        const auto had = its ? its->count(unread) : 0;
+        check(its && await([&] { return its->count(unread) > had + 2; }), QStringLiteral("Plot 2: its readings come"));
+        check(drop(QStringLiteral("endpointRow"), QStringLiteral("signals")) && its && its->plotted() == both && device.watchCount() == watched &&
+                  !second->property("notice").toString().isEmpty(),
+              QStringLiteral("Plot 2: the group signals is refused in words, nothing changed: \"%1\"").arg(second->property("notice").toString()));
+        // The tree's menu and keys plot on the Plot last in focus, as the Watchlist's do.
+        auto* tree = root->findChild<QObject*>(QStringLiteral("endpointTreePane"));
+        auto* drops = tree ? tree->property("drops").value<telemetry::ux::TreeDrops*>() : nullptr;
+        check(drops && device.drops() && drops == device.drops()->forPlot(its), QStringLiteral("the Device tree's menu plots on Plot 2, the one last in focus"));
+        // What Plot 2 has no room for goes to a new one.
+        check(second->property("newPlotAvailable").toBool(), QStringLiteral("Plot 2 can offer another Plot"));
+        QMetaObject::invokeMethod(second, "newPlot", Q_ARG(QVariant, QVariant(QStringList{unread})));
+        settle(400);
+        auto* third = named(content, QStringLiteral("livePlot3"));
+        auto* thirds = third ? third->property("traces").value<telemetry::ux::WatchTraces*>() : nullptr;
+        check(thirds && thirds->plotted() == QStringList{unread} && its && its->plotted() == both,
+              QStringLiteral("Plot 3 opens with %1").arg(unread));
         // Its curves are its own for as long as the window lives: a read in Details, and the
         // device that goes and comes back, change nothing of them.
         const auto keeps = [&](const QString& after) {
             settle(200);
             auto* now = second->property("traces").value<telemetry::ux::WatchTraces*>();
-            check(now && now == its && now->plotted() == QStringList{read},
+            check(now && now == its && now->plotted() == both,
                   QStringLiteral("Plot 2 keeps its curve after %1: \"%2\"").arg(after, now ? now->plotted().join(QStringLiteral(", ")) : QString()));
         };
         const std::function<QModelIndex(const QModelIndex&, const QString&)> find = [&](const QModelIndex& parent, const QString& path) {

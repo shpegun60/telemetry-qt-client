@@ -16,14 +16,7 @@ KDDW.DockWidget {
     // The window it belongs to.
     required property var host
     readonly property string name: qsTr("Plot %1").arg(number)
-    // Made once: the provider says "changed" at every read and connection, and newPlot() in the
-    // binding alone put new, empty curves in the place of these each time.
-    readonly property var made: ({})
-    readonly property var plotTraces: {
-        if (!made.traces && device.plot.traces)
-            made.traces = device.plot.traces.newPlot(extra)
-        return made.traces || null
-    }
+    readonly property var plotTraces: device.plot.traces ? device.plot.traces.newPlot(extra) : null
     uniqueName: "telemetry.plot." + number
     title: name
     // Its steps go where the Plot's go, each step undoing its own Plot.
@@ -45,10 +38,11 @@ KDDW.DockWidget {
             anchors.fill: parent
             reducedMotion: extra.host.reducedMotion
             visible: !connection.filesOnly
-            // Its curves alone: the provider's own drop draws on the first Plot, and with
-            // the Watchlist alone a group too large for this Plot would join the Watchlist
-            // and not be drawn. So a drag from the Device tree is refused here, in words.
+            // Its own curves; "+ Value" and what a drag from the Device tree puts on it go there.
+            provider: device
             traces: extra.plotTraces
+            newPlotAvailable: extra.host.freePlot !== null
+            onNewPlot: lines => extra.host.newPlot(lines)
         }
         Label {
             objectName: "filesOnlyPlotHint" + extra.number

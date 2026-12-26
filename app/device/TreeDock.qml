@@ -22,6 +22,8 @@ KDDW.DockWidget {
             reducedMotion: dock.host.reducedMotion
             visible: !connection.filesOnly
             provider: device
+            // Its menu and keys plot where the Watchlist's do: on the Plot last in focus.
+            drops: device.drops && dock.host.lastPlotTraces ? device.drops.forPlot(dock.host.lastPlotTraces) : device.drops
             framed: false
             openOnLoad: false
             selectionHandler: function(index) { return endpointSelection.request(index) }
