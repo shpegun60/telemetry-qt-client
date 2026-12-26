@@ -623,11 +623,12 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
 #endif
     app.eventLog().clear();
     const auto aside = models() + QStringLiteral(" aside");
-    REQUIRE(QFile::rename(models(), aside) && put(models(), "in the way") && reconnects(), "nothing can be kept there at all");
+    // A scanner may hold a folder just written for a moment. await() asks once more after a yes.
+    bool away = false;
+    REQUIRE(await([&] { return away || (away = QFile::rename(models(), aside)); }) && put(models(), "in the way") && reconnects(), "nothing can be kept there at all");
     settle();
     check(saidInLog(notKept) == 1, "that is said too, once for a connection");
     const auto told = saidInLog(notKept);
-    // A scanner may hold a folder just written for a moment. await() asks once more after a yes.
     bool moved = false;
     REQUIRE(QFile::remove(models()) && await([&] { return moved || (moved = QFile::rename(aside, models())); }), "the folder is back in its place");
     const bool back = reconnects();
