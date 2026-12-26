@@ -154,7 +154,7 @@ QString folderWith(const QStringList& folders, const QStringList& programs)
     return {};
 }
 
-QString compilerFor(const QString& kit, const QString& tools, const QStringList& path)
+QString compilerFor(const QString& kit, [[maybe_unused]] const QString& tools, const QStringList& path)
 {
     const auto word = compilerWord(kit);
     if (word == text("MSVC"))

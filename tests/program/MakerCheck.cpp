@@ -314,7 +314,11 @@ void makerChecks()
         many.clear();
         for (int at = 0; at < 8000; ++at)
             many.append(QStringLiteral("a group with a longer name/Value %1").arg(at));
+        QElapsedTimer clock;
+        clock.start();
         maker.setWatched(many, {});
+        const auto took = clock.elapsed();
+        CHECK_SAID(took < 300, QString::number(took));
         CHECK(bench.rest());
 #ifdef Q_OS_WIN
         qsizetype letters = 0;
@@ -357,6 +361,15 @@ void makerChecks()
         bench.needs.lookAgain();
         CHECK(await([&] { return bench.maker.canCreate(); }));
         CHECK(bench.maker.name() == "Kept");
+        // Without the libraries the table is there, and no program can be made.
+        QDir(bench.computer.at("Telemetry")).rename(bench.computer.at("Telemetry"), bench.computer.at("Aside"));
+        bench.needs.lookAgain();
+        CHECK(await([&] { return bench.needs.missingCount() == 1 && !bench.needs.looking() && !bench.maker.planning(); }));
+        CHECK(!bench.maker.canCreate() && !bench.maker.create() && !bench.script->last().contains("--libraries"));
+        CHECK(bench.maker.fields()->rows().first().becomes == "number" && bench.maker.name() == "Kept");
+        QDir(bench.computer.at("Aside")).rename(bench.computer.at("Aside"), bench.computer.at("Telemetry"));
+        bench.needs.lookAgain();
+        CHECK(await([&] { return bench.maker.canCreate(); }));
     }
     {
         // --- A script held up by a share: the window's thread goes on, and it is said after a while.

@@ -30,7 +30,7 @@ constexpr qsizetype lineMost = 1000000;
 
 QString text(const char* word) { return QString::fromLatin1(word); }
 
-bool latin(const QString& path)
+[[maybe_unused]] bool latin(const QString& path)
 {
     return std::ranges::all_of(path, [](QChar letter) { return letter.unicode() < 0x80; });
 }

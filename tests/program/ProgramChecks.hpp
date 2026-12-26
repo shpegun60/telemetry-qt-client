@@ -57,5 +57,6 @@ void needsChecks();
 void makerChecks();
 void programsChecks();
 void scriptChecks();
+void followChecks();
 } // namespace program_checks
 #endif
