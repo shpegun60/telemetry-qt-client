@@ -5,11 +5,11 @@
 #include "Device.hpp"
 #include "SerialBench.hpp"
 #include "App.hpp"
-#include "connection/serial/PortLink.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
@@ -250,7 +250,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
               .says(QStringLiteral("the project keeps the port"));
         check(app.warnings() == 0).says(QStringLiteral("no QML warning: %1").arg(app.errors().join(QLatin1Char('\n'))));
     }
-    check(serial::PortLink::waitUntilClosed(3000) && bench.openCount() == 0).says(QStringLiteral("the port is let go with the window"));
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000) && bench.openCount() == 0).says(QStringLiteral("the port is let go with the window"));
     // A restart of the program is another process.
     QProcess again;
     again.setProcessChannelMode(QProcess::ForwardedChannels);
@@ -285,7 +285,7 @@ void checkReopened(Tally& check, const QString& home)
         check(window.app->warnings() == 0)
               .says(QStringLiteral("no QML warning: %1").arg(window.app->errors().join(QLatin1Char('\n'))));
     }
-    check(serial::PortLink::waitUntilClosed(3000) && bench.openCount() == 0)
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000) && bench.openCount() == 0)
           .says(QStringLiteral("a window closed while connected lets the port go"));
 }
 } // namespace telemetry_client::checks

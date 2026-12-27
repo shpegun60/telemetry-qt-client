@@ -1,8 +1,8 @@
 // The lists of a line that knows no connections: the first of a connection, and
 // those asked for again, among frames that are no list. MIT.
 #include "Checks.hpp"
-#include "connection/serial/LineFramer.hpp"
 
+#include <integration/serial/LineFramer.hpp>
 #include <resource/protocol/Packets.hpp>
 #include <wire/EncodedWire.hpp>
 #include <wire/SubscribeWire.hpp>
@@ -88,7 +88,7 @@ void checkFramer(Tally& check)
 {
     // The device's end; the client's framer reads it and is read by it.
     telemetry::integration::serial::CobsFramer device;
-    serial::LineFramer line;
+    telemetry::integration::serial::LineFramer line;
     line.reset();
 
     Bytes push(encoded::headerBytes + 2);

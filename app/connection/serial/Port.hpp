@@ -1,53 +1,23 @@
-// A serial port as the link needs it, the ports of this computer, and the seam
-// between them: PortSystem, so a check can offer ports of its own. MIT.
+// The ports of this computer, and the seam to a check that has ports of its own:
+// PortSystem. The port itself is the SDK's. MIT.
 #ifndef TELEMETRY_CLIENT_SERIAL_PORT_HPP
 #define TELEMETRY_CLIENT_SERIAL_PORT_HPP
 #pragma once
 
-#include <QtCore/QIODevice>
+// The SDK keeps this header to itself; the client builds the SDK from its
+// sources and takes it.
+#include <integration/qt/SerialPort.hpp>
+
 #include <QtCore/QList>
-#include <QtCore/QObject>
 #include <QtCore/QString>
 
 #include <functional>
 #include <memory>
 
 namespace telemetry_client::serial {
-// Why a port did not open, or stopped. PortWords.cpp says each in words.
-enum class PortFault {
-    None,
-    Absent,       // no such port on this computer
-    Taken,        // another program has it
-    NotPermitted, // this user may not open it (Linux); detail: the group that may
-    BadRate,      // the port refuses this baud rate
-    Slow,         // it did not open in time
-    Failed,       // it did not open; detail: the system's reason
-    Gone,         // it was open, and its device went away
-    Stopped       // it was open, and failed; detail: the system's reason
-};
-
-struct PortProblem {
-    PortFault fault = PortFault::None;
-    QString detail;
-};
-
-// One port, 8 data bits, no parity, 1 stop bit, no flow control. It lives on
-// the link's own thread, where open() may take seconds.
-class Port : public QObject {
-    Q_OBJECT
-public:
-    ~Port() override;
-    virtual PortProblem open(const QString& name, qint32 baud) = 0;
-    virtual void close() = 0;
-    // What is read and written while it is open.
-    virtual QIODevice& device() = 0;
-    // Which port and adapter this is, for a reconnect to know it again.
-    virtual QString identity() const = 0;
-
-Q_SIGNALS:
-    // It was open and is not usable any more.
-    void failed(telemetry_client::serial::PortProblem problem);
-};
+using Port = telemetry::integration::qt::SerialPort;
+using PortFault = telemetry::integration::qt::SerialFault;
+using PortProblem = telemetry::integration::qt::SerialProblem;
 
 struct PortEntry {
     QString name;        // "COM6", "/dev/ttyACM0"
@@ -61,7 +31,7 @@ struct PortSystem {
     // when a driver holds the first: a slow driver delays the list, never the
     // window or the program's end.
     std::function<QList<PortEntry>()> list;
-    // A closed port. Called on the link's thread.
+    // A closed port. Called on the port's own thread.
     std::function<std::unique_ptr<Port>()> make;
 
     static PortSystem computer();

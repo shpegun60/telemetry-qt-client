@@ -2,10 +2,10 @@
 // it by its path as it would an ST-LINK's. Linux only. MIT.
 #include "Checks.hpp"
 #include "SerialPeer.hpp"
-#include "connection/serial/PortLink.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QTimer>
@@ -137,6 +137,6 @@ void checkPseudoTerminal(Tally& check)
               session.lastError().startsWith(QStringLiteral("%1 is gone").arg(path)))
           .says(QStringLiteral("a pulled cable: \"%1\"").arg(session.lastError()));
     session.disconnect();
-    check(serial::PortLink::waitUntilClosed(3000)).says(QStringLiteral("the port is let go"));
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000)).says(QStringLiteral("the port is let go"));
 }
 } // namespace telemetry_client::checks

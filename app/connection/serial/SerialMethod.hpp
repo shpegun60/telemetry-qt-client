@@ -1,5 +1,5 @@
-// A device on a serial port: the port and its baud rate, the SDK's serial
-// profile on the line. MIT.
+// A device on a serial port: the port and its baud rate, for the SDK's
+// SerialTransport. MIT.
 #ifndef TELEMETRY_CLIENT_SERIAL_METHOD_HPP
 #define TELEMETRY_CLIENT_SERIAL_METHOD_HPP
 #pragma once
@@ -27,7 +27,6 @@ public:
     static constexpr int firstPatienceMs = 5000;
     explicit SerialMethod(Session& session, serial::PortSystem system = serial::PortSystem::computer(),
                           QObject* parent = nullptr);
-    ~SerialMethod() override;
 
     QString id() const override { return QStringLiteral("serial"); }
     QString title() const override { return tr("Serial"); }

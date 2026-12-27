@@ -161,7 +161,8 @@ endif()
 if(TELEMETRY_CLIENT_SERIAL)
     target_link_libraries(telemetry_qt_client_lib PUBLIC Telemetry::qt_serial_transport)
     target_compile_definitions(telemetry_qt_client_lib PUBLIC TELEMETRY_CLIENT_SERIAL=1)
-    # The SDK's serial framer, a header it keeps to itself, and COBS under it.
+    # The SDK's serial port and its words, headers it keeps to itself, and the
+    # framer with COBS under it.
     target_include_directories(telemetry_qt_client_lib PRIVATE
         "${telemetrysdk_SOURCE_DIR}/lib" "${telemetrysdk_SOURCE_DIR}/lib/delegate" "${COBS_ROOT}/src")
 endif()

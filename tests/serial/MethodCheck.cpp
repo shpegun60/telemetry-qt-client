@@ -1,10 +1,10 @@
 // The Serial method's settings, labels, refusals and words. No port, no window. MIT.
 #include "Checks.hpp"
 #include "App.hpp"
-#include "connection/serial/PortWords.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
+#include <integration/qt/SerialWords.hpp>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <limits>
@@ -21,7 +21,7 @@ void checkMethod(Tally& check)
 {
     using serial::PortFault;
     using serial::PortNames;
-    using serial::PortWords;
+    using PortWords = telemetry::integration::qt::SerialWords;
     ConnectionMethod::Session session;
     SerialMethod method(session);
     const auto first = ownNamed("com6", "ttyACM0"), name = ownNamed("COM6", "/dev/ttyACM0");

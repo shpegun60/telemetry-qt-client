@@ -107,8 +107,6 @@ private:
 };
 } // namespace
 
-Port::~Port() = default;
-
 PortSystem PortSystem::computer()
 {
     return {[] {
@@ -127,7 +125,7 @@ PortSystem PortSystem::computer()
                 }
                 return ports;
             },
-            []() -> std::unique_ptr<Port> { return std::make_unique<SystemPort>(); }};
+            &telemetry::integration::qt::computerSerialPort};
 }
 
 QString portName(const QString& typed, PortNames names)

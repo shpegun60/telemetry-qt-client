@@ -3,11 +3,10 @@
 // line that breaks and comes back. No window. MIT.
 #include "Checks.hpp"
 #include "SerialBench.hpp"
-#include "connection/serial/PortLink.hpp"
-#include "connection/serial/PortTransport.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <resource/protocol/Packets.hpp>
 #include <telemetry/type/WireTypes.hpp>
 #include <QtCore/QCoreApplication>
@@ -144,7 +143,7 @@ void checkLink(Tally& check)
     // The largest descriptor there can be, at ten bits a byte, has time to come.
     for (const int baud : {1200, 9600, 115200, 4000000}) {
         const auto lineMs = qint64(telemetry::Limits::maxDescriptorBytes) * 10000 / baud;
-        const auto allowed = serial::PortTransport::discoveryMs(baud);
+        const auto allowed = telemetry::integration::qt::SerialSeam::discoveryMs(baud);
         check(allowed > lineMs).says(QStringLiteral("at %1 baud the largest descriptor takes %2 s and has %3 s")
                                          .arg(baud).arg(lineMs / 1000).arg(allowed / 1000));
     }
@@ -185,7 +184,7 @@ void checkLink(Tally& check)
     says(attempt(settings(name)), QStringLiteral("%1 is not opening").arg(name));
     check(attempt(settings(other)).ended && session.ready()).says(QStringLiteral("another port opens while that one hangs"));
     leave();
-    check(serial::PortLink::waitUntilClosed(12000)).says(QStringLiteral("every port is let go in the end"));
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(12000)).says(QStringLiteral("every port is let go in the end"));
     check(bench.openCount() == 0).says(QStringLiteral("no port is left open"));
 
     // Connected, and then a frame that is no message.

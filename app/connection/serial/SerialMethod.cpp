@@ -1,10 +1,10 @@
 // A device on a serial port. MIT.
 #include "SerialMethod.hpp"
-#include "PortTransport.hpp"
-#include "PortWords.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <integration/qt/SerialTransport.hpp>
+#include <integration/qt/SerialWords.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -12,7 +12,7 @@
 namespace telemetry_client {
 namespace {
 using Transport = telemetry::integration::qt::SerialTransport;
-using serial::PortWords;
+using telemetry::integration::qt::SerialWords;
 
 // Empty when it is missing, and when it is no text: a stored number or list is
 // not a port's name.
@@ -51,13 +51,6 @@ SerialMethod::SerialMethod(Session& session, serial::PortSystem system, QObject*
     : ConnectionMethod(session, parent), system_(std::move(system))
 {}
 
-SerialMethod::~SerialMethod()
-{
-    // The connection has ended; its port is let go on a thread of its own. A
-    // driver that hangs does not hold the program.
-    (void)serial::PortLink::waitUntilClosed(500);
-}
-
 QVariantMap SerialMethod::defaults() const
 {
     // No port: nobody has given one, which an empty text would not say.
@@ -70,7 +63,7 @@ QString SerialMethod::problem(const QVariantMap& settings) const
         return tr("Choose a port");
     if (baudOf(settings) == 0)
         return tr("Enter a baud rate from %1 to %2")
-            .arg(PortWords::rate(qint32(Transport::minBaudRate())), PortWords::rate(qint32(Transport::maxBaudRate())));
+            .arg(SerialWords::rate(qint32(Transport::minBaudRate())), SerialWords::rate(qint32(Transport::maxBaudRate())));
     return {};
 }
 
@@ -78,7 +71,7 @@ QString SerialMethod::label(const QVariantMap& settings) const
 {
     const auto port = portOf(settings);
     const auto baud = baudOf(settings);
-    return port.isEmpty() || baud == 0 ? port : tr("%1 at %2 baud").arg(port, PortWords::rate(baud));
+    return port.isEmpty() || baud == 0 ? port : tr("%1 at %2 baud").arg(port, SerialWords::rate(baud));
 }
 
 QString SerialMethod::folderName(const QVariantMap& settings) const
@@ -96,8 +89,11 @@ QString SerialMethod::open(const QVariantMap& settings)
 {
     if (const auto missing = problem(settings); !missing.isEmpty())
         return missing;
-    if (session().connectTransport(
-            std::make_unique<serial::PortTransport>(system_, portOf(settings), baudOf(settings))))
+    auto transport = std::make_unique<Transport>();
+    // The computer's ports as the SDK opens them, or a check's.
+    telemetry::integration::qt::SerialSeam::link(*transport).setPorts(system_.make);
+    transport->setTarget(portOf(settings), baudOf(settings));
+    if (session().connectTransport(std::move(transport)))
         return {};
     const auto reason = session().lastError();
     return reason.isEmpty() ? tr("The connection could not start") : reason;

@@ -5,7 +5,6 @@
 #include "Device.hpp"
 #include "SerialBench.hpp"
 #include "App.hpp"
-#include "connection/serial/PortLink.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
