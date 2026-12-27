@@ -202,6 +202,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     };
     const auto settings = three.at(0), events = three.at(1), readme = three.at(2);
     const auto change = [&](const QStringList& paths) {
+        settle(); // a table that goes in the moment it is laid out leaves warnings of Qt's behind
         evaluate(root, QStringLiteral("closeAllViewerTabs()"));
         bool all = idle() && await([&] { return open.count() == 0; });
         for (const auto& path : paths)
@@ -388,6 +389,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(change({settings}) && twin.start(twins) && join(twin), QStringLiteral("another device is connected"));
     evaluate(root, QStringLiteral("openDeviceFile(deviceFiles.fileAt(deviceFiles.indexOfPath('%1')))").arg(settings));
     CHECK(await([&] { return shows(settings); }) && idle(), QStringLiteral("its settings.csv is read"));
+    settle();
     const auto itsCopy = copyOf(settings);
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
     const auto itsBytes = changed(read(itsCopy));
