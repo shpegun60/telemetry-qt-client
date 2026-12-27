@@ -17,7 +17,7 @@ endif()
 if(TELEMETRY_CLIENT_SERIAL)
     list(APPEND client_methods_sources
         connection/serial/SerialMethod.cpp connection/serial/SerialMethod.hpp)
-    list(APPEND client_methods_qml connection/serial/ChoiceField.qml connection/serial/SerialSettings.qml)
+    list(APPEND client_methods_qml connection/serial/SerialSettings.qml)
 endif()
 
 set(client_app_sources

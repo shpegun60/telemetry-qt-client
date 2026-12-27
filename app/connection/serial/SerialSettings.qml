@@ -80,6 +80,8 @@ GridLayout {
         listName: qsTr("Ports on this computer")
         listWidth: Math.max(width, Type.bodyPixels * 25) // room for a description
         noChoices: qsTr("No serial port on this computer")
+        // "com6" is COM6 to the list, "ttyACM0" /dev/ttyACM0.
+        same: (one, other) => one === (form.method ? form.method.portName(other) : other)
         choices: form.ports.map(entry => ({ value: entry.name, detail: entry.description }))
         onListOpening: if (form.method) form.method.findPorts()
         onTextEdited: form.portEdited()

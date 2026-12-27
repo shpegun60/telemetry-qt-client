@@ -1,5 +1,17 @@
 # Release notes
 
+## Since 1.6.1, not released yet
+
+- **After a pulled cable you can connect to any device.** A connection that broke in the middle of a request, as a pulled cable mostly breaks it, held the program to
+  that device: the others waited, grey, and "restarting the program gives the request up". *Reconnect* is still offered first; Recent and the methods are below it.
+- **What was sent and not answered stands in Problems**: "Pump 3 (COM6), 14:32: control/Speed = 1500, the reply was lost; it may have been written". It was a line in the Log alone.
+  Once that device, known by its ID, is back, the value is read again, the line leaves, and the Log says what the value is. A Command, a Service and the items of a Batch no
+  reading can tell of: they stand until you press *Put away*, and before the same goes to that device again you are asked. Nothing is sent again by itself. The lines
+  end with the program.
+- **Recent says whose a connection was**, by the device's own name.
+- **The Plot shows that a connection was lost.** The band "Disconnected 14:32:07" was missing, and it also says "then another device", or "then perhaps another device" for one
+  without an ID: one curve over two devices is no curve of either.
+
 ## 1.6.1 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`28684f2`); what changed for a host is in the UX's MIGRATION.md.

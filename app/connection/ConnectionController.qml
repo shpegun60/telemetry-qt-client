@@ -1,6 +1,6 @@
 // The connection's state and actions, apart from how they are shown: the chosen
 // method and its settings, the attempt in progress, Recent, and the recovery of
-// an interrupted request. It knows only the base class of the methods (title,
+// a connection that broke in the middle of a request. It knows only the base class of the methods (title,
 // description, settings form, label, problem, open, close); nothing here names
 // a particular one. Design: doc/CONNECTION_METHODS.md. MIT.
 import QtQuick
@@ -57,16 +57,16 @@ QtObject {
     readonly property var selectedMethod: methodById(selectedId)
     readonly property var selectedSettings: drafts[selectedId] !== undefined ? drafts[selectedId]
                                           : selectedMethod ? selectedMethod.defaults() : ({})
-    readonly property string selectionProblem: !selectedMethod ? qsTr("Choose where to connect")
-        : recoveryPending && !isLastAttempt(selectedId, selectedSettings)
-            ? qsTr("Reconnect to %1 first: a request to it did not finish.").arg(recoveryText)
-        : selectedMethod.problem(selectedSettings)
+    readonly property string selectionProblem: !selectedMethod ? qsTr("Choose where to connect") : selectedMethod.problem(selectedSettings)
     readonly property string selectionText: textFor(selectedMethod, selectedSettings)
-    // A request was interrupted: the session recovers only with the same device.
+    // The connection ended in the middle of a request, as a pulled cable mostly ends it. The device that went
+    // is offered first; what was sent to it and not answered stands in Problems.
     readonly property bool recoveryPending: session.recoveryRequired && !linkBusy
+    // It is still the one chosen: Connect means that device.
+    readonly property bool reconnects: recoveryPending && isLastAttempt(selectedId, selectedSettings)
     readonly property string recoveryText: lastAttempt.method !== undefined && methodById(lastAttempt.method)
         ? textFor(methodById(lastAttempt.method), lastAttempt.settings) : qsTr("the previous device")
-    readonly property string recoveryExplanation: qsTr("The last request to %1 may not have run. Reconnect to check. Other devices wait until then; if %1 will not come back, restarting the program gives the request up.").arg(recoveryText)
+    readonly property string recoveryExplanation: qsTr("The connection to %1 ended in the middle of a request. Reconnect to it, or choose another device.").arg(recoveryText)
     // The connection in progress or established, and the method that made it.
     property var activeMethod: null
     property var activeSettings: ({})
@@ -101,7 +101,7 @@ QtObject {
     // A connection succeeded: what made it, for the open project to keep.
     signal remembered(string method, var settings, string label)
 
-    // The device that waits is selected again, so the main button reconnects it.
+    // The device that went is selected again, so the main button reconnects it.
     onRecoveryPendingChanged: if (recoveryPending && lastAttempt.method !== undefined)
         select(lastAttempt.method, lastAttempt.settings)
 
@@ -147,7 +147,10 @@ QtObject {
         panelRequested("form")
         return true
     }
-    function connectSelected() {
+    // A person connects, to the device that went or to another.
+    function connectSelected() { return begin(false) }
+    // byItself: nobody pressed for it, and it is for the same device alone (ConnectionSession::giveUpRecovery()).
+    function begin(byItself) {
         if (linkBusy || !selectedMethod || selectionProblem.length > 0)
             return false
         const method = selectedMethod
@@ -158,6 +161,8 @@ QtObject {
         activeText = textFor(method, settings)
         activeFolderName = method.folderName(settings)
         openFailure = ""
+        if (!byItself)
+            session.giveUpRecovery()
         const reason = method.open(settings)
         if (reason.length > 0) {
             activeMethod = null
@@ -173,8 +178,9 @@ QtObject {
                method.label(settings) === method.label(lastAttempt.settings)
     }
     // Retry the attempt that failed, even if the selection changed since.
-    function retry() {
-        return lastAttempt.method !== undefined && select(lastAttempt.method, lastAttempt.settings) && connectSelected()
+    function retry() { return again(false) }
+    function again(byItself) {
+        return lastAttempt.method !== undefined && select(lastAttempt.method, lastAttempt.settings) && begin(byItself)
     }
     // What the active method serves changed: disconnect, then connect again
     // with the same method and settings once it has closed.
@@ -211,12 +217,23 @@ QtObject {
             remembered(activeMethod.id, activeSettings, label)
         }
     }
+    // It says its name a moment after it is connected, and may be given another.
+    function nameActive() {
+        if (activeMethod && linkEstablished)
+            history.setDevice(activeMethod.id, activeMethod.label(activeSettings), session.deviceId, session.deviceName)
+    }
+    // A row of Recent: whose it is and where, or where alone.
+    function placeOf(entry) { return textFor(methodById(entry.method), entry.settings) }
 
     // The session's state: release the method when a connection ends, remember
     // a successful one, and log every change.
     property string lastLinkState: "idle"
     readonly property Connections stateWatch: Connections {
         target: controller.session
+        function onIdentityChanged() {
+            if (controller.session.identityState !== Client.ConnectionSession.Reading)
+                controller.nameActive()
+        }
         function onStateChanged() {
             const state = controller.session.ready ? "ready" : controller.session.filesOnly ? "files-only"
                         : controller.session.connecting ? "connecting"
@@ -230,7 +247,7 @@ QtObject {
                 controller.release()
                 if (controller.reopening) {
                     controller.reopening = false
-                    Qt.callLater(controller.retry)
+                    Qt.callLater(controller.again, true)
                 }
             }
             const target = controller.activeText.length > 0 ? controller.activeText : qsTr("the device")

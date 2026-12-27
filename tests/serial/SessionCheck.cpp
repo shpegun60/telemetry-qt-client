@@ -219,7 +219,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
         auto* chip = findItem(QStringLiteral("connectionChip"));
         const auto tip = QQmlProperty(chip, QStringLiteral("ToolTip.text"), qmlContext(chip)).read().toString();
         // With pushed values no request may be in flight then, and nothing to settle.
-        check(tip.startsWith(gone) && tip.contains(QStringLiteral("Reconnect to check")) == connection.recoveryRequired())
+        check(tip.startsWith(gone) && tip.contains(QStringLiteral("Reconnect to it, or choose another device")) == connection.recoveryRequired())
               .says(QStringLiteral("on hover the header says why and what to do: \"%1\"").arg(tip));
         picture(window, pushes ? "ua1-dropped-pushes" : "ua1-dropped");
         // Reconnect with the cable still out, then with it in.

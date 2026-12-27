@@ -83,13 +83,15 @@ line only goes on. Two things follow:
   protocol files first. From SDK 1.1.0 on the second write of `session.bin` is the sign
   of a new connection, and a list may be asked for at any time.
 
-**An interrupted request.** When a connection ends with a request in flight, the
-session may connect again only to the same device, to settle that request's
-outcome. The window then names that device, offers *Reconnect* in the chip and on
-the start card, and gives every other target that reason instead of connecting.
-The session offers no way to give the request up short of closing for good, so
-when that device will not come back the way out is restarting the program; the
-window says so. Two questions for the SDK follow from it (steps below).
+**An interrupted request.** A connection mostly ends with a request in flight. The
+window then says "Connection dropped" and offers *Reconnect* to that device first, in
+the header and on the start card, and every other device beside it: a press on any of them
+calls `ConnectionSession::giveUpRecovery()` before it connects. What connects by itself
+(a method that asks to be opened again) does not, and gets the same device alone. What
+became of the request is no matter of the next connection: every outcome is told as the
+connection ends, and a write, a Command or a Service without an answer stands in Problems
+with the device's name and address until that device is back and was read again, or it is
+put away (telemetry-ux, *A change without an answer*).
 
 ### In the SDK: `Link` and `Framer`
 
@@ -342,5 +344,5 @@ change, and what the serial error texts become.
 | 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing. Done; the method has a link and a transport of its own, as above |
 | 5 | program | Error kinds and their wording, per method. Done for Serial |
 | 6 | SDK + program | COBS over TCP; then UDP, with a test relay that drops, reorders, duplicates and delays datagrams |
-| 7 | SDK | Giving up a recovery on purpose (`abandonRecovery()`), logged, for a device that will not come back; and whether a *read* interrupted in flight needs recovery at all, since it changed nothing (today any request handed off does) |
+| 7 | SDK + program | Giving up a recovery on purpose, for a device that will not come back: `giveUpRecovery()`, at every *Connect* a person presses, and so for an interrupted read as well. Done |
 | — | — | Modbus after the question above is answered |

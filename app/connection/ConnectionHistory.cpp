@@ -5,6 +5,7 @@
 #include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
+#include <algorithm>
 
 namespace telemetry_client {
 namespace {
@@ -124,12 +125,43 @@ void ConnectionHistory::remember(const QString& method, const QVariantMap& setti
                                     {QStringLiteral("label"), label},
                                     {QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate)}});
         trim();
-        QJsonArray stored;
-        for (const auto& entry : std::as_const(recent_))
-            stored.append(QJsonObject::fromVariantMap(entry.toMap()));
-        if (store_) store_->setValue(recentKey, compact(QJsonDocument(stored)));
+        store();
     }
     if (store_) store_->sync();
+    Q_EMIT changed();
+}
+
+void ConnectionHistory::store()
+{
+    if (!store_)
+        return;
+    QJsonArray stored;
+    for (const auto& entry : std::as_const(recent_))
+        stored.append(QJsonObject::fromVariantMap(entry.toMap()));
+    store_->setValue(recentKey, compact(QJsonDocument(stored)));
+}
+
+void ConnectionHistory::setDevice(const QString& method, const QString& label, const QString& id, const QString& name)
+{
+    const auto key = identity(method, label);
+    auto recent = recent_;
+    const auto place = std::find_if(recent.begin(), recent.end(), [&](const QVariant& each) {
+        return identity(methodOf(each), each.toMap().value(QStringLiteral("label")).toString()) == key;
+    });
+    if (place == recent.end())
+        return;
+    auto entry = place->toMap();
+    entry.insert(QStringLiteral("device"), id);
+    entry.insert(QStringLiteral("name"), name);
+    *place = entry;
+    recent.removeIf([&](const QVariant& each) {
+        return !id.isEmpty() && methodOf(each) == method && each.toMap().value(QStringLiteral("device")).toString() == id &&
+               each.toMap() != entry;
+    });
+    if (recent == recent_)
+        return;
+    recent_ = recent;
+    store();
     Q_EMIT changed();
 }
 } // namespace telemetry_client

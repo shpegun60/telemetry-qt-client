@@ -22,8 +22,10 @@ Rectangle {
     property Action newProjectAction
     property Action openProjectAction
     readonly property bool projectShown: !!project && !project.active && !!projects && !controller.recoveryPending
+    // The device that went has the button above; the same one is not offered twice.
     readonly property bool usedShown: !!project && project.active && !!projectConnection &&
-                                      !controller.recoveryPending && controller.methodById(projectConnection.method) !== null
+                                      controller.methodById(projectConnection.method) !== null &&
+                                      !(controller.recoveryPending && controller.isLastAttempt(projectConnection.method, projectConnection.settings))
     signal projectRequested(string path)
 
     objectName: "startCard"
@@ -49,7 +51,7 @@ Rectangle {
         readonly property bool connectingHere: attempted && card.session.connecting
         text: qsTr("%2, %1").arg(detail).arg(caption)
         Layout.fillWidth: true
-        enabled: !card.controller.linkBusy && !card.controller.recoveryPending
+        enabled: !card.controller.linkBusy
         highlighted: attempted && !card.controller.linkBusy && card.controller.failure.length > 0
         // The name, its description right after it, and on hover what a
         // click does: the row reads as one thing to press.
@@ -196,9 +198,8 @@ Rectangle {
                 color: Theme.textSecondary
                 text: card.controller.progressText
             }
-            // After a drop with a request in flight: one sentence, then the one
-            // way forward, the primary button. The whole explanation stays in
-            // the connection chip's tooltip.
+            // After a drop with a request in flight: one sentence, then the way
+            // back, the primary button. Any other device is below.
             Label {
                 objectName: "startRecoveryText"
                 visible: card.controller.recoveryPending
@@ -206,8 +207,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 color: Theme.textSecondary
-                text: qsTr("Reconnect to see whether the last request to %1 ran; other devices wait until then.")
-                          .arg(card.controller.recoveryText)
+                text: card.controller.recoveryExplanation
             }
             Button {
                 objectName: "startReconnect"
@@ -219,10 +219,6 @@ Rectangle {
                 text: qsTr("Reconnect")
                 onClicked: card.controller.retry()
                 Accessible.name: qsTr("Reconnect to %1").arg(card.controller.recoveryText)
-                ToolTip.visible: hovered
-                ToolTip.delay: 700
-                ToolTip.text: qsTr("If %1 will not come back, restarting the program gives the request up.")
-                                  .arg(card.controller.recoveryText)
             }
             // The open project's own connection, first: selected when it opened,
             // connected only by a click.
@@ -246,33 +242,33 @@ Rectangle {
                 onActivated: if (card.controller.select(card.projectConnection.method, card.projectConnection.settings))
                     card.controller.connectSelected()
             }
-            // Until Reconnect settles it, no other device can be chosen: the
-            // choices wait out of sight rather than greyed without a reason.
             SectionLabel {
-                visible: card.controller.recentShown.length > 0 && !card.controller.recoveryPending
+                visible: card.controller.recentShown.length > 0
                 text: qsTr("Recent")
             }
             Repeater {
-                model: card.controller.recoveryPending ? [] : card.controller.recentShown
+                model: card.controller.recentShown
                 delegate: StartRow {
                     required property var modelData
                     required property int index
                     objectName: "startRecent_" + index
                     attempted: card.controller.isLastAttempt(modelData.method, modelData.settings)
-                    caption: card.controller.textFor(card.controller.methodById(modelData.method), modelData.settings)
-                    detail: Format.whenText(modelData.time)
+                    // By the device's own name, where it has said one.
+                    readonly property string place: card.controller.placeOf(modelData)
+                    readonly property string when: Format.whenText(modelData.time)
+                    caption: modelData.name || place
+                    detail: !modelData.name ? when : when.length > 0 ? qsTr("%1, %2").arg(place).arg(when) : place
                     onClicked: activated()
                     onActivated: if (card.controller.select(modelData.method, modelData.settings))
                         card.controller.connectSelected()
                 }
             }
             SectionLabel {
-                visible: !card.controller.recoveryPending
                 text: qsTr("New connection")
                 Layout.topMargin: card.controller.recentShown.length > 0 ? 10 : 0
             }
             Repeater {
-                model: card.controller.recoveryPending ? [] : card.controller.methods
+                model: card.controller.methods
                 delegate: StartRow {
                     required property var modelData
                     objectName: "startMethod_" + modelData.id

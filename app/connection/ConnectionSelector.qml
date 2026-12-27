@@ -23,8 +23,7 @@ Basic.Button {
     leftPadding: Type.groupSpacing
     rightPadding: Type.groupSpacing
     focusPolicy: Qt.StrongFocus
-    text: controller.linkBusy ? controller.activeText : controller.recoveryPending ? controller.recoveryText
-        : controller.selectionText
+    text: controller.linkBusy ? controller.activeText : controller.selectionText
     onClicked: {
         if (connectionPanel.opened)
             connectionPanel.close()
@@ -161,9 +160,9 @@ Basic.Button {
                     required property var modelData
                     required property int index
                     objectName: "panelRecent_" + index
-                    text: qsTr("%1 %2").arg(selector.controller.methodById(modelData.method).title).arg(modelData.label)
-                    enabled: !selector.controller.recoveryPending
-                             || selector.controller.isLastAttempt(modelData.method, modelData.settings)
+                    // Whose it is, where the device has said its name, and where.
+                    readonly property string words: modelData.name ? qsTr("%1 · %2").arg(modelData.name).arg(modelData.label) : modelData.label
+                    text: qsTr("%1 %2").arg(selector.controller.methodById(modelData.method).title).arg(words)
                     Layout.fillWidth: true
                     contentItem: RowLayout {
                         spacing: Type.padding
@@ -174,7 +173,7 @@ Basic.Button {
                             Layout.preferredWidth: 96
                         }
                         Label {
-                            text: recentRow.modelData.label
+                            text: recentRow.words
                             color: recentRow.enabled ? Theme.textPrimary : Theme.textDisabled
                             textFormat: Text.PlainText
                             elide: Text.ElideMiddle
@@ -222,8 +221,6 @@ Basic.Button {
                             required property var modelData
                             objectName: "panelMethod_" + modelData.id
                             text: modelData.title
-                            enabled: !selector.controller.recoveryPending
-                                     || modelData.id === selector.controller.lastAttempt.method
                             highlighted: selector.controller.selectedId === modelData.id
                             Layout.fillWidth: true
                             onClicked: selector.controller.select(modelData.id, null)

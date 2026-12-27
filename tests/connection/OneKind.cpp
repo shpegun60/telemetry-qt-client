@@ -2,7 +2,9 @@
 // typed for the first is nothing for the second, whichever way of the client leads
 // there - the form, Recent, the connection a project keeps - and is in the Log. The
 // library decides it (telemetry-ux, tests/qml_session: two-of-one-kind); here it is
-// held that no way of the client goes past it. MIT.
+// held that no way of the client goes past it. And a write that the first never
+// answered: the second is connected at once, the first being offered before it, and
+// the write stands in Problems as the first one's until that is back. MIT.
 #include "OneKind.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
@@ -74,7 +76,6 @@ bool runOneKindCheck(telemetry_client::App& app)
         QMetaObject::invokeMethod(controller, "select", Q_RETURN_ARG(QVariant, done), Q_ARG(QVariant, method), Q_ARG(QVariant, settings));
         QMetaObject::invokeMethod(controller, "connectSelected", Q_RETURN_ARG(QVariant, done));
         return done.toBool() && await([&] {
-            // Quiet: with a request on its way as it ends, the session waits for the same device.
             return connection.ready() && device.connected() && connection.identityState() != Identity::Reading && !device.busy() &&
                    !connection.busy() && !app.deviceFiles().loading();
         });
@@ -153,6 +154,58 @@ bool runOneKindCheck(telemetry_client::App& app)
         if (!check(first.start(one), QStringLiteral("Pump 3 listens again")))
             return false;
     }
+    // Pump 3 goes in the middle of a write.
+    close();
+    if (!check(away() && connectTo(tcp, at(first)), QStringLiteral("a write unanswered: back at Pump 3")))
+        return false;
+    device.setAllowMutations(true);
+    const auto standing = [&] {
+        QStringList out;
+        auto& problems = app.problems();
+        for (int row = 0; row < problems.count(); ++row)
+            if (problems.index(row).data(ux::ProblemsModel::KeyRole).toString().startsWith(QStringLiteral("lost:")))
+                out << problems.index(row).data(ux::ProblemsModel::TextRole).toString();
+        return out;
+    };
+    const auto header = [&] {
+        auto* button = app.root()->findChild<QObject*>(QStringLiteral("connectButton"));
+        return button ? button->property("text").toString() : QString();
+    };
+    const auto place = QStringLiteral("Pump 3 (127.0.0.1:%1), ").arg(first.port());
+    check(device.selectEndpoint(endpoint(*device.endpoints(), config)) && await([&] { return !device.busy(); }) &&
+              device.refresh() && await([&] { return !device.busy() && device.canEdit(); }) &&
+              device.setScalarText(part("Gain"), QStringLiteral("6.5")) && device.apply(),
+          QStringLiteral("a value applied to Pump 3"));
+    connection.process();
+    first.stop();
+    const bool gone = away() && connection.recoveryRequired();
+    check(gone && standing().size() == 1 && standing().first().startsWith(place) &&
+              standing().first().endsWith(QStringLiteral(": device/Config.Gain = 6.5, the reply was lost; it may have been written")),
+          QStringLiteral("it stands in Problems: %1").arg(standing().join(QStringLiteral(" | "))));
+    check(await([&] { return header() == QStringLiteral("Reconnect"); }, 2000) && controller->property("reconnects").toBool(),
+          QStringLiteral("the way back is offered first: \"%1\"").arg(header()));
+    const auto had = second.writes();
+    const bool there = connectTo(tcp, at(second));
+    check(there && connection.deviceName() == other.deviceName && standing().size() == 1 && second.writes() == had,
+          QStringLiteral("and Pump 4 is connected at once, the write still Pump 3's %1").arg(connection.lastError()));
+    const auto names = [&] {
+        QStringList out;
+        for (const auto entries = app.history().recent(); const auto& entry : entries)
+            out << entry.toMap().value(QStringLiteral("name")).toString();
+        return out;
+    };
+    // Pump 3 has listened at five addresses here: it is there once, where it was last.
+    const bool named = await([&] { return names() == QStringList({other.deviceName, one.deviceName}); }, 2000);
+    check(named, QStringLiteral("Recent says whose each was, and has each once: %1").arg(names().join(QStringLiteral(", "))));
+    close();
+    one.port = 0;
+    check(away() && first.start(one) && connectTo(tcp, at(first)) && await([&] { return standing().isEmpty(); }, 5000),
+          QStringLiteral("Pump 3 is back: its value is read again, and it leaves Problems"));
+    QString last;
+    for (int row = 0; row < app.eventLog().rowCount() && last.isEmpty(); ++row)
+        if (const auto line = app.eventLog().index(row, 0).data(ux::LogModel::LineRole).toString(); line.contains(QStringLiteral("device/Config.Gain is ")))
+            last = line;
+    check(last.contains(QStringLiteral(" now; 6.5 was sent at ")) && first.writes() == 0, QStringLiteral("the Log says what it holds: %1").arg(last));
     close();
     (void)away();
     std::printf("One kind: %u checks, %u failures\n", checks, failed);

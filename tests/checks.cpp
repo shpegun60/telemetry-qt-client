@@ -3022,16 +3022,13 @@ int main(int argc, char** argv)
             if (interrupted) {
                 call(root, "select", QStringLiteral("tcp"),
                      QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
-                // The device that waits was selected again; picking another target
-                // names it, and the main button still reads Reconnect and leads back.
+                // Another target can be connected as well: the main button is for that one then.
                 auto* button = findItem(QStringLiteral("connectButton"));
-                namesRecovery = root->property("selectionProblem").toString() ==
-                                    QStringLiteral("Reconnect to Emulated device first: a request to it did not finish.") &&
-                                button && button->isEnabled() &&
-                                button->property("text").toString() == QStringLiteral("Reconnect");
+                namesRecovery = root->property("selectionProblem").toString().isEmpty() && button && button->isEnabled() &&
+                                button->property("text").toString() == QStringLiteral("Connect");
                 auto* shown = findItem(QStringLiteral("selectionText"));
                 namesRecovery = namesRecovery && shown &&
-                                shown->property("text").toString() == QStringLiteral("Emulated device");
+                                shown->property("text").toString().endsWith(QStringLiteral("192.0.2.30:5577"));
                 // With --screenshot, the window while the request waits, beside the final picture.
                 device.clearWatch();
                 wait(200);
@@ -3052,6 +3049,7 @@ int main(int argc, char** argv)
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-recovery.png")));
                 }
                 call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+                namesRecovery = namesRecovery && button->property("text").toString() == QStringLiteral("Reconnect");
             }
             click(findItem(QStringLiteral("connectButton")));
             timer.restart();
