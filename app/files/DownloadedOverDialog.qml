@@ -14,17 +14,20 @@ Dialog {
     // Which edits the tab of a local file has that are not saved, by a number
     // that grows with each; 0 for none, and without a tab.
     property var editsOf: function(localFile) { return 0 }
+    // Whether that tab still has the file from before the download.
+    property var before: function(localFile) { return false }
     // The tab shows the file as it is on the disk, its edits dropped.
     signal showRequested(string localFile)
 
     property string file: ""
     property int edits: 0
     property var waiting: []
-    // Saved or taken back in a Viewer of its own window: nothing is left to
-    // choose between.
-    readonly property int editsNow: visible ? editsOf(file) : -1
-    onEditsNowChanged: if (editsNow === 0) Qt.callLater(leave)
-    function leave() { if (visible && editsOf(file) === 0) close() }
+    // Saved in a Viewer of its own window, or the tab closed: nothing is left to
+    // choose between. Edits only taken back there can be brought back.
+    readonly property bool stands: !visible || before(file)
+    onStandsChanged: if (!stands) Qt.callLater(leave)
+    function leave() { if (visible && !before(file)) close() }
+    readonly property bool takenBack: visible && editsOf(file) === 0
     readonly property string fileName: file.substring(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1)
 
     function ask(localFile) {
@@ -37,8 +40,8 @@ Dialog {
             file = waiting[0]
             waiting = waiting.slice(1)
             edits = editsOf(file)
-            // Saved or taken back while it waited: nothing to choose between.
-            if (edits > 0) {
+            // Saved while it waited: nothing to choose between.
+            if (before(file)) {
                 settling.restart()
                 open()
             }
@@ -65,7 +68,9 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
-            text: qsTr("The device's file is on the disk. The Viewer still has the one from before, with your edits, which are not saved: Save would put it in the place of the download.")
+            text: dialog.takenBack
+                  ? qsTr("The device's file is on the disk. The Viewer still has the one from before. You took your edits to it back; Redo brings them again.")
+                  : qsTr("The device's file is on the disk. The Viewer still has the one from before, with your edits, which are not saved: Save would put it in the place of the download.")
         }
         Label {
             Layout.fillWidth: true
@@ -92,7 +97,8 @@ Dialog {
                 if (settling.running) return
                 dialog.close()
                 // Edited further in a Viewer of its own window: asked again.
-                if (dialog.editsOf(dialog.file) === dialog.edits) dialog.showRequested(dialog.file)
+                const now = dialog.editsOf(dialog.file)
+                if (now === dialog.edits || now === 0) dialog.showRequested(dialog.file)
                 else dialog.ask(dialog.file)
             }
         }

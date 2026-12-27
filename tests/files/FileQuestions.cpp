@@ -532,6 +532,15 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     if (visible(taken))
         press(taken, cancel);
 
+    // A folder in the place of a file is no file that could be lost: it stays, and Transfers says why nothing was written.
+    const auto blocked = folder + QStringLiteral("/blocked");
+    CHECK(QDir().mkpath(blocked + settings) && several({settings, readme}, blocked), QStringLiteral("a folder stands where settings.csv would be"));
+    settle(300);
+    CHECK(!visible(taken) && idle() && QFileInfo(blocked + settings).isDir() && read(blocked + readme) == device.value(readme), QStringLiteral("it is not asked about as a file: %1").arg(words(taken)));
+    if (visible(taken))
+        press(taken, cancel);
+    (void)await([&] { return !visible(taken); }, 2000);
+
     // Over a file that is open in the Viewer: its tab shows what is there now.
     const auto noted = app.project().documentsRoot() + QStringLiteral("/readme.txt");
     CHECK(write(noted, mine) && !evaluate(root, QStringLiteral("openLocalFile('%1')").arg(noted)).isNull() &&
@@ -622,7 +631,19 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(await([&] { return textOf(noted) == fresh; }, 1000), QStringLiteral("with no edits left, the menu shows the downloaded file"));
     if (auto* menu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu")))
         QMetaObject::invokeMethod(menu, "close");
-    // Saved in a floating Viewer while it is asked: there is nothing to choose between any more.
+    // Taken back in a floating Viewer while it is asked, they can be brought back: it is asked still.
+    under = over2();
+    CHECK(under && opened(overEdits) && under->history()->undo() && !under->modified(), QStringLiteral("the edits are taken back while it is asked"));
+    settle(400);
+    const auto withNone = words(overEdits);
+    CHECK(visible(overEdits) && !withNone.contains(QStringLiteral("not saved")), QStringLiteral("the question stands, and its words are true: %1").arg(withNone));
+    CHECK(under && under->history()->redo() && under->modified(), QStringLiteral("Redo brings them back"));
+    settle(300);
+    CHECK(visible(overEdits) && words(overEdits).contains(QStringLiteral("not saved")), QStringLiteral("and they are asked about: %1").arg(words(overEdits)));
+    if (visible(overEdits))
+        QMetaObject::invokeMethod(overEdits, "reject");
+    settle(300);
+    // Saved there while it is asked: there is nothing to choose between any more.
     under = over2();
     CHECK(under && opened(overEdits) && under->save().isEmpty(), QStringLiteral("the edits are saved while it is asked"));
     CHECK(await([&] { return !visible(overEdits); }, 1000) && read(noted) == QByteArray("Written by hand\n") && textOf(noted) == read(noted), QStringLiteral("the question goes by itself, and what was saved is there"));

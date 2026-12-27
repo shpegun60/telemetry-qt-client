@@ -1828,6 +1828,7 @@ ApplicationWindow {
             const viewer = window.tabOf(localFile)
             return viewer ? viewer.edits : 0
         }
+        before: function(localFile) { return viewerDock.fromBefore[localFile] === true }
         onShowRequested: function(localFile) {
             const viewer = window.tabOf(localFile)
             if (viewer) viewerDock.showDownloaded(viewer)

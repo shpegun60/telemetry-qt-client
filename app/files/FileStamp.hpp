@@ -13,15 +13,15 @@ class FileStamp final : public QObject {
     Q_OBJECT
 public:
     using QObject::QObject;
-    // Empty while nothing is there. Else its size and when it was written, and for a small one its bytes too:
+    // Empty while no file is there: a folder cannot be replaced by one, and stays. Else its size and when it was written, and for a small one its bytes too:
     // two savings may be of one size, and of one moment where a disk counts in seconds.
     Q_INVOKABLE static QString of(const QString& localFile)
     {
         const QFileInfo info(localFile);
-        if (localFile.isEmpty() || !info.exists()) return {};
+        if (localFile.isEmpty() || !info.isFile()) return {};
         auto stamp = QStringLiteral("%1 %2").arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
         QFile file(localFile);
-        if (info.isFile() && info.size() <= 64 * 1024 && file.open(QIODevice::ReadOnly))
+        if (info.size() <= 64 * 1024 && file.open(QIODevice::ReadOnly))
             stamp += u' ' + QString::fromLatin1(QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha1).toHex());
         return stamp;
     }

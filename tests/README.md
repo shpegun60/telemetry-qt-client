@@ -183,7 +183,8 @@ about again. Then downloads, through Qt's own dialogs, which is why it is offscr
 project's copies refused for one file and for three, a folder that has some of the files asked about once (*Cancel*, *Skip
 those*, *Replace*), a second download that waits for the first one's question, a file that came to its place or was saved there after
 the answer, asked about alone, and the tab of a file that was downloaded over: under another letter case, and with edits not
-saved, kept, undone and done again, dropped, and saved while it is asked.
+saved, kept, undone and done again, dropped, and undone or saved while it is asked. A folder in the place of a file is not
+asked about as one.
 
 `--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
 the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.
