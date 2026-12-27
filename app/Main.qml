@@ -338,7 +338,6 @@ ApplicationWindow {
         }
         keptModbus: deviceModelCopy.map
         onDeviceFolderRequested: window.showDeviceFolder()
-        onReadAgainRequested: window.reopenDeviceFile(window.frontViewer.content.devicePath)
         onAboutRequested: about.open()
         onExitRequested: window.close()
         recentProjects: window.recentList
@@ -773,7 +772,7 @@ ApplicationWindow {
             return connectionController.recoveryPending ? qsTr("Reconnect") : ""
         // The library offers it as long as a press can do something. What is asked has no notifier: "offers" follows it.
         return key.startsWith("transfer:") && window.problemsModel.offers && window.problemsModel.fixOf(key).length > 0
-            ? qsTr("Retry") : ""
+            ? qsTr("Try again") : ""
     }
     // Go to the thing a problem is about.
     function goToProblem(key) {
@@ -819,7 +818,12 @@ ApplicationWindow {
     // A copy among the project's was read, saved or written: its tree marks it again.
     Connections {
         target: fileTransfers
-        function onFinished(row) { window.copiesChanged(fileTransfers.localFileAt(row)) }
+        function onFinished(row, state) {
+            const localFile = fileTransfers.localFileAt(row)
+            window.copiesChanged(localFile)
+            if (state === 2)
+                window.savedOver(localFile)
+        }
     }
     // Ctrl+K: the Device tree comes forward with its search focused.
     function findEndpoint() {
@@ -882,6 +886,8 @@ ApplicationWindow {
     }
     // Why another project can't take the place of this one now.
     function projectOccupied() {
+        if (watchRecording.waiting)
+            return qsTr("%1 Stop it, or wait a moment, to change the project.").arg(watchRecording.status)
         if (!watchRecording.busy || device.watch.active)
             return qsTr("Stop polling and wait for current operations and file transfers before changing the project.")
         const saving = qsTr("The recording is still being saved. The project can be changed when that has ended.")
@@ -1687,6 +1693,45 @@ ApplicationWindow {
         chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
         showPanelByName("transfers")
     }
+    // The Viewer's tab for a local file; null without one. On Windows a file is
+    // one however its letters are written.
+    function tabOf(localFile) {
+        const plain = function(path) {
+            const same = String(path).replace(/\\/g, "/")
+            return Qt.platform.os === "windows" ? same.toLowerCase() : same
+        }
+        for (let row = 0; row < openFiles.count; ++row) {
+            const viewer = viewerDock.pages.itemAt(row)
+            if (viewer && plain(viewer.content.localFile) === plain(localFile)) return viewer
+        }
+        return null
+    }
+    // Downloaded over a file that is open in the Viewer: its tab shows what is
+    // there now; with edits not saved it is asked. A copy of the project's, read
+    // to be shown, tells its tab itself.
+    function savedOver(localFile) {
+        const viewer = files.amongCopies(localFile) ? null : tabOf(localFile)
+        if (!viewer) return
+        if (viewer.content.modified) {
+            viewerDock.setFromBefore(viewer.content.localFile, true)
+            downloadedOver.ask(viewer.content.localFile)
+        } else {
+            // The library has read it again.
+            viewerDock.setFromBefore(viewer.content.localFile, false)
+        }
+    }
+    DownloadedOverDialog {
+        id: downloadedOver
+        editsOf: function(localFile) {
+            const viewer = window.tabOf(localFile)
+            return viewer ? viewer.edits : 0
+        }
+        before: function(localFile) { return viewerDock.fromBefore[localFile] === true }
+        onShowRequested: function(localFile) {
+            const viewer = window.tabOf(localFile)
+            if (viewer) viewerDock.showDownloaded(viewer)
+        }
+    }
     function downloadFiles(selection) {
         if (!project.active) {
             const paths = selection.map(function(file) { return file.path })
@@ -1753,6 +1798,11 @@ ApplicationWindow {
                 window.sayNotBegun(qsTr("Files"))
         }
         function onOtherFirmware(facts) { window.sayOtherFirmware(facts) }
+        // One that was changed by hand, perhaps: where it is now.
+        function onVersionKept(path, file) {
+            window.logEvent(qsTr("%1: what was read of the device before is kept as %2")
+                                .arg(path.substring(path.lastIndexOf("/") + 1)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
+        }
     }
     ReplaceCopyDialog {
         id: replaceCopy
@@ -2125,7 +2175,7 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().reloadable
-        onActivated: window.reopenDeviceFile(window.currentViewer().content.devicePath)
+        onActivated: window.currentViewer().askReload()
     }
     // Ctrl+S saves the file in front from anywhere in the window; inside the
     // Viewer its own Ctrl+S does, so the two are never both on. The Device
@@ -2195,16 +2245,30 @@ ApplicationWindow {
         enabled: viewerDock.isOpen && openFiles.count > 1
         onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + openFiles.count - 1) % openFiles.count
     }
+    // Whether what was chosen on that connection is of the device that is there now; it is said where not.
+    function sameConnection(number, what) {
+        if (number === files.connectionNumber)
+            return true
+        const words = files.connectionNumber === 0 ? qsTr("%1 not downloaded: the connection has ended. Connect and choose again.").arg(what)
+                                                   : qsTr("%1 not downloaded: the connection is another one now. Choose again.").arg(what)
+        statusBar.say(words)
+        window.logEvent(words, true, qsTr("Transfers"))
+        return false
+    }
     FileDialog {
         id: saveFileDialog
         property var pending: null
+        // The connection it was chosen on: the next one may be another device, with a file of the same path.
+        property int connectionNumber: 0
+        onVisibleChanged: if (visible) connectionNumber = window.files.connectionNumber
         title: qsTr("Download a device file")
         fileMode: FileDialog.SaveFile
         onAccepted: {
             const file = pending, local = fileTransfers.localFileOf(selectedFile)
             const folder = local.substring(0, local.lastIndexOf("/"))
             pending = null
-            if (!file || downloadQuestions.amongCopies([local], [file], folder))
+            if (!file || !window.sameConnection(connectionNumber, file.path.substring(file.path.lastIndexOf("/") + 1))
+                || downloadQuestions.amongCopies([local], [file], folder))
                 return
             // The connection may have ended while the place was chosen.
             if (window.files.download(file.path, local))
@@ -2217,12 +2281,15 @@ ApplicationWindow {
     FolderDialog {
         id: saveFolderDialog
         property var pending: []
+        property int connectionNumber: 0
+        onVisibleChanged: if (visible) connectionNumber = window.files.connectionNumber
         // Two at least: one file has the dialog above.
         title: qsTr("Download %1 device files into a folder").arg(pending.length)
         onAccepted: {
             const chosen = pending
             pending = []
-            downloadQuestions.ask(chosen, fileTransfers.localFileOf(selectedFolder))
+            if (window.sameConnection(connectionNumber, qsTr("%1 device files").arg(chosen.length)))
+                downloadQuestions.ask(chosen, fileTransfers.localFileOf(selectedFolder))
         }
         onRejected: pending = []
     }

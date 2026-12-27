@@ -869,7 +869,7 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     IS("42", problems.has(first) && problems.data(problems.index(0), ux::ProblemsModel::TextRole).toString().startsWith(QStringLiteral("first.txt: ")), QStringLiteral("a failed transfer is a problem"));
     run(QStringLiteral("showProblems()"));
     settle(100);
-    IS("48", text(one("problemFix")) == QStringLiteral("Retry") && one("problemFix")->isVisible(), QStringLiteral("with its Retry on the row"));
+    IS("48", text(one("problemFix")) == QStringLiteral("Try again") && one("problemFix")->isVisible(), QStringLiteral("with its Try again on the row"));
     shot(&window, "-retry.png");
     block(false);
     log.clear();
@@ -897,7 +897,7 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     press(one("problemFix"));
     settle();
     IS("F3", problemRows().contains(QStringLiteral("events.csv: not tried again, the connection is another one now. Choose the file again.")) && !one("problemFix"),
-       QStringLiteral("Retry says there why it cannot: \"%1\"").arg(problemRows().join(QStringLiteral(" / "))));
+       QStringLiteral("Try again says there why it cannot: \"%1\"").arg(problemRows().join(QStringLiteral(" / "))));
     transfers.clearFinished();
     settle();
     IS("42", problems.count() == 0, QStringLiteral("cleared, its problem goes"));
@@ -936,7 +936,7 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     run(QStringLiteral("fixProblem('%1')").arg(mixedKey));
     (void)await([&] { return transfers.activeCount() == 0; });
     QObject::disconnect(counting);
-    IS("42", unlocked == QStringLiteral("offered, Retry") && locked == QStringLiteral("grey, no fix"),
+    IS("42", unlocked == QStringLiteral("offered, Try again") && locked == QStringLiteral("grey, no fix"),
        QStringLiteral("locked, neither Transfers nor Problems begins that write again: \"%1\", then \"%2\"").arg(unlocked, locked));
     IS("42", begun == 0 && transfers.stateAt(row) == 4 && problems.has(mixedKey),
        QStringLiteral("pressed and asked all the same, nothing goes to the device: %1 begun, state %2").arg(begun).arg(transfers.stateAt(row)));

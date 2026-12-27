@@ -111,6 +111,8 @@ QString ProjectRecordings::refusal() const
 {
     if (!project_ || !project_->active()) return tr("Open a project to clear its recordings.");
     if (clearing_) return tr("The recordings are being cleared.");
+    if (recording_ && recording_->waiting())
+        return tr("A recording is about to begin. Stop it first.");
     if (recording_ && recording_->busy())
         return tr("Recording is in progress. Stop it first: clearing never stops a recording.");
     return {};

@@ -621,7 +621,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     auto* footer = visibleItem(QStringLiteral("fileViewerFooter"));
     check(footer && footer->property("text").toString().startsWith(stateOf(settingsViewer) + QStringLiteral(" · ")) &&
               footer->property("text").toString().endsWith(QStringLiteral("/config/settings.csv")) &&
-              footer->property("details").toString().contains(QStringLiteral("In the project: %1").arg(settingsCopy)),
+              footer->property("details").toString().contains(QStringLiteral("On this computer: %1").arg(settingsCopy)),
           "then size, format and path; the project's path and the times on hover");
     // The two places' words.
     const auto menuText = [&](const char* name) {
@@ -634,7 +634,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "File: Save in the project, Read again from the device, Save a copy as…");
     auto* saveTool = visibleItem(QStringLiteral("hexSave"));
     check(saveTool && saveTool->property("text").toString() ==
-                          QStringLiteral("Save settings.csv in the project. The device's file is unchanged."),
+                          QStringLiteral("Save settings.csv on this computer. The device's file is unchanged."),
           "the Save pictogram says where it saves");
     // Saved in the project with a byte the device's is not.
     settings->setEditing(true);
@@ -643,7 +643,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "an edit not saved leaves the line: it is about the saved copy");
     check(settings->save().isEmpty(), "saved");
     settings->setEditing(false);
-    check(stateOf(settingsViewer) == QStringLiteral("Saved in the project · 1 byte differs from the device's"),
+    check(stateOf(settingsViewer) == QStringLiteral("Changed on this computer · 1 byte differs from the device's"),
           "the state line: saved in the project, 1 byte differs from the device's");
     // The Device tree marks the file; the Project tree the copy.
     showFiles();
@@ -661,11 +661,9 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           }),
           "and marks its row with a sign after the name");
     check(deviceRow && deviceRow->property("copyTip").toString() ==
-                           QStringLiteral("The project's copy differs from this file as read at %1: 1 byte. Open it "
-                                          "to write or restore.")
-                               .arg(timeOf(settings->referenceAt())) &&
+                           QStringLiteral("Your copy on this computer has 1 changed byte. Opening the file leaves it as it is.") &&
               expression(deviceRow, QStringLiteral("Accessible.name")).toString().endsWith(
-                  QStringLiteral(", the project's copy differs")),
+                  QStringLiteral(", your copy on this computer is changed")),
           "its words on hover and in the row's spoken name");
     const auto relativeCopy = QStringLiteral("devices/%1/config/settings.csv").arg(deviceFolderName);
     const auto copyIndex = projectIndex(projectFiles, relativeCopy);
@@ -712,7 +710,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "opened from the Project tree it is the device's settings.csv, its device's bytes known");
     auto* projectViewer = viewerOf(settingsCopy);
     check(projectViewer && projectViewer->property("reloadable").toBool() &&
-              stateOf(projectViewer) == QStringLiteral("Saved in the project · 1 byte differs from the device's"),
+              stateOf(projectViewer) == QStringLiteral("Changed on this computer · 1 byte differs from the device's"),
           "the same state line, and it can be read again from the device");
     const int tabsBefore2 = open.count();
     openDevice("/config/settings.csv");

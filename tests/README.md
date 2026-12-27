@@ -177,10 +177,14 @@ is being written reaches the device, and the other rows say why. Nor is the devi
 `--file-questions-check -platform offscreen` holds that no file of the device takes the place of one here unasked: Enter on
 three files without a project opens all three once there is one; with two changed copies among them each is asked about in its
 turn, the third opens, a double click answers one question and not the next, and a file that still waited when the connection
-ended is named in the Log; *Read again from the device* over edits not saved is one question. Then downloads, through Qt's own
-dialogs, which is why it is offscreen: the place offered, the folder of the project's copies refused for one file and for
-three, a folder that has some of the files asked about once (*Cancel*, *Skip those*, *Replace*), and the tab of a file
-that was downloaded over.
+ended is named in the Log; *Read again from the device* over edits not saved is one question, from the Viewer's own button too.
+A copy edited or saved in a floating Viewer while it is asked about, and another device connected under the question, are asked
+about again. Then downloads, through Qt's own dialogs, which is why it is offscreen: the place offered, the folder of the
+project's copies refused for one file and for three, a folder that has some of the files asked about once (*Cancel*, *Skip
+those*, *Replace*), a second download that waits for the first one's question, a file that came to its place or was saved there after
+the answer, asked about alone, and the tab of a file that was downloaded over: under another letter case, and with edits not
+saved, kept, undone and done again, dropped, and undone or saved while it is asked. A folder in the place of a file is not
+asked about as one.
 
 `--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
 the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.

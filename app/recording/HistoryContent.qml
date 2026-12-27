@@ -97,8 +97,11 @@ Pane {
                 id: recordingTag
                 objectName: "historyRecordingProgress"
                 readonly property bool lost: content.lostReads !== 0
+                // Start was pressed and nothing is recorded yet.
+                readonly property bool waits: content.recorder.waiting === true
                 visible: content.recorder.busy || content.interrupted || lost || content.history.partial
-                text: content.interrupted ? qsTr("Recording stopped")
+                text: waits ? qsTr("Waiting")
+                    : content.interrupted ? qsTr("Recording stopped")
                     : content.recorder.busy && !lost ? qsTr("Recording")
                     // A word for the state only: a count here changed the
                     // tag's width with every read and moved the header. The
@@ -107,6 +110,8 @@ Pane {
                     : qsTr("Partial")
                 // Every figure, exact, for the tooltip and a reader.
                 readonly property string detail: {
+                    if (waits)
+                        return content.recorder.status
                     const saved = qsTr("%1 of %2 reads saved").arg(content.grouped(content.recorder.committed))
                                                               .arg(content.grouped(content.recorder.accepted))
                     const parts = content.interrupted ? [content.recorder.status] : []
@@ -126,7 +131,7 @@ Pane {
                 }
                 textFormat: Text.PlainText
                 font.pointSize: Type.caption
-                color: content.interrupted || lost || content.history.partial ? Theme.warning : Theme.info
+                color: !waits && (content.interrupted || lost || content.history.partial) ? Theme.warning : Theme.info
                 leftPadding: Type.tight
                 rightPadding: Type.tight
                 background: Rectangle {

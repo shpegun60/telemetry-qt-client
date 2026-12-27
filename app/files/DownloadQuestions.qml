@@ -70,11 +70,22 @@ Item {
         property var question: ({})
         readonly property var there: question.files || []
         readonly property int others: (question.total || 0) - there.length
+        // The next question opens where this one stood, with its buttons under
+        // the pointer: the second press of a double click is not its answer.
+        property bool following: false
+        Timer { id: settling; interval: Application.styleHints.mouseDoubleClickInterval }
+        onAboutToShow: {
+            if (following)
+                settling.restart()
+            following = false
+        }
+        function press(how) { if (!settling.running) answer(how) }
         function answer(how) {
             const folder = question.folder
             close()
             if (questions.files.answer(question.number, how) && how !== TelemetryFiles.Cancel && questions.files.question.what !== "files")
                 questions.started(folder)
+            following = questions.files.question.what === "files"
         }
 
         parent: Overlay.overlay
@@ -92,6 +103,8 @@ Item {
                 textFormat: Text.PlainText
                 text: {
                     const all = taken.question.total || 0, folder = questions.nativePath(taken.question.folder || "")
+                    if (all === 1)
+                        return qsTr("It is in %1 already.").arg(folder)
                     if (taken.others === 0)
                         return qsTr("All %1 files are in %2 already.").arg(all).arg(folder)
                     return taken.there.length === 1 ? qsTr("1 of the %1 files is in %2 already.").arg(all).arg(folder)
@@ -120,10 +133,18 @@ Item {
                 }
             }
             Label {
+                objectName: "replaceFilesSince"
+                visible: taken.question.since === true
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: taken.there.length === 1 ? qsTr("It came there, or was saved, after you chose.")
+                                               : qsTr("They came there, or were saved, after you chose.")
+            }
+            Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: Theme.textSecondary
-                text: qsTr("Replacing them loses what is in them now.")
+                text: taken.there.length === 1 ? qsTr("Replacing it loses what is in it now.") : qsTr("Replacing them loses what is in them now.")
             }
         }
         footer: DialogButtonBox {
@@ -131,7 +152,7 @@ Item {
                 objectName: "replaceFilesReplace"
                 text: qsTr("Replace")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: taken.answer(TelemetryFiles.Replace)
+                onClicked: taken.press(TelemetryFiles.Replace)
             }
             Button {
                 objectName: "replaceFilesSkip"
@@ -140,17 +161,19 @@ Item {
                 // The safe way on carries the accent, not the accepting role.
                 primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: taken.answer(TelemetryFiles.Skip)
+                onClicked: taken.press(TelemetryFiles.Skip)
             }
             Button {
                 id: takenCancel
                 objectName: "replaceFilesCancel"
                 text: qsTr("Cancel")
-                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+                // Not the rejecting role, which would close it by itself.
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: taken.press(TelemetryFiles.Cancel)
             }
         }
         onOpened: takenCancel.forceActiveFocus(Qt.TabFocusReason)
-        onRejected: questions.files.answer(question.number, TelemetryFiles.Cancel)
+        onRejected: answer(TelemetryFiles.Cancel)
     }
 
     Dialog {

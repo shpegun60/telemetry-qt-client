@@ -1,24 +1,31 @@
 # Release notes
 
-## 1.6.0 (not released yet)
+## 1.6.0 (December 2026)
 
-- **Nothing on this computer is replaced unasked by a file of the device.** Several files downloaded into a folder that has some of them
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in the UX's MIGRATION.md.
+
+- **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
 - **Download no longer offers the folder of the project's own copies**, where it took the place of a copy you had changed, while its tab
   went on showing the old bytes. It offers the project's *files* folder, and says so when the other one is chosen: *Open* reads a file there, and
   asks first.
 - **Several files opened at once are all opened, or asked about, one after the other.** With two changed copies among them only the last was
   asked about, and the others stayed unopened without a word; without a project only the last one opened.
-- **Read again over edits that are not saved is one question**, with the ways out that lose nothing: the device's version beside your edits, your copy
-  replaced, or neither. *Save* led at once to a second question, whether to replace what was just saved.
-- A file downloaded over one that is open in the Viewer is shown there as it is now.
-- **An answer about your copy holds for the copy it was asked about.** With the question on the screen the connection could end and another
-  device come at the same address: *Replace the project's copy* then took the place of that device's copy, changed or not, without a word of it. The
-  question leaves with its connection now, and says so; a copy that was changed meanwhile is asked about anew, and one that changes while
-  the device's file is on its way stays.
+- **Read again over edits that are not saved is one question**, from the menus, the key and the Viewer's own buttons: the device's version
+  beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
+  just saved. Edits that you gave up are in their tab until the device's file is there: they are kept when it cannot be read.
+- **An answer counts for what was asked.** With a panel in a window of its own a file can be edited, or saved, or come to its place, while the
+  question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile.
+  What comes to its place later, while the download waits its turn in Transfers or is read, is kept: Transfers and Problems say so, and *Try again* replaces it.
+  The question leaves with its connection: another device at the same address is not asked about the first one's copy, and a place chosen for a file of one
+  connection is not used on the next.
+- **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
+  which of the two you want; a *Save* put the file from before in the place of the download without a word. Edits that you keep can be undone and
+  done again; with none left, the tab's menu has *Show the downloaded file*.
 - **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, and one
   that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
 - **A file you open goes before the downloads that wait**, not behind them.
+- **Nothing comes into a project that was closed.** A file that was being opened, or was tried again from Problems, was written into its folder afterwards.
 - A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files.

@@ -137,7 +137,9 @@ Dialog {
             id: cancelButton
             objectName: "replaceCopyCancel"
             text: qsTr("Cancel")
-            DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            // Not the rejecting role, which would close it by itself.
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: if (!settling.running) dialog.reject()
         }
     }
     onOpened: cancelButton.forceActiveFocus()

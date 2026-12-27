@@ -2080,7 +2080,7 @@ int main(int argc, char** argv)
                         deviceLayer = content->property("hasReference").toBool() &&
                                       content->property("referenceDiffers").toLongLong() == 1 && state &&
                                       state->property("text").toString() ==
-                                          QStringLiteral("Saved in the project · 1 byte differs from the device's");
+                                          QStringLiteral("Changed on this computer · 1 byte differs from the device's");
                         if (const auto path = arguments.value(QStringLiteral("screenshot")); !path.isEmpty()) {
                             const QFileInfo file(path);
                             window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-hex-device-layer.png")));

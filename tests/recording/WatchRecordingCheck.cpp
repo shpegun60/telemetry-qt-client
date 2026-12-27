@@ -731,6 +731,16 @@ void nameBeingRead(const QString& root)
     link.letGo();
     CHECK(await([&] { return f.session.identityState() == host::ConnectionSession::IdentityState::Known; }));
     CHECK(!await([&] { return f.recording->busy(); }, 300) && runs() == 1);
+    // The project is saved or renamed meanwhile: it is the same one. Another is opened: the recording was not for that.
+    connectAgain();
+    CHECK(f.recording->begin(true) && f.project.rename(QStringLiteral("renamed")) && f.recording->busy());
+    CHECK(f.project.create(root + QStringLiteral("-other/other.tproj")) && f.project.rootPath().endsWith(QStringLiteral("-other")));
+    QTextStream(stdout) << "  another project: " << f.recording->status() << Qt::endl;
+    CHECK(!f.recording->busy() && f.recording->error().isEmpty() && finished == 2);
+    link.letGo();
+    CHECK(await([&] { return f.session.identityState() == host::ConnectionSession::IdentityState::Known; }));
+    CHECK(!await([&] { return f.recording->busy(); }, 300) && runs() == 0);
+    CHECK(f.project.open(root + QStringLiteral("/renamed.tproj")) && runs() == 1);
     // The device goes meanwhile: that it did not start is said, once and with the reason.
     connectAgain();
     hold = false;

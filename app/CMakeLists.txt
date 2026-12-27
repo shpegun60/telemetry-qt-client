@@ -68,6 +68,7 @@ set(client_module_qml
     project/ProjectSettings.qml
     project/RecentProjectRows.qml
     project/StartProblem.qml
+    files/DownloadedOverDialog.qml
     files/DownloadQuestions.qml
     files/ExplorerSection.qml
     files/FilesDock.qml
