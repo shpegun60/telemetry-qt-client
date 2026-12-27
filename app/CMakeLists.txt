@@ -82,11 +82,8 @@ set(client_module_qml
     recording/ClearRecordings.qml
     recording/CloseWhileSaving.qml
     recording/HistoryContent.qml
-    recording/RunRows.qml
-    recording/TrendAddValue.qml
     recording/TrendContent.qml
     recording/TrendDock.qml
-    recording/TrendRunPicker.qml
     connection/ConnectionChip.qml
     connection/ConnectionController.qml
     connection/ConnectionSelector.qml
