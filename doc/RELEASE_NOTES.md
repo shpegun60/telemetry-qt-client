@@ -2,7 +2,7 @@
 
 ## 1.6.0 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`1cb5bfe`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in the UX's MIGRATION.md.
 
 - **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
