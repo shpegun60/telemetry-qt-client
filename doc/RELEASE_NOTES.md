@@ -4,7 +4,7 @@
 
 On SDK 1.4.0 (`2854d01`) and UX 1.8.0 (`58cf235`), as 1.5.0.
 
-- **Nothing on this computer is replaced unasked by a file of the device.** Several files downloaded into a folder that has some of them
+- **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
 - **Download no longer offers the folder of the project's own copies**, where it took the place of a copy you had changed, while its tab
   went on showing the old bytes. It offers the project's *files* folder, and says so when the other one is chosen: *Open* reads a file there, and
@@ -14,10 +14,12 @@ On SDK 1.4.0 (`2854d01`) and UX 1.8.0 (`58cf235`), as 1.5.0.
 - **Read again over edits that are not saved is one question**, from the menus, the key and the Viewer's own buttons: the device's version
   beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
   just saved.
-- **An answer counts for what was asked.** With the Viewer in a window of its own a file can be edited, or saved, while the question about it is
-  up in the main window: *Replace* then asks again and does not take what you did meanwhile.
+- **An answer counts for what was asked.** With a panel in a window of its own a file can be edited, or saved, or come to its place, while the
+  question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile. This is
+  looked at once more as a download is handed over. What comes to its place after that, while it waits its turn in Transfers or is read, is still replaced.
 - **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
-  which of the two you want; a *Save* put the file from before in the place of the download without a word.
+  which of the two you want; a *Save* put the file from before in the place of the download without a word. Edits that you keep can be undone and
+  done again; with none left, the tab's menu has *Show the downloaded file*.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files.
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they

@@ -51,15 +51,18 @@ KDDW.DockWidget {
                         // same name carry their folder (OpenFiles). A dot
                         // after it while it has edits not saved.
                         readonly property bool unsaved: !!content && content.modified
+                        // It shows the file from before a download (fromBefore).
+                        readonly property bool before: !!content && dock.fromBefore[content.localFile] === true
                         // An arrow up while the copy is written to the device.
                         readonly property bool writing: fileTransfers.activeCount >= 0 && !!content
                                                         && fileTransfers.uploading(content.localFile)
                         // The device's version opened after a conflict, told apart from the copy.
                         readonly property var version: !!content ? dock.host.deviceVersions[content.localFile] : undefined
                         readonly property string shownName: version ? version.name : name
-                        text: writing ? qsTr("%1 ↑").arg(shownName) : unsaved ? qsTr("%1 ●").arg(shownName) : shownName
+                        text: writing ? qsTr("%1 ↑").arg(shownName) : unsaved || before ? qsTr("%1 ●").arg(shownName) : shownName
                         Accessible.name: writing ? qsTr("%1, being written to the device").arg(shownName)
-                                       : unsaved ? qsTr("%1, not saved").arg(shownName) : shownName
+                                       : unsaved ? qsTr("%1, not saved").arg(shownName)
+                                       : before ? qsTr("%1, not the file on the disk").arg(shownName) : shownName
                         width: implicitWidth
                         // Two open files of one name: each says its folder, muted.
                         // The device's own file says "device"; a copy here, the
@@ -168,19 +171,18 @@ KDDW.DockWidget {
                         // Its own buttons ask by this: the window asks about edits
                         // not saved and about the copy, in one question.
                         function askReload() { reloadRequested() }
-                        // Downloaded over while it had edits not saved: once they are
-                        // gone, by Undo or Discard, the file is read as it is now. A
-                        // Save has put them in its place.
-                        property bool downloadedOver: false
-                        function readNow() {
-                            if (!downloadedOver || content.modified) return
-                            downloadedOver = false
-                            content.reload()
-                        }
+                        // Which edits it has that are not saved: a number that grows
+                        // with each, 0 for none. As many bytes may be other ones.
+                        property int editRevision: 0
+                        readonly property int edits: content.modified ? editRevision : 0
                         Connections {
                             target: page.content
-                            function onSaved() { page.downloadedOver = false }
-                            function onEditChanged() { if (page.downloadedOver) Qt.callLater(page.readNow) }
+                            function onBytesEdited() { ++page.editRevision }
+                            // It is on the disk in the place of a download.
+                            function onSaved() { dock.setFromBefore(page.content.localFile, false) }
+                            function onEditChanged() {
+                                if (dock.fromBefore[page.content.localFile] === true) Qt.callLater(dock.readDiscarded)
+                            }
                         }
                         onCancelRequested: dock.closeViewerTab(index)
                         onOpenExternallyRequested: function(localFile) {
@@ -210,6 +212,30 @@ KDDW.DockWidget {
             color: Theme.textSecondary
             text: qsTr("Open a device file to see it here.")
         }
+    }
+    // The files whose tabs show what was there before a download, with edits that
+    // were not saved then, by their local paths.
+    property var fromBefore: ({})
+    function setFromBefore(localFile, on) {
+        if ((fromBefore[localFile] === true) === on) return
+        const next = Object.assign({}, fromBefore)
+        if (on) next[localFile] = true
+        else delete next[localFile]
+        fromBefore = next
+    }
+    // Their edits discarded, they are read as they are on the disk. Edits that
+    // were undone can be done again: there the file from before stays.
+    function readDiscarded() {
+        for (const localFile in fromBefore) {
+            const viewer = viewerPages.itemAt(openFiles.rowOf(localFile))
+            if (viewer && !viewer.content.modified && viewer.content.history.count === 0)
+                showDownloaded(viewer)
+        }
+    }
+    // Reads such a file as it is on the disk now; edits not saved go with it.
+    function showDownloaded(viewer) {
+        setFromBefore(viewer.content.localFile, false)
+        viewer.content.reload()
     }
     function showViewerTab(row) {
         viewerTabs.currentIndex = row
@@ -270,6 +296,7 @@ KDDW.DockWidget {
                 // Handing it to another program goes with its tab: a later Open is one here.
                 dock.host.takeExternal(localFile)
                 openFiles.close(row)
+                dock.setFromBefore(localFile, false)
             }
         })
     }
@@ -304,6 +331,7 @@ KDDW.DockWidget {
     Connections {
         target: openFiles
         function onRowsAboutToBeRemoved() { tabMenu.close() }
+        function onCountChanged() { if (openFiles.count === 0) dock.fromBefore = ({}) }
     }
     // A Viewer tab's menu: the closes first, as in an editor, then the file.
     Menu {
@@ -380,11 +408,14 @@ KDDW.DockWidget {
         }
         MenuItem {
             objectName: "viewerTabMenuDiscard"
-            visible: !!tabMenu.viewer && tabMenu.viewer.content.modified
+            // Undone to the last, there is nothing to discard but the file from before.
+            readonly property bool before: !!tabMenu.viewer && !tabMenu.viewer.content.modified
+                                           && dock.fromBefore[tabMenu.viewer.content.localFile] === true
+            visible: !!tabMenu.viewer && (tabMenu.viewer.content.modified || before)
             height: visible ? implicitHeight : 0
             enabled: !dock.host.uploading(tabMenu.viewer)
-            text: qsTr("&Discard the changes…")
-            onTriggered: tabMenu.viewer.askDiscard()
+            text: before ? qsTr("Show the &downloaded file") : qsTr("&Discard the changes…")
+            onTriggered: before ? dock.showDownloaded(tabMenu.viewer) : tabMenu.viewer.askDiscard()
         }
         MenuItem {
             objectName: "viewerTabMenuSaveAs"

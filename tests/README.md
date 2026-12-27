@@ -181,8 +181,9 @@ ended is named in the Log; *Read again from the device* over edits not saved is 
 A copy edited or saved in a floating Viewer while it is asked about, and another device connected under the question, are asked
 about again. Then downloads, through Qt's own dialogs, which is why it is offscreen: the place offered, the folder of the
 project's copies refused for one file and for three, a folder that has some of the files asked about once (*Cancel*, *Skip
-those*, *Replace*), a second download that waits for the first one's question, a file that came into the folder meanwhile, and
-the tab of a file that was downloaded over: under another letter case, and with edits not saved, kept, dropped and saved.
+those*, *Replace*), a second download that waits for the first one's question, a file that came to its place or was saved there after
+the answer, asked about alone, and the tab of a file that was downloaded over: under another letter case, and with edits not
+saved, kept, undone and done again, dropped, and saved while it is asked.
 
 `--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
 the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.

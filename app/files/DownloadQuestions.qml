@@ -9,7 +9,12 @@
 // showing the bytes that were gone. Open is the way there, and asks first.
 //
 // One question at a time: a second download, asked for in a window that is not
-// under the question, waits for its turn. MIT.
+// under the question, waits for its turn.
+//
+// A request goes by one place alone, look(), right before its files are
+// downloaded: at each place there is nothing, or what the person agreed to
+// lose, as it was then. Whatever came there or was saved since is asked about,
+// and only that. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -21,9 +26,13 @@ Item {
     required property QtObject transfers
     // ProjectState.
     required property QtObject project
+    // FileStamp.
+    required property QtObject stamps
     // A request is {files, folder, local, connection}: files of the device, each
     // {path, …}; the local folder; for one file whose place was chosen by name,
-    // that place; the connection they were listed on.
+    // that place; the connection they were listed on. And here: agreed, by a
+    // file's path, the stamp of what may be lost for it, "" for nothing; chosen,
+    // whether the person has been asked about it before.
     // Every question is answered: these are to be downloaded.
     signal downloadRequested(var request)
     // Another place is to be chosen for these files.
@@ -32,7 +41,12 @@ Item {
     property var waiting: []
     readonly property bool asking: taken.visible || copies.visible
     function ask(request) {
-        waiting = waiting.concat([request])
+        const chosen = request.local !== undefined, agreed = {}
+        // About one file the desktop's dialog has asked, as it is now; about
+        // several nobody has.
+        for (const file of request.files)
+            agreed[file.path] = chosen ? stamps.of(request.local) : ""
+        waiting = waiting.concat([Object.assign({ agreed: agreed, chosen: chosen }, request)])
         next()
     }
     function next() {
@@ -66,11 +80,6 @@ Item {
         return request.local !== undefined ? request.local
              : request.folder.length > 0 ? transfers.localPathFor(request.folder, file.path) : ""
     }
-    // Those of several that are in the folder now.
-    function thereNow(request) {
-        return request.local !== undefined ? []
-             : request.files.filter(function(file) { return transfers.copyState(placeOf(request, file), file.path).exists === true })
-    }
     // Asks what is to be asked of a request, or lets it go.
     function look(request) {
         // Without a folder of this computer nothing can be there, and the host says so.
@@ -79,25 +88,32 @@ Item {
             copies.open()
             return
         }
-        const there = thereNow(request)
+        const there = [], found = {}
+        for (const file of request.files) {
+            const stamp = stamps.of(placeOf(request, file))
+            if (stamp.length === 0 || stamp === request.agreed[file.path])
+                continue
+            there.push(file)
+            found[file.path] = stamp
+        }
         if (there.length === 0) {
             downloadRequested(request)
             return
         }
         taken.request = request
         taken.there = there
+        taken.found = found
         taken.open()
     }
     function among(files, file) { return files.some(function(each) { return each.path === file.path }) }
-    // Replace, or Skip those: of the question's files, these.
-    function go(files) {
-        const request = taken.request, named = taken.there
+    // Replace: those named may be lost, as they were when they were named.
+    // Skip those: the others alone. Then it is looked at again, before all else.
+    function answer(replace) {
+        const request = taken.request
+        const next = replace ? { chosen: true, agreed: Object.assign({}, request.agreed, taken.found) }
+                             : { chosen: true, files: request.files.filter(function(file) { return !questions.among(taken.there, file) }) }
+        waiting = [Object.assign({}, request, next)].concat(waiting)
         taken.close()
-        // Something came into the folder since: that is asked about as well.
-        if (thereNow(request).some(function(file) { return questions.among(files, file) && !questions.among(named, file) }))
-            waiting = [request].concat(waiting)
-        else
-            downloadRequested(Object.assign({}, request, { files: files }))
     }
     function nativePath(path) {
         return Qt.platform.os === "windows" ? String(path).split("/").join("\\") : String(path)
@@ -108,6 +124,7 @@ Item {
         objectName: "replaceFilesDialog"
         property var request: ({ files: [], folder: "" })
         property var there: []
+        property var found: ({})
         readonly property int others: request.files.length - there.length
 
         parent: Overlay.overlay
@@ -125,6 +142,8 @@ Item {
                 textFormat: Text.PlainText
                 text: {
                     const all = taken.request.files.length, folder = questions.nativePath(taken.request.folder)
+                    if (all === 1)
+                        return qsTr("It is in %1 already.").arg(folder)
                     if (taken.others === 0)
                         return qsTr("All %1 files are in %2 already.").arg(all).arg(folder)
                     return taken.there.length === 1 ? qsTr("1 of the %1 files is in %2 already.").arg(all).arg(folder)
@@ -149,14 +168,24 @@ Item {
                     verticalAlignment: Text.AlignVCenter
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
-                    text: modelData.path.replace(/^\/+/, "")
+                    // One file has the name that was chosen for it.
+                    text: taken.request.local !== undefined ? taken.request.local.substring(taken.request.local.lastIndexOf("/") + 1)
+                                                            : modelData.path.replace(/^\/+/, "")
                 }
+            }
+            Label {
+                objectName: "replaceFilesSince"
+                visible: taken.request.chosen === true
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: taken.there.length === 1 ? qsTr("It came there, or was saved, after you chose.")
+                                               : qsTr("They came there, or were saved, after you chose.")
             }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 color: Theme.textSecondary
-                text: qsTr("Replacing them loses what is in them now.")
+                text: taken.there.length === 1 ? qsTr("Replacing it loses what is in it now.") : qsTr("Replacing them loses what is in them now.")
             }
         }
         footer: DialogButtonBox {
@@ -164,7 +193,7 @@ Item {
                 objectName: "replaceFilesReplace"
                 text: qsTr("Replace")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: if (!settling.running) questions.go(taken.request.files)
+                onClicked: if (!settling.running) questions.answer(true)
             }
             Button {
                 objectName: "replaceFilesSkip"
@@ -173,8 +202,7 @@ Item {
                 // The safe way on carries the accent, not the accepting role.
                 primary: true
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-                onClicked: if (!settling.running)
-                    questions.go(taken.request.files.filter(function(file) { return !questions.among(taken.there, file) }))
+                onClicked: if (!settling.running) questions.answer(false)
             }
             Button {
                 id: takenCancel

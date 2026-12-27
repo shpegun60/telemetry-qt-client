@@ -23,7 +23,8 @@ Dialog {
     objectName: "replaceCopyDialog"
     // What it asks about: the file's path on the device and how it was to be
     // opened; the project's copy, DeviceFileTransfers.copyState() of it, and
-    // how many bytes its tab has changed and not saved; the connection.
+    // which edits its tab has that are not saved, by a number that grows with
+    // each, 0 for none; the connection.
     property var question: ({ path: "", view: "", local: "", copy: ({}), edits: 0, connection: 0 })
     // The primary way: read into a tab of its own, the copy left as it is.
     signal openDeviceVersionRequested(var question)

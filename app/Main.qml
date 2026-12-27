@@ -1792,6 +1792,7 @@ ApplicationWindow {
         id: downloadQuestions
         transfers: fileTransfers
         project: window.activeProject
+        stamps: fileStamp
         onDownloadRequested: function(request) { window.downloadNow(request) }
         onPlaceRequested: function(files) { window.downloadFiles(files) }
     }
@@ -1815,21 +1816,21 @@ ApplicationWindow {
         const viewer = downloadQuestions.amongCopies(localFile) ? null : tabOf(localFile)
         if (!viewer) return
         if (viewer.content.modified) {
-            viewer.downloadedOver = true
+            viewerDock.setFromBefore(viewer.content.localFile, true)
             downloadedOver.ask(viewer.content.localFile)
         } else {
-            viewer.content.reload()
+            viewerDock.showDownloaded(viewer)
         }
     }
     DownloadedOverDialog {
         id: downloadedOver
         editsOf: function(localFile) {
             const viewer = window.tabOf(localFile)
-            return viewer ? viewer.content.editedBytes : 0
+            return viewer ? viewer.edits : 0
         }
         onShowRequested: function(localFile) {
             const viewer = window.tabOf(localFile)
-            if (viewer) viewer.content.discard() // and the tab reads the file as it is now
+            if (viewer) viewerDock.showDownloaded(viewer)
         }
     }
     function downloadFiles(selection) {
@@ -1882,7 +1883,7 @@ ApplicationWindow {
         // bytes as read, or those are not known; and again when that is not
         // as it was asked.
         const now = { path: file.path, view: view, local: local, connection: onConnection,
-                      edits: viewer ? viewer.content.editedBytes : 0, copy: fileTransfers.copyState(local, file.path) }
+                      edits: viewer ? viewer.edits : 0, copy: fileTransfers.copyState(local, file.path) }
         if (local.length > 0 && replaceCopy.needed(now) && !replaceCopy.same(answered, now)) {
             replaceCopy.ask(now)
             return

@@ -11,8 +11,8 @@ import Telemetry.UX
 Dialog {
     id: dialog
     objectName: "downloadedOverDialog"
-    // How many bytes the tab of a local file has changed and not saved; 0
-    // without a tab.
+    // Which edits the tab of a local file has that are not saved, by a number
+    // that grows with each; 0 for none, and without a tab.
     property var editsOf: function(localFile) { return 0 }
     // The tab shows the file as it is on the disk, its edits dropped.
     signal showRequested(string localFile)
@@ -20,6 +20,11 @@ Dialog {
     property string file: ""
     property int edits: 0
     property var waiting: []
+    // Saved or taken back in a Viewer of its own window: nothing is left to
+    // choose between.
+    readonly property int editsNow: visible ? editsOf(file) : -1
+    onEditsNowChanged: if (editsNow === 0) Qt.callLater(leave)
+    function leave() { if (visible && editsOf(file) === 0) close() }
     readonly property string fileName: file.substring(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1)
 
     function ask(localFile) {
