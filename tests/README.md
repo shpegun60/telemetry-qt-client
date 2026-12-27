@@ -261,7 +261,9 @@ picker's runs and path, Copy path, another run chosen, From another run... with 
 alone, a second click closing either list, the graph's share of a
 760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states. Over full
 Watchlists the picker lists every run, and the values of the oldest come into the open
-popup once they are read.
+popup once they are read. Over a run that is being written (`LiveRunFixture`), with a list open and its file read twice
+more, and with a new session coming above: the same run is marked, the same one is under the pointer of a scrolled
+list, Enter and a click take it, and the values of *From another run...* and the one that has the keys stay.
 
 `telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
 real recording through native input: four values added with + Value, two in

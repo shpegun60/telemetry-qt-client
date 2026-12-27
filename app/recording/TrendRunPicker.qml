@@ -58,6 +58,13 @@ Button {
         runs.open()
     }
 
+    RunRows {
+        id: runRows
+        history: picker.history
+        view: list
+        active: runs.visible
+    }
+
     Popup {
         id: runs
         objectName: "trendRunPopup"
@@ -77,7 +84,7 @@ Button {
                 list.currentIndex = -1
                 allRuns.forceActiveFocus(Qt.PopupFocusReason)
             } else {
-                list.currentIndex = picker.history.runIndex
+                list.currentIndex = runRows.rowOf(picker.current.key)
                 list.forceActiveFocus(Qt.PopupFocusReason)
             }
         }
@@ -133,7 +140,7 @@ Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(contentHeight, Type.rowHeight * 2 * 8)
                 clip: true
-                model: picker.history.runs
+                model: runRows.model
                 keyNavigationEnabled: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
@@ -152,12 +159,16 @@ Button {
                 }
                 function choose(index) {
                     if (index >= 0)
-                        picker.history.selectRun(index)
+                        picker.history.selectRun(runRows.indexOf(runRows.keyAt(index)))
                     runs.close()
                 }
                 delegate: ItemDelegate {
                     id: row
-                    required property var modelData
+                    required property string key
+                    required property string title
+                    required property string detail
+                    required property string tooltip
+                    required property bool unclean
                     required property int index
                     objectName: "trendRun_" + index
                     width: ListView.view.width
@@ -168,26 +179,26 @@ Button {
                         spacing: 0
                         Text {
                             Layout.fillWidth: true
-                            text: row.modelData.title
+                            text: row.title
                             elide: Text.ElideRight
-                            font.bold: row.index === picker.history.runIndex && !picker.history.allRuns
-                            color: row.modelData.unclean ? Theme.warning : Theme.textPrimary
+                            font.bold: row.key === picker.current.key && !picker.history.allRuns
+                            color: row.unclean ? Theme.warning : Theme.textPrimary
                             Accessible.ignored: true
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: row.modelData.detail
+                            text: row.detail
                             elide: Text.ElideRight
                             font.pointSize: Type.caption
                             color: Theme.textMuted
                             Accessible.ignored: true
                         }
                     }
-                    Accessible.name: row.modelData.title + ", " + row.modelData.detail
-                    Accessible.description: row.modelData.tooltip
+                    Accessible.name: row.title + ", " + row.detail
+                    Accessible.description: row.tooltip
                     ToolTip.visible: hovered
                     ToolTip.delay: 700
-                    ToolTip.text: row.modelData.tooltip
+                    ToolTip.text: row.tooltip
                     onClicked: list.choose(row.index)
                 }
             }

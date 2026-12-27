@@ -1,5 +1,13 @@
 # Release notes
 
+## 1.6.1 (not released yet)
+
+- **The Trend's lists stay where you are while a run is recorded.** The file is read again every three seconds then, and each time the list of
+  runs began anew: the marked row went to the newest run and a scrolled list to its top, so that Enter or a click took another run than the one
+  meant. The mark and the place stay now, also as a session comes above them, and a click is taken though the reading falls into the middle of it.
+- ***+ Value*, *From another run…*:** the same, and once a new session had come, the values shown there were those of another run. The keys
+  stay on the value that Space has plotted.
+
 ## 1.6.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in the UX's MIGRATION.md.

@@ -18,16 +18,17 @@ Button {
     readonly property int limit: 16
     // What the last tick could not do, until the popup closes.
     property string refusal: ""
-    // 0: this run's values; 1: the other runs; 2: the values of run `source`.
+    // 0: this run's values; 1: the other runs; 2: the values of run `source`,
+    // by its key: its index moves as runs come.
     property int stage: 0
-    property int source: -1
+    property string sourceKey: ""
+    readonly property int source: sourceKey.length > 0 && history.runs.length > 0 ? otherRuns.indexOf(sourceKey) : -1
     // The runs that can be overlaid: another one, with readings.
-    readonly property var otherRuns: {
-        const out = []
-        for (let i = 0; i < history.runs.length; ++i)
-            if (i !== history.runIndex && history.runs[i].any)
-                out.push({index: i, run: history.runs[i]})
-        return out
+    readonly property RunRows otherRuns: RunRows {
+        history: add.history
+        view: otherList
+        active: values.visible
+        takes: function(run, index) { return index !== add.history.runIndex && run.any }
     }
     flat: true
     focusPolicy: Qt.TabFocus
@@ -52,9 +53,9 @@ Button {
         }
     }
     function chooseRun(index) {
-        if (index < 0 || index >= otherRuns.length)
+        if (index < 0 || index >= otherRuns.model.count)
             return
-        source = otherRuns[index].index
+        sourceKey = otherRuns.keyAt(index)
         show(2)
     }
 
@@ -91,13 +92,13 @@ Button {
                     Accessible.name: qsTr("Back to the values of this run")
                     onClicked: {
                         filter.text = ""
-                        add.show(add.stage === 2 && add.otherRuns.length > 1 ? 1 : 0)
+                        add.show(add.stage === 2 && add.otherRuns.model.count > 1 ? 1 : 0)
                     }
                 }
                 Label {
                     Layout.fillWidth: true
                     text: add.stage === 1 ? qsTr("Values from another run")
-                        : add.source >= 0 && add.source < add.history.runs.length ? add.history.runs[add.source].title : ""
+                        : add.source >= 0 ? add.history.runs[add.source].title : ""
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     font.bold: true
@@ -111,7 +112,7 @@ Button {
                 Layout.fillWidth: true
                 Layout.preferredHeight: add.stage === 1 ? Math.min(contentHeight, Type.rowHeight * 2 * 8) : 0
                 clip: true
-                model: add.otherRuns
+                model: add.otherRuns.model
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 Keys.onReturnPressed: add.chooseRun(currentIndex)
@@ -122,7 +123,9 @@ Button {
                 Accessible.name: qsTr("Other runs of this recording")
                 delegate: ItemDelegate {
                     id: other
-                    required property var modelData
+                    required property string title
+                    required property string detail
+                    required property string tooltip
                     required property int index
                     objectName: "trendOtherRun_" + index
                     width: ListView.view.width
@@ -141,22 +144,22 @@ Button {
                         spacing: 0
                         Text {
                             Layout.fillWidth: true
-                            text: other.modelData.run.title
+                            text: other.title
                             elide: Text.ElideRight
                             color: Theme.textPrimary
                             Accessible.ignored: true
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: other.modelData.run.detail
+                            text: other.detail
                             elide: Text.ElideRight
                             font.pointSize: Type.caption
                             color: Theme.textMuted
                             Accessible.ignored: true
                         }
                     }
-                    Accessible.name: other.modelData.run.title + ", " + other.modelData.run.detail
-                    Accessible.description: other.modelData.run.tooltip
+                    Accessible.name: other.title + ", " + other.detail
+                    Accessible.description: other.tooltip
                     onClicked: add.chooseRun(other.index)
                 }
             }
@@ -184,7 +187,12 @@ Button {
                 ScrollBar.vertical: ScrollBar { policy: list.contentHeight > list.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded }
                 Accessible.role: Accessible.List
                 Accessible.name: add.stage === 2 ? qsTr("Values recorded in the other run") : qsTr("Values recorded in this run")
-                model: {
+                model: shownValues
+                // The values as last shown: a list that says the same is no news,
+                // and a view over another one begins anew.
+                property var shownValues: []
+                property string shownWords: ""
+                readonly property var valuesNow: {
                     // Rows only while the list is shown: every change of what is
                     // plotted makes them again, and a resize fits every row's
                     // path again - work a closed list did for nothing, enough to
@@ -192,13 +200,28 @@ Button {
                     if (!values.visible)
                         return []
                     const words = filter.text.trim().toLowerCase()
-                    // The plotted ones are read here so the ticks follow them.
-                    const plotted = add.plotted
                     // Another run's values may be read first: they are here when runs says so.
                     const runs = add.history.runs
                     const all = add.stage === 2 && runs.length > 0 ? add.history.valuesOf(add.source) : add.history.values
-                    return words.length === 0 || plotted.length < 0 ? all
-                                              : all.filter(value => value.path.toLowerCase().indexOf(words) >= 0)
+                    return words.length === 0 ? all : all.filter(value => value.path.toLowerCase().indexOf(words) >= 0)
+                }
+                onValuesNowChanged: {
+                    const next = valuesNow, before = shownValues
+                    const same = (a, b) => a.path === b.path && a.key === b.key && a.states === b.states
+                    if (next.length === before.length && Array.prototype.every.call(next, (value, i) => same(value, before[i])))
+                        return
+                    // Values that come by themselves leave the keys where they
+                    // are; another filter begins at the first.
+                    const at = currentIndex >= 0 && currentIndex < before.length ? before[currentIndex].path : ""
+                    const stays = at.length > 0 && filter.text === shownWords, keys = activeFocus
+                    shownValues = next
+                    shownWords = filter.text
+                    const row = stays ? Array.prototype.findIndex.call(next, value => value.path === at) : -1
+                    if (row < 0)
+                        return
+                    currentIndex = row
+                    if (keys)
+                        forceActiveFocus(Qt.TabFocusReason)
                 }
                 delegate: CheckBox {
                     id: value
@@ -264,13 +287,13 @@ Button {
                 visible: add.stage === 0 && !add.history.allRuns
                 Layout.alignment: Qt.AlignLeft
                 flat: true
-                enabled: add.otherRuns.length > 0
+                enabled: add.otherRuns.model.count > 0
                 text: qsTr("From another run\u2026")
                 Accessible.description: enabled ? qsTr("Plot a value recorded in an earlier run beside this run's")
                                                 : qsTr("This recording has no other run with readings")
                 onClicked: {
                     // One other run: straight to its values.
-                    if (add.otherRuns.length === 1) {
+                    if (add.otherRuns.model.count === 1) {
                         filter.text = ""
                         add.chooseRun(0)
                     } else {

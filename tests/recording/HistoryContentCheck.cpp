@@ -6,6 +6,7 @@
 #include "MultiHistoryFixture.hpp"
 #include "NativeWarnings.hpp"
 #include "recording/ProjectTraces.hpp"
+#include "LiveRunFixture.hpp"
 #include <Telemetry/UX/QmlTypes.hpp>
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QDateTime>
@@ -631,6 +632,264 @@ int main(int argc, char** argv)
               "The file back, opening the run picker brings the curve");
         QTest::keyClick(window, Qt::Key_Escape);
         await([&] { return !item(window, QStringLiteral("trendRuns")); });
+    }
+
+    // While the run shown is written its file is read again every three seconds. A list that is open stays as it is under the
+    // person who goes through it: the row marked, the row under the pointer, and what Enter or a click takes.
+    {
+        checks::LiveRunFixture live;
+        window->resize(960, 720);
+        check(live.create(project) && history.open(live.database, live.run) && await([&] { return !history.busy() && !history.loading(); }),
+              "Fourteen finished runs and one that is being written");
+        history.setLiveRunId(live.run);
+        for (const auto& path : history.watchTraces().plotted())
+            history.remove(path);
+        window->requestActivate();
+        auto* picker = item(window, QStringLiteral("trendRunPicker"));
+        auto* addValue = item(window, QStringLiteral("trendAddValue"));
+        // The list as it comes from the file, read twice more: the run being written has grown each time.
+        int told = 0;
+        const auto link = QObject::connect(&history, &RecordedTraces::runsChanged, [&] { ++told; });
+        const auto twice = [&] {
+            const auto end = [&] { return history.runs().value(0).toMap().value(QStringLiteral("endUtcMs")).toDouble(); };
+            const double first = end();
+            const bool once = await([&] { return end() > first; });
+            const double second = end();
+            return once && await([&] { return end() > second; });
+        };
+        const auto press = [&](Qt::Key code, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
+            QTest::keyClick(window, code, modifiers);
+            settle(window);
+        };
+        const auto keyAt = [&](int index) { return history.runs().value(index).toMap().value(QStringLiteral("key")).toString(); };
+        const auto chosen = [&] { return history.run().value(QStringLiteral("key")).toString(); };
+        const auto list = [&](const char* name) { return item(window, QString::fromLatin1(name)); };
+        // The words of the row that is marked, as they are read.
+        const auto marked = [&](const char* name) {
+            auto* rows = list(name);
+            auto* at = rows ? rows->property("currentItem").value<QQuickItem*>() : nullptr;
+            if (!at || !at->property("highlighted").toBool())
+                return QString();
+            QStringList words;
+            const std::function<void(QQuickItem*)> walk = [&](QQuickItem* node) {
+                if (const auto text = node->property("text").toString(); !text.isEmpty() && node->isVisible())
+                    words += text;
+                for (auto* child : node->childItems())
+                    walk(child);
+            };
+            walk(at);
+            return words.join(QStringLiteral(" / "));
+        };
+        const auto wordsOf = [&](int index) {
+            const auto run = history.runs().value(index).toMap();
+            return run.value(QStringLiteral("title")).toString() + QStringLiteral(" / ") + run.value(QStringLiteral("detail")).toString();
+        };
+        const auto indexOfLive = [&] {
+            for (int i = 0; i < history.runs().size(); ++i)
+                if (history.runs()[i].toMap().value(QStringLiteral("runId")).toString() == live.run)
+                    return i;
+            return -1;
+        };
+        const auto showLive = [&] { return history.selectRun(indexOfLive()) && await([&] { return !history.busy() && !history.loading(); }) && history.writing(); };
+        const auto say = [&](const char* what, const QString& now) { std::printf("  %s: %s\n", what, qPrintable(now)); };
+
+        // The run picker by the keys: down to the third row, the file read twice, Enter.
+        picker->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        check(await([&] { return list("trendRuns") && list("trendRuns")->hasActiveFocus(); }), "The run picker is open, its list has the keys");
+        await([&] { return !history.busy(); });
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        auto wanted = keyAt(2);
+        check(marked("trendRuns") == wordsOf(2), "Down, Down: the third run is marked");
+        say("marked", marked("trendRuns"));
+        told = 0;
+        check(twice(), "The file is read twice more, the run being written has grown");
+        std::printf("  the runs were told %d times meanwhile\n", told);
+        say("marked then", marked("trendRuns"));
+        check(marked("trendRuns") == wordsOf(2) && list("trendRuns")->hasActiveFocus(), "The same run is marked, and the list has the keys");
+        press(Qt::Key_Return);
+        check(await([&] { return !list("trendRuns"); }) && chosen() == wanted, "Enter takes the run that was marked");
+        // Another row comes above: the run being written goes on as a new session.
+        check(showLive(), "The run being written is shown again");
+        picker->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        await([&] { return list("trendRuns") && list("trendRuns")->hasActiveFocus() && !history.busy(); });
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        wanted = keyAt(2);
+        const auto before = history.runs().size();
+        check(marked("trendRuns") == wordsOf(2) && live.nextSession() && await([&] { return history.runs().size() == before + 1; }) &&
+                  await([&] { return marked("trendRuns") == wordsOf(3); }, 1000),
+              "A row comes above: the mark goes along with its run");
+        say("marked", marked("trendRuns"));
+        press(Qt::Key_Return);
+        check(await([&] { return !list("trendRuns"); }) && chosen() == wanted, "Enter takes that one");
+
+        // Under the mouse: scrolled, the row under the pointer stays there, also as a row comes above, and a click that
+        // the reading falls into the middle of is taken.
+        check(showLive() && click(window, picker) && await([&] { return list("trendRuns") != nullptr && !history.busy(); }), "The run picker is opened with the mouse");
+        settle(window);
+        auto* rows = list("trendRuns");
+        const auto centre = rows->mapToScene(QPointF(rows->width() / 2, rows->height() / 2)).toPoint();
+        QTest::mouseMove(window, centre);
+        for (int i = 0; i < 6; ++i) {
+            QWheelEvent wheel(QPointF(centre), window->mapToGlobal(QPointF(centre)), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(window, &wheel);
+            QTest::qWait(60);
+        }
+        await([&] { return !rows->property("moving").toBool(); });
+        const auto under = [&] {
+            int index = -1;
+            QMetaObject::invokeMethod(rows, "indexAt", Q_RETURN_ARG(int, index), Q_ARG(double, rows->width() / 2),
+                                      Q_ARG(double, rows->property("contentY").toDouble() + rows->height() / 2));
+            return keyAt(index);
+        };
+        const auto pointed = under();
+        const double at = rows->property("contentY").toDouble();
+        check(!pointed.isEmpty() && at > 0 && twice(), "Scrolled to an older run, and the file read twice more");
+        std::printf("  scrolled to %.0f, then %.0f\n", at, rows->property("contentY").toDouble());
+        check(under() == pointed, "The same run is under the pointer");
+        const auto held = history.runs().size();
+        check(live.nextSession() && await([&] { return history.runs().size() == held + 1; }) && await([&] { return under() == pointed; }, 1000),
+              "And it is as a row comes above");
+        QTest::mouseMove(window, centre + QPoint(3, 0));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre + QPoint(3, 0));
+        const bool grew = twice();
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, centre + QPoint(3, 0));
+        check(grew && await([&] { return !list("trendRuns"); }, 1000) && chosen() == pointed, "A click with a reading in the middle of it takes that run");
+        if (list("trendRuns"))
+            press(Qt::Key_Escape);
+
+        // Every run chosen, and the keys on All runs: no row of the list is marked beside it.
+        check(history.selectAllRuns() && await([&] { return !history.busy() && !history.loading(); }), "Every run is shown");
+        picker->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        check(await([&] { return list("trendAllRuns") && list("trendAllRuns")->hasActiveFocus(); }) && twice() &&
+                  list("trendAllRuns")->hasActiveFocus() && marked("trendRuns").isEmpty(),
+              "All runs keeps the keys and the only mark");
+        say("marked beside it", marked("trendRuns"));
+        press(Qt::Key_Down);
+        press(Qt::Key_Up);
+        check(list("trendAllRuns") && list("trendAllRuns")->hasActiveFocus(), "Down to the newest run and up again");
+        press(Qt::Key_Return);
+        await([&] { return !list("trendRuns"); });
+
+        // + Value of the run being written: the value that has the keys, a tick, and the next one.
+        check(showLive(), "And the run being written once more");
+        const auto focusedValue = [&] {
+            auto* has = window->activeFocusItem();
+            return has && has->objectName().startsWith(QStringLiteral("trendValue_")) && has->property("visualFocus").toBool() ? has->property("text").toString()
+                   : has                                                                                                    ? QStringLiteral("(%1)").arg(has->objectName())
+                                                                                                                            : QStringLiteral("(nothing)");
+        };
+        addValue->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        await([&] { return list("trendValueFilter") && list("trendValueFilter")->hasActiveFocus() && !history.busy(); });
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        const auto third = focusedValue();
+        check(third == QStringLiteral("measure/Signal 03") && twice(), "+ Value: the third value has the keys, and the file is read twice more");
+        say("the keys", focusedValue());
+        check(focusedValue() == third, "It has them still");
+        press(Qt::Key_Space);
+        check(await([&] { return history.watchTraces().plotted() == QStringList{third}; }, 1000), "Space plots it");
+        QTest::qWait(200);
+        say("the keys after the tick", focusedValue());
+        check(focusedValue() == third, "The keys stay on it after the tick");
+        press(Qt::Key_Down);
+        check(focusedValue() == QStringLiteral("measure/Signal 04"), "Down goes to the next one");
+        press(Qt::Key_Escape);
+        await([&] { return !list("trendValues"); });
+        // The same over a filter.
+        addValue->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        await([&] { return list("trendValueFilter") && list("trendValueFilter")->hasActiveFocus() && !history.busy(); });
+        for (const char c : QByteArray("signal"))
+            QTest::keyClick(window, c);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        check(focusedValue() == third && twice(), "Filtered, the third value has the keys, and the file is read twice more");
+        say("the keys", focusedValue());
+        check(focusedValue() == third, "It has them still");
+        press(Qt::Key_Space);
+        QTest::qWait(200);
+        check(history.watchTraces().plotted().isEmpty() && focusedValue() == third, "Space takes it off, the keys stay on it");
+        say("the keys after the tick", focusedValue());
+        press(Qt::Key_Escape);
+        await([&] { return !list("trendValues"); });
+
+        // From another run: the run marked there, and the values of the run that was taken, as a row comes above it.
+        addValue->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        await([&] { return list("trendFromAnotherRun") != nullptr && !history.busy(); });
+        check(click(window, list("trendFromAnotherRun")) && await([&] { return list("trendOtherRuns") && list("trendOtherRuns")->hasActiveFocus(); }), "From another run lists them");
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        const auto other = marked("trendOtherRuns");
+        check(!other.isEmpty() && twice(), "One of them is marked, and the file read twice more");
+        say("marked", other);
+        say("marked then", marked("trendOtherRuns"));
+        check(marked("trendOtherRuns") == other && list("trendOtherRuns")->hasActiveFocus(), "The same one is marked, the list has the keys");
+        // Where the mark had gone, back to that run: what comes next is a question of its own.
+        for (int i = 0; i < checks::LiveRunFixture::finished && marked("trendOtherRuns") != other; ++i)
+            press(Qt::Key_Down);
+        press(Qt::Key_Return);
+        await([&] { return list("trendValues") != nullptr && list("trendValues")->property("count").toInt() > 0; });
+        const auto source = [&] {
+            auto* header = list("trendOtherHeader");
+            QString text;
+            for (auto* child : header ? header->childItems() : QList<QQuickItem*>{})
+                if (child->objectName() != QStringLiteral("trendOtherBack") && !child->property("text").toString().isEmpty())
+                    text = child->property("text").toString();
+            return text;
+        };
+        const auto taken = source();
+        const auto sessions = history.runs().size();
+        check(other.startsWith(taken) && !taken.isEmpty(), "Enter shows that run's values");
+        check(live.nextSession() && await([&] { return history.runs().size() == sessions + 1; }), "And a row comes above it");
+        settle(window);
+        say("the values are of", taken);
+        say("and then of", source());
+        check(source() == taken, "They are the values of the same run");
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        const auto second = focusedValue();
+        press(Qt::Key_Space);
+        QTest::qWait(200);
+        say("the keys after the tick", focusedValue());
+        check(second == QStringLiteral("measure/Signal 02") && focusedValue() == second && history.watchTraces().plotted().size() == 1 &&
+                  history.isOverlay(history.watchTraces().plotted().first()) && twice() && focusedValue() == second,
+              "Its second value is plotted with Space, and keeps the keys");
+        press(Qt::Key_Escape);
+        await([&] { return !list("trendValues"); });
+        // Every run on one axis: a value that a new session brings, first in the list, moves the others and not the keys.
+        for (const auto& path : history.watchTraces().plotted())
+            history.remove(path);
+        check(history.selectAllRuns() && await([&] { return !history.busy() && !history.loading(); }), "Every run is shown again");
+        addValue->forceActiveFocus(Qt::TabFocusReason);
+        press(Qt::Key_Space);
+        await([&] { return list("trendValueFilter") && list("trendValueFilter")->hasActiveFocus() && !history.busy(); });
+        press(Qt::Key_Down);
+        press(Qt::Key_Down);
+        const auto here = focusedValue();
+        const int listed = list("trendValues")->property("count").toInt();
+        check(here == QStringLiteral("measure/Signal 02") && live.nextSession(true) && await([&] { return list("trendValues")->property("count").toInt() == listed + 1; }),
+              "A value comes into the list of every run");
+        QTest::qWait(200);
+        say("the keys", focusedValue());
+        check(focusedValue() == here, "The keys stay on the value they were on");
+        press(Qt::Key_Escape);
+        await([&] { return !list("trendValues"); });
+        QObject::disconnect(link);
+        check(live.finish(), "The run ends");
+        history.setLiveRunId(QString());
+        await([&] { return !history.busy() && !history.loading(); });
+        window->resize(960, 570);
     }
 
     // The Trend's empty states.
