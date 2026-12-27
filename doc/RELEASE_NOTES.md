@@ -13,6 +13,9 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
   their values - with *Open your copy* and *Replace your copy…*. Only that one asks, and it says when your copy was saved. The question that came before every opening is gone; what it offered first is what happens.
 - **Which one is written is said**: *Write your copy to the device…*, and "Write your copy of settings.json to Pump?". The tab of the device's own file cannot be edited or written: it is there to compare with. *Open with
   another program* hands over your copy from either tab.
+- **A device without an id is not taken for another one at the same port.** Its copies are under *Serial COM6*, and two boards that change places there share them. The question before a write says so, "This device does not say
+  which one it is: your copy was read at 14:20 from what was on Serial COM6 then.", and so does the line where a file opens beside your copy; a write that is stopped says that the file was changed there, or that this is
+  another device. Give your firmware an id, and each board has a folder of its own.
 - **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
 - *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
 - **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only

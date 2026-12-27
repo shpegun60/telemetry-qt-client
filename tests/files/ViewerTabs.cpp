@@ -634,7 +634,65 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     const auto listed = files.fileAt(files.indexOfPath(settings)).value(QStringLiteral("fileIndex")).toInt();
     CHECK(transfers.upload(settings, listed, ofA, evaluate(root, QStringLiteral("deviceFolder()")).toString(), true) < 0 && held(settings) == heldByB, QStringLiteral("24 nor by any other way"));
     connection.disconnect();
+    // Two boards that do not say which one they are, on one port: they have one folder, and it is said of each step that it may be the other.
+    demo::DemoDevice silent, silentToo;
+    auto unnamed = options;
+    unnamed.unnamed = true;
+    const auto joins = [&](demo::DemoDevice& to) {
+        connection.disconnect();
+        return await([&] { return !connection.ready() && !connection.busy(); }) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), to.port()) && await([&] {
+                   return connection.ready() && !connection.busy() && files.available() && !files.loading() &&
+                          connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Absent;
+               }) && (app.device().setAllowMutations(true), true);
+    };
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+    evaluate(root, QStringLiteral("connectionController.activeFolderName = 'Serial COM6'"));
+    CHECK(silent.start(unnamed) && silentToo.start(unnamed) && joins(silent) && device(settings) && copyOf(settings).contains(QStringLiteral("/Serial COM6/")), QStringLiteral("24 a board without an id: its copies are under its port"));
+    content = open.contentFor(copyOf(settings));
+    if (!CHECK(content && await([&] { return content->loaded(); }), QStringLiteral("24 and it is read")))
+        return finish();
+    content->setEditing(true);
+    (void)content->overwrite(0, QByteArray("N"));
+    (void)content->save();
+    const auto said = [&](const char* dialog, const char* name) {
+        auto* label = part(dialog) ? part(dialog)->findChild<QObject*>(QLatin1String(name)) : nullptr;
+        return label && label->property("visible").toBool() ? label->property("text").toString() : QString();
+    };
+    const auto doubt = QStringLiteral("This device does not say which one it is: your copy was read at ");
+    evaluate(root, QStringLiteral("deviceWriter.ask(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
+    CHECK(await([&] { return visible(part("writeToDeviceQuestion")); }, 1500) && said("writeToDeviceQuestion", "writeToDeviceUnsure").startsWith(doubt) &&
+              said("writeToDeviceQuestion", "writeToDeviceUnsure").endsWith(QStringLiteral(" from what was on Serial COM6 then.")),
+          QStringLiteral("24 the question before a write says so: %1").arg(said("writeToDeviceQuestion", "writeToDeviceUnsure")));
+    shot("-unsaid.png");
+    QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    settle(100);
+    // The other one takes its place, with another file: as the record stands, what the first had was not this.
+    CHECK(joins(silentToo), QStringLiteral("24 the other one, on the same port"));
+    (void)ux::DeviceBytes::keepBytes(evaluate(root, QStringLiteral("deviceFolder()")).toString(), copyOf(settings), settings, colleagues, QDateTime::currentDateTime().addSecs(-3600));
+    content->refreshReference();
+    CHECK(device(settings) && tabs().size() == 2 && evaluate(root, QStringLiteral("files.factsOf('%1').unsure").arg(evaluate(root, QStringLiteral("frontViewer.content.localFile")).toString())).toString().startsWith(doubt),
+          QStringLiteral("24 beside the copy it is said too"));
+    shot("-unsaid-beside.png");
+    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
+    CHECK(idle() && await([&] { return visible(part("writeToDeviceConflict")); }, 3000) &&
+              part("writeToDeviceConflict")->property("title").toString() == QStringLiteral("The device's settings.csv is not the one that was read") &&
+              said("writeToDeviceConflict", "writeToDeviceEither") == QStringLiteral("It was changed there, or this is another device: it does not say which one it is."),
+          QStringLiteral("24 nothing is written there, and the reason names both: %1").arg(said("writeToDeviceConflict", "writeToDeviceEither")));
+    shot("-unsaid-conflict.png");
+    QMetaObject::invokeMethod(part("writeToDeviceConflict"), "reject");
+    settle(100);
+    CHECK(held(settings) == onDevice && read(copyOf(settings)).startsWith('N'), QStringLiteral("24 it has its own, and I have mine"));
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+    connection.disconnect();
+    evaluate(root, QStringLiteral("connectionController.activeFolderName = ''"));
     CHECK(await([&] { return !connection.ready(); }) && connects(), QStringLiteral("the first board again"));
+    app.device().setAllowMutations(true);
+    CHECK(device(settings), QStringLiteral("and its settings.csv"));
+    evaluate(root, QStringLiteral("deviceWriter.ask(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
+    settle(200);
+    CHECK(said("writeToDeviceQuestion", "writeToDeviceUnsure").isEmpty(), QStringLiteral("24 of a board that says which one it is there is no doubt"));
+    if (visible(part("writeToDeviceQuestion")))
+        QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
 
     // 26, 27. One runs and the others wait: the status bar says it and leads there; Cancel all.

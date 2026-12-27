@@ -425,6 +425,7 @@ ApplicationWindow {
         onWriteStarted: window.showPanelByName("transfers")
         viewerFor: function(localFile) { return viewerDock.tabs.viewerOf(localFile) }
         whoseIs: window.whoseIs
+        unsureOf: function(localFile) { return window.files.factsOf(localFile).unsure || "" }
     }
 
     // What the docks in files of their own reach of the window (DS-2c).
@@ -1625,7 +1626,8 @@ ApplicationWindow {
         function onFileSaved(localFile) { window.copiesChanged(localFile) }
     }
     // FL-1f: the device's firmware changed since the project's copy of its
-    // descriptor was read. That copy was kept as a device version, once for
+    // descriptor was read; or it is another device, where it does not say which
+    // one it is. That copy was kept as a device version, once for
     // each fingerprint, and the Log says so; the copy itself stays until the
     // device's file is read again, its viewer saying it is not the connected
     // device's. Once a connection.
@@ -1635,7 +1637,9 @@ ApplicationWindow {
             window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…), and could not be kept as a device version: %3")
                             .arg(start(facts.copy)).arg(start(facts.connected)).arg(facts.problem), true, qsTr("Files"))
         else
-            window.logEvent(qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed. It is kept as a device version in %3.")
+            window.logEvent((connection.deviceId.length > 0
+                             ? qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed. It is kept as a device version in %3.")
+                             : qsTr("The project's descriptor is not the connected device's (%1… against %2…): the firmware changed, or it is another device, for it does not say which one it is. It is kept as a device version in %3."))
                             .arg(start(facts.copy)).arg(start(facts.connected))
                             .arg(project.relativePath(facts.version)), false, qsTr("Files"))
         window.copiesChanged(facts.version || "")

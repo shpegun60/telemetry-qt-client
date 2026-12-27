@@ -1020,6 +1020,13 @@ Replace your copy of settings.csv?
 - **Which of the two is written:** the copy. *Write your copy to the device…*, and the question names it so; the tab of the
   device's own file has no *Write to the device…*, and its button says to open the copy. What a colleague changed on the
   device since the copy was read stops the write and is said, until *Write anyway*.
+- **A device that does not say which one it is** has its copies under its address, `devices/Serial COM6`: an address, and no
+  device. Two boards that change places there share the folder. A folder for each connection would bury a person's copies, so
+  it is said instead, by `files.factsOf(copy).unsure`: in the question before a write, in the line where the device's file
+  opens beside the copy, in the question after a write that was stopped ("changed there, or this is another device"), and in the
+  Log, which does not take another description for another firmware of the same device. What is compared before a write is the
+  device's file now with what the copy was read from, as ever; so a write between two boards whose files are the same is held up
+  by the question alone.
 - *Open with another program* hands over the copy, from either tab.
 - Checked by telemetry-ux `device_files` (`copyState`) and `qml_files` (`panel-copies`, `panel-whose`, `not-written` and every
   order of two events around a changed copy), and here by `--file-lifecycle-check`, `--file-questions-check` and

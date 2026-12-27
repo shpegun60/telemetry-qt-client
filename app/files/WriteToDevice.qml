@@ -32,6 +32,8 @@ Item {
     signal writeStarted()
     // Where two of one file are open: "device" for the device's own beside a copy, "yours" for the copy; "" else.
     property var whoseIs: function(localFile) { return "" }
+    // Of a copy, where the device does not say which one it is: the sentence that says so, for its name is an address then; "" else.
+    property var unsureOf: function(localFile) { return "" }
     // The viewer showing a copy, while its tab is open; null otherwise.
     property var viewerFor: function(localFile) { return null }
 
@@ -54,7 +56,8 @@ Item {
     property var running: ({})
     function remember(localFile, devicePath) {
         const next = running
-        next[localFile] = { localFile: localFile, devicePath: devicePath, connection: connectionNumber, project: projectFolder }
+        next[localFile] = { localFile: localFile, devicePath: devicePath, connection: connectionNumber, project: projectFolder,
+                            unsaid: session.deviceId.length === 0 }
         running = next
     }
     function forget(localFile) {
@@ -285,6 +288,14 @@ Item {
                             .arg(writer.files.formatSize(question.content.size)).arg(question.content.devicePath)
             }
             Label {
+                objectName: "writeToDeviceUnsure"
+                visible: text.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.warning
+                text: question.visible && question.content ? writer.unsureOf(question.content.localFile) : ""
+            }
+            Label {
                 visible: !!question.content && question.content.modified
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
@@ -342,7 +353,9 @@ Item {
             label = viewer && viewer.content && viewer.content.hasReference ? viewer.content.referenceLabel : ""
             open()
         }
-        title: known ? qsTr("The device's %1 has changed").arg(writer.nameOf(devicePath))
+        // It may be another device: only an address is known of it.
+        readonly property bool unsaid: end.unsaid === true
+        title: known ? (unsaid ? qsTr("The device's %1 is not the one that was read") : qsTr("The device's %1 has changed")).arg(writer.nameOf(devicePath))
                      : qsTr("The device's %1 is not known").arg(writer.nameOf(devicePath))
         ColumnLayout {
             width: parent.width
@@ -359,9 +372,22 @@ Item {
                       ? (still ? qsTr("%1 is different now from %2. Writing replaces the device's version with this copy.")
                                : qsTr("%1 was different from %2, so nothing was written."))
                             .arg(conflict.devicePath).arg(conflict.label)
+                    : conflict.unsaid
+                      ? (still ? qsTr("%1 is different now from what was read. Writing replaces the device's version with this copy.")
+                               : qsTr("%1 was different from what was read, so nothing was written."))
+                            .arg(conflict.devicePath)
                       : (still ? qsTr("%1 has changed on the device since it was read. Writing replaces the device's version with this copy.")
                                : qsTr("%1 had changed on the device since it was read, so nothing was written."))
                             .arg(conflict.devicePath)
+            }
+            Label {
+                objectName: "writeToDeviceEither"
+                visible: conflict.unsaid
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.warning
+                text: conflict.known ? qsTr("It was changed there, or this is another device: it does not say which one it is.")
+                                     : qsTr("This device does not say which one it is.")
             }
             OverLabel { text: conflict.notAgain }
         }
