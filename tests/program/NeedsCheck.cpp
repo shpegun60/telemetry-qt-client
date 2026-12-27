@@ -34,7 +34,7 @@ void needsChecks()
     for (int at = 0; at < 3; ++at)
         CHECK(state(needs, at) == "missing");
     // What is enough is what the program that is made asks for.
-    CHECK_SAID(row(needs, 0).value("needed") == "3.10" && row(needs, 1).value("needed") == "6.12" && row(needs, 2).value("needed") == "1.8",
+    CHECK_SAID(row(needs, 0).value("needed") == "3.10" && row(needs, 1).value("needed") == "6.12" && row(needs, 2).value("needed") == "1.10",
                row(needs, 1).value("needed").toString() + u' ' + row(needs, 2).value("needed").toString());
     CHECK(needs.libraryOptions().isEmpty() && needs.python().isEmpty() && needs.serial() && needs.creator().isEmpty());
 
