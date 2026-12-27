@@ -1,8 +1,26 @@
 # Release notes
 
+## 1.7.0 (not released yet)
+
+On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
+
+- **What you were asked about is what is replaced, to the last byte.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or
+  is changed there by a tool that keeps its time, stays, and Transfers and Problems say so.
+- **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
+  connection is not used on the next: it is said, and you choose again.
+- **The second question is on the screen when the first is answered**, also of two downloads.
+- **Edits that you gave up for the device's file are in their tab until it is there.** They were gone, though the file could not be read.
+- **Nothing comes into a project that was closed.** A file that was being opened, or was tried again from Problems, was written into its folder afterwards.
+- **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, the Log says where, and one
+  that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
+- **A file you open goes before the downloads that wait**, not behind them.
+- **The reason of a failed transfer is never cut**, and the row says how often it was tried. *Retry* is *Try again*, and what is said of a copy says "on this computer".
+- A device that got another name has one folder again when an earlier file is tried again; a changed copy could be out of sight.
+- A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
+
 ## 1.6.0 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`9971ae1`); what changed for a host is in the UX's MIGRATION.md.
 
 - **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
@@ -13,20 +31,13 @@ On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in
   asked about, and the others stayed unopened without a word; without a project only the last one opened.
 - **Read again over edits that are not saved is one question**, from the menus, the key and the Viewer's own buttons: the device's version
   beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
-  just saved. Edits that you gave up are in their tab until the device's file is there: they are kept when it cannot be read.
+  just saved.
 - **An answer counts for what was asked.** With a panel in a window of its own a file can be edited, or saved, or come to its place, while the
   question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile.
-  What comes to its place later, while the download waits its turn in Transfers or is read, is kept: Transfers and Problems say so, and *Try again* replaces it.
-  The question leaves with its connection: another device at the same address is not asked about the first one's copy, and a place chosen for a file of one
-  connection is not used on the next.
+  What comes to its place later, while the download waits its turn in Transfers or is read, is kept: Transfers and Problems say so, and *Retry* replaces it.
 - **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
   which of the two you want; a *Save* put the file from before in the place of the download without a word. Edits that you keep can be undone and
   done again; with none left, the tab's menu has *Show the downloaded file*.
-- **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, and one
-  that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
-- **A file you open goes before the downloads that wait**, not behind them.
-- **Nothing comes into a project that was closed.** A file that was being opened, or was tried again from Problems, was written into its folder afterwards.
-- A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
 - **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
   the one of the project's files.
 - **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they
@@ -38,6 +49,16 @@ On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in
   recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
 - **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written
   since the program started gave way to the next. An earlier run that you chose stays, as before.
+- **The Trend's lists stay where you are while a run is recorded.** The file is read again every three seconds then, and each time the list of
+  runs began anew: the marked row went to the newest run and a scrolled list to its top, so that Enter or a click took another run than the one
+  meant. The mark and the place stay now, also as a session comes above them, and a click is taken though the reading falls into the middle of it.
+- ***+ Value*, *From another run…*:** the same, and once a new session had come, the values shown there were those of another run. The keys
+  stay on the value that Space has plotted.
+- **A long recording in the Trend is a line, not a row of dots**, with an hour or a day of it in view; the axis goes on to days and weeks, and the cursor and
+  Measure say the day.
+- **What is saved, copied and measured of a long recording says what it is**: with more than 16,384 readings of a value in view it is the lowest and highest of
+  each piece of time, and nothing told of it. Zoomed in it is every reading.
+- **The Trend's *Save values as CSV…* writes a table marked as UTF-8**, so that a spreadsheet reads "°C" rightly.
 
 ## 1.5.0 (December 2026)
 

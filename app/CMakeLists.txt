@@ -81,6 +81,7 @@ set(client_module_qml
     recording/ClearRecordings.qml
     recording/CloseWhileSaving.qml
     recording/HistoryContent.qml
+    recording/RunRows.qml
     recording/TrendAddValue.qml
     recording/TrendContent.qml
     recording/TrendDock.qml
