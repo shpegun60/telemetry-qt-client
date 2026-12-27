@@ -2,7 +2,7 @@
 
 ## 1.6.1 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.9.1 (`b3c463b`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`2b5b0cb`); what changed for a host is in the UX's MIGRATION.md.
 
 **Update if you have two devices of one kind.** With the same firmware in both, and one connected after the other while the program ran, the second was taken
 for the first:
@@ -13,7 +13,8 @@ for the first:
 
 The device's ID decides now, and no longer its description. The same ID: all of it comes back. Another one: nothing does, and the Log says once what was typed, and
 for whom. A device without an ID may be the same one or not: *Details* shows its own values, and beside them "Typed before the break: 2000" with *Put it in*; polling
-waits for *Start*.
+waits for *Start*, and *Execute* and *Call* until you have put it in or typed a value. The line comes again after another break, and what you do not take is in the Log.
+**Give each of your devices an ID of its own**, the microcontroller's own number: one ID in every board is worse than none, for they are one device to the program then.
 
 - **Polling comes back when a Field stood in *Details*** as the connection was lost. The Watchlist said that it would, and it did not.
 - **After closing, the process stayed**, now and then: a drive or a script had answered in the moment the program went.
