@@ -2,7 +2,7 @@
 
 ## 1.6.1 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`28684f2`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`42ad5c4`); what changed for a host is in the UX's MIGRATION.md.
 
 **Update if you have two devices of one kind.** With the same firmware in both, and one connected after the other while the program ran, the second was taken
 for the first:
