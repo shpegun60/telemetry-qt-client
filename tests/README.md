@@ -186,6 +186,13 @@ the answer, asked about alone, and the tab of a file that was downloaded over: u
 saved, kept, undone and done again, dropped, and undone or saved while it is asked. A folder in the place of a file is not
 asked about as one.
 
+`--viewer-tabs-check -platform offscreen` walks what a person does with files (doc/DEVICE_FILES.md, whose numbers its lines carry)
+where no other check does: a file asked for without a project; the tabs with their names, by click, arrows, Ctrl+Tab and every way to
+close, the keys in a file, in a tree, in a table, in *Files* and in a Viewer of its own window; the menu of a tab, item by item; edits
+closed with *Save*, *Discard* and *Cancel*; a copy that another program changed; a file while it is written; *Write anyway* and
+*Cancel all* in Transfers, the status bar, *Show downloaded files*; how *Files* shares its height; and `files/saved-by-1.6.0`, a
+project as the released 1.6.0 wrote it. The desktop is asked through Qt's own handler, so nothing is opened.
+
 `--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
 the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.
 

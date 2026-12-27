@@ -691,20 +691,32 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     const auto was = under ? under->editedBytes() : 0;
     CHECK(under && under->history()->undo() && !under->modified(), QStringLiteral("they are taken back with Undo"));
     settle(200);
-    auto* discardItem = root->findChild<QObject*>(QStringLiteral("viewerTabMenuDiscard"));
-    auto* tabItem = evaluate(root, QStringLiteral("viewerDock.tabs.currentItem")).value<QObject*>();
+    auto* discardItem = root->findChild<QObject*>(QStringLiteral("fileTabMenuAsItIs"));
+    const auto frontTab = [&]() -> QObject* {
+        const std::function<QQuickItem*(QQuickItem*)> look = [&](QQuickItem* item) -> QQuickItem* {
+            if (item->objectName() == QLatin1String("fileTab") && item->property("front").toBool())
+                return item;
+            for (auto* child : item->childItems())
+                if (auto* found = look(child))
+                    return found;
+            return nullptr;
+        };
+        auto* tabs = evaluate(root, QStringLiteral("viewerDock.tabs")).value<QQuickItem*>();
+        return tabs ? look(tabs) : nullptr;
+    };
+    auto* tabItem = frontTab();
     const auto tabSays = tabItem ? tabItem->property("text").toString() : QString();
     const auto tabMenu = [&] {
         QKeyEvent key(QEvent::KeyPress, Qt::Key_F10, Qt::ShiftModifier);
-        if (auto* item = evaluate(root, QStringLiteral("viewerDock.tabs.currentItem")).value<QObject*>())
+        if (auto* item = frontTab())
             QCoreApplication::sendEvent(item, &key);
         settle(200);
     };
     tabMenu();
     const auto offered2 = discardItem && discardItem->property("visible").toBool() ? discardItem->property("text").toString() : QString();
-    if (auto* menu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu")))
+    if (auto* menu = root->findChild<QObject*>(QStringLiteral("fileTabMenu")))
         QMetaObject::invokeMethod(menu, "close");
-    CHECK(tabSays.contains(QStringLiteral("●")) && offered2 == QStringLiteral("Show the &downloaded file"), QStringLiteral("the tab is marked still, and its menu offers the other: \"%1\", \"%2\"").arg(tabSays, offered2));
+    CHECK(tabSays.contains(QStringLiteral("●")) && offered2 == QStringLiteral("Show the do&wnloaded file"), QStringLiteral("the tab is marked still, and its menu offers the other: \"%1\", \"%2\"").arg(tabSays, offered2));
     CHECK(under && under->history()->redo() && under->editedBytes() == was && under->modified(), QStringLiteral("and brought back with Redo: %1 of %2").arg(under ? under->editedBytes() : 0).arg(was));
     if (under)
         under->discard();
@@ -728,7 +740,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
         QMetaObject::invokeMethod(discardItem, "triggered");
     }
     CHECK(await([&] { return textOf(noted) == fresh; }, 1000), QStringLiteral("with no edits left, the menu shows the downloaded file"));
-    if (auto* menu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu")))
+    if (auto* menu = root->findChild<QObject*>(QStringLiteral("fileTabMenu")))
         QMetaObject::invokeMethod(menu, "close");
     // Taken back in a floating Viewer while it is asked, they can be brought back: it is asked still.
     under = over2();

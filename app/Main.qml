@@ -323,7 +323,7 @@ ApplicationWindow {
         onWriteRequested: deviceWriter.ask(window.frontViewer)
         onRenameRequested: renameDevice.open()
         onExportModbusRequested: modbusExport.exportTo("")
-        onCloseOthersRequested: window.closeOtherViewerTabs(viewerDock.tabs.currentIndex)
+        onCloseOthersRequested: window.closeOtherViewerTabs()
         onCloseAllRequested: window.closeAllViewerTabs()
         panels: workspaceViews.panels
         advancedPanels: workspaceViews.advancedPanels
@@ -422,10 +422,7 @@ ApplicationWindow {
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
         onWriteStarted: window.showPanelByName("transfers")
-        viewerFor: function(localFile) {
-            const row = openFiles.rowOf(localFile)
-            return row >= 0 ? viewerDock.pages.itemAt(row) : null
-        }
+        viewerFor: function(localFile) { return viewerDock.tabs.viewerOf(localFile) }
     }
 
     // What the docks in files of their own reach of the window (DS-2c).
@@ -451,7 +448,7 @@ ApplicationWindow {
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
         TransfersDock { id: transfersDock; host: window }
-        ViewerDock { id: viewerDock; host: window; writer: deviceWriter; unsavedDialog: unsavedChanges }
+        ViewerDock { id: viewerDock; host: window; writer: deviceWriter }
         // Measure: one Explorer stack, a central Plot/Trend/Viewer, Details on
         // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
@@ -842,6 +839,7 @@ ApplicationWindow {
     function forgetAfterProject() {
         afterProjectOpened = null
         afterProjectKeepsWatch = false
+        if (!project.active) files.cancelAwaiting()
     }
     function startRecordedWatch(polling) {
         if (watchRecording.busy || projectChanging) return
@@ -976,7 +974,8 @@ ApplicationWindow {
             }
             // Transfers were drained and edits resolved before publishing the
             // new storage root. A project change never reconnects or polls.
-            while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
+            // Without one before it, what is open is what waited for this one.
+            while (another && openFiles.count > 0) openFiles.close(openFiles.count - 1)
             // The steps were the other project's: they go, said only when
             // there were any (UR-1).
             const lost = workspaceHistory.count > 0
@@ -991,8 +990,6 @@ ApplicationWindow {
             workspaceHistory.clear()
             if (lost)
                 statusBar.say(qsTr("Opened %1. Earlier changes can no longer be undone.").arg(project.name))
-            window.deviceVersions = ({})
-            window.externalPending = ({})
             window.chosenDownloadFolder = ""
             const chosenWatch = window.afterProjectOpened !== null && window.afterProjectKeepsWatch
             Qt.callLater(function() { window.restoreProject(creating, chosenWatch) })
@@ -1045,9 +1042,8 @@ ApplicationWindow {
     function captureProjectState() {
         const state = Object.assign({}, project.state)
         const viewModes = ({})
-        for (let i = 0; i < viewerDock.pages.count; ++i) {
-            const view = viewerDock.pages.itemAt(i)
-            if (!view || !view.content) continue
+        for (const view of viewerDock.tabs.viewers()) {
+            if (!view.content) continue
             const relative = project.relativePath(view.content.localFile)
             if (relative.length > 0)
                 viewModes[relative] = view.mode
@@ -1260,8 +1256,7 @@ ApplicationWindow {
         // A sequence, as in restoreExtraPlots: taken by its length.
         const documents = saved && typeof saved.length === "number" ? Array.from(saved) : []
         for (const document of documents) {
-            const row = document.viewMode ? openFiles.rowOf(project.filePath(document.path)) : -1
-            const view = row >= 0 ? viewerDock.pages.itemAt(row) : null
+            const view = document.viewMode ? viewerDock.tabs.viewerOf(project.filePath(document.path)) : null
             if (view)
                 view.mode = document.viewMode
         }
@@ -1340,8 +1335,6 @@ ApplicationWindow {
             if (withoutSaving !== true && !window.saveProjectThen(function() { window.closeProject(true, after) })) return
             window.projectChanging = true
             while (openFiles.count > 0) openFiles.close(openFiles.count - 1)
-            window.deviceVersions = ({})
-            window.externalPending = ({})
             window.chosenDownloadFolder = ""
             project.close()
             clearProjectView()
@@ -1621,23 +1614,6 @@ ApplicationWindow {
         property: "deviceLabel"
         value: connectionController.activeFolderName
     }
-    // Whether a copy in the project is one of the connected device's files.
-    function ofConnectedDevice(localFile) {
-        const folder = String(deviceFiles.copyFolder).replace(/\\/g, "/")
-        if (!deviceFiles.available || folder.length === 0 || !localFile)
-            return false
-        return String(localFile).replace(/\\/g, "/").toLowerCase().startsWith(folder.toLowerCase() + "/")
-    }
-    // After "Read-only · " in a viewer's state line: why, in a few words.
-    function readOnlyNote(content) {
-        if (!content || content.readOnlyReason.length === 0)
-            return ""
-        if (content.devicePath === "/telemetry/descriptor.bin")
-            return qsTr("made by the device's firmware")
-        if (content.devicePath === "/telemetry/identity.bin")
-            return qsTr("holds the device's name")
-        return qsTr("one of the connection's own files")
-    }
     // A copy saved, read again or written: the project's tree marks it again, as the device's does by itself.
     function copiesChanged(localFile) {
         projectFiles.refreshDeviceState(localFile)
@@ -1700,38 +1676,29 @@ ApplicationWindow {
             const same = String(path).replace(/\\/g, "/")
             return Qt.platform.os === "windows" ? same.toLowerCase() : same
         }
-        for (let row = 0; row < openFiles.count; ++row) {
-            const viewer = viewerDock.pages.itemAt(row)
-            if (viewer && plain(viewer.content.localFile) === plain(localFile)) return viewer
-        }
-        return null
+        return viewerDock.tabs.viewers().find(function(viewer) { return plain(viewer.content.localFile) === plain(localFile) }) || null
     }
     // Downloaded over a file that is open in the Viewer: its tab shows what is
     // there now; with edits not saved it is asked. A copy of the project's, read
     // to be shown, tells its tab itself.
     function savedOver(localFile) {
         const viewer = files.amongCopies(localFile) ? null : tabOf(localFile)
-        if (!viewer) return
-        if (viewer.content.modified) {
-            viewerDock.setFromBefore(viewer.content.localFile, true)
+        if (viewer && viewer.content.modified)
             downloadedOver.ask(viewer.content.localFile)
-        } else {
-            // The library has read it again.
-            viewerDock.setFromBefore(viewer.content.localFile, false)
-        }
     }
     DownloadedOverDialog {
         id: downloadedOver
-        editsOf: function(localFile) {
-            const viewer = window.tabOf(localFile)
-            return viewer ? viewer.edits : 0
+        contentOf: function(localFile) {
+            const viewer = openFiles.count > 0 ? window.tabOf(localFile) : null
+            return viewer ? viewer.content : null
         }
-        before: function(localFile) { return viewerDock.fromBefore[localFile] === true }
-        onShowRequested: function(localFile) {
-            const viewer = window.tabOf(localFile)
-            if (viewer) viewerDock.showDownloaded(viewer)
+        before: function(localFile) {
+            void window.copiesTold
+            return openFiles.count > 0 && window.files.factsOf(localFile).outside === true
         }
     }
+    // The library's word that a tab and its file on the disk are to be compared anew.
+    property int copiesTold: 0
     function downloadFiles(selection) {
         if (!project.active) {
             const paths = selection.map(function(file) { return file.path })
@@ -1761,7 +1728,6 @@ ApplicationWindow {
     // copy in its folder and then shows the file, or says why it could not.
     // Open with gives the view ("table", "text", "hex"), or "external" to hand
     // the copy to another program once it is read.
-    property var externalPending: ({})
     function openDeviceFile(file) {
         openDeviceFileAs(file, "")
     }
@@ -1780,17 +1746,15 @@ ApplicationWindow {
     }
     Connections {
         target: window.files
-        // The question is on the screen (ReplaceCopyDialog), or was not needed: its tab is there.
-        function onOpening(path, file, view, beside) {
-            if (beside)
-                window.nameDeviceVersion(path, file)
-            else if (view === "external")
-                window.externalPending[file] = true
-            const row = openFiles.rowOf(file)
-            window.showViewerTab(row)
-            const viewer = viewerDock.pages.itemAt(row)
-            if (viewer && !beside && (view === "table" || view === "text" || view === "hex"))
-                viewer.mode = view
+        // The question is on the screen (ReplaceCopyDialog), or was not needed: its tab is there, in the view that was asked for.
+        function onOpening(path, file, view, beside) { viewerDock.showFile(file) }
+        function onCopiesChanged() { ++window.copiesTold }
+        // One that is opened past the window's own lists without a project: that is asked for, and the library opens the
+        // file as soon as there is one. In front once the project's own layout is there.
+        function onFolderWanted() {
+            window.requireProject(function() {
+                if (window.currentViewer()) viewerDock.showFile(window.currentViewer().content.localFile)
+            })
         }
         // One that waited for its turn and was not begun after all: the connection ended, or the device lists it no more.
         function onFinished(path, problem) {
@@ -1819,29 +1783,14 @@ ApplicationWindow {
         if (!files.openBeside(devicePath))
             sayNotBegun(qsTr("Files"))
     }
-    function nameDeviceVersion(devicePath, local) {
-        const time = Qt.formatTime(new Date(), Locale.ShortFormat)
-        const versions = Object.assign({}, deviceVersions)
-        versions[local] = {
-            name: qsTr("%1 (device, %2)").arg(devicePath.substring(devicePath.lastIndexOf("/") + 1)).arg(time),
-            tip: qsTr("The device's %1 as read today at %2").arg(devicePath).arg(time)
-        }
-        deviceVersions = versions
+    // The Viewer's tabs, for the menus, the keys and the checks: those with edits not saved are asked about first.
+    function viewerFiles(which) {
+        return viewerDock.tabs.viewers().filter(which).map(function(viewer) { return viewer.content.localFile })
     }
-    // The device's versions opened after a conflict: their tabs' names.
-    property var deviceVersions: ({})
-    function takeExternal(localFile) {
-        if (!externalPending[localFile])
-            return false
-        delete externalPending[localFile]
-        return true
-    }
-    // The Viewer's tabs, for an Open, the menus, the keys and the checks: the dock does it.
-    function showViewerTab(row) { viewerDock.showViewerTab(row) }
-    function closeViewerTab(row) { viewerDock.closeViewerTab(row) }
-    function closeOtherViewerTabs(row) { viewerDock.closeOtherViewerTabs(row) }
-    function closeViewerTabsRightOf(row) { viewerDock.closeViewerTabsRightOf(row) }
-    function closeAllViewerTabs() { viewerDock.closeAllViewerTabs() }
+    function showViewerTab(row) { viewerFiles((viewer, at) => at === row).forEach(file => viewerDock.showFile(file)) }
+    function closeViewerTab(row) { viewerDock.tabs.close(viewerFiles((viewer, at) => at === row)) }
+    function closeOtherViewerTabs() { viewerDock.tabs.close(viewerFiles(viewer => viewer !== viewerDock.tabs.current)) }
+    function closeAllViewerTabs() { viewerDock.tabs.close(viewerFiles(() => true)) }
     // Quitting with edits not saved asks first.
     property bool quitting: false
     property bool closingAfterImport: false
@@ -2150,32 +2099,25 @@ ApplicationWindow {
             }
         }
     }
-    function currentViewer() { return viewerDock.currentViewer() }
+    function currentViewer() { return viewerDock.tabs.current }
     // The file the toolbar, File › Save and the Edit menu act on: the Viewer's
     // tab in front, while the Viewer is open.
     readonly property var frontViewer: viewerDock.isOpen ? currentViewer() : null
-    // Read again from the device: the same device file read again, by its path.
-    function reopenDeviceFile(devicePath) { openDeviceFile({ path: devicePath }) }
     function showInFolder(localPath) {
         const path = String(localPath).replace(/\\/g, "/")
         Qt.openUrlExternally(fileTransfers.urlOfLocalFile(path.substring(0, path.lastIndexOf("/"))))
     }
-    // The Viewer's tabs from the keyboard: close, next, previous; the file's
-    // own keys only while the Viewer has the keyboard.
+    // The Viewer's tabs from everywhere in the window: close, next, previous. The
+    // file's own keys are the tabs', while they have the keyboard.
     Shortcut {
         sequence: "Ctrl+W"
         enabled: viewerDock.isOpen && openFiles.count > 0
-        onActivated: window.closeViewerTab(viewerDock.tabs.currentIndex)
+        onActivated: window.currentViewer().closeRequested()
     }
     Shortcut {
         sequence: "Ctrl+Shift+W"
         enabled: viewerDock.isOpen && openFiles.count > 0
         onActivated: window.closeAllViewerTabs()
-    }
-    Shortcut {
-        sequence: "Ctrl+R"
-        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().reloadable
-        onActivated: window.currentViewer().askReload()
     }
     // Ctrl+S saves the file in front from anywhere in the window; inside the
     // Viewer its own Ctrl+S does, so the two are never both on. The Device
@@ -2184,21 +2126,6 @@ ApplicationWindow {
         sequences: [StandardKey.Save]
         enabled: !!window.frontViewer && !window.frontViewer.activeFocus && window.frontViewer.content.modified
         onActivated: window.frontViewer.save()
-    }
-    Shortcut {
-        sequence: "Ctrl+Shift+S"
-        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
-        onActivated: window.currentViewer().saveCopy()
-    }
-    Shortcut {
-        sequence: "Alt+Shift+C"
-        enabled: !!window.currentViewer() && window.currentViewer().activeFocus
-        onActivated: Clipboard.setText(window.currentViewer().shownPath)
-    }
-    Shortcut {
-        sequence: "Alt+Shift+R"
-        enabled: !!window.currentViewer() && window.currentViewer().activeFocus && window.currentViewer().ready
-        onActivated: window.showInFolder(window.currentViewer().content.localFile)
     }
     // File › Open file…: any file, read in the Viewer with no connection
     // needed - first in the device folder, where downloads are.
@@ -2226,7 +2153,7 @@ ApplicationWindow {
         // device: its record names the device's path.
         const existing = openFiles.rowOf(localFile)
         const row = existing >= 0 ? existing : openFiles.open(localFile, fileTransfers.devicePathOf(localFile))
-        showViewerTab(row)
+        viewerDock.showFile(localFile)
         return row
     }
     FileDialog {
@@ -2238,12 +2165,12 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+Tab"
         enabled: viewerDock.isOpen && openFiles.count > 1
-        onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + 1) % openFiles.count
+        onActivated: viewerDock.tabs.step(1)
     }
     Shortcut {
         sequence: "Ctrl+Shift+Tab"
         enabled: viewerDock.isOpen && openFiles.count > 1
-        onActivated: viewerDock.tabs.currentIndex = (viewerDock.tabs.currentIndex + openFiles.count - 1) % openFiles.count
+        onActivated: viewerDock.tabs.step(-1)
     }
     // Whether what was chosen on that connection is of the device that is there now; it is said where not.
     function sameConnection(number, what) {

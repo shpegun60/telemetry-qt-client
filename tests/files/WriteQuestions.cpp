@@ -243,7 +243,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                         "Writing replaces the device's version with this copy.") + conflictButtons,
          "a file whose tab was closed meanwhile is still said to have changed");
     (void)questions.press(QStringLiteral("Cancel"));
-    says(QStringLiteral("The device's c.bin is not known in the project / Nothing in the project records what /cfg/c.bin was, so it "
+    says(QStringLiteral("The device's c.bin is not known / What /cfg/c.bin was is not known, so it "
                         "cannot be compared. Writing replaces the device's version with this copy.") + conflictButtons,
          "one the project knows nothing of says that");
     (void)questions.press(QStringLiteral("Cancel"));
@@ -410,7 +410,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                "two copies, each other than the device's file, which is other than their record", capture.label + settings.label))
         return finish();
     const auto start = [&](const Copy& copy) {
-        evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.pages.itemAt(openFiles.rowOf('%1')))").arg(copy.local));
+        evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copy.local));
         return transfers.uploading(copy.local);
     };
     const Questions asks(root);
@@ -457,7 +457,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
 
     // Read-only, whatever way a write came: only what is being written already at that moment reaches the device.
     const auto lock = [&](bool on) { app.device().setAllowMutations(!on); };
-    const auto viewer = [&](const Copy& copy) { return QStringLiteral("viewerDock.pages.itemAt(openFiles.rowOf('%1'))").arg(copy.local); };
+    const auto viewer = [&](const Copy& copy) { return QStringLiteral("viewerDock.tabs.viewerOf('%1')").arg(copy.local); };
     const auto role = [&](int row, int which) { return transfers.data(transfers.index(row), which); };
     const auto step = [&](int row) { return ux::DeviceFileTransfers::Step(role(row, ux::DeviceFileTransfers::StepRole).toInt()); };
     const auto words = [&](int row) { return role(row, ux::DeviceFileTransfers::ResultRole).toString(); };

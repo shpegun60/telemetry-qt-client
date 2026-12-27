@@ -7,6 +7,11 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
 - **What you were asked about is what is replaced.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or is changed
   there, stays, and Transfers and Problems say so. The project's copy of a file is known again by its bytes, also after a tool that keeps the time of what it
   changes; a file in a folder you download into by its size and its time.
+- **The tab in front, the file under it, what the keys act on and the file marked in *Files* are always one.** The arrows on the tabs change the file; Ctrl+Tab goes on by one from a
+  tree and a table too, and it works, as Ctrl+W, in a Viewer that is a window of its own. The keys stay with you when you change the tab from another panel.
+- **The device's file beside your copy says so**: *device, 14:20* and *your copy* on the tabs, and a line over it with *Open your copy* and *Replace your copy…*.
+- **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
+- *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
 - **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
   connection is not used on the next: it is said, and you choose again.
 - **The second question is on the screen when the first is answered**, also of two downloads.

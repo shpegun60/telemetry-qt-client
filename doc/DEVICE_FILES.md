@@ -433,7 +433,10 @@ panels:
 - Where the copies are kept: `files().setFolder()` in `App.cpp`, the open project's `devices/`, and `""` without a project, so none is
   kept anywhere. `setAskFirst(true)` beside it: this window asks before the device's file opens beside a changed copy.
 - The questions on the screen (`ReplaceCopyDialog`, `DownloadQuestions`), which show what the library asks and give the answer; asking for
-  a project first; the tabs' names; the words in the Log and the status bar.
+  a project first; the words in the Log and the status bar.
+- The Viewer's dock is `TelemetryFilesTabs` of telemetry-ux with this window's own around it (`ViewerDock.qml`): no list as a first tab, no tools
+  on the file's line, no questions, and Ctrl+Tab only where the dock is a window of its own. Writing (`WriteToDevice.qml`) hears its one signal, and says why it
+  cannot be now. The keys that work from everywhere, Ctrl+W, Ctrl+Shift+W, Ctrl+Tab and Ctrl+S, are in `Main.qml`; those of the file are the tabs'.
 
 ## Progress, everywhere, without blocking
 
@@ -1065,17 +1068,18 @@ Two places only, the device and the project, said everywhere in those words.
   saved. A change of the state is announced to a screen reader
   (`Accessible.announce`), so a save, a read or a write is heard; the first
   state of a file is not.
-- **The words.** File › Save in the project (Ctrl+S), its pictogram "Save
-  settings.csv in the project. The device's file is unchanged."; File › Read
+- **The words.** File › Save on this computer (Ctrl+S), its pictogram "Save
+  settings.csv on this computer. The device's file is unchanged."; File › Read
   again from the device (Ctrl+R; was Reload), "(not connected)" when it cannot,
   shown for a device's file only, as Write to the device is; File › Save a
   copy as… (Ctrl+Shift+S), which writes what the tab shows, edits not saved
   included - it replaces both Save as… and Save the edited bytes as…, in the
-  File menu and the tab's menu. The hex state line reads "Saved in the project
-  · 1 byte differs from the device's"; the tab of a copy beside a device's
-  file of the same name says "project" (was "here"); the Write question says
-  "Unsaved edits are saved in the project first." and "not known in the
-  project"; the rename "Its folder in the project is now …".
+  File menu and the tab's menu. The state line reads "Changed on this computer
+  · 1 byte differs from the device's"; of a device's file and one of the
+  project of the same name the tab says "device" on the one and the folder on
+  the other; the Write question says "Unsaved edits are saved on this computer
+  first."; the rename "Its folder in the project is now …". "Project" stays
+  where the project itself is meant.
 - **The marks.** A `≠` after the name, in the info colour, on the Device
   tree's row of a file whose copy in the project is saved differently from the
   device's bytes as read, and on that copy's row in the Project tree
@@ -1140,6 +1144,49 @@ then, so reading the device's file would replace it without a question.
   as it is, the copy opened from the Project tree with the banner and "! The
   device's file changed after …", Read again through the banner without a
   question, and the version opened read-only with the banner.
+
+## What a person can do with files, and what holds it
+
+Walked in the client of 1.7.0, 27 December 2026, before the Viewer's own tabs left it. **ux** is `tests/device_files` and `tests/qml_files` of telemetry-ux; the rest are options of `telemetry-qt-client-checks`, whose
+lines carry these numbers in `--viewer-tabs-check`.
+
+| # | What | Held by |
+| --- | --- | --- |
+| 1 | The device's list: a tree by its paths, read at every connection; why there is none, with *Try again* | ux, `files`, `files-only` |
+| 2 | Choosing: click, Ctrl, Shift, arrows, Space, Ctrl+A, Esc | ux |
+| 3 | Double click or Enter opens; Enter on several opens them all | ux, `file-questions` |
+| 4 | Menus on a file, a folder, a selection, empty space | ux, `row-menus` |
+| 5 | Download: one through a save dialog, several into a folder; the place is offered again | `window-words`, `file-questions` |
+| 6 | Copy path, Copy name, Properties, Refresh | ux, `files` |
+| 7 | Columns resized, moved, hidden | ux |
+| 8 | `≠` on a changed copy in both trees | `file-lifecycle` |
+| 9 | The sections Project and Device; how they share the height is kept with the project | `file-lifecycle`, `viewer-tabs` |
+| 10, 11, 12 | The project's tree follows the disk; open, copy the path, show in its folder; a file from outside is copied in | `project` |
+| 13 | Without a project it is asked for first, and what was asked for goes on then | `project`, `file-questions`, `viewer-tabs` |
+| 14 | A tab for each file, the same from either tree; two of one name say whose they are; ● not saved, ↑ on its way | `viewer-tabs` |
+| 15 | Close: ×, middle button, menu, Ctrl+W, Ctrl+Shift+W; Ctrl+Tab goes on by one, from everywhere | `viewer-tabs` |
+| 16, 17 | Descriptor, Values with Live, Capability, Modbus map, JSON, Table, Text, Hex; Find, Go to, sort, filter, F8 | ux, `files` |
+| 18 | A row of a decoded file leads to its value | `endpoint-requests` |
+| 19 | Edit, Undo, Paste, Replace, Save, Save a copy as… | ux, `files`, `viewer-tabs` |
+| 20 | Discard the changes, Restore the device's version: each asks | `files`, `file-lifecycle`, `viewer-tabs` |
+| 21 | How the copy stands; one that another program changed is shown as it is | `file-lifecycle`, `viewer-tabs` |
+| 22 | Read again, Copy path, Copy local path, Show in folder, Open in another program | `viewer-tabs`, `project-data` |
+| 23 | The connection's own files are read-only and say why; one that cannot be read says why | `file-lifecycle` |
+| 24, 25 | Write to the device: why not now, the question, the ends that ask | `write-questions`, `close-during-write`, `viewer-tabs` |
+| 26 | Transfers: Cancel, Cancel all, Try again, Write anyway, Clear finished, Show in folder | ux, `viewer-tabs` |
+| 27 | The status bar names the running one; a press shows Transfers | `viewer-tabs` |
+| 28 | Reading over a changed copy asks | `file-lifecycle`, `file-questions` |
+| 29 | Edits not saved: Save, Discard, Cancel, at closing a tab, another project, the window's end | `viewer-tabs`, `project-close`, `close-together` |
+| 30 | The window closed during a write | `close-during-write`, `close-together` |
+| 31 | Copies in `devices/<name> [<id>]/`, the device's bytes beside them | ux, `file-lifecycle` |
+| 32 | Another firmware: the old descriptor is kept once | `file-lifecycle` |
+| 33 | The project keeps the open tabs and the view of each; one of 1.6.0 opens as it was | `project-presentation`, `viewer-tabs` |
+| 34 | Device › Show downloaded files | `viewer-tabs` |
+| 35 | Problems and Log: a failed transfer, a refused download, the firmware | `log-and-problems`, `window-words`, `file-lifecycle` |
+| 36 | A device with files and no description | `files-only` |
+
+**Only in real windows**, for no check sees them: the desktop's own dialogs (5, 12, 19), what *Show in folder* and *Open in another program* open (22, 26, 34), the tips under the pointer, the keys of menus (4, 22) that open
+as windows of their own, a Viewer dragged out and back (15), and a screen reader.
 
 ## Slices from here
 

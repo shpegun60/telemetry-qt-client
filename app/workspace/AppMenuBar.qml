@@ -134,7 +134,7 @@ MenuBar {
             objectName: "menuSave"
             // Every file in the Viewer is the project's; a device's file is
             // saved to its copy there, never on the device.
-            text: qsTr("&Save in the project\tCtrl+S")
+            text: qsTr("&Save on this computer\tCtrl+S")
             enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.save()
         }

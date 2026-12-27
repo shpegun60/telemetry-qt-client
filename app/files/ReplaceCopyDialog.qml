@@ -113,6 +113,8 @@ Dialog {
     footer: DialogButtonBox {
         Button {
             objectName: "replaceCopyOpenDevice"
+            // It is open beside the copy already, and its line asked for this.
+            visible: dialog.copy.beside === true
             text: qsTr("Open the device's version")
             // The safe way on carries the accent, not the accepting role.
             primary: true

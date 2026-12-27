@@ -1,0 +1,4 @@
+Zame,value,unit,description
+Gain,2.5,,Multiplier applied to Voltage
+Enabled,1,,Whether Power is computed
+SamplePeriodMs,5,ms,Time between samples

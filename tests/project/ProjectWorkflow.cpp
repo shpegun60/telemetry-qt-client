@@ -345,7 +345,7 @@ bool runProjectWorkflowCheck(telemetry_client::App& app, QQuickWindow& window, c
     if (!check(await([&] {
             closing.clear();
             std::vector<QPointer<QQuickItem>> viewers;
-            collectItems(window.contentItem(), QStringLiteral("fileViewer"), viewers);
+            collectItems(window.contentItem(), QStringLiteral("fileTabsViewer"), viewers);
             for (const auto& viewer : viewers) {
                 const auto local = expression(viewer, QStringLiteral("content ? content.localFile : ''")).toString();
                 auto* file = app.openFiles().contentFor(local);

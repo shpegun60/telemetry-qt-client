@@ -11,23 +11,26 @@ import Telemetry.UX
 Dialog {
     id: dialog
     objectName: "downloadedOverDialog"
-    // Which edits the tab of a local file has that are not saved, by a number
-    // that grows with each; 0 for none, and without a tab.
-    property var editsOf: function(localFile) { return 0 }
+    // The FileContent of a local file that is open, null without a tab.
+    property var contentOf: function(localFile) { return null }
     // Whether that tab still has the file from before the download.
     property var before: function(localFile) { return false }
-    // The tab shows the file as it is on the disk, its edits dropped.
-    signal showRequested(string localFile)
 
     property string file: ""
-    property int edits: 0
+    readonly property var content: visible ? contentOf(file) : null
+    // Edited since it was asked: in a Viewer of its own window.
+    property bool editedOn: false
+    Connections {
+        target: dialog.content
+        function onBytesEdited() { dialog.editedOn = true }
+    }
     property var waiting: []
     // Saved in a Viewer of its own window, or the tab closed: nothing is left to
     // choose between. Edits only taken back there can be brought back.
     readonly property bool stands: !visible || before(file)
     onStandsChanged: if (!stands) Qt.callLater(leave)
     function leave() { if (visible && !before(file)) close() }
-    readonly property bool takenBack: visible && editsOf(file) === 0
+    readonly property bool takenBack: !!content && !content.modified
     readonly property string fileName: file.substring(Math.max(file.lastIndexOf("/"), file.lastIndexOf("\\")) + 1)
 
     function ask(localFile) {
@@ -39,7 +42,7 @@ Dialog {
         while (!visible && waiting.length > 0) {
             file = waiting[0]
             waiting = waiting.slice(1)
-            edits = editsOf(file)
+            editedOn = false
             // Saved while it waited: nothing to choose between.
             if (before(file)) {
                 settling.restart()
@@ -96,10 +99,12 @@ Dialog {
             onClicked: {
                 if (settling.running) return
                 dialog.close()
+                const content = dialog.contentOf(dialog.file)
+                if (!content) return
                 // Edited further in a Viewer of its own window: asked again.
-                const now = dialog.editsOf(dialog.file)
-                if (now === dialog.edits || now === 0) dialog.showRequested(dialog.file)
-                else dialog.ask(dialog.file)
+                if (content.modified && dialog.editedOn) dialog.ask(dialog.file)
+                // The file as it is on the disk, the edits dropped.
+                else content.reload()
             }
         }
     }

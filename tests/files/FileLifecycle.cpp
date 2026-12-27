@@ -452,7 +452,7 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
     shot("-descriptor-read-only.png");
     // Edit › Next difference: the copy is not the device's, so it goes to
     // the first byte that differs, in Hex; Find and Go to follow the view.
-    auto* frontViewer = visibleItem(QStringLiteral("fileViewer"));
+    auto* frontViewer = visibleItem(QStringLiteral("fileTabsViewer"));
     auto* nextDifference = menuItem("menuNextDifference");
     auto* previousDifference = menuItem("menuPreviousDifference");
     check(frontViewer && nextDifference && previousDifference && nextDifference->property("enabled").toBool() &&
@@ -628,10 +628,10 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         auto* item = menuItem(name);
         return item ? item->property("text").toString() : QStringLiteral("<missing>");
     };
-    check(menuText("menuSave") == QStringLiteral("&Save in the project\tCtrl+S") &&
+    check(menuText("menuSave") == QStringLiteral("&Save on this computer\tCtrl+S") &&
               menuText("menuReload") == QStringLiteral("&Read again from the device\tCtrl+R") &&
               menuText("menuSaveAs") == QStringLiteral("Save a cop&y as…\tCtrl+Shift+S"),
-          "File: Save in the project, Read again from the device, Save a copy as…");
+          "File: Save on this computer, Read again from the device, Save a copy as…");
     auto* saveTool = visibleItem(QStringLiteral("hexSave"));
     check(saveTool && saveTool->property("text").toString() ==
                           QStringLiteral("Save settings.csv on this computer. The device's file is unchanged."),
