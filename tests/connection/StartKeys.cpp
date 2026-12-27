@@ -247,8 +247,9 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         const std::function<void(QQuickItem*)> look = [&](QQuickItem* item) {
             if (!item->isVisible())
                 return;
+            // A device is told by where it is: its own name is not one device's alone.
             if (item->property("caption").isValid() && item->property("highlighted").toBool())
-                rows << item->property("caption").toString();
+                rows << (item->property("place").isValid() ? item->property("place") : item->property("caption")).toString();
             for (auto* child : item->childItems())
                 look(child);
         };
@@ -258,7 +259,7 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     const auto settled = [&] { return await([&] { return !connection.connecting() && !connection.ready(); }); };
     const auto name = [&](int row) {
         auto* item = shown(QStringLiteral("startRecent_%1").arg(row));
-        return item ? item->property("caption").toString() : QString();
+        return item ? item->property("place").toString() : QString();
     };
     const auto online = QStringLiteral("TCP · 127.0.0.1:%1").arg(peer.port());
     const auto portOf = [&](int row) { return name(row).section(QLatin1Char(':'), -1).toInt(); };
@@ -309,6 +310,9 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     peer.stop();
     CHECK(settled() && !connection.lastError().isEmpty() && await([&] { return name(0) == online; }),
           QStringLiteral("the device goes away; it is now the first of Recent: %1").arg(name(0)));
+    const auto words = [&](const char* of) { return shown(QStringLiteral("startRecent_0"))->property(of).toString(); };
+    CHECK(words("caption") == QStringLiteral("Emulated device") && words("detail").startsWith(online + QStringLiteral(", ")),
+          QStringLiteral("by the name it said, and where: \"%1\", \"%2\"").arg(words("caption"), words("detail")));
     CHECK(await([&] { return marked() == online; }, 1000),
           QStringLiteral("the card marks the device that was lost, and no other: \"%1\"").arg(marked()));
     shot("-lost.png");
