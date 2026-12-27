@@ -248,7 +248,7 @@ Enter presses.
 | Serial, silent | No answer on COM3 | "Is the device running, and at 115,200 baud?" | *Read device* |
 | Stopped half way | The device stopped answering | "1.2 of 3.6 KB were read. Nothing was created." | *Read device* |
 
-The serial words are the client's own (`PortWords.cpp`), so both programs say the same.
+The serial words are the SDK's (`SerialWords.cpp`), so both programs say the same.
 
 "Busy" is told from "not Telemetry" by what happens: connected and closed without one byte is
 busy; bytes that are no reply are not Telemetry. A stranger's server may also close at once, so

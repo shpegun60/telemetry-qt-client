@@ -443,7 +443,8 @@ No port of the computer is opened, but for `board`: `SerialMethod::setSystem()` 
 a bench of ports (`serial/SerialBench.hpp`) that are plugged in and pulled out, taken, forbidden
 or slow to open. Behind one is the emulated device as a board's firmware serves it:
 whole COBS frames, the SDK's profile files, and a new session at each list of files
-from the start. `serial/SerialLine.hpp` holds every byte as long as the baud rate
+from the start. The transport over that bench, its framer and its words are the SDK's,
+reached by headers which the SDK keeps to itself. `serial/SerialLine.hpp` holds every byte as long as the baud rate
 says, so the pace is a real line's. Each part is an argument; without one all run.
 
 - `method`: labels, folder names, one spelling of a port, stored settings of a wrong

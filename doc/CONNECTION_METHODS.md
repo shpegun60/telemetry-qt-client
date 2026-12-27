@@ -62,14 +62,16 @@ one on USB. An empty `port` is a field the user cleared, and stays empty.
 | Part | What it does |
 | --- | --- |
 | `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate. Each look for the ports has a thread of its own, which nothing waits for; when a driver holds one, the next is let in after 5 seconds, then 10, 20 and so on |
-| `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
+| `Port` | The ports of this computer (`PortSystem::computer()`): their list, and the SDK's port. The checks put a bench of their own there, so they open no port of the computer |
 | `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
 | `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |
 | `LineFramer` | The SDK's COBS framer, with the rule for a list of files below |
 | `PortWords` | Every sentence, in one place |
 
-The SDK's own `SerialTransport` opens the port on the caller's thread and reports a
-failure as Qt's text, so the method does not use it.
+The method opens the SDK's `SerialTransport`. What `PortLink`, `PortTransport`,
+`LineFramer` and `PortWords` do, it does since 27 December 2026, with the same words;
+they came from here. The four and the port in `Port.cpp` are not used any more and go
+once the SDK has the list of the ports, too.
 
 **A line keeps no connections apart.** TCP gives each connection a stream; a serial
 line only goes on. Two things follow:
@@ -79,7 +81,7 @@ line only goes on. Two things follow:
   and are dropped. The SDK's transport does it, by `LinkTransport::Options::sharedLine`.
 - A firmware built with an SDK before 1.1.0 takes a list of files from the start (LIST,
   cursor 0) for a new connection and drops the session it has. The Files panel sends the
-  same request on every refresh, which ended the connection it ran on. So `LineFramer`
+  same request on every refresh, which ended the connection it ran on. So `LineFramer`, the SDK's now,
   asks for a later list from the second file on, and puts the first file, known from the
   connection's own list, back before the reply. A device whose first file changes while
   connected would show the old name until it reconnects; the SDK's devices keep their
