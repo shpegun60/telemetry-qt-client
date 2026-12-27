@@ -534,6 +534,58 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     if (visible(taken))
         press(taken, cancel);
 
+    // What comes to its place once a download was handed over, while it waits its turn or is read, is kept (UX 1.9.0). It
+    // is said where a failed transfer is said, and Retry, in Problems too, is the word to replace it.
+    const auto capture = QStringLiteral("/data/capture.bin");
+    const auto large = folder + QStringLiteral("/late/capture.bin"), small = folder + QStringLiteral("/late/readme.txt");
+    // As the desktop's dialog hands a place over, and at once: a megabyte is read in a tenth of a second here.
+    const auto handed = [&](const QString& path, const QString& place) {
+        evaluate(root, QStringLiteral("downloadQuestions.ask({ files: [deviceFiles.fileAt(deviceFiles.indexOfPath('%1'))], folder: '%2', local: '%3', connection: deviceWriter.connectionNumber })")
+                           .arg(path, QFileInfo(place).path(), place));
+        return transfers.activeCount();
+    };
+    CHECK(QDir().mkpath(folder + QStringLiteral("/late")) && write(small, mine) && handed(capture, large) == 1 && handed(readme, small) == 2 && write(large, mine) && write(small, later),
+          QStringLiteral("two downloads are under way when a file comes to the place of one, and the one at the other's place is saved"));
+    CHECK(idle() && read(large) == mine && read(small) == later, QStringLiteral("both are kept"));
+    const auto rowOf = [&](const QString& place) {
+        for (int row = transfers.rowCount() - 1; row >= 0; --row)
+            if (transfers.localFileAt(row) == place)
+                return row;
+        return -1;
+    };
+    const auto saidOf = [&](const QString& place) { return transfers.data(transfers.index(rowOf(place)), telemetry::ux::DeviceFileTransfers::ResultRole).toString(); };
+    const auto keyOf = [&](const QString& place) { return QStringLiteral("transfer:") + transfers.idAt(rowOf(place)); };
+    const auto problemOf = [&](const QString& place) {
+        return evaluate(root, QStringLiteral("problemsModel.has('%1') ? problemsModel.text([problemsModel.keys().indexOf('%1')]) + ' [' + problemFix('%1') + ']' : ''").arg(keyOf(place))).toString();
+    };
+    std::printf("  Transfers: %s | %s\n  Problems: %s | %s\n", qPrintable(saidOf(large)), qPrintable(saidOf(small)), qPrintable(problemOf(large)), qPrintable(problemOf(small)));
+    CHECK(saidOf(large).contains(QStringLiteral("a file came there meanwhile and was kept. Retry replaces it.")) && saidOf(small).contains(QStringLiteral("was changed meanwhile and was kept. Retry replaces it.")),
+          QStringLiteral("Transfers says of each what happened and what Retry does"));
+    CHECK(problemOf(large).contains(saidOf(large)) && problemOf(large).endsWith(QStringLiteral("[Retry]")) && problemOf(small).contains(saidOf(small)), QStringLiteral("so does Problems, with the same Retry"));
+    evaluate(root, QStringLiteral("showProblems()"));
+    shot("-kept.png");
+    evaluate(root, QStringLiteral("fixProblem('%1')").arg(keyOf(small)));
+    CHECK(await([&] { return read(small) == device.value(readme); }, 5000) && idle() && read(large) == mine && problemOf(small).isEmpty() && !problemOf(large).isEmpty(),
+          QStringLiteral("Retry in Problems replaces that one, and its problem goes"));
+    // A copy of the project's that is written while the device's file is read over it.
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+    QFile::remove(copyOf(capture));
+    evaluate(root, QStringLiteral("openDeviceFile(deviceFiles.fileAt(deviceFiles.indexOfPath('%1')))").arg(capture));
+    CHECK(write(copyOf(capture), mine) && idle() && read(copyOf(capture)) == mine, QStringLiteral("a copy that is written while it is read is kept too"));
+    settle(300);
+    auto* unread = evaluate(root, QStringLiteral("currentViewer()")).value<QObject*>();
+    std::printf("  the tab: %s\n", unread ? qPrintable(unread->property("problem").toString()) : "none");
+    shot("-kept-tab.png");
+    CHECK(unread && unread->property("problem").toString().contains(QStringLiteral("was kept")), QStringLiteral("and its tab says so"));
+    if (unread)
+        QMetaObject::invokeMethod(unread, "askReload");
+    settle(300);
+    CHECK(visible(replace) && words(replace).contains(QStringLiteral("not known")), QStringLiteral("Read again there asks about it: %1").arg(words(replace)));
+    settle(700);
+    press(replace, over);
+    CHECK(await([&] { return shows(capture) && read(copyOf(capture)).size() > 1000; }, 5000), QStringLiteral("and replaced by the word of the person, it is shown"));
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+
     // A folder in the place of a file is no file that could be lost: it stays, and Transfers says why nothing was written.
     const auto blocked = folder + QStringLiteral("/blocked");
     CHECK(QDir().mkpath(blocked + settings) && several({settings, readme}, blocked), QStringLiteral("a folder stands where settings.csv would be"));

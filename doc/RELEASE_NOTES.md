@@ -2,7 +2,7 @@
 
 ## 1.6.0 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.8.0 (`58cf235`), as 1.5.0.
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`86e825c`); what changed for a host is in the UX's MIGRATION.md.
 
 - **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
@@ -15,8 +15,8 @@ On SDK 1.4.0 (`2854d01`) and UX 1.8.0 (`58cf235`), as 1.5.0.
   beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
   just saved.
 - **An answer counts for what was asked.** With a panel in a window of its own a file can be edited, or saved, or come to its place, while the
-  question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile. This is
-  looked at once more as a download is handed over. What comes to its place after that, while it waits its turn in Transfers or is read, is still replaced.
+  question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile.
+  What comes to its place later, while the download waits its turn in Transfers or is read, is kept: Transfers and Problems say so, and *Retry* replaces it.
 - **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
   which of the two you want; a *Save* put the file from before in the place of the download without a word. Edits that you keep can be undone and
   done again; with none left, the tab's menu has *Show the downloaded file*.
