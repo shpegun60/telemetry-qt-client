@@ -117,7 +117,7 @@ bool DemoDevice::start(const Options& options)
         return false;
     }
     setProfile(options.profile);
-    const auto id = options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
+    const auto id = options.withoutId ? QString() : options.deviceId.isEmpty() ? machineDeviceId() : options.deviceId;
     if (options.ownThread) {
         thread_ = std::make_unique<QThread>();
         thread_->setObjectName(QStringLiteral("emulated-device"));

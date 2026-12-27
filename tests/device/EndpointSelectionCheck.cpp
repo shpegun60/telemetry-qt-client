@@ -227,6 +227,26 @@ bool runEndpointSelectionCheck()
             "all selections and confirmations execute no mutation");
     session.disconnect();
     device.stop();
+
+    // A device that does not say which one it is: what was typed before the break is offered
+    // beside its own value, and "Discard" leads on to the other endpoint.
+    options.withoutId = true;
+    REQUIRE(device.start(options), "a device without an ID listens");
+    const auto connected = [&] {
+        return session.connectTcpReference(QStringLiteral("127.0.0.1"), device.port()) &&
+            await([&] { return session.ready() && provider->connected() && !session.busy() && !provider->busy() &&
+                session.identityState() != Session::IdentityState::Reading; });
+    };
+    REQUIRE(connected() && session.deviceId().isEmpty() && prepareDirty(*provider), "a value typed, not applied");
+    session.disconnect();
+    REQUIRE(connected() && await([&] { return !provider->busy() && !provider->selection().isEmpty(); }) && !provider->editing() &&
+            provider->detailsStatus().value(QStringLiteral("typedBefore")).toBool(), "after the break it is offered");
+    const auto elsewhere = endpoint(*provider, QStringLiteral("Power"));
+    REQUIRE(!selection.request(elsewhere) && selection.pending(), "another endpoint asks first");
+    REQUIRE(selection.confirm() && provider->selectedEndpointIndex() == elsewhere && device.writes() == 0,
+            "Discard leads there, and nothing is written");
+    session.disconnect();
+    device.stop();
     std::printf("Endpoint selection passed: %u checks; real TCP, two independent views, no hidden mutations\n", checks);
     return true;
 #undef REQUIRE
