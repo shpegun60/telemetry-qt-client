@@ -215,6 +215,16 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     says(conflictWords("b.bin", "11:30") + conflictButtons, "a write that ends well asks nothing and changes nothing");
     check(questions.press(QStringLiteral("Cancel")) && shown().isEmpty() && asked().isEmpty(), "Cancel writes nothing, and none is left");
 
+    // Of a device that does not say which one it is, nobody knows whether it is the one of before.
+    run(QStringLiteral("names(''); write('a.bin')"));
+    (void)asked();
+    end("a.bin", changed, "Not written: changed");
+    says(QStringLiteral("The device's a.bin is not the one that was read / /cfg/a.bin is different now from the bytes read at 10:00. Writing replaces the device's version with this copy. / "
+                        "It was changed there, or this is another device: it does not say which one it is.") + conflictButtons,
+         "a device without an id: changed there, or another one");
+    check(questions.press(QStringLiteral("Cancel")) && shown().isEmpty() && asked().isEmpty(), "and Cancel writes nothing");
+    run(QStringLiteral("names('BENCH-1')"));
+
     // Stopped part way, twice, and one that was not written at all.
     run(QStringLiteral("open('c.bin', ''); write('a.bin'); write('b.bin'); write('c.bin')"));
     (void)asked();
