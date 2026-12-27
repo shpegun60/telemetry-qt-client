@@ -538,10 +538,16 @@ void OwnPrograms::run(const Ref& program, Task task)
     const auto kind = task.kind;
     askApart(QStringLiteral("One of your programs"), [task = std::move(task)] { return work(task); })
         .then(this, [this, program, kind, folder = program->folder, number = program->turns.next()](const Outcome& outcome) {
-            // Of the place where it was before it was found elsewhere; or a look that was overtaken: by a
-            // newer one, or by a change that has looked itself.
-            if (!program->turns.take(number) || folder != program->folder || (kind == Task::Kind::Look && program->busy))
+            // A look that was overtaken: by a newer one, or by a change that looks itself.
+            if (!program->turns.take(number) || (kind == Task::Kind::Look && program->busy))
                 return;
+            // Of the place where it was before it was found elsewhere. What was asked for meanwhile is of
+            // the new one.
+            if (folder != program->folder) {
+                if (program->again && indexOf(program) >= 0)
+                    look(program);
+                return;
+            }
             take(program, outcome);
         });
     tell(program);

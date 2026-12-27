@@ -69,10 +69,18 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
         connect(session, &Session::admissionChanged, this, [this] {
             if (busy_ && !current()) halt(tr("The connection to the device changed."), End::ByItself);
         });
+        connect(session, &Session::identityChanged, this, [this] {
+            if (!awaited_ || !session_ || session_->identityState() == Session::IdentityState::Reading) return;
+            const bool polling = *std::exchange(awaited_, std::nullopt);
+            (void)begin(polling); // refused by now, it says why
+        });
         connect(session, &QObject::destroyed, this, [this] { halt(tr("Connection closed"), End::Asked); });
     }
     if (project) connect(project, &ProjectState::stateChanged, this, [this] {
         if (project_ && project_->rootPath() == projectRoot_) return;
+        QPointer<WatchRecording> alive(this);
+        if (awaited_) halt(tr("Project changed"), End::Asked); // it was for that project
+        if (!alive) return;
         if (busy_) halt(tr("Project changed"), End::Asked);
         // What was said of the last run is no news of another project.
         else if (!runId_.isEmpty()) (void)forgetFinished();
@@ -94,7 +102,7 @@ bool WatchRecording::interrupted() const
 QString WatchRecording::error() const
 {
     if (!refusal_.isEmpty()) return refusal_;
-    if (busy_ || !interrupted()) return {};
+    if (busy() || !interrupted()) return {};
     const auto progress = store_.progress();
     QStringList said;
     for (const auto& reason : {sentence(interruption_), sentence(loss_), sentence(progress.error)})
@@ -108,7 +116,7 @@ QString WatchRecording::error() const
 QString WatchRecording::status() const
 {
     if (const auto problem = error(); !problem.isEmpty()) return problem;
-    if (busy_) {
+    if (busy()) {
         const auto file = held();
         return file.isEmpty() ? running() : running() + QStringLiteral(" · ") + file;
     }
@@ -117,6 +125,7 @@ QString WatchRecording::status() const
 }
 QString WatchRecording::running() const
 {
+    if (awaited_) return tr("Waiting for the device to say its name…");
     if (starting()) return tr("Preparing project recording…");
     if (interrupted()) {
         const auto& reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : store_.progress().error;
@@ -351,13 +360,19 @@ qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read,
 
 bool WatchRecording::begin(bool polling)
 {
-    if (busy_ || updating_) return false;
+    if (busy() || updating_) return false;
     if (unsaved_) {
         refusal_ = tr("Copy the unsaved response, then explicitly discard it before starting another recording.");
         Q_EMIT changed();
         return false;
     }
     refusal_.clear();
+    if (missing().isEmpty() && session_->identityState() == Session::IdentityState::Reading) {
+        awaited_ = polling;
+        projectRoot_ = QFileInfo(project_->rootPath()).canonicalFilePath(); // for this project and no other
+        Q_EMIT changed();
+        return true;
+    }
     RecordingContext context;
     if (!prepare(context)) {
         Q_EMIT changed();
@@ -423,6 +438,14 @@ void WatchRecording::ready()
 void WatchRecording::stop() { halt(tr("Stopped by user"), End::Asked); }
 void WatchRecording::halt(const QString& reason, End end)
 {
+    if (std::exchange(awaited_, std::nullopt)) {
+        // Nothing was begun, so nothing is to be written out.
+        if (end == End::ByItself) refusal_ = tr("Recording did not start: %1").arg(sentence(reason));
+        QPointer<WatchRecording> waited(this);
+        Q_EMIT changed();
+        if (waited) Q_EMIT finished(databasePath());
+        return;
+    }
     if (!busy_) return;
     if (!stopping_) {
         stopReason_ = reason;

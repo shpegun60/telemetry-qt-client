@@ -34,6 +34,7 @@ set(client_app_sources
     project/RecentProjects.cpp project/RecentProjects.hpp
     project/DeviceModelCopy.cpp project/DeviceModelCopy.hpp
     files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
+    files/FileStamp.hpp
     recording/Recording.hpp
     recording/WatchRecording.cpp recording/WatchRecording.hpp
     recording/ProjectTraces.cpp recording/ProjectTraces.hpp
@@ -63,6 +64,8 @@ set(client_module_qml
     project/ProjectSettings.qml
     project/RecentProjectRows.qml
     project/StartProblem.qml
+    files/DownloadedOverDialog.qml
+    files/DownloadQuestions.qml
     files/ExplorerSection.qml
     files/FilesDock.qml
     files/FilesExplorer.qml
@@ -74,6 +77,7 @@ set(client_module_qml
     recording/ClearRecordings.qml
     recording/CloseWhileSaving.qml
     recording/HistoryContent.qml
+    recording/RunRows.qml
     recording/TrendAddValue.qml
     recording/TrendContent.qml
     recording/TrendDock.qml

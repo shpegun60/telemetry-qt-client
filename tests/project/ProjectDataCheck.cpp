@@ -774,7 +774,9 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     const auto prepares = [&](const QString& devicePath, bool changedOnDevice) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
         const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(devicePath));
-        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(file)), Q_ARG(QVariant, QString()), Q_ARG(QVariant, true));
+        QMetaObject::invokeMethod(root, "openDeviceFileAs", Q_ARG(QVariant, QVariant(file)), Q_ARG(QVariant, QString()), Q_ARG(QVariant, QVariant()));
+        // A copy changed by an earlier write here is asked about: replaced.
+        expression(root, QStringLiteral("if (replaceCopy.visible) { replaceCopy.close(); replaceCopy.replaceRequested(replaceCopy.question) }"));
         if (!await([&] { auto* opened = app.openFiles().contentFor(copy); return opened && opened->loaded() && transfers.activeCount() == 0; }))
             return false;
         auto* opened = app.openFiles().contentFor(copy);

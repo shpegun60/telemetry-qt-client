@@ -18,6 +18,11 @@ class ProjectTraces final : public RecordedTraces {
     Q_OBJECT
 public:
     explicit ProjectTraces(ProjectState* project, HistoryReader* reader = nullptr, QObject* parent = nullptr);
+    // A run has begun in this file. It is shown when nothing is, or the run
+    // before it: the one written last, or the newest of the same file, as a
+    // project opened again shows it. An earlier run, chosen, stays and so does
+    // every run on one axis; the new one is in the run picker.
+    void begun(const QString& file, const QString& run);
 
 protected:
     bool accepts(const QString& file) const override;
@@ -25,7 +30,10 @@ protected:
 
 private:
     void follow();
+    // The same, once the runs of the file are listed.
+    void lookAtNewest();
     QPointer<ProjectState> project_;
+    QString newRun_; // begun, and not decided yet whether it is shown
 };
 } // namespace telemetry_client
 #endif

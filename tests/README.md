@@ -43,6 +43,10 @@ taken out one by one under polling, which begins a few sessions and not sixty), 
 while one of the list is), `plot-reads-alone` and `plot-reads-on` (the Watchlist does not start,
 or ends, while the Plot reads on: the recording ends with the reason), `read-once-half` (a read
 once that stops part way is not *History saved*),
+`name-being-read` (*Start* while the device's name is still on its way, held back by `HeldLink`: the
+recording waits for it and is the device's; stopped, or the device gone, before that, nothing is recorded),
+`trend-follows` (which run the Trend shows when another begins: the new one after the newest of the
+file, in a project opened again too, and never in place of an earlier one that was chosen),
 `what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
 of which the device has no value, at the start and after an edit), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
@@ -170,6 +174,21 @@ before a write is held to the same. Then, with the device, Read-only at the mome
 waits, compares, is being written, is asked for by the window and past it: only the one that
 is being written reaches the device, and the other rows say why. Nor is the device renamed.
 
+`--file-questions-check -platform offscreen` holds that no file of the device takes the place of one here unasked: Enter on
+three files without a project opens all three once there is one; with two changed copies among them each is asked about in its
+turn, the third opens, a double click answers one question and not the next, and a file that still waited when the connection
+ended is named in the Log; *Read again from the device* over edits not saved is one question, from the Viewer's own button too.
+A copy edited or saved in a floating Viewer while it is asked about, and another device connected under the question, are asked
+about again. Then downloads, through Qt's own dialogs, which is why it is offscreen: the place offered, the folder of the
+project's copies refused for one file and for three, a folder that has some of the files asked about once (*Cancel*, *Skip
+those*, *Replace*), a second download that waits for the first one's question, a file that came to its place or was saved there after
+the answer, asked about alone, and the tab of a file that was downloaded over: under another letter case, and with edits not
+saved, kept, undone and done again, dropped, and undone or saved while it is asked. A folder in the place of a file is not
+asked about as one.
+
+`--file-menus-check -platform offscreen` opens the menu of a tab of the Viewer and the one of a file of the project, and takes
+the tab, or the file, away while it is open: the window's shortcuts work, and every menu opens afterwards.
+
 ## A program of one's own, without its window: `telemetry-own-program-checks`
 
 Runs `ProgramSource`, `ProgramNeeds`, `ProgramMaker` and `OwnPrograms` of `app/program/` over folders made for the check. It
@@ -242,7 +261,9 @@ picker's runs and path, Copy path, another run chosen, From another run... with 
 alone, a second click closing either list, the graph's share of a
 760 x 520 and a 420 x 320 dock with the narrow rules, and the empty states. Over full
 Watchlists the picker lists every run, and the values of the oldest come into the open
-popup once they are read.
+popup once they are read. Over a run that is being written (`LiveRunFixture`), with a list open and its file read twice
+more, and with a new session coming above: the same run is marked, the same one is under the pointer of a scrolled
+list, Enter and a click take it, and the values of *From another run...* and the one that has the keys stay.
 
 `telemetry-history-multi-checks <output-prefix>` is the analysis journey on a
 real recording through native input: four values added with + Value, two in
@@ -258,6 +279,9 @@ Qt and QML diagnostics, teardown included. They are offline: neither sends
 device requests or establishes human usability.
 
 ## Window checks
+
+`telemetry-qt-client-checks -platform offscreen --plot-drops-check` holds, beside what is dragged onto the Plots, that View names the
+values that are read for a closed Plot alone, and none that the Watchlist or an open Plot has too.
 
 `telemetry-qt-client-checks` drives the real program window (`App` and `Main.qml`)
 with mouse and key events.

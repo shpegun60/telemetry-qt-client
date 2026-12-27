@@ -7,6 +7,8 @@
 
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
+#include <QtCore/QJsonObject>
 
 using telemetry_client::OwnPrograms;
 using telemetry_client::ProgramAnswer;
@@ -321,6 +323,28 @@ void programsChecks()
         gate->open.release(1);
         turn(300);
         CHECK(bench.state() == "agrees" && !bench.role("busy").toBool() && bench.role("said").toString() == "updated" && bench.role("failed").toMap().isEmpty() && bench.role("undoes").toString() == "update");
+    }
+    {
+        // --- Another window has found the program elsewhere while a look at the old place had not answered: the look asked
+        // for then is at the new one, and does not wait until this window comes to the front.
+        Bench bench;
+        makeProgram(bench.at("P"), drive130().descriptor);
+        bench.source.setConnected(true, drive140());
+        bench.programs->setActive(true);
+        bench.add("P");
+        CHECK(QDir().rename(bench.at("P"), bench.at("Moved")));
+        bench.programs->check();
+        CHECK(bench.becomes("gone"));
+        bench.programs->check(); // this look has not answered
+        bench.memory.change([&](QJsonObject& all) {
+            auto list = all.value("programs").toArray();
+            auto one = list.at(0).toObject();
+            one.insert("folder", bench.at("Moved"));
+            list[0] = one;
+            all.insert("programs", list);
+        });
+        bench.programs->check(); // so this one waits for it
+        CHECK_SAID(bench.role("folder").toString() == QDir::toNativeSeparators(bench.at("Moved")) && await([&] { return bench.state() == "changed"; }), bench.state());
     }
     {
         // --- To any firmware and back where the folder device has gone meanwhile, as with git; not where the program has.

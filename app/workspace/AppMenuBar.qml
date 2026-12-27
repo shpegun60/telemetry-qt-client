@@ -42,6 +42,16 @@ MenuBar {
     required property var panels
     required property var advancedPanels
     signal panelToggled(var dock, var item)
+    // How many values a closed panel still reads for itself; asked as View opens.
+    property var readForClosed: function(dock) { return 0 }
+    property int viewOpened: 0
+    function panelText(panel) {
+        void bar.viewOpened
+        const text = panel.menuText || panel.name, count = bar.readForClosed(panel.dock)
+        return count === 0 ? text
+             : count === 1 ? qsTr("%1 (closed, still reads 1 value)").arg(text)
+                           : qsTr("%1 (closed, still reads %2 values)").arg(text).arg(count)
+    }
     signal methodWindowRequested()
     signal deviceFolderRequested()
     // The Device menu is opening: the host says whether anything was downloaded.
@@ -278,12 +288,13 @@ MenuBar {
     }
     Menu {
         title: qsTr("&View")
+        onAboutToShow: ++bar.viewOpened
         Repeater {
             model: bar.panels
             delegate: MenuItem {
                 required property var modelData
                 objectName: "viewPanel_" + modelData.key
-                text: modelData.menuText || modelData.name
+                text: bar.panelText(modelData)
                 checkable: true
                 checked: modelData.dock.isOpen
                 onTriggered: bar.panelToggled(modelData.dock, this)
@@ -297,7 +308,7 @@ MenuBar {
                 delegate: MenuItem {
                     required property var modelData
                     objectName: "viewPanel_" + modelData.key
-                    text: modelData.menuText || modelData.name
+                    text: bar.panelText(modelData)
                     checkable: true
                     checked: modelData.dock.isOpen
                     onTriggered: bar.panelToggled(modelData.dock, this)

@@ -19,6 +19,8 @@
 #include <QtCore/QMimeData>
 #include <QtGui/QDragEnterEvent>
 #include <QtQml/QJSValue>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
@@ -238,6 +240,45 @@ bool runPlotDropsCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         auto* thirds = third ? third->property("traces").value<telemetry::ux::WatchTraces*>() : nullptr;
         check(thirds && thirds->plotted() == QStringList{unread} && its && its->plotted() == both,
               QStringLiteral("Plot 3 opens with %1").arg(unread));
+        // Closed, a Plot goes on reading its curves, so that they have no gap when it is opened again:
+        // View says so of what is read for it alone, while something is read.
+        const auto dockOf = [&](const char* number) { return QQmlExpression(qmlContext(root), root, QStringLiteral("plotDock") + QString::fromLatin1(number)).evaluate().value<QObject*>(); };
+        const auto viewSays = [&](const char* number) {
+            auto* bar = root->property("menuBar").value<QObject*>();
+            // The words of its item as the menu opens; the bar itself is not opened.
+            return QQmlExpression(qmlContext(bar), bar, QStringLiteral(R"JS((function() {
+                function scan(menu) {
+                    for (let i = 0; i < menu.count; ++i) {
+                        const item = menu.itemAt(i)
+                        if (item && item.objectName === "viewPanel_plot%1") return item
+                        const found = item && item.subMenu ? scan(item.subMenu) : null
+                        if (found) return found
+                    }
+                    return null
+                }
+                for (let i = 0; i < count; ++i) {
+                    const found = scan(menuAt(i))
+                    if (found) { menuAt(i).aboutToShow(); return found.text }
+                }
+                return ""
+            })())JS").arg(QString::fromLatin1(number))).evaluate().toString();
+        };
+        auto *two = dockOf("2"), *three = dockOf("3");
+        const auto closeAndShow = [&](QObject* dock, const char* what) { if (dock) QMetaObject::invokeMethod(dock, what); settle(100); };
+        closeAndShow(three, "close");
+        closeAndShow(two, "close");
+        const auto shared = viewSays("2"); // the first Plot has it as well, and is open
+        traces->unplot(unread);
+        const auto alone = viewSays("2");
+        device.stopWatch();
+        (void)await([&] { return !device.watchActive(); });
+        const auto resting = viewSays("2");
+        device.startWatch();
+        (void)traces->plot(unread);
+        closeAndShow(three, "show");
+        closeAndShow(two, "show");
+        check(shared == QStringLiteral("Plot &2") && alone == QStringLiteral("Plot &2 (closed, still reads 1 value)") && resting == QStringLiteral("Plot &2"),
+              QStringLiteral("View says what a closed Plot still reads for itself: \"%1\"; what an open Plot has too: \"%2\"; while nothing is read: \"%3\"").arg(alone, shared, resting));
         // Its curves are its own for as long as the window lives: a read in Details, and the
         // device that goes and comes back, change nothing of them.
         const auto keeps = [&](const QString& after) {

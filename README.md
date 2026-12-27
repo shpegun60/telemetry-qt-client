@@ -11,7 +11,7 @@ this is:
 - [telemetry-ux](https://github.com/shpegun60/telemetry-ux) — the GUI library:
   the Qt Quick panels this program arranges in docks.
 
-The current release is 1.5.0; what it holds and what it leaves for later is in the
+The current release is 1.6.0; what it holds and what it leaves for later is in the
 [release notes](doc/RELEASE_NOTES.md).
 
 ## Start here
@@ -215,7 +215,9 @@ device.
     background with progress and Cancel; edits leave the original untouched.
   - **Download…** saves the selected readable files, or the current one, byte for byte:
     one file through a save dialog, several into a chosen folder under their
-    device paths. It starts in the device's folder.
+    device paths. It starts in the project's `files` folder. Files that are in the
+    chosen folder already are asked about, once for all of them. The folder of the
+    project's copies is not one to download into: **Open** reads a file there.
   - **Open** reads the file into the device's folder and shows it in the
     **Viewer**. The latest read of each file stays there. The Viewer is a tab
     beside Trend with one tab per file. The file's tab appears at once
@@ -437,6 +439,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Real TCP watch-name restoration, schema change, preserved drafts, missing documents and no automatic polling | `telemetry-qt-client-checks --project-presentation-check` |
 | Missing and invalid descriptors: files remain readable, no endpoint requests, a real Disconnect, no QML warnings | `telemetry-qt-client-checks --files-only-check` |
 | The lifecycle of a device's files: the Files explorer's buttons always shown, each disabled one saying why; a changed descriptor copy said in words, values.bin beside it still read; the connection's own files read-only with their reasons, a broken copy restored; reading over a saved copy asks first | `telemetry-qt-client-checks --file-lifecycle-check` |
+| What is asked before a device's file takes the place of one here: several opened at once, edits not saved, downloads into a folder that has the files or of the project's copies | `telemetry-qt-client-checks -platform offscreen --file-questions-check` |
 | Independent perspectives, drafts and pending requests across switches, failed saves/restores, and the chosen view after a separate-process restart | `python tests/check_perspectives.py --client <telemetry-qt-client-checks> --output-dir <dir>` |
 | Read, edit, write, Command and Service; a second TCP client refused; reconnect keeps the change | `telemetry-qt-client-checks --smoke-test --port <port of telemetry-demo-device>` |
 | 65 watched Fields in portions, Stop, individual reads, reconnect | `python tests/check_watchlist.py --emulator <telemetry-demo-device> --client <telemetry-qt-client-checks> --output-dir <dir>` |

@@ -35,6 +35,8 @@ qt_add_executable(telemetry-qt-client-checks
     recording/RecordingWindowCheck.cpp recording/RecordingWindowCheck.hpp
     files/ProjectFiles.cpp files/ProjectFiles.hpp
     files/WriteQuestions.cpp files/WriteQuestions.hpp
+    files/FileQuestions.cpp files/FileQuestions.hpp
+    files/FileMenus.cpp files/FileMenus.hpp
     project/ProjectWorkflow.cpp project/ProjectWorkflow.hpp
     project/ProjectPresentationCheck.cpp project/ProjectPresentationCheck.hpp
     project/ChangedDescriptor.cpp project/ChangedDescriptor.hpp
@@ -185,7 +187,7 @@ add_test(NAME recorded-traces COMMAND telemetry-recorded-traces-checks)
 # The Trend's window checks load the actual client QML and style over real
 # recordings; they never create a device or a session.
 qt_add_executable(telemetry-history-content-checks
-    recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp recording/FullListsFixture.hpp
+    recording/HistoryContentCheck.cpp recording/MultiHistoryFixture.hpp recording/FullListsFixture.hpp recording/LiveRunFixture.hpp
     NativeWarnings.hpp)
 qt_add_resources(telemetry-history-content-checks history-content-fixture
     PREFIX "/" BASE recording FILES ${history_content_fixture})

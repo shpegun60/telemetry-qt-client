@@ -1,5 +1,47 @@
 # Release notes
 
+## 1.6.0 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`9971ae1`); what changed for a host is in the UX's MIGRATION.md.
+
+- **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
+  took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
+- **Download no longer offers the folder of the project's own copies**, where it took the place of a copy you had changed, while its tab
+  went on showing the old bytes. It offers the project's *files* folder, and says so when the other one is chosen: *Open* reads a file there, and
+  asks first.
+- **Several files opened at once are all opened, or asked about, one after the other.** With two changed copies among them only the last was
+  asked about, and the others stayed unopened without a word; without a project only the last one opened.
+- **Read again over edits that are not saved is one question**, from the menus, the key and the Viewer's own buttons: the device's version
+  beside your edits, your copy replaced and the edits with it, or neither. *Save* led at once to a second question, whether to replace what was
+  just saved.
+- **An answer counts for what was asked.** With a panel in a window of its own a file can be edited, or saved, or come to its place, while the
+  question about it is up in the main window: *Replace* then asks again, about that file alone, and does not take what you did meanwhile.
+  What comes to its place later, while the download waits its turn in Transfers or is read, is kept: Transfers and Problems say so, and *Retry* replaces it.
+- **A file downloaded over one that is open in the Viewer** is shown there as it is now. When its tab has edits that are not saved, you are asked
+  which of the two you want; a *Save* put the file from before in the place of the download without a word. Edits that you keep can be undone and
+  done again; with none left, the tab's menu has *Show the downloaded file*.
+- **Menus open again after a file went under one.** A file closed while the menu of its tab was open left the window without that menu and
+  the one of the project's files.
+- **A closed Plot says what it still reads.** Plots 2 to 5 go on reading their curves when they are closed, so that there is no gap when they
+  are opened again; on a slow line that takes time from the values in sight, and nothing told of it. *View > Advanced* says *Plot 2 (closed,
+  still reads 3 values)*. Open it and take the curves off with ×, or let *New Plot* empty it.
+- **Your programs, with two windows of the client:** a program that the other window had found elsewhere stood as *gone*, with its new
+  folder, until this window came to the front. It is looked at in its new place at once.
+- **A recording begun right after connecting is the device's.** Within the moment in which the device still says its name, *Start* made a
+  recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
+- **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written
+  since the program started gave way to the next. An earlier run that you chose stays, as before.
+- **The Trend's lists stay where you are while a run is recorded.** The file is read again every three seconds then, and each time the list of
+  runs began anew: the marked row went to the newest run and a scrolled list to its top, so that Enter or a click took another run than the one
+  meant. The mark and the place stay now, also as a session comes above them, and a click is taken though the reading falls into the middle of it.
+- ***+ Value*, *From another run…*:** the same, and once a new session had come, the values shown there were those of another run. The keys
+  stay on the value that Space has plotted.
+- **A long recording in the Trend is a line, not a row of dots**, with an hour or a day of it in view; the axis goes on to days and weeks, and the cursor and
+  Measure say the day.
+- **What is saved, copied and measured of a long recording says what it is**: with more than 16,384 readings of a value in view it is the lowest and highest of
+  each piece of time, and nothing told of it. Zoomed in it is every reading.
+- **The Trend's *Save values as CSV…* writes a table marked as UTF-8**, so that a spreadsheet reads "°C" rightly.
+
 ## 1.5.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.8.0; what changed for a host is in the UX's MIGRATION.md.

@@ -26,6 +26,8 @@ class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool starting READ starting NOTIFY changed)
+    // Start waits for the device's name: busy, and nothing is recorded yet.
+    Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
@@ -40,8 +42,9 @@ public:
     WatchRecording(ProjectState* project, telemetry::ux::DynamicConfiguratorProvider* provider,
                    telemetry::integration::qt::ConnectionSession* session, QObject* parent = nullptr);
     ~WatchRecording() override;
-    bool busy() const { return busy_; }
-    bool starting() const { return busy_ && !started_ && !stopping_; }
+    bool busy() const { return busy_ || awaited_; }
+    bool waiting() const { return awaited_.has_value(); }
+    bool starting() const { return awaited_ || (busy_ && !started_ && !stopping_); }
     QString status() const;
     // Why begin() was refused, or what a run that did not end as asked says
     // of itself; settled, and empty until then, once its last accepted read
@@ -64,6 +67,7 @@ public:
     Q_INVOKABLE bool discardUnsavedTerminal();
     // False means no start was accepted. True first commits schema/metadata,
     // then explicitly starts the provider, if the frozen admission still holds.
+    // While the device's name is still being read it waits for that first.
     Q_INVOKABLE bool begin(bool polling);
     Q_INVOKABLE void stop();
     // The last run's path and counters, once its file was removed (Clear
@@ -155,6 +159,9 @@ private:
     qint64 splitUtcMs_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;
     std::optional<telemetry::ux::WatchFrame> unsaved_;
+    // Start was pressed while the device's name was being read, and with it whether to poll: a
+    // recording is filed under the device, so it begins once that is known. Nothing is begun yet.
+    std::optional<bool> awaited_;
     bool busy_ = false, polling_ = false, started_ = false, stopping_ = false;
     bool queued_ = false, updating_ = false;
 };

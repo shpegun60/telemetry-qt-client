@@ -25,6 +25,7 @@
 #include "files/ProjectFilesModel.hpp"
 #include "project/ProjectImport.hpp"
 #include "project/ProjectCopy.hpp"
+#include "files/FileStamp.hpp"
 #include "project/ProjectPlan.hpp"
 #include "project/ProjectPresentation.hpp"
 #include "project/RecentProjects.hpp"
@@ -157,6 +158,7 @@ private:
     ProjectImport projectImport_{&project_};
     ProjectCopy projectCopy_{&project_};
     ProjectPlan projectPlan_;
+    FileStamp fileStamp_;
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     ConnectionCloser connectionCloser_{&connection_};

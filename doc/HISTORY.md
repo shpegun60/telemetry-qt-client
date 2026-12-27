@@ -28,6 +28,8 @@ The normal path is `devices/source_<token>/recordings/history.sqlite` inside
 the project. A reported device identity can reuse that source database; without
 one, a connection-local identity prevents unrelated connections being treated
 as the same device. A schema fingerprint alone is never a device identity.
+A device says its identity a moment after it connects: a start within that
+moment waits for it, so the recording is filed under the device.
 The recording folder and downloaded-device-file folder serve different purposes.
 SQLite may keep WAL/SHM sidecars beside the database; keep them together and
 back up the closed project rather than copying an active database file alone.
@@ -48,7 +50,9 @@ the axis switch and **Next change** / **Previous change**.
   15 min") or "now · Recording" while this program writes it, and "ended
   unexpectedly" for one whose writer did not stop cleanly. Its foot has the
   file's path, **Copy path** and **Show in folder**. An existing recording can
-  also be opened from **Files > Project**.
+  also be opened from **Files > Project**. A run that begins is shown when the
+  newest one of the same file was, also in a project opened again; an earlier
+  run chosen, or every run on one axis, stays, and the new one is in the list.
 - **Values.** **+ Value** lists the values recorded in the run, with a filter;
   a tick plots one, up to 16. A chip's x takes it off the Trend; the recording
   is unchanged. A run opened with nothing chosen shows the values the live

@@ -12,6 +12,7 @@ KDDW.DockWidget {
     id: dock
     required property var host
     readonly property alias curveColors: livePlot.curveColors
+    readonly property var plotTraces: device.plot.traces
     uniqueName: "telemetry.plot"
     title: dock.host.views.titleFor("plot")
     onIsFocusedChanged: if (isFocused && device.plot.traces && !workspaceState.ordering) dock.host.lastPlotTraces = device.plot.traces
