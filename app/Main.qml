@@ -1762,9 +1762,9 @@ ApplicationWindow {
                 window.sayNotBegun(qsTr("Files"))
         }
         function onOtherFirmware(facts) { window.sayOtherFirmware(facts) }
-        // One that was changed by hand, perhaps: where it is now.
+        // One that was changed by hand, perhaps, or written to a device that has forgotten it: where it is now.
         function onVersionKept(path, file) {
-            window.logEvent(qsTr("%1: what was read of the device before is kept as %2")
+            window.logEvent(qsTr("%1: the version before is kept as %2")
                                 .arg(path.substring(path.lastIndexOf("/") + 1)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
         }
     }

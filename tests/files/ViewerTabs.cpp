@@ -261,6 +261,23 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
         settle(400);
         return done;
     };
+    const auto modes = [&] {
+        QStringList out;
+        for (const auto& each : evaluate(root, QStringLiteral("viewerDock.tabs.viewers().map(each => each.fileName + ' ' + each.shownMode)")).toList())
+            out << each.toString();
+        return out.join(QStringLiteral(" | "));
+    };
+    // 33. A project whose Viewer is shut, and was not open in this program yet: its files are looked at as they were once it is.
+    const auto kept = QStringLiteral(CLIENT_SAVED_1_6_0);
+    const auto ofOld = QStringLiteral("settings.csv text | events.csv hex | descriptor.bin hex | settings.csv table | notes.txt hex | notes.txt text");
+    CHECK(copyFolder(kept, folder + QStringLiteral("/Shut")) && QFile::remove(folder + QStringLiteral("/Shut/.telemetry/layout.json")) && opens(folder + QStringLiteral("/Shut/project.tproj"), false) &&
+              await([&] { return open.count() == 6; }, 3000) && !evaluate(root, QStringLiteral("viewerDock.isOpen")).toBool(),
+          QStringLiteral("33 a project with six files, and the Viewer shut"));
+    evaluate(root, QStringLiteral("showPanelByName('viewer')"));
+    CHECK(await([&] { return tabs().size() == 6 && modes() == ofOld; }, 3000), QStringLiteral("33 the Viewer opened, each is as it was looked at: %1").arg(modes()));
+    evaluate(root, QStringLiteral("closeProject(true)"));
+    CHECK(await([&] { return !app.project().active() && open.count() == 0; }, 3000), QStringLiteral("and closed again"));
+
     // 13. A file opened past the window's own lists, by the session's files: a project is asked for first, and it opens then.
     auto* required = part("projectRequiredDialog");
     evaluate(root, QStringLiteral("files.open('%1')").arg(readme));
@@ -441,11 +458,11 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     CHECK(byKey == settings && desktop.take() == QFileInfo(copyOf(settings)).absolutePath(), QStringLiteral("22 Alt+Shift+C and Alt+Shift+R do it too"));
     auto* replace = part("replaceCopyDialog");
     key(Qt::Key_R, Qt::ControlModifier);
-    CHECK(await([&] { return visible(replace); }, 2000) && idle(), QStringLiteral("22, 28 Ctrl+R over a changed copy asks, once"));
+    CHECK(await([&] { return visible(replace); }, 2000) && idle() && find("filesQuestion") && !visible(find("filesQuestion")), QStringLiteral("22, 28 Ctrl+R over a changed copy asks, and the window alone: the library's own question stays away"));
     if (replace)
         QMetaObject::invokeMethod(replace, "reject");
     settle(200);
-    CHECK(!visible(replace) && !visible(find("filesQuestion")) && content->modified(), QStringLiteral("28 the window asks it alone; the library's own question stays away"));
+    CHECK(!visible(replace) && content->modified(), QStringLiteral("28 Cancel leaves the edits"));
     key(Qt::Key_S, Qt::ControlModifier);
     CHECK(await([&] { return !content->modified(); }, 1500) && read(copyOf(settings)).startsWith("ZY"), QStringLiteral("19 Ctrl+S saves the copy"));
 
@@ -609,12 +626,6 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     evaluate(root, QStringLiteral("viewerDock.tabs.viewerOf('%1').mode = 'text'").arg(copyOf(settings)));
     evaluate(root, QStringLiteral("viewerDock.close()"));
     settle(200);
-    const auto modes = [&] {
-        QStringList out;
-        for (const auto& each : evaluate(root, QStringLiteral("viewerDock.tabs.viewers().map(each => each.fileName + ' ' + each.shownMode)")).toList())
-            out << each.toString();
-        return out.join(QStringLiteral(" | "));
-    };
     const auto were = modes();
     CHECK(evaluate(root, QStringLiteral("saveProject()")).toBool() && opens(folder + QStringLiteral("/Second/Second.tproj"), true) && open.count() == 0 && opens(project, false) && await([&] { return open.count() == 3; }, 3000),
           QStringLiteral("33 another project, and this one again"));
@@ -628,13 +639,12 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     connection.disconnect();
     settle(300);
     const auto old = folder + QStringLiteral("/Old");
-    const auto kept = QStringLiteral(CLIENT_SAVED_1_6_0);
     if (!CHECK(copyFolder(kept, old), QStringLiteral("33 the project that 1.6.0 saved is there")))
         return finish();
     const auto oldFile = QDir(old).entryList({QStringLiteral("*.tproj")}, QDir::Files).value(0);
     CHECK(opens(old + QLatin1Char('/') + oldFile, false) && await([&] { return open.count() == 6 && tabs().size() == 6; }, 5000), QStringLiteral("33 it opens with its six files: %1").arg(left()));
     settle(300);
-    CHECK(modes() == QStringLiteral("settings.csv text | events.csv hex | descriptor.bin hex | settings.csv table | notes.txt hex | notes.txt text"), QStringLiteral("33 each as it was looked at: %1").arg(modes()));
+    CHECK(modes() == ofOld, QStringLiteral("33 each as it was looked at: %1").arg(modes()));
     CHECK(named().mid(4) == QStringList({QStringLiteral("notes.txt a"), QStringLiteral("notes.txt b")}) && named().value(0) == QStringLiteral("settings.csv your copy") && named().value(3).startsWith(QStringLiteral("settings.csv device")),
           QStringLiteral("33 the two of one file are told apart: %1").arg(left()));
     CHECK(front() == QStringLiteral("settings.csv") && tabs().value(0)->property("front").toBool(), QStringLiteral("33 the first is in front, as in 1.6.0"));

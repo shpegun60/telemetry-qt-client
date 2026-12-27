@@ -12,6 +12,9 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
 - **The device's file beside your copy says so**: *device, 14:20* and *your copy* on the tabs, and a line over it with *Open your copy* and *Replace your copy…*.
 - **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
 - *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
+- **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only
+  copy left, without a question. Your copy goes to `device versions` under its time now, and the Log says where. So it was in every release before.
+- **What another program writes into a copy the moment it comes** is not taken for the device's own any more, and is not replaced later without a question.
 - **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
   connection is not used on the next: it is said, and you choose again.
 - **The second question is on the screen when the first is answered**, also of two downloads.
