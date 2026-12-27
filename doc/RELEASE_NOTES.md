@@ -1,6 +1,6 @@
 # Release notes
 
-## Since 1.6.1, not released yet
+## 1.8.0 (not released yet)
 
 - **After a pulled cable you can connect to any device.** A connection that broke in the middle of a request, as a pulled cable mostly breaks it, held the program to
   that device: the others waited, grey, and "restarting the program gives the request up". *Reconnect* is still offered first; Recent and the methods are below it.
@@ -14,7 +14,7 @@
 
 ## 1.6.1 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`28684f2`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`42ad5c4`); what changed for a host is in the UX's MIGRATION.md.
 
 **Update if you have two devices of one kind.** With the same firmware in both, and one connected after the other while the program ran, the second was taken
 for the first:
