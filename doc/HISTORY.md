@@ -39,17 +39,19 @@ back up the closed project rather than copying an active database file alone.
 Open **Trend**. It draws a recorded run with the live Plot's component
 (TR-2), so everything the Plot has works on a recording too: the cursor and a
 pinned reference with each value's difference, the end pin and **Measure**,
-a box drawn with Ctrl and a drag and **Back**, **Copy picture**, **Copy
-values** and **Save values as CSV**, lanes for bools and enums, the curve
+a box drawn with Ctrl and a drag and **Back**, **Copy picture** and **Copy
+values**, lanes for bools and enums, the curve
 dialog (colour and a display-only `y = k x reading + b`), measurement points,
-the axis switch and **Next change** / **Previous change**.
+the axis switch and **Next change** / **Previous change**. It is the library's
+`TelemetryHistoryPanel`, with the client's own words and its tag.
 
 - **The run.** The run picker at the head of the header row names the run
   shown ("Today 22:26 · session 1"). Its list holds every run and session of
   the recording, newest first, each with its span ("Today 22:26-22:41 ·
   15 min") or "now · Recording" while this program writes it, and "ended
   unexpectedly" for one whose writer did not stop cleanly. Its foot has the
-  file's path, **Copy path** and **Show in folder**. An existing recording can
+  file's path, how large it is and what a day of recording adds, **Copy path**
+  and **Show in folder**. An existing recording can
   also be opened from **Files > Project**. A run that begins is shown when the
   newest one of the same file was, also in a project opened again; an earlier
   run chosen, or every run on one axis, stays, and the new one is in the list.
@@ -57,6 +59,12 @@ the axis switch and **Next change** / **Previous change**.
   a tick plots one, up to 16. A chip's x takes it off the Trend; the recording
   is unchanged. A run opened with nothing chosen shows the values the live
   Plot shows, when the run recorded them.
+- **Every reading as CSV.** The picture of a disk at the end of the header row,
+  and the graph's menu, save what is in view (or from the reference to the
+  end), the whole run as it is drawn, or the run with all its values: the list
+  says from when to when and how many rows it will be. Every reading is in the
+  table, however far one is zoomed out. It is written in the background, with
+  how far it is and **Cancel**, and is there whole or not at all.
 - **Reading.** Each value is read whole first: every reading when there are at
   most 4,096, else the first, lowest, highest and last reading of each of
   2,048 buckets over the run, so **All** draws at once with no peak lost; a
