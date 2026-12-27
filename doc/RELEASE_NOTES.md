@@ -1,5 +1,23 @@
 # Release notes
 
+## 1.6.1 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.9.1; what changed for a host is in the UX's MIGRATION.md.
+
+**Update if you have two devices of one kind.** With the same firmware in both, and one connected after the other while the program ran, the second was taken
+for the first:
+
+- A value typed for the first and not applied stood in *Details* of the second as an edit of its own, and one press on *Apply* wrote it there. So it was with a write
+  that had got no answer, with the arguments of a Command or a Service, and with a text that waited in a row of the Watchlist.
+- Polling that a lost connection had stopped began on the second by itself.
+
+The device's ID decides now, and no longer its description. The same ID: all of it comes back. Another one: nothing does, and the Log says once what was typed, and
+for whom. A device without an ID may be the same one or not: *Details* shows its own values, and beside them "Typed before the break: 2000" with *Put it in*; polling
+waits for *Start*.
+
+- **Polling comes back when a Field stood in *Details*** as the connection was lost. The Watchlist said that it would, and it did not.
+- **After closing, the process stayed**, now and then: a drive or a script had answered in the moment the program went.
+
 ## 1.6.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`9971ae1`); what changed for a host is in the UX's MIGRATION.md.
