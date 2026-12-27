@@ -439,29 +439,17 @@ screen-reader behaviour or physical transport timing.
 
 ## A device on a serial port: `telemetry-serial-checks`
 
-No port of the computer is opened, but for `board`: `SerialMethod::setSystem()` takes
-a bench of ports (`serial/SerialBench.hpp`) that are plugged in and pulled out, taken, forbidden
-or slow to open. Behind one is the emulated device as a board's firmware serves it:
-whole COBS frames, the SDK's profile files, and a new session at each list of files
-from the start. The transport over that bench, its framer and its words are the SDK's,
-reached by headers which the SDK keeps to itself. `serial/SerialLine.hpp` holds every byte as long as the baud rate
-says, so the pace is a real line's. Each part is an argument; without one all run.
+No port of the computer is opened, but for `board`: the ports are the SDK's bench
+(`tests/serial_port/bench` there), plugged in and pulled out, taken, forbidden or slow to open,
+every byte on its way as long as the baud rate says. While one exists its ports are those of
+the computer. `serial/EmulatedBench.hpp` puts the emulated device behind them, served as a
+board's firmware serves it: whole COBS frames, the SDK's profile files, and a new session at
+each list of files from the start. The port itself, its words, the framer and the list of the
+ports are checked in the SDK, with the same bench. Each part is an argument; without one all
+run.
 
 - `method`: labels, folder names, one spelling of a port, stored settings of a wrong
-  kind refused, every sentence of a failure with its port near the start.
-- `looking`: a driver that does not answer while the ports are listed. The next look
-  is let in after 5 s and finds them, a late answer does not replace a newer one, and
-  neither the method's end nor the program's waits - the last in processes of their own.
-- `link`: the framer's two rules (frames of an earlier connection, a list asked for
-  again), then the transport under a real session: absent, taken, forbidden, silent,
-  talking something else, another baud rate, two seconds to open, a driver that does
-  not answer, the cable, a device that still pushes and one that falls silent. A device
-  that stops or is garbled after its first replies fell silent, and one that sends a
-  whole frame that is no reply, then or once connected, gave an answer that cannot be
-  read; the same from the start is not a Telemetry device. The
-  timer that gives a request up 150 ms before its own limit must be a precise one:
-  another may be 5 % late. The window's thread must not stand still for 500 ms in any
-  of it.
+  kind refused.
 - `form`: the list found again on opening, the only USB port offered once and never
   over what was typed, both fields by mouse and by keys, a wrong baud rate, no port.
 - `offer`: the form opened again once the ports are known. The port it offers is the one
@@ -473,7 +461,6 @@ says, so the pace is a real line's. Each part is an argument; without one all ru
 - `slow`: a model of about 1,000 Fields at 115,200 baud. What the header, the start
   card, the Watchlist, the Plot and Transfers say of the pace is compared with the
   pace measured.
-- `pty` (Linux): `PortSystem::computer()` over a pseudo-terminal.
 - `board`: a real board, only when its port is named; not part of the full run. It
   needs a NUCLEO-H7S3L8 with the SDK's `examples/nucleo_h7s3l8/my_device` as it is
   in the repository:

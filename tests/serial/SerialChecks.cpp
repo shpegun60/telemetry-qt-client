@@ -14,9 +14,6 @@
 int main(int argc, char** argv)
 {
     using namespace telemetry_client;
-    // Before there is an application: this process is about the end of one.
-    if (argc == 3 && qstrcmp(argv[1], "--end-while-looking") == 0)
-        return checks::endWhileLooking(argc, argv, qstrcmp(argv[2], "answered") == 0);
     // Here and not in the runners, so that no way of starting it shows a window.
     if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         qputenv("QT_QPA_PLATFORM", "offscreen");
@@ -30,7 +27,7 @@ int main(int argc, char** argv)
     checks::NativeWarnings warnings;
     std::printf("platform: %s\n", qPrintable(QGuiApplication::platformName()));
     QCommandLineParser arguments;
-    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, looking, link, form, offer, session, pushes, slow, pty or board"));
+    arguments.addPositionalArgument(QStringLiteral("part"), QStringLiteral("method, form, offer, session, pushes, slow or board"));
     arguments.addOption({QStringLiteral("pictures"), QStringLiteral("Save pictures of the window here."), QStringLiteral("folder")});
     arguments.addOption({QStringLiteral("port"), QStringLiteral("The part board: the port the board is on."), QStringLiteral("name")});
     arguments.addOption({QStringLiteral("baud"), QStringLiteral("The part board: its baud rate, 115200 unless said."), QStringLiteral("rate"), QStringLiteral("115200")});
@@ -56,11 +53,6 @@ int main(int argc, char** argv)
         run();
     };
     part("method", [&] { checks::checkMethod(check); });
-    part("looking", [&] { checks::checkLooking(check); });
-    part("link", [&] {
-        checks::checkFramer(check);
-        checks::checkLink(check);
-    });
     part("form", [&] { checks::checkForm(check, pictures); });
     part("offer", [&] { checks::checkOffer(check); });
     part("session", [&] { checks::checkSession(check, pictures, false); });
@@ -73,9 +65,6 @@ int main(int argc, char** argv)
             checks::checkBoard(check, arguments.value(QStringLiteral("port")), arguments.value(QStringLiteral("baud")).toInt(),
                                arguments.value(QStringLiteral("watch")).toInt(), pictures);
         });
-#ifdef Q_OS_LINUX
-    part("pty", [&] { checks::checkPseudoTerminal(check); });
-#endif
     check(warnings.count() == 0).says(QStringLiteral("no warning of Qt or QML (%1)").arg(warnings.count()));
     std::printf("Serial checks: %u passed, %u failed\n", check.passed, check.failed);
     return check.failed == 0 && check.passed > 1 ? 0 : 1;

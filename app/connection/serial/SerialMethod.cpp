@@ -2,9 +2,8 @@
 #include "SerialMethod.hpp"
 
 #include <integration/qt/ConnectionSession.hpp>
-#include <integration/qt/SerialLink.hpp>
 #include <integration/qt/SerialTransport.hpp>
-#include <integration/qt/SerialWords.hpp>
+#include <QtCore/QLocale>
 
 #include <algorithm>
 #include <cmath>
@@ -12,14 +11,20 @@
 namespace telemetry_client {
 namespace {
 using Transport = telemetry::integration::qt::SerialTransport;
-using telemetry::integration::qt::SerialWords;
+
+// "115,200": grouped the same on every computer, since it is in the connection's
+// label, which is how Recent knows a target again.
+QString grouped(qint32 baud)
+{
+    return QLocale(QLocale::English, QLocale::UnitedStates).toString(baud);
+}
 
 // Empty when it is missing, and when it is no text: a stored number or list is
 // not a port's name.
 QString portOf(const QVariantMap& settings)
 {
     const auto value = settings.value(QStringLiteral("port"));
-    return value.typeId() == QMetaType::QString ? serial::portName(value.toString()) : QString();
+    return value.typeId() == QMetaType::QString ? telemetry::integration::qt::SerialPorts::portName(value.toString()) : QString();
 }
 
 // Zero when it is no number, no whole one, or out of the line's range. A stored
@@ -47,9 +52,13 @@ qint32 baudOf(const QVariantMap& settings)
 }
 } // namespace
 
-SerialMethod::SerialMethod(Session& session, serial::PortSystem system, QObject* parent)
-    : ConnectionMethod(session, parent), system_(std::move(system))
-{}
+SerialMethod::SerialMethod(Session& session, QObject* parent) : ConnectionMethod(session, parent)
+{
+    connect(&ports_, &Ports::changed, this, [this] {
+        portsKnown_ = true;
+        Q_EMIT portsChanged();
+    });
+}
 
 QVariantMap SerialMethod::defaults() const
 {
@@ -63,7 +72,7 @@ QString SerialMethod::problem(const QVariantMap& settings) const
         return tr("Choose a port");
     if (baudOf(settings) == 0)
         return tr("Enter a baud rate from %1 to %2")
-            .arg(SerialWords::rate(qint32(Transport::minBaudRate())), SerialWords::rate(qint32(Transport::maxBaudRate())));
+            .arg(grouped(qint32(Transport::minBaudRate())), grouped(qint32(Transport::maxBaudRate())));
     return {};
 }
 
@@ -71,7 +80,7 @@ QString SerialMethod::label(const QVariantMap& settings) const
 {
     const auto port = portOf(settings);
     const auto baud = baudOf(settings);
-    return port.isEmpty() || baud == 0 ? port : tr("%1 at %2 baud").arg(port, SerialWords::rate(baud));
+    return port.isEmpty() || baud == 0 ? port : tr("%1 at %2 baud").arg(port, grouped(baud));
 }
 
 QString SerialMethod::folderName(const QVariantMap& settings) const
@@ -90,8 +99,6 @@ QString SerialMethod::open(const QVariantMap& settings)
     if (const auto missing = problem(settings); !missing.isEmpty())
         return missing;
     auto transport = std::make_unique<Transport>();
-    // The computer's ports as the SDK opens them, or a check's.
-    telemetry::integration::qt::SerialSeam::link(*transport).setPorts(system_.make);
     transport->setTarget(portOf(settings), baudOf(settings));
     if (session().connectTransport(std::move(transport)))
         return {};
@@ -99,42 +106,21 @@ QString SerialMethod::open(const QVariantMap& settings)
     return reason.isEmpty() ? tr("The connection could not start") : reason;
 }
 
+QVariantList SerialMethod::ports() const
+{
+    QVariantList rows;
+    for (const auto found = ports_.ports(); const auto& port : found)
+        rows.append(QVariantMap{{QStringLiteral("name"), port.name},
+                                {QStringLiteral("description"), port.description},
+                                {QStringLiteral("usb"), port.usb}});
+    return rows;
+}
+
 QString SerialMethod::likelyPort() const
 {
-    const auto usb = std::count_if(found_.cbegin(), found_.cend(), [](const auto& port) { return port.usb; });
-    return usb == 1 ? found_.first().name : QString();
-}
-
-void SerialMethod::setSystem(serial::PortSystem system)
-{
-    system_ = std::move(system);
-}
-
-void SerialMethod::findPorts()
-{
-    if (!looks_.free())
-        return;
-    askApart(QStringLiteral("Serial port list"), system_.list)
-        .then(this, [this, look = looks_.next()](QList<serial::PortEntry> found) {
-            // A look given up may still answer, and is shown unless a later one
-            // has: a driver that is only slow has its ports listed too.
-            if (looks_.take(look))
-                setPorts(std::move(found));
-        });
-}
-
-void SerialMethod::setPorts(QList<serial::PortEntry> found)
-{
-    serial::sortPorts(found);
-    if (portsKnown_ && found == found_)
-        return;
-    portsKnown_ = true;
-    found_ = std::move(found);
-    ports_.clear();
-    for (const auto& port : std::as_const(found_))
-        ports_.append(QVariantMap{{QStringLiteral("name"), port.name},
-                                  {QStringLiteral("description"), port.description},
-                                  {QStringLiteral("usb"), port.usb}});
-    Q_EMIT portsChanged();
+    // Those on USB come first.
+    const auto found = ports_.ports();
+    const auto usb = std::ranges::count_if(found, [](const auto& port) { return port.usb; });
+    return usb == 1 ? found.first().name : QString();
 }
 } // namespace telemetry_client

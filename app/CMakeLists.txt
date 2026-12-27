@@ -16,11 +16,6 @@ if(TELEMETRY_CLIENT_EMULATED_DEVICE)
 endif()
 if(TELEMETRY_CLIENT_SERIAL)
     list(APPEND client_methods_sources
-        connection/serial/Port.cpp connection/serial/Port.hpp
-        connection/serial/PortWords.cpp connection/serial/PortWords.hpp
-        connection/serial/PortLink.cpp connection/serial/PortLink.hpp
-        connection/serial/LineFramer.cpp connection/serial/LineFramer.hpp
-        connection/serial/PortTransport.cpp connection/serial/PortTransport.hpp
         connection/serial/SerialMethod.cpp connection/serial/SerialMethod.hpp)
     list(APPEND client_methods_qml connection/serial/ChoiceField.qml connection/serial/SerialSettings.qml)
 endif()
@@ -161,11 +156,6 @@ endif()
 if(TELEMETRY_CLIENT_SERIAL)
     target_link_libraries(telemetry_qt_client_lib PUBLIC Telemetry::qt_serial_transport)
     target_compile_definitions(telemetry_qt_client_lib PUBLIC TELEMETRY_CLIENT_SERIAL=1)
-    # The SDK's serial port, a header it keeps to itself: SerialMethod.hpp names
-    # it, so whoever includes that needs the way. And its framer with COBS under it.
-    target_include_directories(telemetry_qt_client_lib
-        PUBLIC "${telemetrysdk_SOURCE_DIR}/lib"
-        PRIVATE "${telemetrysdk_SOURCE_DIR}/lib/delegate" "${COBS_ROOT}/src")
 endif()
 
 qt_add_executable(telemetry-qt-client main.cpp)

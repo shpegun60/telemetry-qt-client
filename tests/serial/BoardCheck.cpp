@@ -24,9 +24,10 @@
 namespace telemetry_client::checks {
 namespace {
 namespace ux = telemetry::ux;
-using serial::Port;
-using serial::PortFault;
-using serial::PortProblem;
+using Computer = telemetry::integration::qt::SerialComputer;
+using Port = telemetry::integration::qt::SerialPort;
+using PortFault = telemetry::integration::qt::SerialFault;
+using PortProblem = telemetry::integration::qt::SerialProblem;
 
 // The computer's own port, with a way to lose it.
 class BreakablePort final : public Port {
@@ -99,8 +100,8 @@ bool checkBoard(Tally& check, const QString& port, int baud, int watchSeconds, c
     {
         App app(options);
         auto* method = qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")));
-        const auto computer = serial::PortSystem::computer();
-        method->setSystem({computer.list, [make = computer.make, line]() -> std::unique_ptr<Port> {
+        const auto computer = Computer::own();
+        Computer::replace({computer.list, [make = computer.make, line]() -> std::unique_ptr<Port> {
                                return std::make_unique<BreakablePort>(make(), line);
                            }});
         if (!check(app.load()).says(QStringLiteral("the window opens")))

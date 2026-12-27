@@ -2,10 +2,8 @@
 // Fields over 115,200 baud, so its descriptor takes seconds to come, a cycle of
 // the Watchlist longer than its interval, and a file minutes. MIT.
 #include "Checks.hpp"
-#include "Device.hpp"
-#include "SerialBench.hpp"
+#include "EmulatedBench.hpp"
 #include "App.hpp"
-#include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -33,17 +31,16 @@ bool near(double said, double measured, double part) { return std::abs(said - me
 bool checkSlowLink(Tally& check, const QString& pictures)
 {
     const auto port = ownNamed("COM6", "/dev/ttyACM0");
-    const serial::PortEntry stlink{port, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
+    const PortEntry stlink{port, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
     QTemporaryDir home;
     SerialBench bench;
-    bench.plug(stlink, {.peer = {.profile = emulator::Profile::Large}});
+    bench.plug(stlink, {.peer = {.device = emulated(emulator::Profile::Large)}});
 
     Options options;
     options.saveLayoutOnClose = false;
     options.startMethod = QStringLiteral("serial");
     options.startSettings = {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}};
     App app(options);
-    qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")))->setSystem(bench.system());
     if (!check(app.load()).says(QStringLiteral("the window opens")))
         return false;
     app.window()->resize(1500, 860);

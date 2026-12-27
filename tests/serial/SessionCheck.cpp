@@ -2,10 +2,8 @@
 // pace of 115,200 baud: the tree, Details, the Watchlist, a file, Batch, the
 // cable pulled out and put back, Recent and the project. MIT.
 #include "Checks.hpp"
-#include "Device.hpp"
-#include "SerialBench.hpp"
+#include "EmulatedBench.hpp"
 #include "App.hpp"
-#include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -39,7 +37,7 @@ QModelIndex member(QAbstractItemModel* model, const QString& name)
 // The window on a bench of ports, with files of its own that go with it.
 class Window {
 public:
-    Window(const SerialBench& bench, const QString& home, const QString& project, const QVariantMap& start)
+    Window(const QString& home, const QString& project, const QVariantMap& start)
     {
         Options options;
         options.saveLayoutOnClose = false;
@@ -51,8 +49,6 @@ public:
             options.startSettings = start;
         }
         app = std::make_unique<App>(options);
-        if (auto* method = qobject_cast<SerialMethod*>(app->method(QStringLiteral("serial"))))
-            method->setSystem(bench.system());
         if (!app->load())
             return;
         app->window()->resize(1500, 860);
@@ -88,7 +84,7 @@ public:
     std::unique_ptr<App> app;
 };
 
-serial::PortEntry board()
+PortEntry board()
 {
     return {ownNamed("COM6", "/dev/ttyACM0"), QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
 }
@@ -115,7 +111,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
             window.picture(QDir(pictures).filePath(QString::fromLatin1(name) + QStringLiteral(".png")));
     };
     {
-        Window window(bench, home.path(), project, {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}});
+        Window window(home.path(), project, {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}});
         if (!check(window.app && window.app->window()).says(QStringLiteral("the window opens")))
             return false;
         auto& app = *window.app;
@@ -269,7 +265,7 @@ void checkReopened(Tally& check, const QString& home)
     bench.plug(board());
     {
         // The project opened again offers its device; one click connects.
-        Window window(bench, home, QDir(home).filePath(QStringLiteral("bench/bench.tproj")), {});
+        Window window(home, QDir(home).filePath(QStringLiteral("bench/bench.tproj")), {});
         if (!check(window.app && window.app->window()).says(QStringLiteral("the project opens again")))
             return;
         window.app->device().clearWatch();

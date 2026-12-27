@@ -10,7 +10,7 @@
 #include "connection/EmulatedInputs.hpp"
 #include "connection/StartKeys.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
-#include "connection/serial/SerialMethod.hpp"
+#include <integration/qt/SerialPort.hpp>
 #endif
 #include "program/ClientCheck.hpp"
 #include "watch/ArraysTab.hpp"
@@ -3288,8 +3288,8 @@ int main(int argc, char** argv)
             unsigned forms = 0;
 #ifdef TELEMETRY_CLIENT_SERIAL
             // Not this computer's ports: what is plugged in must not matter here.
-            if (auto* serial = qobject_cast<telemetry_client::SerialMethod*>(app.method(QStringLiteral("serial"))))
-                serial->setSystem({[] { return QList<telemetry_client::serial::PortEntry>{}; }, {}});
+            using telemetry::integration::qt::SerialPorts;
+            telemetry::integration::qt::SerialComputer::replace({[] { return QList<SerialPorts::Port>{}; }, {}});
 #endif
             for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("serial"), QStringLiteral("tcp")}) {
                 auto* method = app.method(id);

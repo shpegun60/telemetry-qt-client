@@ -53,6 +53,9 @@ target_link_libraries(telemetry-qt-client-checks PRIVATE
     Telemetry::resource_adapter
     Qt6::Test
     Qt6::QmlPrivate)
+# They put a computer without a serial port in the place of this one, which the
+# SDK keeps for checks.
+target_include_directories(telemetry-qt-client-checks PRIVATE "${telemetrysdk_SOURCE_DIR}/lib")
 qt_import_qml_plugins(telemetry-qt-client-checks)
 
 # The checks' QML scenes, each a resource of the programs that load it.
@@ -251,32 +254,29 @@ target_link_libraries(telemetry-demo-thread-checks PRIVATE
     Qt6::Core)
 add_test(NAME demo-thread COMMAND telemetry-demo-thread-checks)
 
-# The Serial method: settings and words, the transport over ports inside the
-# process with the pace of a real line, its form, and a whole session in the
-# window. On Linux the computer's own port code too, over a pseudo-terminal.
+# The Serial method: its settings, its form, and a whole session in the window,
+# over ports inside the process with the pace of a real line. These are the SDK's
+# bench, with the emulated device behind them; the port, its words and the list of
+# the ports are checked there.
 if(TELEMETRY_CLIENT_SERIAL)
+    set(serial_bench "${telemetrysdk_SOURCE_DIR}/tests/serial_port/bench")
     qt_add_executable(telemetry-serial-checks
         serial/SerialChecks.cpp
         serial/Checks.cpp serial/Checks.hpp
-        serial/SerialLine.cpp serial/SerialLine.hpp
-        serial/SerialPeer.cpp serial/SerialPeer.hpp
-        serial/SerialBench.cpp serial/SerialBench.hpp
+        serial/EmulatedBench.hpp
+        "${serial_bench}/SerialLine.cpp" "${serial_bench}/SerialLine.hpp"
+        "${serial_bench}/SerialPeer.cpp" "${serial_bench}/SerialPeer.hpp"
+        "${serial_bench}/SerialBench.cpp" "${serial_bench}/SerialBench.hpp"
         serial/MethodCheck.cpp
-        serial/LookingCheck.cpp
-        serial/FramerCheck.cpp
-        serial/LinkCheck.cpp
         serial/FormCheck.cpp
         serial/SessionCheck.cpp
         serial/SlowLinkCheck.cpp
         serial/BoardCheck.cpp
         NativeWarnings.hpp)
-    if(LINUX)
-        target_sources(telemetry-serial-checks PRIVATE serial/PseudoTerminalCheck.cpp)
-        target_link_libraries(telemetry-serial-checks PRIVATE Qt6::SerialPort util)
-    endif()
     # The device's end speaks the SDK's serial profile through the sources the
     # SDK keeps: its COBS endpoint is the board's.
     target_include_directories(telemetry-serial-checks PRIVATE
+        "${telemetrysdk_SOURCE_DIR}/tests/serial_port"
         "${telemetrysdk_SOURCE_DIR}/lib"
         "${telemetrysdk_SOURCE_DIR}/lib/delegate"
         "${COBS_ROOT}/src")
@@ -286,19 +286,13 @@ if(TELEMETRY_CLIENT_SERIAL)
         Qt6::Test)
     qt_import_qml_plugins(telemetry-serial-checks)
     add_test(NAME serial-method COMMAND telemetry-serial-checks method)
-    add_test(NAME serial-looking COMMAND telemetry-serial-checks looking)
-    add_test(NAME serial-link COMMAND telemetry-serial-checks link)
     add_test(NAME serial-form COMMAND telemetry-serial-checks form)
     add_test(NAME serial-offer COMMAND telemetry-serial-checks offer)
     add_test(NAME serial-session COMMAND telemetry-serial-checks session)
     add_test(NAME serial-pushes COMMAND telemetry-serial-checks pushes)
     add_test(NAME serial-slow COMMAND telemetry-serial-checks slow)
-    set_tests_properties(serial-method serial-looking serial-link serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
+    set_tests_properties(serial-method serial-form serial-offer serial-session serial-pushes serial-slow PROPERTIES
         TIMEOUT 300)
-    if(LINUX)
-        add_test(NAME serial-pty COMMAND telemetry-serial-checks pty)
-        set_tests_properties(serial-pty PROPERTIES TIMEOUT 120)
-    endif()
 endif()
 
 # "Your own Qt program" over stand-ins of its models: its words, its keys and

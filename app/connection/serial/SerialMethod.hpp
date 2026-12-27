@@ -1,13 +1,12 @@
 // A device on a serial port: the port and its baud rate, for the SDK's
-// SerialTransport. MIT.
+// SerialTransport, and the ports of this computer to choose from. MIT.
 #ifndef TELEMETRY_CLIENT_SERIAL_METHOD_HPP
 #define TELEMETRY_CLIENT_SERIAL_METHOD_HPP
 #pragma once
 
-#include "../../AskApart.hpp"
 #include "../ConnectionMethod.hpp"
-#include "Port.hpp"
 
+#include <integration/qt/SerialPorts.hpp>
 #include <QtCore/QVariantList>
 
 namespace telemetry_client {
@@ -22,11 +21,7 @@ class SerialMethod final : public ConnectionMethod {
     Q_PROPERTY(QString likelyPort READ likelyPort NOTIFY portsChanged)
 public:
     static constexpr int defaultBaud = 115200;
-    // How long the ports are looked for before the next look is let in. Each
-    // look held by a driver doubles it, so they do not pile up.
-    static constexpr int firstPatienceMs = 5000;
-    explicit SerialMethod(Session& session, serial::PortSystem system = serial::PortSystem::computer(),
-                          QObject* parent = nullptr);
+    explicit SerialMethod(Session& session, QObject* parent = nullptr);
 
     QString id() const override { return QStringLiteral("serial"); }
     QString title() const override { return tr("Serial"); }
@@ -39,28 +34,22 @@ public:
     QString folderName(const QVariantMap& settings) const override;
     QString open(const QVariantMap& settings) override;
 
-    QVariantList ports() const { return ports_; }
+    QVariantList ports() const;
     bool portsKnown() const { return portsKnown_; }
     QString likelyPort() const;
     // Looks for the ports again, off this thread; portsChanged() follows when
     // they are not the same.
-    Q_INVOKABLE void findPorts();
+    Q_INVOKABLE void findPorts() { ports_.look(); }
     // The one spelling of a typed port ("com6" is COM6 on Windows).
-    Q_INVOKABLE QString portName(const QString& typed) const { return serial::portName(typed); }
-    // Another set of ports, for a check; before the first findPorts().
-    void setSystem(serial::PortSystem system);
+    Q_INVOKABLE QString portName(const QString& typed) const { return Ports::portName(typed); }
 
 Q_SIGNALS:
     void portsChanged();
 
 private:
-    void setPorts(QList<serial::PortEntry> found);
-
-    serial::PortSystem system_;
-    QList<serial::PortEntry> found_;
-    QVariantList ports_;
+    using Ports = telemetry::integration::qt::SerialPorts;
+    Ports ports_;
     bool portsKnown_ = false;
-    Turns looks_{firstPatienceMs};
 };
 } // namespace telemetry_client
 #endif
