@@ -1,16 +1,8 @@
 # Release notes
 
-## 1.6.1 (not released yet)
-
-- **The Trend's lists stay where you are while a run is recorded.** The file is read again every three seconds then, and each time the list of
-  runs began anew: the marked row went to the newest run and a scrolled list to its top, so that Enter or a click took another run than the one
-  meant. The mark and the place stay now, also as a session comes above them, and a click is taken though the reading falls into the middle of it.
-- ***+ Value*, *From another run…*:** the same, and once a new session had come, the values shown there were those of another run. The keys
-  stay on the value that Space has plotted.
-
 ## 1.6.0 (December 2026)
 
-On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`ae8e6e7`); what changed for a host is in the UX's MIGRATION.md.
 
 - **You are asked before a file of the device takes the place of one here.** Several files downloaded into a folder that has some of them
   took their place without a word. Now one question names those that are there: *Replace*, *Skip those* or *Cancel*.
@@ -39,6 +31,16 @@ On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`fffee10`); what changed for a host is in
   recording of a device without one, in a file of its own that nobody finds. It waits for the name now.
 - **The Trend goes on to the new run in a project opened again.** It stayed on yesterday's, though that was the newest; only the run written
   since the program started gave way to the next. An earlier run that you chose stays, as before.
+- **The Trend's lists stay where you are while a run is recorded.** The file is read again every three seconds then, and each time the list of
+  runs began anew: the marked row went to the newest run and a scrolled list to its top, so that Enter or a click took another run than the one
+  meant. The mark and the place stay now, also as a session comes above them, and a click is taken though the reading falls into the middle of it.
+- ***+ Value*, *From another run…*:** the same, and once a new session had come, the values shown there were those of another run. The keys
+  stay on the value that Space has plotted.
+- **A long recording in the Trend is a line, not a row of dots**, with an hour or a day of it in view; the axis goes on to days and weeks, and the cursor and
+  Measure say the day.
+- **What is saved, copied and measured of a long recording says what it is**: with more than 16,384 readings of a value in view it is the lowest and highest of
+  each piece of time, and nothing told of it. Zoomed in it is every reading.
+- **The Trend's *Save values as CSV…* writes a table marked as UTF-8**, so that a spreadsheet reads "°C" rightly.
 
 ## 1.5.0 (December 2026)
 

@@ -228,7 +228,7 @@ int main(int argc, char** argv)
     QMetaObject::invokeMethod(plot, "saveValuesTo", Q_RETURN_ARG(QVariant, saved), Q_ARG(QVariant, QUrl::fromLocalFile(csv)));
     QFile written(csv);
     check(saved.toBool() && written.open(QIODevice::ReadOnly) &&
-              written.readAll().startsWith("Time of day,Seconds from start,measure/Signal 01 (V),measure/Signal 02 (A)"),
+              written.readAll().startsWith("\xEF\xBB\xBFTime of day,Seconds from start,measure/Signal 01 (V),measure/Signal 02 (A)"),
           "Save values as CSV writes the range");
     QTest::keyClick(window, Qt::Key_M);
     QTest::keyClick(window, Qt::Key_Escape);
