@@ -30,6 +30,8 @@ Item {
     signal deviceVersionRequested(string devicePath)
     // A write started: the host brings its row and progress into sight.
     signal writeStarted()
+    // Where two of one file are open: "device" for the device's own beside a copy, "yours" for the copy; "" else.
+    property var whoseIs: function(localFile) { return "" }
     // The viewer showing a copy, while its tab is open; null otherwise.
     property var viewerFor: function(localFile) { return null }
 
@@ -136,6 +138,9 @@ Item {
         if (!viewer || !viewer.content || viewer.content.devicePath.length === 0)
             return ""
         const content = viewer.content
+        // Which one would be written nobody could tell: it is the copy that is a person's.
+        if (whoseIs(content.localFile) === "device")
+            return qsTr("This is the device's file: open your copy to write it")
         // The connection's own files are never written from here, whatever
         // their Stat says; the identity changes through the rename.
         if (session.protocolFile(content.devicePath))
@@ -254,7 +259,10 @@ Item {
         readonly property var content: viewer ? viewer.content : null
         readonly property bool known: !!content && content.hasReference
         readonly property string name: content ? writer.nameOf(content.devicePath) : ""
-        title: writer.deviceName.length > 0 ? qsTr("Write %1 to %2?").arg(name).arg(writer.deviceName)
+        readonly property bool yours: !!content && writer.whoseIs(content.localFile) === "yours"
+        title: yours ? (writer.deviceName.length > 0 ? qsTr("Write your copy of %1 to %2?").arg(name).arg(writer.deviceName)
+                                                     : qsTr("Write your copy of %1 to the device?").arg(name))
+             : writer.deviceName.length > 0 ? qsTr("Write %1 to %2?").arg(name).arg(writer.deviceName)
                                             : qsTr("Write %1 to the device?").arg(name)
         standardButtons: Dialog.Ok | Dialog.Cancel
         ColumnLayout {

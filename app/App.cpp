@@ -239,11 +239,9 @@ App::App(const Options& options)
     log_.follow(&connection_);
     log_.follow(device_);
     telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_, log_);
-    // Copies of the device's files are the project's: without one none is kept, anywhere. And the
-    // window asks before the device's file opens beside a copy that was changed.
+    // Copies of the device's files are the project's: without one none is kept, anywhere.
     const auto keepFiles = [this] { files().setFolder(project_.active() ? project_.deviceFilesRoot() : QString()); };
     keepFiles();
-    files().setAskFirst(true);
     QObject::connect(&project_, &ProjectState::stateChanged, telemetrySession_.get(), keepFiles);
     // The device's changes are steps of the workspace's history, and so is
     // Reset Columns (CO-1).

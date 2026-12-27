@@ -1,5 +1,5 @@
-// What is asked before a device's file takes the place of one on this computer (FI-1): Enter on several files, some
-// with a changed copy; a file with edits not saved read again; downloads into a folder that has them, into the folder
+// What is asked before a device's file takes the place of one on this computer (FI-1), and what is not asked: Enter on several
+// files, some with a changed copy, and a file with edits not saved read again, open the device's beside; Replace your copy; downloads into a folder that has them, into the folder
 // of the project's copies, and over a file open in the Viewer. Drives the real window and a device in this process. MIT.
 #include "FileQuestions.hpp"
 #include "App.hpp"
@@ -213,10 +213,23 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     auto* replace = root->findChild<QObject*>(QStringLiteral("replaceCopyDialog"));
     auto* unsaved = root->findChild<QObject*>(QStringLiteral("unsavedChangesDialog"));
     const auto title = [](QObject* dialog) { return dialog ? dialog->property("title").toString() : QString(); };
-    const auto cancel = QStringLiteral("Cancel"), over = QStringLiteral("Replace the project's copy"),
-               beside = QStringLiteral("Open the device's version");
+    const auto cancel = QStringLiteral("Cancel"), over = QStringLiteral("Replace");
+    // As the line over the device's file does it, for each.
+    const auto replaceOn = [&](const QStringList& paths) {
+        for (const auto& path : paths)
+            evaluate(root, QStringLiteral("files.replaceCopy('%1')").arg(path));
+        return true;
+    };
+    const auto latestOf = [&](const QString& path) {
+        return telemetry::ux::DeviceFileTransfers::localPathFor(evaluate(root, QStringLiteral("deviceFolder()")).toString() + QStringLiteral("/device versions/latest"), path);
+    };
     CHECK(change({settings, events}) && !device.value(settings).isEmpty(), QStringLiteral("the copies of settings.csv and events.csv are changed here"));
-    CHECK(enterOn(three) && opened(replace), QStringLiteral("Enter on the three asks"));
+    CHECK(enterOn(three) && idle() && await([&] { return open.count() == 3; }, 3000) && !visible(replace), QStringLiteral("Enter on the three opens them all, and asks nothing: %1 open").arg(open.count()));
+    CHECK(read(copyOf(settings)) == changed(device.value(settings)) && read(copyOf(events)) == changed(device.value(events)) && read(latestOf(settings)) == device.value(settings) &&
+              read(latestOf(events)) == device.value(events) && shows(readme),
+          QStringLiteral("the device's beside each copy that was changed, and both copies as they were"));
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+    CHECK(replaceOn({settings, events}) && opened(replace), QStringLiteral("two copies are to be replaced: that is asked"));
     QStringList asked;
     for (int i = 0; i < 4 && visible(replace); ++i) {
         settle(700); // longer than a double click
@@ -225,14 +238,14 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
         settle(300);
     }
     asked.sort();
-    CHECK(asked == QStringList({QStringLiteral("Replace the project's copy of events.csv?"), QStringLiteral("Replace the project's copy of settings.csv?")}),
+    CHECK(asked == QStringList({QStringLiteral("Replace your copy of events.csv?"), QStringLiteral("Replace your copy of settings.csv?")}),
           QStringLiteral("about each changed copy, once: %1").arg(asked.join(QStringLiteral(" "))));
-    CHECK(idle() && await([&] { return shows(readme); }, 3000) && open.count() == 1, QStringLiteral("the third is opened, and only that one: %1 open").arg(open.count()));
+    CHECK(idle() && open.count() == 0, QStringLiteral("Cancel opens nothing: %1 open").arg(open.count()));
     CHECK(read(copyOf(settings)) == changed(device.value(settings)) && read(copyOf(events)) == changed(device.value(events)),
           QStringLiteral("Cancel at each keeps both copies as they were changed"));
 
     // The next question stands where the last one stood: a double click answers one of them.
-    CHECK(change({settings, events}) && enterOn({settings, events}) && opened(replace), QStringLiteral("asked again"));
+    CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("asked again"));
     const auto first = title(replace);
     settle(700);
     press(replace, over);
@@ -245,7 +258,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     press(replace, over);
     CHECK(await([&] { return !visible(replace) && kept() == 0; }, 3000) && shows(settings) && shows(events), QStringLiteral("a press of its own does"));
 
-    CHECK(change({settings, events}) && enterOn({settings, events}) && opened(replace), QStringLiteral("asked again, for Cancel"));
+    CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("asked again, for Cancel"));
     const auto one1 = title(replace);
     settle(700);
     press(replace, cancel);
@@ -259,7 +272,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(await([&] { return !visible(replace); }, 2000) && kept() == 2, QStringLiteral("both are answered, both copies kept"));
 
     // The device goes while a question waits for its turn: that is said.
-    CHECK(change({settings, events}) && enterOn({settings, events}) && opened(replace), QStringLiteral("and once more"));
+    CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("and once more"));
     app.connection().disconnect();
     (void)await([&] { return !app.connection().ready(); });
     settle(700);
@@ -279,7 +292,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     };
     CHECK(change({settings}) && leaves() && second.start(other) && connects(second) && change({settings}), QStringLiteral("two devices, the copy of settings.csv changed of each"));
     const auto ofTwin = copyOf(settings);
-    CHECK(leaves() && connected() && copyOf(settings) != ofTwin && enterOn({settings}) && opened(replace), QStringLiteral("the first one's is asked about"));
+    CHECK(leaves() && connected() && copyOf(settings) != ofTwin && replaceOn({settings}) && opened(replace), QStringLiteral("the first one's is asked about"));
     const auto ofFirst = copyOf(settings);
     CHECK(leaves() && connects(second), QStringLiteral("and the second is there meanwhile"));
     settle(700);
@@ -293,7 +306,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
         press(replace, cancel);
     CHECK(leaves() && connected(), QStringLiteral("the first device again"));
 
-    // Read again over edits not saved: one question, whatever is answered.
+    // Read again over edits not saved: the device's comes beside them, and nothing is asked.
     CHECK(change({}) && !evaluate(root, QStringLiteral("openLocalFile('%1')").arg(copyOf(readme))).isNull() && await([&] { return shows(readme); }),
           QStringLiteral("readme.txt is open from the project"));
     const auto edit = [&] {
@@ -311,44 +324,24 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
         return visible(own) ? own : visible(unsaved) ? unsaved : nullptr;
     };
     CHECK(edit() && again && QMetaObject::invokeMethod(again, "triggered"), QStringLiteral("a byte is edited and not saved, then File > Read again from the device"));
-    int questions = 0;
-    QString said;
-    settle(300);
-    for (int i = 0; i < 4; ++i) {
-        if (auto* save = anyUnsaved()) {
-            ++questions;
-            QMetaObject::invokeMethod(save, "accept"); // Save
-        } else if (visible(replace)) {
-            ++questions;
-            said = title(replace) + QStringLiteral(" / ") + words(replace);
-            shot("-edits-not-saved.png");
-            press(replace, beside);
-        }
-        settle(400);
-    }
-    CHECK(questions == 1, QStringLiteral("one question is asked: %1").arg(questions));
-    CHECK(said.contains(QStringLiteral("not saved")), QStringLiteral("it says that the edits are not saved: %1").arg(said));
+    CHECK(!await([&] { return anyUnsaved() || visible(replace); }, 800), QStringLiteral("nothing is asked"));
     auto* edited = open.contentFor(copyOf(readme));
-    CHECK(idle() && open.count() == 2 && edited && edited->modified(), QStringLiteral("the device's version opens beside them, and the edits stay: %1 tabs").arg(open.count()));
+    CHECK(idle() && open.count() == 2 && edited && edited->modified(), QStringLiteral("the device's opens beside them, and the edits stay: %1 tabs").arg(open.count()));
     evaluate(root, QStringLiteral("showViewerTab(openFiles.rowOf('%1'))").arg(copyOf(readme)));
     settle(200);
-    QMetaObject::invokeMethod(again, "triggered");
-    CHECK(opened(replace) && press(replace, over) && await([&] { return !edited->modified() && edited->loaded(); }, 3000) &&
+    CHECK(replaceOn({readme}) && opened(replace) && words(replace).contains(QStringLiteral("not saved")), QStringLiteral("to be replaced, it says that edits are not saved: %1 / %2").arg(title(replace), words(replace)));
+    shot("-edits-not-saved.png");
+    CHECK(press(replace, over) && await([&] { return !edited->modified() && edited->loaded(); }, 3000) &&
               read(copyOf(readme)) == device.value(readme) && !anyUnsaved(),
-          QStringLiteral("to replace the copy drops them, and nothing more is asked"));
+          QStringLiteral("Replace drops them, and nothing more is asked"));
 
-    // The same from the Viewer's own buttons, over a file that cannot be decoded for one: they all ask by this.
+    // The same from the Viewer's own buttons, over a file that cannot be decoded for one.
     CHECK(edit() && edited->modified(), QStringLiteral("a byte is edited again and not saved"));
     if (auto* viewer = evaluate(root, QStringLiteral("currentViewer()")).value<QObject*>())
         if (auto* own = viewer->findChild<QObject*>(QStringLiteral("fileViewerReload")))
             QMetaObject::invokeMethod(own, "triggered");
     settle(300);
-    CHECK(visible(replace) && !anyUnsaved(), QStringLiteral("the Viewer's own Read again asks the same one question"));
-    if (auto* save = anyUnsaved())
-        QMetaObject::invokeMethod(save, "reject");
-    if (visible(replace))
-        press(replace, cancel);
-    CHECK(await([&] { return !visible(replace) && !anyUnsaved(); }, 2000) && edited->modified(), QStringLiteral("and Cancel leaves the edits"));
+    CHECK(!visible(replace) && !anyUnsaved() && idle() && edited->modified(), QStringLiteral("the Viewer's own Read again asks nothing either, and leaves the edits"));
 
     // The question is over the main window. A Viewer in a window of its own is not under it, and what is edited or
     // saved there meanwhile was not asked about.
@@ -362,8 +355,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
           QStringLiteral("a changed readme.txt is open"));
     floating("viewerDock", true);
     const auto askFor = [&](const QString& path) {
-        evaluate(root, QStringLiteral("openDeviceFile(deviceFiles.fileAt(deviceFiles.indexOfPath('%1')))").arg(path));
-        return opened(replace);
+        return replaceOn({path}) && opened(replace);
     };
     auto* copy = open.contentFor(copyOf(readme));
     CHECK(copy && askFor(readme) && !words(replace).contains(QStringLiteral("not saved")), QStringLiteral("asked about: %1").arg(words(replace)));
@@ -625,7 +617,8 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     if (unread)
         QMetaObject::invokeMethod(unread, "askReload");
     settle(300);
-    CHECK(visible(replace) && words(replace).contains(QStringLiteral("not known")), QStringLiteral("Read again there asks about it: %1").arg(words(replace)));
+    CHECK(!visible(replace) && idle() && await([&] { return read(latestOf(capture)).size() > 1000; }, 5000) && read(copyOf(capture)) == mine, QStringLiteral("Read again there brings the device's beside it"));
+    CHECK(replaceOn({capture}) && opened(replace) && words(replace).contains(QStringLiteral("not known")), QStringLiteral("to be replaced, it is asked about: %1").arg(words(replace)));
     settle(700);
     press(replace, over);
     CHECK(await([&] { return shows(capture) && read(copyOf(capture)).size() > 1000; }, 5000), QStringLiteral("and replaced by the word of the person, it is shown"));

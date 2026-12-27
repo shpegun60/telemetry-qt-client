@@ -1,14 +1,8 @@
-// Reading a device's file replaces the project's copy of it. When that copy
-// differs from the device's bytes as read - saved in the project and not
-// written to the device - or those bytes are not known, the window asks first
-// (FL-1d, the designer's words): Open the device's version beside it (the
-// primary way: nothing is lost), Replace the project's copy, or Cancel, which
-// has the keyboard. Edits not saved are part of the same question: a Save asked
-// for first led at once to a second one, about replacing what was just saved.
+// Replace your copy of settings.csv? - asked when that is pressed in the line over the device's file, which opens beside a
+// copy that was changed: Replace, or Cancel, which has the keyboard. Nothing is asked when a file is opened or read again.
 //
-// What is to be asked, and when, is the library's (TelemetryFiles.question): one
-// question at a time (FI-1), for what is asked for meanwhile waits in its order
-// there, and an answer holds for the copy as it stands here. This shows it. MIT.
+// What is to be asked, and when, is the library's (TelemetryFiles.question): one question at a time (FI-1), for what is
+// asked for meanwhile waits in its order there, and an answer holds for the copy as it stands here. This shows it. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -19,11 +13,9 @@ Dialog {
     id: dialog
     objectName: "replaceCopyDialog"
     required property TelemetryFiles files
-    // The question on the screen: { number, path, edited, ... } with the copy's
+    // The question on the screen: { number, path, edited, changed, ... } with the copy's
     // state as DeviceFileTransfers.copyState() has it.
     property var copy: ({})
-    // Its tab has edits not saved.
-    readonly property bool edited: copy.edited === true
     // The next one opens where the last one stood.
     property bool following: false
 
@@ -65,18 +57,12 @@ Dialog {
     onClosed: Qt.callLater(show)
     onRejected: answer(TelemetryFiles.Cancel)
 
-    readonly property string fileName: copy.name || ""
-
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.max(280, Math.min(520, (parent ? parent.width : 520) - 2 * Type.groupSpacing))
     modal: true
-    title: qsTr("Replace the project's copy of %1?").arg(fileName)
+    title: qsTr("Replace your copy of %1?").arg(copy.name || "")
 
-    // Whether the copy is to be asked about before a read replaces it.
-    function needed(state) {
-        return !!state && state.exists === true && (state.known !== true || state.differs > 0)
-    }
     // "12:10", with the date when not today.
     function timeText(when) {
         if (!when || isNaN(when.getTime()))
@@ -93,41 +79,27 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: {
-                if (!dialog.needed(dialog.copy))
-                    return qsTr("Your edits to it are not saved. Reading the device's file drops them.")
-                const saved = dialog.timeText(dialog.copy.savedAt)
-                if (dialog.copy.known !== true)
-                    return qsTr("The device's bytes are not known for the project's copy, so it may differ from the device's file. It was saved at %1. Reading the device's file replaces it.").arg(saved)
-                return dialog.copy.differs === 1
-                    ? qsTr("The project's copy differs from the device's file in 1 byte. It was saved at %1 and not written to the device. Reading the device's file replaces it.").arg(saved)
-                    : qsTr("The project's copy differs from the device's file in %L1 bytes. It was saved at %2 and not written to the device. Reading the device's file replaces it.").arg(dialog.copy.differs).arg(saved)
+                const copy = dialog.copy, one = copy.changed === 1
+                if (copy.known !== true)
+                    return qsTr("What the device had when it was read is not known, so your copy may hold changes. They would be lost.")
+                const lost = one ? qsTr("The change will be lost.") : qsTr("The changes will be lost.")
+                if (copy.edited === true)
+                    return (one ? qsTr("1 byte of it was changed.") : qsTr("%L1 bytes of it were changed.").arg(copy.changed)) + " " + lost
+                const saved = dialog.timeText(copy.savedAt)
+                return (one ? qsTr("1 byte of it was changed, last at %1.").arg(saved) : qsTr("%L1 bytes of it were changed, last at %2.").arg(copy.changed).arg(saved)) + " " + lost
             }
         }
         Label {
-            visible: dialog.edited && dialog.needed(dialog.copy)
+            visible: dialog.copy.edited === true
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Your edits since then are not saved and go with it.")
+            text: qsTr("Your edits that are not saved go with it.")
         }
     }
     footer: DialogButtonBox {
         Button {
-            objectName: "replaceCopyOpenDevice"
-            // It is open beside the copy already, and its line asked for this.
-            visible: dialog.copy.beside === true
-            text: qsTr("Open the device's version")
-            // The safe way on carries the accent, not the accepting role.
-            primary: true
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: {
-                if (settling.running) return
-                dialog.close()
-                dialog.answer(TelemetryFiles.Beside)
-            }
-        }
-        Button {
             objectName: "replaceCopyReplace"
-            text: qsTr("Replace the project's copy")
+            text: qsTr("Replace")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 if (settling.running) return

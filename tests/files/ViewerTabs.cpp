@@ -112,6 +112,7 @@ public:
     Desktop() { QDesktopServices::setUrlHandler(QStringLiteral("file"), this, "open"); }
     ~Desktop() override { QDesktopServices::unsetUrlHandler(QStringLiteral("file")); }
     QString take() { return std::exchange(last_, {}); }
+    const QString& last() const { return last_; }
     Q_SLOT void open(const QUrl& url) { last_ = url.toLocalFile(); }
 
 private:
@@ -458,11 +459,46 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     CHECK(byKey == settings && desktop.take() == QFileInfo(copyOf(settings)).absolutePath(), QStringLiteral("22 Alt+Shift+C and Alt+Shift+R do it too"));
     auto* replace = part("replaceCopyDialog");
     key(Qt::Key_R, Qt::ControlModifier);
-    CHECK(await([&] { return visible(replace); }, 2000) && idle() && find("filesQuestion") && !visible(find("filesQuestion")), QStringLiteral("22, 28 Ctrl+R over a changed copy asks, and the window alone: the library's own question stays away"));
+    CHECK(idle() && await([&] { return tabs().size() == 2; }, 2000) && !visible(replace) && content->modified(), QStringLiteral("22, 28 Ctrl+R over a changed copy: the device's beside it, and nothing asked: %1").arg(left()));
+    shot("-beside.png");
+    // Whose is whose, wherever it is written from.
+    const auto fileMenu = [&](const char* name) {
+        auto* entry = part(name);
+        auto* menu = entry ? entry->property("menu").value<QObject*>() : nullptr;
+        if (menu)
+            QMetaObject::invokeMethod(menu, "open");
+        settle(150);
+        const auto out = !entry || !entry->property("visible").toBool() ? QStringLiteral("not there") : entry->property("text").toString();
+        if (menu)
+            QMetaObject::invokeMethod(menu, "close");
+        settle(80);
+        return out;
+    };
+    const auto why = [&] { return evaluate(root, QStringLiteral("deviceWriter.blocked(frontViewer)")).toString(); };
+    CHECK(menuOn(tabs().value(1)).filter(QStringLiteral("Write")).isEmpty() && (QMetaObject::invokeMethod(find("fileTabMenu"), "close"), settle(80), true) && fileMenu("menuWriteToDevice") == QStringLiteral("not there") &&
+              why() == QStringLiteral("This is the device's file: open your copy to write it"),
+          QStringLiteral("24 from the device's own file nothing is written, by its tab, by the menu File or by the toolbar: %1").arg(why()));
+    CHECK(menuOn(tabs().value(0)).contains(QStringLiteral("Write your copy to the device…")) && (QMetaObject::invokeMethod(find("fileTabMenu"), "close"), settle(80), true) &&
+              fileMenu("menuWriteToDevice") == QStringLiteral("&Write your copy to the device…"),
+          QStringLiteral("24 the other one says that it is your copy"));
+    evaluate(root, QStringLiteral("deviceWriter.ask(frontViewer)"));
+    CHECK(await([&] { return visible(part("writeToDeviceQuestion")); }, 1500) && part("writeToDeviceQuestion")->property("title").toString().startsWith(QStringLiteral("Write your copy of settings.csv to ")),
+          QStringLiteral("24 and so does the question: %1").arg(part("writeToDeviceQuestion")->property("title").toString()));
+    QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    settle(100);
+    // Another program is given the copy.
+    evaluate(root, QStringLiteral("openDeviceFileAs({ path: '%1' }, 'external')").arg(settings));
+    CHECK(idle() && await([&] { return !desktop.last().isEmpty(); }, 2000) && desktop.take() == copyOf(settings), QStringLiteral("22 Open with another program gives it your copy, not the device's file"));
+    // Replace asks, by the window alone.
+    evaluate(root, QStringLiteral("files.replaceCopy('%1')").arg(settings));
+    CHECK(await([&] { return visible(replace); }, 2000) && find("filesQuestion") && !visible(find("filesQuestion")), QStringLiteral("28 Replace your copy asks, and the window alone: the library's own question stays away"));
     if (replace)
         QMetaObject::invokeMethod(replace, "reject");
     settle(200);
     CHECK(!visible(replace) && content->modified(), QStringLiteral("28 Cancel leaves the edits"));
+    evaluate(root, QStringLiteral("closeViewerTab(1)"));
+    evaluate(root, QStringLiteral("viewerDock.showFile('%1')").arg(copyOf(settings)));
+    settle(150);
     key(Qt::Key_S, Qt::ControlModifier);
     CHECK(await([&] { return !content->modified(); }, 1500) && read(copyOf(settings)).startsWith("ZY"), QStringLiteral("19 Ctrl+S saves the copy"));
 
@@ -559,6 +595,48 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     const auto anyway = [&] { return item(window.contentItem(), QStringLiteral("deviceFileTransferWriteAnyway")); };
     CHECK(anyway() && press(anyway()) && idle() && held(settings).startsWith('W'), QStringLiteral("26 Write anyway in Transfers writes it"));
 
+    // What must never happen, in the words of the person who uses this. A colleague has changed the file on the device since it was
+    // read here: a copy is not written over that without a word, and to look at the device's file does not make it so.
+    evaluate(root, QStringLiteral("showPanelByName('viewer')"));
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+    CHECK(device(settings) && await([&] { return open.contentFor(copyOf(settings)) && open.contentFor(copyOf(settings))->loaded(); }), QStringLiteral("settings.csv is read as the device has it"));
+    const auto onDevice = read(copyOf(settings));
+    auto colleagues = onDevice;
+    colleagues[2] = char(colleagues[2] ^ 0x01);
+    content = open.contentFor(copyOf(settings));
+    content->setEditing(true);
+    (void)content->overwrite(0, QByteArray("M"));
+    (void)content->save();
+    const auto mineNow = read(copyOf(settings));
+    // As it was read this morning: the device had this then, and has another one now.
+    (void)ux::DeviceBytes::keepBytes(deviceFolder, copyOf(settings), settings, colleagues, QDateTime::currentDateTime().addSecs(-3600));
+    content->refreshReference();
+    CHECK(device(settings) && tabs().size() == 2, QStringLiteral("the device's file is looked at beside the copy"));
+    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
+    CHECK(idle() && await([&] { return visible(part("writeToDeviceConflict")); }, 3000), QStringLiteral("24 my copy is not written over what a colleague has changed there: that is said, and asked"));
+    QMetaObject::invokeMethod(part("writeToDeviceConflict"), "reject");
+    settle(200);
+    CHECK(held(settings) == onDevice && read(copyOf(settings)) == mineNow, QStringLiteral("24 the device has what it had, and I have mine"));
+    // Another board: the copy of the first is not written to it.
+    demo::DemoDevice other2;
+    auto boardB = options;
+    boardB.deviceId = QStringLiteral("VIEWER-TABS-B");
+    const auto ofA = copyOf(settings);
+    connection.disconnect();
+    CHECK(await([&] { return !connection.ready(); }) && other2.start(boardB) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), other2.port()) && await([&] {
+              return connection.ready() && !connection.busy() && files.available() && !files.loading() && connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known;
+          }) && copyOf(settings) != ofA,
+          QStringLiteral("another board is connected"));
+    evaluate(root, QStringLiteral("viewerDock.showFile('%1')").arg(ofA));
+    settle(150);
+    const auto heldByB = held(settings);
+    CHECK(why() == QStringLiteral("This copy is another device's: connect to it to write"), QStringLiteral("24 a copy of board A is not written to board B: %1").arg(why()));
+    const auto listed = files.fileAt(files.indexOfPath(settings)).value(QStringLiteral("fileIndex")).toInt();
+    CHECK(transfers.upload(settings, listed, ofA, evaluate(root, QStringLiteral("deviceFolder()")).toString(), true) < 0 && held(settings) == heldByB, QStringLiteral("24 nor by any other way"));
+    connection.disconnect();
+    CHECK(await([&] { return !connection.ready(); }) && connects(), QStringLiteral("the first board again"));
+    evaluate(root, QStringLiteral("closeAllViewerTabs()"));
+
     // 26, 27. One runs and the others wait: the status bar says it and leads there; Cancel all.
     evaluate(root, QStringLiteral("showPanelByName('log')"));
     link.hold();
@@ -621,7 +699,8 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     }
     const auto moved = share();
     (void)device(events);
-    (void)device(settings);
+    (void)local(copyOf(settings));
+    settle(100);
     evaluate(root, QStringLiteral("viewerDock.tabs.viewerOf('%1').mode = 'hex'").arg(copyOf(events)));
     evaluate(root, QStringLiteral("viewerDock.tabs.viewerOf('%1').mode = 'text'").arg(copyOf(settings)));
     evaluate(root, QStringLiteral("viewerDock.close()"));

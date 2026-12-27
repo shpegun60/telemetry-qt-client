@@ -503,9 +503,8 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         settings->setEditing(false);
     }
 
-    // FL-1d: reading the device's file over a copy saved differently asks
-    // first; Cancel keeps it, Open the device's version reads beside it,
-    // Replace reads over it; a copy the same as the device's is read quietly.
+    // FL-1d: the device's file opens beside a copy saved differently, and nothing is asked; Replace your copy asks, and Cancel
+    // keeps it; a copy the same as the device's is read quietly.
     auto* settings = open.contentFor(settingsCopy);
     const auto readCopy = [&] {
         QFile file(settingsCopy);
@@ -529,52 +528,46 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
         return shownWhole;
     };
     auto& transfers = app.fileTransfers();
-    const int rowsBefore = transfers.rowCount();
     const int tabsAsked = open.count();
+    const auto versionOf = [&]() -> telemetry::ux::FileContent* {
+        for (int row = 0; row < open.count(); ++row) {
+            const auto local = open.data(open.index(row), telemetry::ux::OpenFiles::LocalFileRole).toString();
+            if (local.contains(QStringLiteral("/device versions/latest/")) && local.endsWith(QStringLiteral("settings.csv")))
+                return open.contentFor(local);
+        }
+        return nullptr;
+    };
     openDevice("/config/settings.csv");
-    check(asked(), "Open over a saved copy asks first");
-    check(replaceDialog && replaceDialog->property("title").toString() ==
-                               QStringLiteral("Replace the project's copy of settings.csv?"),
-          "the question names the file");
+    check(await([&] { return versionOf() && versionOf()->loaded(); }) && open.count() == tabsAsked + 1 && readCopy() != deviceSettings &&
+              !replaceDialog->property("visible").toBool(),
+          "Open over a saved copy asks nothing: the device's file is in a tab of its own, and the copy kept");
+    auto* line = visibleItem(QStringLiteral("fileNote"));
+    std::printf("line: %s\n", qPrintable(line ? line->property("words").toString() : QString()));
+    check(line && line->property("words").toString().startsWith(QStringLiteral("This is the device's file.")) &&
+              line->property("words").toString().endsWith(QStringLiteral("stays as it is.")),
+          "the line over it says what it is, and that the copy stays");
+    shot("-beside.png");
+    click(visibleItem(QStringLiteral("fileNoteReplace")));
+    check(asked(), "Replace your copy, in that line, asks");
+    check(replaceDialog && replaceDialog->property("title").toString() == QStringLiteral("Replace your copy of settings.csv?"), "the question names the file");
     auto* body = visibleItem(QStringLiteral("replaceCopyText"));
     const auto bodyText = body ? body->property("text").toString() : QString();
     std::printf("question: %s\n", qPrintable(bodyText));
-    check(bodyText.startsWith(QStringLiteral("The project's copy differs from the device's file in 1 byte. It was "
-                                             "saved at ")) &&
-              bodyText.endsWith(QStringLiteral(" and not written to the device. Reading the device's file replaces it.")),
-          "it says how many bytes differ, when the copy was saved, and what reading does");
+    check(bodyText.startsWith(QStringLiteral("1 byte of it was changed, last at ")) && bodyText.endsWith(QStringLiteral(". The change will be lost.")),
+          "it says how many bytes were changed, when, and that they will be lost");
     auto* cancel = visibleItem(QStringLiteral("replaceCopyCancel"));
     check(cancel && cancel->hasActiveFocus(), "Cancel has the keyboard");
-    auto* openDeviceButton = visibleItem(QStringLiteral("replaceCopyOpenDevice"));
-    check(openDeviceButton && openDeviceButton->property("accented").toBool() &&
-              visibleItem(QStringLiteral("replaceCopyReplace")),
-          "Open the device's version is the primary button, Replace the project's copy beside it");
     shot("-replace-question.png");
+    const int rowsAsked = transfers.rowCount();
     click(cancel);
     settle(300);
-    check(await([&] { return !replaceDialog->property("visible").toBool(); }) && readCopy() != deviceSettings &&
-              transfers.rowCount() == rowsBefore && open.count() == tabsAsked,
-          "Cancel reads nothing, opens nothing and keeps the copy");
-    const int tabsBefore = open.count();
-    openDevice("/config/settings.csv");
-    check(asked(), "asked again");
-    click(visibleItem(QStringLiteral("replaceCopyOpenDevice")));
-    check(await([&] {
-              if (open.count() != tabsBefore + 1)
-                  return false;
-              for (int row = 0; row < open.count(); ++row) {
-                  const auto local = open.data(open.index(row), telemetry::ux::OpenFiles::LocalFileRole).toString();
-                  if (local.contains(QStringLiteral("/device versions/")) && local.endsWith(QStringLiteral("settings.csv")))
-                      return open.contentFor(local) && open.contentFor(local)->loaded();
-              }
-              return false;
-          }) && readCopy() != deviceSettings,
-          "Open the device's version reads it into a tab of its own, the copy kept");
-    openDevice("/config/settings.csv");
+    check(await([&] { return !replaceDialog->property("visible").toBool(); }) && readCopy() != deviceSettings && transfers.rowCount() == rowsAsked,
+          "Cancel reads nothing and keeps the copy");
+    click(visibleItem(QStringLiteral("fileNoteReplace")));
     check(asked(), "asked once more");
     click(visibleItem(QStringLiteral("replaceCopyReplace")));
-    check(await([&] { return readCopy() == deviceSettings && settings && settings->loaded() && !settings->modified(); }),
-          "Replace the project's copy reads the device's file over it");
+    check(await([&] { return readCopy() == deviceSettings && settings && settings->loaded() && !settings->modified() && open.count() == tabsAsked; }),
+          "Replace reads the device's file over it, and its tab beside goes");
     const int rowsQuiet = transfers.rowCount();
     openDevice("/config/settings.csv");
     settle(300);
@@ -582,22 +575,22 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
               await([&] { return settings && settings->loaded(); }),
           "a copy the same as the device's bytes is read again without a question");
     std::printf("transfers before=%d after=%d\n", rowsQuiet, transfers.rowCount());
-    // A copy whose device's bytes are not known is asked about too.
+    // A copy of which nobody knows what the device had may hold changes: it is treated as one that does.
     telemetry::ux::DeviceBytes::forget(settingsCopy);
     openDevice("/config/settings.csv");
-    check(asked(), "a copy whose device's bytes are not known asks too");
+    check(await([&] { return versionOf() && versionOf()->loaded(); }) && visibleItem(QStringLiteral("fileNoteReplace")), "over a copy whose device's bytes are not known the device's opens beside it too");
+    click(visibleItem(QStringLiteral("fileNoteReplace")));
+    check(asked(), "to be replaced, it is asked about");
     body = visibleItem(QStringLiteral("replaceCopyText"));
-    check(body && body->property("text").toString().startsWith(
-                      QStringLiteral("The device's bytes are not known for the project's copy")),
-          "and says they are not known");
+    check(body && body->property("text").toString().startsWith(QStringLiteral("What the device had when it was read is not known")), "and it says they are not known");
     click(visibleItem(QStringLiteral("replaceCopyCancel")));
     check(await([&] { return !replaceDialog->property("visible").toBool(); }), "Cancel closes it");
 
     // FL-1e: the state line first, in the designer's words; the marks of
     // both trees; the same document whether opened from the device or from
     // the project; the two places' words in the menus.
-    openDevice("/config/settings.csv");
-    check(asked(), "settings.csv read again: its device's bytes not known, asked");
+    click(visibleItem(QStringLiteral("fileNoteReplace")));
+    check(asked(), "settings.csv to be replaced: its device's bytes not known, asked");
     click(visibleItem(QStringLiteral("replaceCopyReplace")));
     check(await([&] { return settings && settings->loaded() && settings->hasReference() && !settings->modified(); }),
           "and read, its device's bytes known again");
@@ -714,10 +707,9 @@ bool runFileLifecycleCheck(telemetry_client::App& app, QQuickWindow& window, con
           "the same state line, and it can be read again from the device");
     const int tabsBefore2 = open.count();
     openDevice("/config/settings.csv");
-    check(asked(), "opened from the device now, the saved copy is asked about");
-    click(visibleItem(QStringLiteral("replaceCopyCancel")));
-    check(await([&] { return !replaceDialog->property("visible").toBool(); }) && open.count() == tabsBefore2,
-          "and it stays the one tab");
+    check(await([&] { return versionOf() && versionOf()->loaded(); }) && open.count() == tabsBefore2 + 1 && !replaceDialog->property("visible").toBool(),
+          "opened from the device now, that comes beside the saved copy");
+    call(root, "closeViewerTab", open.rowOf(versionOf()->localFile()));
     // The connection's own files: read-only, in a few words.
     openDevice("/telemetry/descriptor.bin");
     check(await([&] {

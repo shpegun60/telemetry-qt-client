@@ -9,7 +9,10 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
   changes; a file in a folder you download into by its size and its time.
 - **The tab in front, the file under it, what the keys act on and the file marked in *Files* are always one.** The arrows on the tabs change the file; Ctrl+Tab goes on by one from a
   tree and a table too, and it works, as Ctrl+W, in a Viewer that is a window of its own. The keys stay with you when you change the tab from another panel.
-- **The device's file beside your copy says so**: *device, 14:20* and *your copy* on the tabs, and a line over it with *Open your copy* and *Replace your copy…*.
+- **Opening the device's file asks nothing any more when you have changed your copy.** It opens beside it, *device, 14:20* and *your copy* on the tabs, and a line over it says what is different - a table and JSON by
+  their values - with *Open your copy* and *Replace your copy…*. Only that one asks, and it says when your copy was saved. The question that came before every opening is gone; what it offered first is what happens.
+- **Which one is written is said**: *Write your copy to the device…*, and "Write your copy of settings.json to Pump?". The tab of the device's own file cannot be edited or written: it is there to compare with. *Open with
+  another program* hands over your copy from either tab.
 - **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
 - *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
 - **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only
@@ -22,6 +25,8 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
 - **Nothing comes into a project that was closed.** A file that was being opened, or was tried again from Problems, was written into its folder afterwards.
 - **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, the Log says where, and one
   that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
+- **A program of yours whose device has a struct's members in another order says so in the warning colour**, with each member and its place before and now: "Ki 2nd, Kd 3rd", "Ki 3rd, Kd 2nd". C++ with the numbers in
+  braces still compiles then, and puts them into other members.
 - **A file you open goes before the downloads that wait**, not behind them.
 - **The reason of a failed transfer is never cut**, and the row says how often it was tried. *Retry* is *Try again*, and what is said of a copy says "on this computer".
 - A device that got another name has one folder again when an earlier file is tried again; a changed copy could be out of sight.

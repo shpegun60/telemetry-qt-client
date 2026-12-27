@@ -319,6 +319,7 @@ ApplicationWindow {
         viewer: window.frontViewer
         fileCount: openFiles.count
         writeBlocked: deviceWriter.blocked(window.frontViewer)
+        writeWhose: window.frontViewer ? window.whoseIs(window.frontViewer.content.localFile) : ""
         writing: window.uploading(window.frontViewer)
         onWriteRequested: deviceWriter.ask(window.frontViewer)
         onRenameRequested: renameDevice.open()
@@ -423,6 +424,7 @@ ApplicationWindow {
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
         onWriteStarted: window.showPanelByName("transfers")
         viewerFor: function(localFile) { return viewerDock.tabs.viewerOf(localFile) }
+        whoseIs: window.whoseIs
     }
 
     // What the docks in files of their own reach of the window (DS-2c).
@@ -1697,6 +1699,12 @@ ApplicationWindow {
             return openFiles.count > 0 && window.files.factsOf(localFile).outside === true
         }
     }
+    // Where the device's file is open beside a changed copy: whose this one is, "device" or "yours"; "" else.
+    function whoseIs(localFile) {
+        void copiesTold
+        const all = openFiles.count > 1 ? viewerDock.tabs.viewers().map(function(viewer) { return files.factsOf(viewer.content.localFile) }) : []
+        return files.factsOf(localFile).latest === true ? "device" : all.some(function(facts) { return facts.latest === true && facts.copy === localFile }) ? "yours" : ""
+    }
     // The library's word that a tab and its file on the disk are to be compared anew.
     property int copiesTold: 0
     function downloadFiles(selection) {
@@ -1746,7 +1754,7 @@ ApplicationWindow {
     }
     Connections {
         target: window.files
-        // The question is on the screen (ReplaceCopyDialog), or was not needed: its tab is there, in the view that was asked for.
+        // Its tab is there, in the view that was asked for; beside a copy that was changed, the device's.
         function onOpening(path, file, view, beside) { viewerDock.showFile(file) }
         function onCopiesChanged() { ++window.copiesTold }
         // One that is opened past the window's own lists without a project: that is asked for, and the library opens the
