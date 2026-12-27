@@ -4,8 +4,9 @@
 
 On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
 
-- **What you were asked about is what is replaced, to the last byte.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or
-  is changed there by a tool that keeps its time, stays, and Transfers and Problems say so.
+- **What you were asked about is what is replaced.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or is changed
+  there, stays, and Transfers and Problems say so. The project's copy of a file is known again by its bytes, also after a tool that keeps the time of what it
+  changes; a file in a folder you download into by its size and its time.
 - **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
   connection is not used on the next: it is said, and you choose again.
 - **The second question is on the screen when the first is answered**, also of two downloads.
