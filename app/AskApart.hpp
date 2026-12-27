@@ -1,31 +1,77 @@
-// Questions to something that may never answer: a drive that is gone, a share out of reach, a driver. MIT.
+// Questions to something that may never answer: a drive that is gone, a share out of reach. MIT.
 #ifndef TELEMETRY_CLIENT_ASK_APART_HPP
 #define TELEMETRY_CLIENT_ASK_APART_HPP
 #pragma once
 
 #include <QtCore/QDeadlineTimer>
 #include <QtCore/QFuture>
+#include <QtCore/QMutex>
 #include <QtCore/QPromise>
 #include <QtCore/QThread>
+#include <cstdlib>
 #include <type_traits>
 #include <utility>
 
 namespace telemetry_client {
+// The end of the program, for a thread that is late with its answer. Windows ends the other
+// threads of a process that goes wherever they are; one that is posting to the main thread then
+// holds a lock of Qt's, which waits for it for ever, and the process stays. So once the program
+// goes, such a thread posts nothing any more.
+class ProgramEnd final {
+public:
+    // To be called before the thread starts.
+    static ProgramEnd& known()
+    {
+        // Never destroyed: a late thread looks here to the very end.
+        static auto& end = *new ProgramEnd;
+        return end;
+    }
+    // What a thread posts to another, or nothing.
+    template <class Post>
+    bool before(Post post)
+    {
+        const QMutexLocker locker(&mutex_);
+        if (!over_)
+            post();
+        return !over_;
+    }
+private:
+    ProgramEnd()
+    {
+        // Runs after the application object is gone or std::exit() was called, and before the
+        // threads are ended.
+        (void)std::atexit([] {
+            auto& end = known();
+            const QMutexLocker locker(&end.mutex_);
+            end.over_ = true;
+        });
+    }
+    QMutex mutex_;
+    bool over_ = false;
+};
+
 // The answer of work, from a thread of its own and not of Qt's global pool: nothing else waits
 // behind it, and the program does not wait for it at its end. The thread ends by itself, and an
-// answer that comes too late finds nobody; so work holds copies only.
+// answer that comes too late finds nobody; so work holds copies only. What is done with the
+// answer has a context: then(this, ...).
 template <class Work>
 QFuture<std::invoke_result_t<Work>> askApart(const QString& name, Work work)
 {
-    QPromise<std::invoke_result_t<Work>> promise;
+    using Promise = QPromise<std::invoke_result_t<Work>>;
+    auto& end = ProgramEnd::known();
+    Promise promise;
     auto answer = promise.future();
-    auto* thread = QThread::create([work = std::move(work), promise = std::move(promise)]() mutable {
+    auto* thread = QThread::create([&end, work = std::move(work), promise = std::move(promise)]() mutable {
         promise.start();
         promise.addResult(work());
-        promise.finish();
+        // One that is not kept would be told of as it is destroyed: it stays, with the program gone.
+        if (!end.before([&] { promise.finish(); }))
+            (void)new Promise(std::move(promise));
     });
     thread->setObjectName(name);
-    QObject::connect(thread, &QThread::finished, thread, &QObject::deleteLater);
+    QObject::connect(thread, &QThread::finished, thread, [&end, thread] {
+        end.before([thread] { thread->deleteLater(); });
+    }, Qt::DirectConnection);
     thread->start();
     return answer;
 }
