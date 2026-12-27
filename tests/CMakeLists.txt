@@ -9,6 +9,7 @@ qt_add_executable(telemetry-qt-client-checks
     connection/Lifecycle.cpp connection/Lifecycle.hpp
     connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
     connection/StartKeys.cpp connection/StartKeys.hpp
+    connection/OneKind.cpp connection/OneKind.hpp
     watch/PlotDrops.cpp watch/PlotDrops.hpp
     watch/ArraysTab.cpp watch/ArraysTab.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
