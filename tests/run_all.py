@@ -311,16 +311,12 @@ def main() -> int:
         serial = program(arguments.build, 'telemetry-serial-checks')
         parts = [
             ('Serial: settings, labels and refusals in words, one spelling of a port', 'method'),
-            ('Serial: a driver that does not answer keeps neither the list of the ports nor the program\'s end', 'looking'),
-            ('Serial link: ports taken, absent, slow, silent, wrong rate, pulled out; the window never waits', 'link'),
             ('Serial form: the ports with their descriptions, typed ones, the baud rate, all by keys', 'form'),
             ('Serial form opened again: the port it offers is the one Connect uses; one the user cleared stays empty', 'offer'),
             ('Serial session: tree, Details, Watchlist, a file, Batch, the cable out and in, the project', 'session'),
             ('Serial session with values the device pushes', 'pushes'),
             ('Serial at 115,200 baud: what connecting, the Watchlist, the Plot, Batch and a file say of the pace', 'slow'),
         ]
-        if sys.platform.startswith('linux'):
-            parts.append(('Serial port of the computer: Qt Serial Port over a pseudo-terminal', 'pty'))
         results += [run(title, [serial, part]) for title, part in parts]
     # The layout comes back after a restart; damaged and missing files fall back.
     layout.unlink(missing_ok=True)

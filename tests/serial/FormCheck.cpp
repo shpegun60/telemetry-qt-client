@@ -1,7 +1,7 @@
 // The Serial form in the real window: the ports it offers, what it does with a
 // typed one, a wrong baud rate, and a port that does not open. MIT.
 #include "Checks.hpp"
-#include "SerialBench.hpp"
+#include "EmulatedBench.hpp"
 #include "App.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
@@ -45,7 +45,6 @@ void checkOffer(Tally& check)
     auto* method = qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")));
     if (!check(method != nullptr).says(QStringLiteral("the program has the Serial method")))
         return;
-    method->setSystem(bench.system());
     if (!check(app.load()).says(QStringLiteral("the window opens")))
         return;
     auto& window = *app.window();
@@ -115,9 +114,9 @@ bool checkForm(Tally& check, const QString& pictures)
 {
     const auto board = ownNamed("COM6", "/dev/ttyACM0"), other = ownNamed("COM3", "/dev/ttyS0"),
                tenth = ownNamed("COM10", "/dev/ttyS10"), absent = ownNamed("COM1", "/dev/ttyS1");
-    const serial::PortEntry stlink{board, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
-    const serial::PortEntry modem{other, QStringLiteral("Standard Serial over Bluetooth link"), false};
-    const serial::PortEntry last{tenth, QStringLiteral("Communications Port"), false};
+    const PortEntry stlink{board, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
+    const PortEntry modem{other, QStringLiteral("Standard Serial over Bluetooth link"), false};
+    const PortEntry last{tenth, QStringLiteral("Communications Port"), false};
 
     SerialBench bench;
     Options options;
@@ -129,7 +128,6 @@ bool checkForm(Tally& check, const QString& pictures)
     auto* method = qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")));
     if (!check(method != nullptr).says(QStringLiteral("the program has the Serial method")))
         return false;
-    method->setSystem(bench.system());
     if (!check(app.load()).says(QStringLiteral("the window opens")))
         return false;
     auto& window = *app.window();

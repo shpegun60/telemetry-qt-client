@@ -14,8 +14,8 @@
 namespace telemetry_client {
 // Successful connections since the program started: it gives no file to keep
 // them in (the checks do), and a project keeps the connection last made with it.
-// `recent`: up to 8 entries {method, settings, label, time} this build can use,
-// newest first, one per method and label; entries of methods this build lacks
+// `recent`: up to 8 entries {method, settings, label, device, name, time} this build can use,
+// newest first, one per method and label, name the one the device there last said it has; entries of methods this build lacks
 // are kept besides. `last`: the last successful connection {method, settings},
 // whatever its method. Nothing here ever connects.
 class ConnectionHistory final : public QObject {
@@ -35,10 +35,14 @@ public:
     // A connection succeeded; `listed`: whether it goes into `recent` as well.
     // An entry with the same method and label (any case) is replaced.
     Q_INVOKABLE void remember(const QString& method, const QVariantMap& settings, const QString& label, bool listed);
+    // Which device is behind that entry, its ID and what it calls itself; "" for one that does not say. One
+    // that does has one entry of a method, where it was last.
+    Q_INVOKABLE void setDevice(const QString& method, const QString& label, const QString& id, const QString& name);
 Q_SIGNALS:
     void changed();
 private:
     void trim();
+    void store();
     std::unique_ptr<QSettings> store_;
     QStringList known_;
     QVariantList recent_;

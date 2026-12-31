@@ -135,11 +135,9 @@ QtObject {
     }
     readonly property Action connectAction: Action {
         objectName: "commandConnect"
-        text: commands.controller.recoveryPending ? qsTr("&Reconnect") : qsTr("&Connect")
-        enabled: !commands.controller.linkBusy
-                 && (commands.controller.recoveryPending || commands.controller.selectionProblem.length === 0)
-        onTriggered: commands.controller.recoveryPending ? commands.controller.retry()
-                                                        : commands.controller.connectSelected()
+        text: commands.controller.reconnects ? qsTr("&Reconnect") : qsTr("&Connect")
+        enabled: !commands.controller.linkBusy && commands.controller.selectionProblem.length === 0
+        onTriggered: commands.controller.connectSelected()
     }
     readonly property Action disconnectAction: Action {
         objectName: "commandDisconnect"

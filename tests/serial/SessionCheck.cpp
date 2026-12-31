@@ -2,14 +2,12 @@
 // pace of 115,200 baud: the tree, Details, the Watchlist, a file, Batch, the
 // cable pulled out and put back, Recent and the project. MIT.
 #include "Checks.hpp"
-#include "Device.hpp"
-#include "SerialBench.hpp"
+#include "EmulatedBench.hpp"
 #include "App.hpp"
-#include "connection/serial/PortLink.hpp"
-#include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
@@ -39,7 +37,7 @@ QModelIndex member(QAbstractItemModel* model, const QString& name)
 // The window on a bench of ports, with files of its own that go with it.
 class Window {
 public:
-    Window(const SerialBench& bench, const QString& home, const QString& project, const QVariantMap& start)
+    Window(const QString& home, const QString& project, const QVariantMap& start)
     {
         Options options;
         options.saveLayoutOnClose = false;
@@ -51,8 +49,6 @@ public:
             options.startSettings = start;
         }
         app = std::make_unique<App>(options);
-        if (auto* method = qobject_cast<SerialMethod*>(app->method(QStringLiteral("serial"))))
-            method->setSystem(bench.system());
         if (!app->load())
             return;
         app->window()->resize(1500, 860);
@@ -88,7 +84,7 @@ public:
     std::unique_ptr<App> app;
 };
 
-serial::PortEntry board()
+PortEntry board()
 {
     return {ownNamed("COM6", "/dev/ttyACM0"), QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
 }
@@ -115,7 +111,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
             window.picture(QDir(pictures).filePath(QString::fromLatin1(name) + QStringLiteral(".png")));
     };
     {
-        Window window(bench, home.path(), project, {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}});
+        Window window(home.path(), project, {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}});
         if (!check(window.app && window.app->window()).says(QStringLiteral("the window opens")))
             return false;
         auto& app = *window.app;
@@ -223,7 +219,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
         auto* chip = findItem(QStringLiteral("connectionChip"));
         const auto tip = QQmlProperty(chip, QStringLiteral("ToolTip.text"), qmlContext(chip)).read().toString();
         // With pushed values no request may be in flight then, and nothing to settle.
-        check(tip.startsWith(gone) && tip.contains(QStringLiteral("Reconnect to check")) == connection.recoveryRequired())
+        check(tip.startsWith(gone) && tip.contains(QStringLiteral("Reconnect to it, or choose another device")) == connection.recoveryRequired())
               .says(QStringLiteral("on hover the header says why and what to do: \"%1\"").arg(tip));
         picture(window, pushes ? "ua1-dropped-pushes" : "ua1-dropped");
         // Reconnect with the cable still out, then with it in.
@@ -250,7 +246,7 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
               .says(QStringLiteral("the project keeps the port"));
         check(app.warnings() == 0).says(QStringLiteral("no QML warning: %1").arg(app.errors().join(QLatin1Char('\n'))));
     }
-    check(serial::PortLink::waitUntilClosed(3000) && bench.openCount() == 0).says(QStringLiteral("the port is let go with the window"));
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000) && bench.openCount() == 0).says(QStringLiteral("the port is let go with the window"));
     // A restart of the program is another process.
     QProcess again;
     again.setProcessChannelMode(QProcess::ForwardedChannels);
@@ -269,7 +265,7 @@ void checkReopened(Tally& check, const QString& home)
     bench.plug(board());
     {
         // The project opened again offers its device; one click connects.
-        Window window(bench, home, QDir(home).filePath(QStringLiteral("bench/bench.tproj")), {});
+        Window window(home, QDir(home).filePath(QStringLiteral("bench/bench.tproj")), {});
         if (!check(window.app && window.app->window()).says(QStringLiteral("the project opens again")))
             return;
         window.app->device().clearWatch();
@@ -285,7 +281,7 @@ void checkReopened(Tally& check, const QString& home)
         check(window.app->warnings() == 0)
               .says(QStringLiteral("no QML warning: %1").arg(window.app->errors().join(QLatin1Char('\n'))));
     }
-    check(serial::PortLink::waitUntilClosed(3000) && bench.openCount() == 0)
+    check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000) && bench.openCount() == 0)
           .says(QStringLiteral("a window closed while connected lets the port go"));
 }
 } // namespace telemetry_client::checks

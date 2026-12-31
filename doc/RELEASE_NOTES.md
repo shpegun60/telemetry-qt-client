@@ -13,6 +13,22 @@
 - **The Trend is the library's History panel.** Any day of a long run by a press on its name under the graph, and every reading as CSV with its rows said
   beforehand: of what is in view, of the run as it is drawn, or of all its values. The list of runs says how large the file is and what a day adds.
 
+## 1.8.0 (December 2026)
+
+On SDK 1.5.0 (`419e4ce`) and UX 1.12.0 (`c5d03ce`); what changed for a host is in the UX's MIGRATION.md.
+
+- **After a pulled cable you can connect to any device.** A connection that broke in the middle of a request, as a pulled cable mostly breaks it, held the program to
+  that device: the others waited, grey, and "restarting the program gives the request up". *Reconnect* is still offered first; Recent and the methods are below it.
+- **What was sent and not answered stands in Problems**: "Pump 3 (COM6), 14:32: control/Speed = 1500, the reply was lost; it may have been written". It was a line in the Log alone.
+  Once that device, known by its ID, is back, the value is read again, the line leaves, and the Log says what the value is. A Command, a Service and the items of a Batch no
+  reading can tell of: they stand until you press *Put away*, and before the same goes to that device again you are asked. Of a device without an ID nobody can say that it is
+  the same one: its lines stand until you put them away or send the same again. *Details* also asks after an answer that leaves it open whether a Command ran. Nothing is sent
+  again by itself. The lines end with the program.
+- **Recent says whose a connection was**, by the device's own name. A device with an ID is there once, where it was last.
+- **A device on a serial port that falls silent** during a transfer or a Batch is said not to have answered. It was called cancelled.
+- **The Plot shows that a connection was lost.** The band "Disconnected 14:32:07" was missing, and it also says "then another device", or "then perhaps another device" for one
+  without an ID: one curve over two devices is no curve of either.
+
 ## 1.7.1 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.11.1 (`a8149b8`).

@@ -2,11 +2,8 @@
 // Fields over 115,200 baud, so its descriptor takes seconds to come, a cycle of
 // the Watchlist longer than its interval, and a file minutes. MIT.
 #include "Checks.hpp"
-#include "Device.hpp"
-#include "SerialBench.hpp"
+#include "EmulatedBench.hpp"
 #include "App.hpp"
-#include "connection/serial/PortLink.hpp"
-#include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
@@ -34,17 +31,16 @@ bool near(double said, double measured, double part) { return std::abs(said - me
 bool checkSlowLink(Tally& check, const QString& pictures)
 {
     const auto port = ownNamed("COM6", "/dev/ttyACM0");
-    const serial::PortEntry stlink{port, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
+    const PortEntry stlink{port, QStringLiteral("STMicroelectronics STLink Virtual COM Port"), true};
     QTemporaryDir home;
     SerialBench bench;
-    bench.plug(stlink, {.peer = {.profile = emulator::Profile::Large}});
+    bench.plug(stlink, {.peer = {.device = emulated(emulator::Profile::Large)}});
 
     Options options;
     options.saveLayoutOnClose = false;
     options.startMethod = QStringLiteral("serial");
     options.startSettings = {{QStringLiteral("port"), port}, {QStringLiteral("baud"), 115200}};
     App app(options);
-    qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")))->setSystem(bench.system());
     if (!check(app.load()).says(QStringLiteral("the window opens")))
         return false;
     app.window()->resize(1500, 860);
@@ -122,17 +118,21 @@ bool checkSlowLink(Tally& check, const QString& pictures)
               .says(QStringLiteral("%1 values: the period shown is the measured one").arg(count));
         if (count == 704) {
             // The Plot draws the readings at their own times, a cycle apart,
-            // and takes the pace of the line for no break.
+            // and takes the pace of the line for no break. The stops between
+            // the counts above are this check's own, bands of about a pixel
+            // that a busy computer makes wide enough to be drawn.
             auto* traces = device.plot()->traces();
             check(traces->plotMany({paths.first(), paths.last()}).value(QStringLiteral("added")).toInt() == 2)
                   .says(QStringLiteral("two of them on the Plot"));
+            const auto stops = traces->pauses().size();
             settle(6000);
             const auto* readings = traces->readings(paths.last());
             const auto drawn = readings ? readings->size() : 0;
             const auto apart = drawn > 4 ? double(readings->back().ns - (*readings)[drawn - 5].ns) / 4e6 : 0;
             auto* view = qobject_cast<ux::TraceView*>(findItem(QStringLiteral("plotView")));
-            check(near(apart, measured, 0.25) && view && view->drawnGaps() == 0)
-                  .says(QStringLiteral("the Plot has a reading each %1 ms and %2 gaps").arg(apart, 0, 'f', 0).arg(view ? view->drawnGaps() : -1));
+            const auto gaps = qint64(traces->pauses().size()) - qint64(stops);
+            check(near(apart, measured, 0.25) && gaps == 0 && view && view->drawnGaps() <= qint64(stops))
+                  .says(QStringLiteral("the Plot has a reading each %1 ms and %2 gaps").arg(apart, 0, 'f', 0).arg(gaps));
             picture("ua1-slow-watchlist");
         }
         device.stopWatch();

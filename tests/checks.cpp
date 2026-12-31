@@ -11,7 +11,7 @@
 #include "connection/OneKind.hpp"
 #include "connection/StartKeys.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
-#include "connection/serial/SerialMethod.hpp"
+#include <integration/qt/SerialPort.hpp>
 #endif
 #include "program/ClientCheck.hpp"
 #include "watch/ArraysTab.hpp"
@@ -3038,16 +3038,13 @@ int main(int argc, char** argv)
             if (interrupted) {
                 call(root, "select", QStringLiteral("tcp"),
                      QVariantMap{{QStringLiteral("host"), QStringLiteral("192.0.2.30")}, {QStringLiteral("port"), 5577}});
-                // The device that waits was selected again; picking another target
-                // names it, and the main button still reads Reconnect and leads back.
+                // Another target can be connected as well: the main button is for that one then.
                 auto* button = findItem(QStringLiteral("connectButton"));
-                namesRecovery = root->property("selectionProblem").toString() ==
-                                    QStringLiteral("Reconnect to Emulated device first: a request to it did not finish.") &&
-                                button && button->isEnabled() &&
-                                button->property("text").toString() == QStringLiteral("Reconnect");
+                namesRecovery = root->property("selectionProblem").toString().isEmpty() && button && button->isEnabled() &&
+                                button->property("text").toString() == QStringLiteral("Connect");
                 auto* shown = findItem(QStringLiteral("selectionText"));
                 namesRecovery = namesRecovery && shown &&
-                                shown->property("text").toString() == QStringLiteral("Emulated device");
+                                shown->property("text").toString().endsWith(QStringLiteral("192.0.2.30:5577"));
                 // With --screenshot, the window while the request waits, beside the final picture.
                 device.clearWatch();
                 wait(200);
@@ -3068,6 +3065,7 @@ int main(int argc, char** argv)
                     window.grabWindow().save(file.dir().filePath(file.completeBaseName() + QStringLiteral("-recovery.png")));
                 }
                 call(root, "select", QStringLiteral("emulated"), QVariantMap{});
+                namesRecovery = namesRecovery && button->property("text").toString() == QStringLiteral("Reconnect");
             }
             click(findItem(QStringLiteral("connectButton")));
             timer.restart();
@@ -3318,8 +3316,8 @@ int main(int argc, char** argv)
             unsigned forms = 0;
 #ifdef TELEMETRY_CLIENT_SERIAL
             // Not this computer's ports: what is plugged in must not matter here.
-            if (auto* serial = qobject_cast<telemetry_client::SerialMethod*>(app.method(QStringLiteral("serial"))))
-                serial->setSystem({[] { return QList<telemetry_client::serial::PortEntry>{}; }, {}});
+            using telemetry::integration::qt::SerialPorts;
+            telemetry::integration::qt::SerialComputer::replace({[] { return QList<SerialPorts::Port>{}; }, {}});
 #endif
             for (const auto& id : {QStringLiteral("emulated"), QStringLiteral("serial"), QStringLiteral("tcp")}) {
                 auto* method = app.method(id);

@@ -260,7 +260,7 @@ ApplicationWindow {
                          && !(connectionController.recoveryPending && device.watch.count === 0)
                 action: connectionController.linkBusy ? workspaceActions.disconnectAction : workspaceActions.connectAction
                 text: connectionController.closing ? qsTr("Disconnecting…") : connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
-                    : connectionController.recoveryPending ? qsTr("Reconnect") : qsTr("Connect")
+                    : connectionController.reconnects ? qsTr("Reconnect") : qsTr("Connect")
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
                 ToolTip.text: connectionController.recoveryExplanation
             }

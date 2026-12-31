@@ -61,15 +61,12 @@ one on USB. An empty `port` is a field the user cleared, and stays empty.
 
 | Part | What it does |
 | --- | --- |
-| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate. Each look for the ports has a thread of its own, which nothing waits for; when a driver holds one, the next is let in after 5 seconds, then 10, 20 and so on |
-| `Port` | One serial port behind an interface, with its failures as kinds: absent, taken, not permitted, a rate it cannot do, gone. `PortSystem::computer()` is `QSerialPort`; the checks put a bench of their own there, so they open no port of the computer |
-| `PortLink` | The SDK's `Link` over it. The port lives on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go |
-| `PortTransport` | The SDK's `LinkTransport` with the serial profile: COBS frames, times from the baud rate, and the words of a device that does not answer or speaks something else |
-| `LineFramer` | The SDK's COBS framer, with the rule for a list of files below |
-| `PortWords` | Every sentence, in one place |
+| `SerialMethod`, `SerialSettings.qml` | The method and its form: the ports present with their descriptions, found again when the list opens, a typed one, and the usual or a typed baud rate |
+| The SDK's `SerialPorts` | The list of the ports. Each look for them has a thread of its own, which nothing waits for; when a driver holds one, the next is let in after 5 seconds, then 10, 20 and so on |
+| The SDK's `SerialTransport` | The port on a thread of its own: opening one can take seconds in a driver, and the window never waits for it. A driver that does not answer is given up after 8 seconds, and its port stays taken until it lets go. COBS frames, times from the baud rate, and every failure in a sentence |
 
-The SDK's own `SerialTransport` opens the port on the caller's thread and reports a
-failure as Qt's text, so the method does not use it.
+Port, words and list were written here and are the SDK's since 27 December
+2026, with their checks and the bench of ports the checks work on.
 
 **A line keeps no connections apart.** TCP gives each connection a stream; a serial
 line only goes on. Two things follow:
@@ -79,20 +76,22 @@ line only goes on. Two things follow:
   and are dropped. The SDK's transport does it, by `LinkTransport::Options::sharedLine`.
 - A firmware built with an SDK before 1.1.0 takes a list of files from the start (LIST,
   cursor 0) for a new connection and drops the session it has. The Files panel sends the
-  same request on every refresh, which ended the connection it ran on. So `LineFramer`
-  asks for a later list from the second file on, and puts the first file, known from the
+  same request on every refresh, which ended the connection it ran on. So the SDK's
+  transport asks for a later list from the second file on, and puts the first file, known from the
   connection's own list, back before the reply. A device whose first file changes while
   connected would show the old name until it reconnects; the SDK's devices keep their
   protocol files first. From SDK 1.1.0 on the second write of `session.bin` is the sign
   of a new connection, and a list may be asked for at any time.
 
-**An interrupted request.** When a connection ends with a request in flight, the
-session may connect again only to the same device, to settle that request's
-outcome. The window then names that device, offers *Reconnect* in the chip and on
-the start card, and gives every other target that reason instead of connecting.
-The session offers no way to give the request up short of closing for good, so
-when that device will not come back the way out is restarting the program; the
-window says so. Two questions for the SDK follow from it (steps below).
+**An interrupted request.** A connection mostly ends with a request in flight. The
+window then says "Connection dropped" and offers *Reconnect* to that device first, in
+the header and on the start card, and every other device beside it: a press on any of them
+calls `ConnectionSession::giveUpRecovery()` before it connects. What connects by itself
+(a method that asks to be opened again) does not, and gets the same device alone. What
+became of the request is no matter of the next connection: every outcome is told as the
+connection ends, and a write, a Command or a Service without an answer stands in Problems
+with the device's name and address until that device is back and was read again, or it is
+put away (telemetry-ux, *A change without an answer*).
 
 ### In the SDK: `Link` and `Framer`
 
@@ -345,5 +344,5 @@ change, and what the serial error texts become.
 | 4 | SDK + program | `SerialTransport` as UART link + COBS; the Serial method with port listing. Done; the method has a link and a transport of its own, as above |
 | 5 | program | Error kinds and their wording, per method. Done for Serial |
 | 6 | SDK + program | COBS over TCP; then UDP, with a test relay that drops, reorders, duplicates and delays datagrams |
-| 7 | SDK | Giving up a recovery on purpose (`abandonRecovery()`), logged, for a device that will not come back; and whether a *read* interrupted in flight needs recovery at all, since it changed nothing (today any request handed off does) |
+| 7 | SDK + program | Giving up a recovery on purpose, for a device that will not come back: `giveUpRecovery()`, at every *Connect* a person presses, and so for an interrupted read as well. Done |
 | — | — | Modbus after the question above is answered |

@@ -845,6 +845,17 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
        QStringLiteral("a request cut off offers Reconnect: \"%1\"").arg(problems.text().trimmed()));
     settle(2600); // the device is still at it, and does one thing at a time
     IS("37", connects() && !problems.has(QStringLiteral("session.connection")), QStringLiteral("connected again, it is gone"));
+    // What had no answer stands on, whose it is and with what: no reading tells whether it ran. A person puts it away.
+    settle(300);
+    run(QStringLiteral("showProblems()"));
+    settle(100);
+    const auto unanswered = problemRows().join(QStringLiteral(" / "));
+    const bool stands = problems.count() == 1 && text(one("problemFix")) == QStringLiteral("Put away") &&
+                        unanswered.contains(QStringLiteral("(127.0.0.1:%1), ").arg(peer.port())) &&
+                        unanswered.endsWith(QStringLiteral(": actions/Sweep (10, 1000, 100), the reply was lost, and it may have run"));
+    press(one("problemFix"));
+    settle();
+    IS("37", stands && problems.count() == 0, QStringLiteral("the Service that had no answer stands there until it is put away: \"%1\"").arg(unanswered));
 
     // F2, F3: a failed transfer, tried again and cancelled; and one whose connection is another one.
     auto& transfers = app.fileTransfers();

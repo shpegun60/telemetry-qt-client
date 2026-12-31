@@ -8,11 +8,11 @@
 // would take away with it.
 #include "Checks.hpp"
 #include "App.hpp"
-#include "connection/serial/PortLink.hpp"
 #include "connection/serial/SerialMethod.hpp"
 
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
+#include <integration/qt/SerialLink.hpp>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
@@ -24,9 +24,10 @@
 namespace telemetry_client::checks {
 namespace {
 namespace ux = telemetry::ux;
-using serial::Port;
-using serial::PortFault;
-using serial::PortProblem;
+using Computer = telemetry::integration::qt::SerialComputer;
+using Port = telemetry::integration::qt::SerialPort;
+using PortFault = telemetry::integration::qt::SerialFault;
+using PortProblem = telemetry::integration::qt::SerialProblem;
 
 // The computer's own port, with a way to lose it.
 class BreakablePort final : public Port {
@@ -99,8 +100,8 @@ bool checkBoard(Tally& check, const QString& port, int baud, int watchSeconds, c
     {
         App app(options);
         auto* method = qobject_cast<SerialMethod*>(app.method(QStringLiteral("serial")));
-        const auto computer = serial::PortSystem::computer();
-        method->setSystem({computer.list, [make = computer.make, line]() -> std::unique_ptr<Port> {
+        const auto computer = Computer::own();
+        Computer::replace({computer.list, [make = computer.make, line]() -> std::unique_ptr<Port> {
                                return std::make_unique<BreakablePort>(make(), line);
                            }});
         if (!check(app.load()).says(QStringLiteral("the window opens")))
@@ -314,6 +315,6 @@ bool checkBoard(Tally& check, const QString& port, int baud, int watchSeconds, c
               .says(QStringLiteral("another baud rate: \"%1\"").arg(connection.lastError()));
         check(app.warnings() == 0).says(QStringLiteral("no QML warning: %1").arg(app.errors().join(QLatin1Char('\n'))));
     }
-    return check(serial::PortLink::waitUntilClosed(3000)).says(QStringLiteral("the port is let go with the window"));
+    return check(telemetry::integration::qt::SerialLink::waitUntilClosed(3000)).says(QStringLiteral("the port is let go with the window"));
 }
 } // namespace telemetry_client::checks
