@@ -848,6 +848,8 @@ void goesOnWithItsDevice(const QString& root)
     cable.records();
     CHECK(await([&] { return !cable.trend.busy() && cable.trend.runs().size() == 1; }));
     int shownAnew = 0;
+    // That it is shown at all is told a turn after it is in the list.
+    (void)await([] { return false; }, 100);
     QObject::connect(&cable.trend, &RecordedTraces::runChanged, &cable.wired, [&] { ++shownAnew; });
     const auto run = f.recording->runId();
     CHECK(f.recording->awaiting().isEmpty() && !f.recording->asks());
@@ -892,6 +894,8 @@ void goesOnWithItsDevice(const QString& root)
         CHECK(db.scalar(QStringLiteral("SELECT state FROM runs")).toString() == QStringLiteral("closed"));
         CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches")).toLongLong() == f.recording->committed().toLongLong());
         CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE session=1")).toLongLong() == first);
+        // Mostly no value came in the session that broke at once; where one did, that is a piece of the run with a break on each side.
+        breaks = db.scalar(QStringLiteral("SELECT count(DISTINCT session) FROM batches")).toInt() - 1;
         CHECK(db.scalar(QStringLiteral("SELECT (SELECT min(start_ns) FROM batches WHERE session=2)-(SELECT max(end_ns) FROM batches WHERE session=1)")).toLongLong() > 400'000'000);
     }
     // One run in the Trend, with its breaks and why; what is shown stayed as it was.

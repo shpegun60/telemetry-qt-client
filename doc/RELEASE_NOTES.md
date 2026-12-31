@@ -2,7 +2,7 @@
 
 ## 1.9.0 (January 2027)
 
-On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`8268367`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`8b54b86`); what changed for a host is in the UX's MIGRATION.md.
 
 - **A recording goes on by itself after the connection broke off.** Pull the cable and put it back: the program looks for the device, says "Looking for Pump 3 on COM6…" with
   *Stop looking* beside it, and polling and its recording go on in the same run, where every break made another one that had to be started by hand. It tries after 1, 2, 5 and
