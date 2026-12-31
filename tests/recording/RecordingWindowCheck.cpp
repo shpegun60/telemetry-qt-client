@@ -3,6 +3,7 @@
 #include "App.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
+#include "FailingDisk.hpp"
 #include "device/HeldLink.hpp"
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
@@ -126,6 +127,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     auto* root = app.root();
     auto& provider = app.device();
     auto& recording = app.watchRecording();
+    REQUIRE(FailingDisk::install(), "a disk that can be full");
     auto& history = app.recordedTraces();
     // This check holds the order of polled reads against the recording's
     // metadata: the device's pushes (SUB-1) are off here.
@@ -189,7 +191,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     QObject::connect(&recording, &telemetry_client::WatchRecording::finished, &callbacks, [&](const QString&) {
         ++finishes;
         finishedOnlyAfterDrain = finishedOnlyAfterDrain && !provider.watchPending() && !provider.watchActive() &&
-            recording.progress().accepted == recording.progress().committed;
+            (recording.progress().accepted == recording.progress().committed || FailingDisk::code != 0);
     });
     REQUIRE(click(item(window.contentItem(), QStringLiteral("startWatchButton"))) &&
         await([&] { return required->property("opened").toBool(); }), "a second explicit Start asks again");
@@ -450,6 +452,31 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(footSays() == question && link("statusRecordingGoOn") && recording.runId() == nameless && recording.committed() == kept && !problem().isEmpty(), "the question stays, and nothing was recorded");
     REQUIRE(app.eventLog().newest() == QStringLiteral("The values are read and not recorded: whether the recording goes on is not decided yet."), "the Log says so");
     REQUIRE(click(link("statusRecordingGoOn")) && await([&] { return recording.committed().toLongLong() > kept.toLongLong(); }) && recording.runId() == nameless, "Yes, after it");
+    // The disk is full: the same place says since when nothing is recorded, why, and that it is tried again, and Problems what to do.
+    FailingDisk::code = 13;
+    REQUIRE(await([&] { return !recording.busy() && footSays().startsWith(QStringLiteral("Not recording since ")); }) &&
+        footSays().endsWith(QStringLiteral(": the disk is full. Tried again every 10 s.")) && link("statusRecordingLetGo") && !link("statusRecordingGoOn") &&
+        problem().contains(QStringLiteral(" Make room on ")) && tagSays("text") == QStringLiteral("Recording stopped"), "the disk is full, and it is said where one looks");
+    std::printf("Recording UI says: %s\nRecording UI says: %s\n", qPrintable(footSays()), qPrintable(problem()));
+    for (const int width : {size.width(), 900}) {
+        window.resize(width, size.height());
+        REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
+        QTest::qWait(100);
+        auto* line = item(foot, QStringLiteral("statusRecordingText"));
+        auto* no = link("statusRecordingLetGo");
+        // The longest of these sentences has room too.
+        const auto longest = footSays().replace(QStringLiteral("the disk is full"), telemetry::ux::RecordingStop::slow().words);
+        const auto needs = QFontMetricsF(line->property("font").value<QFont>()).horizontalAdvance(longest);
+        const auto right = no->mapToItem(foot, {no->width(), 0}).x();
+        std::printf("Recording UI at %d: %s, the link ends at %.0f, and with the longest at %.0f\n", width, line->property("truncated").toBool() ? "CUT SHORT" : "whole", right, right + needs - line->width());
+        REQUIRE(!line->property("truncated").toBool() && right + needs - line->width() <= width, "all of it is in sight");
+        if (!screenshot.isEmpty())
+            REQUIRE(window.grabWindow().save(QFileInfo(screenshot).absolutePath() + QStringLiteral("/disk-%1.png").arg(width)), "a picture of it");
+    }
+    window.resize(size);
+    FailingDisk::code = 0;
+    REQUIRE(await([&] { return window.size() == size; }) && await([&] { return recording.busy() && footSays().isEmpty(); }) && recording.runId() == nameless &&
+        await([&] { return problem().isEmpty() && tagSays("text") == QStringLiteral("Recording"); }), "it can be written again, and the same run goes on");
     options.withoutId = true;
     peer.stop();
     REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }) && isBack(Identity::Absent) && await([&] { return link("statusRecordingGoOn"); }) &&
@@ -468,7 +495,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         "native Close is vetoed while the accepted request and recording still need draining");
     REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
         "the real window hides only after the final terminal result and worker flush complete");
-    REQUIRE(finishes == 7 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
+    REQUIRE(finishes == 8 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
         closedRuns(database, 2), "the runs after Clear recordings are durably closed, alone in a new file, before window teardown");
     const auto stoppedAt = peer.requests();
     QCoreApplication::processEvents();
@@ -566,7 +593,7 @@ bool runCloseWhileSavingCheck(telemetry_client::App& app, QQuickWindow& window, 
                 REQUIRE(await([&] { return refused->property("opened").toBool(); }) && hidden() && !recording.busy() && window.isVisible(),
                     "the file is not given back: the window stays open");
                 std::printf("The window says: %s\n", qPrintable(said()));
-                REQUIRE(said() == recording.error() && said().contains(QStringLiteral("database is locked")) &&
+                REQUIRE(said() == recording.error() && said().contains(QStringLiteral("Another program holds the file. ")) && !said().contains(QStringLiteral("locked")) &&
                     said().contains(QStringLiteral(" were not saved.")), "and says what was lost and why");
                 QMetaObject::invokeMethod(refused, "close");
                 REQUIRE(window.close() && !window.isVisible(), "closed again, it closes");

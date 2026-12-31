@@ -140,6 +140,8 @@ QVariantMap ProjectRecordings::survey() const
 
 bool ProjectRecordings::clear(const QString& root)
 {
+    // A run that waits, for its device or for the disk, goes with its file.
+    if (recording_ && !recording_->busy()) recording_->letGo();
     error_ = refusal();
     if (error_.isEmpty() && (root.isEmpty() || root != project_->rootPath()))
         error_ = tr("The project changed after it was asked. Ask again.");

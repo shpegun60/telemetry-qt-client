@@ -862,7 +862,7 @@ ApplicationWindow {
             return
         }
         if (!requireProject(function() { window.startRecordedWatch(polling) }, true)) return
-        if (!watchRecording.begin(polling)) projectProblem(watchRecording.error)
+        if (!watchRecording.begin(polling)) projectProblem(watchRecording.refusal.length > 0 ? watchRecording.refusal : watchRecording.error)
     }
     function stopRecordedWatch() {
         if (watchRecording.busy || watchRecording.awaiting.length > 0) watchRecording.stop()
@@ -873,12 +873,14 @@ ApplicationWindow {
         function onChanged() {
             // Of a recording that breaks off again and again the Log has one line, which counts: told, below.
             const problems = window.problemsModel
+            // Another recording puts it right; that it goes on is told, and a project that is closed takes it along.
+            const detail = watchRecording.errorDetail.length > 0 ? [watchRecording.errorDetail] : []
             if (watchRecording.error.length === 0)
-                watchRecording.wentOn ? problems.withdraw("recording.storage") : problems.resolve("recording.storage")
+                watchRecording.wentOn || !watchRecording.busy ? problems.withdraw("recording.storage") : problems.resolve("recording.storage")
             else if (watchRecording.repeats)
-                problems.raiseSaid("recording.storage", 2, qsTr("History"), watchRecording.error)
+                problems.raiseSaid("recording.storage", 2, qsTr("History"), watchRecording.error, "", detail)
             else
-                problems.raise("recording.storage", 2, qsTr("History"), watchRecording.error)
+                problems.raise("recording.storage", 2, qsTr("History"), watchRecording.error, "", detail)
         }
         function onFinished(databasePath) {
             projectFiles.refresh()

@@ -2,15 +2,18 @@
 
 ## 1.9.0 (January 2027)
 
-On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`8b54b86`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`a995ec4`); what changed for a host is in the UX's MIGRATION.md.
 
 - **A recording goes on by itself after the connection broke off.** Pull the cable and put it back: the program looks for the device, says "Looking for Pump 3 on COM6…" with
-  *Stop looking* beside it, and polling and its recording go on in the same run, where every break made another one that had to be started by hand. It tries after 1, 2, 5 and
-  10 seconds and every 10 from then on, only while a recording waits, and repeats no write, Command or Service. The time between stays empty, on the graph and in the
+  *Stop looking* beside it, and polling and its recording go on in the same run, where every break made another one that had to be started by hand. It tries after a pause of 1, 2, 5 and
+  10 seconds and of 10 from then on, only while a recording waits, and repeats no write, Command or Service. The time between stays empty, on the graph and in the
   table, with its reason.
   It is the device that counts, by its ID, not the port it is at: with another device nothing goes on, though its firmware is the same, and the Log
   says why. A device that says no ID may be the same one or not, so the line at the foot of the window asks, and nothing is recorded before you answer. After
   *Stop*, or in another project, nothing goes on. *Read once* shows the values before you answer and records nothing. [What happens when](HISTORY.md#when-the-connection-breaks-off).
+- **A full disk or a backup does not end the night either.** When the disk is full or another program holds the recording's file for more than half a minute, the
+  foot of the window says since when nothing is recorded and why, in plain words, and it is tried again every ten seconds: the same run goes on once the file can
+  be written. That ended the recording until somebody pressed *Start*.
 - **A run is one row in the Trend.** Each change of the Watchlist and each break made a row of its own, a part of the run that was looked at alone. The list has one
   row for a run now, with its breaks and why each was, and the graph and the CSV have all of it. A changed Watchlist is no break: the lines go on through it.
   *+ Value* offers every value the run ever recorded, those taken off the Watchlist since too.

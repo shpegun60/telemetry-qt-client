@@ -159,10 +159,14 @@ older sample. The caller stops the next poll immediately. A fatal storage error
 can still refuse a terminal frame and must be reported by the host.
 
 **A file another program holds locked** is asked for again for 30 s, at the start
-of each transaction, and then the recording ends with SQLite's words. The time is
+of each transaction, and then the recording stops. The time is
 not the queue's: at a slow rate that would be a quarter of an hour in which nothing
-is saved, all of it lost if the program ended. Opening the file waits 1 s:
-nothing is lost there yet.
+is saved, all of it lost if the program ended. Opening the file waits 1 s, and 30 s
+for a run that goes on after a lost connection. A run that stopped so, or by a full
+disk, is opened again every ten seconds and goes on as one more session of the same
+run, whose reason is `stopped:locked`, `stopped:full`, `stopped:readonly`,
+`stopped:slow` or `stopped:disk`
+([what a person sees](HISTORY.md#when-the-connection-breaks-off)).
 
 From the first second on the status line and the Trend's tag say it: *Another program
 holds the recording's file. It is tried again until 21:07:42.* A Stop waits as long for

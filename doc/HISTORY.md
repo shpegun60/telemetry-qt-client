@@ -40,8 +40,9 @@ back up the closed project rather than copying an active database file alone.
 
 Polling that is recorded goes on in the same run when the device is back, and the
 program looks for it by itself: "Looking for Pump 3 on COM6…" stands in the header
-and at the foot of the window. It asks where the device was, after 1, 2, 5 and 10
-seconds and every 10 from then on, for as long as the recording waits. A device
+and at the foot of the window. It asks where the device was, after a pause of 1, 2,
+5 and 10 seconds and of 10 from then on, for as long as the recording waits; where
+nobody answers a try takes some seconds itself. A device
 that comes and goes does not begin that anew; a connection that held for ten
 seconds does. **Stop looking**, in both places, ends it: the recording still waits
 then, and goes on once you connect, at the same place or at another port or
@@ -72,10 +73,15 @@ another project, though the first one is opened again, with Clear recordings and
 with the program. A recording that was stopped, or whose connection was closed
 by hand, does not wait, and nothing is looked for; neither does a single read.
 
-When another program holds the recording's file just as the device is back, a
-backup say, the file is tried again for half a minute, as in the middle of a
-recording, and the foot of the window says until when. After that the recording
-has ended, and Problems says why.
+**When the disk stops it.** The disk is full, may not be written or does not keep
+up, or another program, a backup say, holds the recording's file for longer than the
+half minute it is waited for. Then too the night is not over: the foot of the window
+says "Not recording since 22:14:03: the disk is full. Tried again every 10 s.",
+Problems says the same and what to do, and once the file can be written the same run
+goes on, with the reason of the hole in the file and in the list of runs. What was
+read meanwhile is lost, and Problems says which responses had been taken already.
+Polling waits with it. **Don't go on**, Start and the others above end this as well.
+A recording that could not begin at all is said at once and not tried again.
 
 And give each of your devices an ID of its own: with one ID in every board each of
 them is the device that was recorded.
@@ -145,7 +151,8 @@ Reopening a project reads the recording again; it sends no device request.
 
 Saved and accepted are different counters. Stop waits for accepted results to
 be saved or explicitly reported failed. If storage cannot keep up, recording
-stops visibly rather than overwriting old values.
+stops visibly rather than overwriting old values, and is
+[tried again](#when-the-connection-breaks-off) by itself.
 
 A recording that ended by itself never reads as *History saved*. Problems, the
 tag in Trend's header and the recorder's status say **Recording stopped**, why,
@@ -154,8 +161,9 @@ device was lost. Saved up to 24 Dec 15:22:51. It goes on when the device is back
 That is the day and time of the last read which is in the file, not of the last one taken, so it is said only
 once the queue is written out; until then the status says that the reads already
 taken are being saved. With nothing in the file it says *No values were saved.* Such ends are a
-lost or changed connection, storage that fell behind or failed, polling that
-ended or never began, and a watched value a recording cannot hold. Stop,
+lost or changed connection, polling that
+ended or never began, and a watched value a recording cannot hold. SQLite's own words
+stand in the list that the row of Problems opens. Stop,
 Disconnect, another project and closing the window are asked for and stay a
 good end, unless a read was lost.
 

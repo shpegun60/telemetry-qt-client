@@ -4,11 +4,13 @@
 #pragma once
 
 #include "Recording.hpp"
+#include <Telemetry/Recording/RecordingStop.hpp>
 #include <Telemetry/UX/SameDevice.hpp>
 #include <Telemetry/UX/WatchFrame.hpp>
 #include <QtCore/QHash>
 #include <QtCore/QSet>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <deque>
 #include <optional>
 #include <utility>
@@ -32,6 +34,9 @@ class ProjectState;
 // recorded before goOn() or letGo(). What the person said holds for the run. A single read meanwhile is a read and is
 // not recorded: the values say something about whose they are. Stop, Start, another project and removed recordings end the
 // wait.
+//
+// A disk that is full, a file that another program holds for too long: such an end is no end of the night either. The run
+// is tried again every ten seconds, as the UX's own recorder does it, and goes on in the same run (ux::RecordingStop).
 class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -40,6 +45,10 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    // Why begin() was not taken, for whoever pressed. A run that waits keeps its own words in error meanwhile.
+    Q_PROPERTY(QString refusal READ refusal NOTIFY changed)
+    // SQLite's words, for whoever looks into it; error has those for a person.
+    Q_PROPERTY(QString errorDetail READ errorDetail NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
     // What the run that broke off with the connection waits for, or the question about it, in
     // words; empty when none waits.
@@ -65,14 +74,18 @@ public:
     WatchRecording(ProjectState* project, telemetry::ux::DynamicConfiguratorProvider* provider,
                    telemetry::integration::qt::ConnectionSession* session, QObject* parent = nullptr);
     ~WatchRecording() override;
-    bool busy() const { return busy_ || awaited_; }
+    // Not while a disk that failed is asked again: nothing is recorded before it says yes, and every ten seconds the
+    // window would say otherwise for a moment.
+    bool busy() const { return (busy_ && !retries()) || awaited_; }
     bool waiting() const { return awaited_.has_value(); }
-    bool starting() const { return awaited_ || (busy_ && !started_ && !stopping_); }
+    bool starting() const { return awaited_ || (busy_ && !started_ && !stopping_ && !retries()); }
     QString status() const;
     // Why begin() was refused, or what a run that did not end as asked says
     // of itself; settled, and empty until then, once its last accepted read
     // is in the file or reported lost.
     QString error() const;
+    QString refusal() const { return refusal_; }
+    QString errorDetail() const { return onDisk() || interrupted() ? store_.progress().error : QString(); }
     // The run is ending, or has ended, by itself, or lost a read.
     bool interrupted() const;
     // While another program holds the recording's file locked: that it does, and until when it
@@ -115,6 +128,8 @@ public:
     // What a run begun from now on may keep waiting for the disk. The program keeps the
     // library's own; the checks that fill it, or wait for its end, take less.
     void setLimits(const RecordingLimits& limits) { limits_ = limits; }
+    // The checks do not wait ten seconds each time either.
+    void setRetryMs(int milliseconds) { retry_.setInterval(milliseconds); }
     // What to say of a list that a recording does not take whole, with how many of these values
     // it takes; empty for one it takes. A full Watchlist is taken: only names so long that their
     // description finds no room are too many.
@@ -131,12 +146,28 @@ Q_SIGNALS:
 private:
     // changed(), and deviceWantedChanged() before it where that is another.
     void say();
-    // A run that a lost connection broke off, and the device it is of.
+    // A run that a lost connection broke off, or the disk, and the device it is of.
     struct Broken {
         RecordingContext run; // without its session
         telemetry::ux::DeviceSaid device;
         qint64 session = 0; // its newest one
+        telemetry::ux::RecordingStop stop{}; // of the disk; without a kind it was the connection alone
+        QString lost{}; // which responses were taken and did not come into the file
     };
+    // A run that the disk stopped is being asked for again, and has not begun yet.
+    bool retries() const { return busy_ && !started_ && !stopping_ && !current_.stop.kind.isEmpty(); }
+    // The one that waits for the disk, or is being asked for again.
+    const Broken* onDisk() const
+    {
+        return broken_ && !broken_->stop.kind.isEmpty() ? &*broken_ : retries() ? &current_ : nullptr;
+    }
+    // It has ended, and the store has failed: the disk's fault, and what comes of it.
+    void failed(const RecordingStore::Progress& progress);
+    // What the store says when it failed, for a person.
+    QString failure() const;
+    // Since when nothing is recorded.
+    qint64 stoppedUtcMs() const { return savedUtcMs_ ? savedUtcMs_ : runStartedUtcMs(); }
+    qint64 runStartedUtcMs() const { return broken_ ? broken_->run.startedUtcMs : current_.run.startedUtcMs; }
     // What the device that is connected says of itself; reading while there is none.
     telemetry::ux::DeviceSaid said() const;
     // When a run that broke off goes on, as each of the sentences about it ends.
@@ -158,7 +189,7 @@ private:
     QString occupied(bool now) const;
     // False, with refusal_ saying why. A run of its own, or a session more of the one that broke off.
     bool prepare(RecordingContext& context, const Broken* goesOn = nullptr);
-    bool start(RecordingContext&& context, bool polling);
+    bool start(RecordingContext&& context, bool polling, const Broken* goesOn = nullptr);
     // The watched rows as recorded fields, with each series' value type.
     struct Described {
         QVector<RecordedField> fields;
@@ -228,6 +259,11 @@ private:
     // The run being recorded, and the one that may go on.
     Broken current_;
     std::optional<Broken> broken_;
+    QTimer retry_;
+    // Why the run that broke off last does not go on.
+    QString over_;
+    // Its end was asked for; it is in the file; the disk did not keep up; and the last break it went on after was the disk's.
+    bool onPurpose_ = false, written_ = false, slow_ = false, wentOnDisk_ = false;
     // The connection whose device was said to be the same one, by its number.
     quint32 agreed_ = 0;
     bool asks_ = false;

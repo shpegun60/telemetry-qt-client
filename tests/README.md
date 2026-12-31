@@ -48,12 +48,17 @@ recording waits for it and is the device's; stopped, or the device gone, before 
 the five called `goes-on…`, `read-while-asked`, `file-held-at-return` and `stopped-past-it` (a connection that breaks off while it is
 recorded: the same device goes on in the same run, another one does not, one without an ID is asked about, and the values may be read before the
 answer; the file held just then; polling stopped past the recorder),
+`disk-stops` (a full disk, a file that may not be written and one held for good, each from a storage
+driver of the check, `FailingDisk.hpp`: the run is asked for again every so often and goes on, with the
+reason in the file), `breaks-without-a-value` (one hole where the device came back twice and no value did,
+and never a time of year 1), `silent-line` (a request that runs out of its own time is no Stop),
 `trend-follows` (which run the Trend shows when another begins: the new one after the newest of the
 file, in a project opened again too, and never in place of an earlier one that was chosen),
 `what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
 of which the device has no value, at the start and after an edit), `more-than-it-takes`
 (names too long, on a made-up list), `storage-behind` and `storage-held` (a disk that
-really can't keep up, with a small queue and a short wait set by the check).
+really can't keep up, with a small queue and a short wait set by the check: the recording stops, says
+so, and goes on in the same run).
 `--close-while-saving-check wait`, `now` and `lost` close the real window while a second connection
 holds the recording's file: the status line and the question say so and until when, Cancel keeps
 the window, the project's refusal names it, and the window closes by itself with every read

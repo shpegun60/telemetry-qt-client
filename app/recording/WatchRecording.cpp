@@ -1,4 +1,4 @@
-// Project-owned persistence; no second client, timer or device-request queue. MIT.
+// Project-owned persistence; no second client or device-request queue. MIT.
 #include "WatchRecording.hpp"
 #include <QtCore/QSet>
 #include "project/ProjectState.hpp"
@@ -62,6 +62,9 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
                                Session* session, QObject* parent)
     : QObject(parent), project_(project), provider_(provider), session_(session)
 {
+    retry_.setSingleShot(true);
+    retry_.setInterval(ux::RecordingStop::retryMs);
+    connect(&retry_, &QTimer::timeout, this, &WatchRecording::look);
     connect(&store_, &RecordingStore::ready, this, &WatchRecording::ready);
     connect(&store_, &RecordingStore::changed, this, &WatchRecording::queueUpdate);
     if (provider) {
@@ -122,29 +125,52 @@ void WatchRecording::say()
 
 bool WatchRecording::interrupted() const
 {
-    return refusal_.isEmpty() && (!interruption_.isEmpty() || !loss_.isEmpty() ||
-        store_.progress().state == RecordingStore::State::Failed);
+    return onDisk() || ((refusal_.isEmpty() || broken_) && (!interruption_.isEmpty() || !loss_.isEmpty() ||
+        store_.progress().state == RecordingStore::State::Failed));
+}
+QString WatchRecording::failure() const
+{
+    const auto progress = store_.progress();
+    if (progress.state != RecordingStore::State::Failed) return progress.error;
+    const auto stop = slow_ ? ux::RecordingStop::slow() : ux::RecordingStop::of(progress, progress.databasePath, false);
+    return stop.kind.isEmpty() ? progress.error : stop.words.left(1).toUpper() + stop.words.mid(1) + QStringLiteral(". ") + stop.advice;
 }
 QString WatchRecording::error() const
 {
-    if (!refusal_.isEmpty()) return refusal_;
+    if (!refusal_.isEmpty() && !broken_ && !retries()) return refusal_;
     if (busy() || !interrupted()) return {};
+    const auto goesOn = [this] {
+        return asks_ ? tr("Whether it goes on with the device that is connected now is asked at the foot of the window.")
+                     : tr("It goes on %1.").arg(when());
+    };
+    if (const auto* disk = onDisk()) {
+        QStringList said{tr("Not recording since %1: %2.").arg(dayAndClock(stoppedUtcMs()), disk->stop.words)};
+        if (!disk->lost.isEmpty()) said.push_back(disk->lost);
+        said.push_back(session_ && session_->ready() && !asks_
+                           ? tr("It is tried again every %1 s, and goes on in the same run.").arg(QLocale().toString(ux::RecordingStop::retryMs / 1000))
+                           : goesOn());
+        said.push_back(disk->stop.advice);
+        return said.join(u' ').trimmed();
+    }
     const auto progress = store_.progress();
     QStringList said;
-    for (const auto& reason : {sentence(interruption_), sentence(loss_), sentence(progress.error)})
+    // Of a disk that did not keep up both would say it.
+    for (const auto& reason : {slow_ ? QString() : sentence(interruption_), sentence(loss_), sentence(failure())})
         if (!reason.isEmpty() && !said.contains(reason)) said.push_back(reason);
     said.push_back(savedUtcMs_ ? tr("Saved up to %1.").arg(dayAndClock(savedUtcMs_)) : tr("No values were saved."));
     if (progress.failedFrom > 0)
         said.push_back(tr("Accepted responses %1–%2 were not saved.")
             .arg(QString::number(progress.failedFrom), QString::number(progress.failedThrough)));
-    if (broken_)
-        said.push_back(asks_ ? tr("Whether it goes on with the device that is connected now is asked at the foot of the window.")
-                             : tr("It goes on %1.").arg(when()));
+    if (broken_) said.push_back(goesOn());
+    else if (!over_.isEmpty()) said.push_back(tr("It does not go on: %1").arg(over_));
     return tr("Recording stopped: %1").arg(said.join(u' '));
 }
 QString WatchRecording::awaiting() const
 {
-    if (!broken_ || busy()) return {};
+    if (busy()) return {};
+    if (const auto* disk = onDisk(); disk && !asks_ && session_ && session_->ready())
+        return tr("Not recording since %1: %2. Tried again every %3 s.").arg(moment(stoppedUtcMs()), disk->stop.words, QLocale().toString(ux::RecordingStop::retryMs / 1000));
+    if (!broken_) return {};
     if (!asks_)
         return lookingFor_.isEmpty() ? tr("The recording goes on %1.").arg(when())
                                      : tr("Looking for %1… The recording goes on %2.").arg(lookingFor_, when());
@@ -158,7 +184,9 @@ QString WatchRecording::awaiting() const
 }
 QString WatchRecording::awaitingShort() const
 {
-    if (!broken_ || busy()) return {};
+    if (busy()) return {};
+    if (const auto* disk = onDisk(); disk && !asks_) return tr("Not recording: %1").arg(disk->stop.words);
+    if (!broken_) return {};
     return asks_ ? tr("Whether it goes on is asked at the foot of the window") : tr("Goes on %1").arg(when());
 }
 QString WatchRecording::when() const
@@ -185,14 +213,15 @@ QString WatchRecording::running() const
     if (awaited_) return tr("Waiting for the device to say its name…");
     if (starting()) return tr("Preparing project recording…");
     if (interrupted()) {
-        const auto& reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : store_.progress().error;
+        const auto reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : failure();
         return tr("Recording stopped: %1 Saving the reads already taken…").arg(sentence(reason));
     }
     if (stopping_) return tr("Stopping: waiting for the accepted read and saving history…");
     if (splitUtcMs_)
         return tr("Recording goes on since %1 with the changed Watchlist · %2 saved / %3 accepted").arg(clock(splitUtcMs_), committed(), accepted());
     if (wentOnUtcMs_)
-        return tr("Recording goes on since %1, when the device was back · %2 saved / %3 accepted").arg(clock(wentOnUtcMs_), committed(), accepted());
+        return (wentOnDisk_ ? tr("Recording goes on since %1, when the file could be written again · %2 saved / %3 accepted")
+                            : tr("Recording goes on since %1, when the device was back · %2 saved / %3 accepted")).arg(clock(wentOnUtcMs_), committed(), accepted());
     return tr("Recording · %1 saved / %2 accepted").arg(committed(), accepted());
 }
 QString WatchRecording::held() const
@@ -251,7 +280,7 @@ bool WatchRecording::prepare(RecordingContext& context, const Broken* goesOn)
     context.initialSession = sessionNow(key);
     auto& admission = context.initialSession;
     if (goesOn) {
-        admission.reason = QStringLiteral("connection");
+        admission.reason = goesOn->stop.kind.isEmpty() ? QStringLiteral("connection") : goesOn->stop.kind;
     } else {
         context.folder = projectRoot_;
         context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -431,6 +460,23 @@ bool WatchRecording::begin(bool polling)
         return false;
     }
     refusal_.clear();
+    if (retries()) {
+        // The disk is being asked in this moment. What is pressed has its turn after that.
+        if (!polling) {
+            refusal_ = tr("The recording is being tried again. Read the values in a moment.");
+            say();
+            return false;
+        }
+        QPointer<WatchRecording> alive(this);
+        letGo();
+        if (!alive) return false;
+        Q_EMIT told(tr("The recording does not go on: %1").arg(another()));
+        if (!alive) return false;
+        if (!busy_) return begin(polling);
+        awaited_ = polling;
+        say();
+        return true;
+    }
     if (broken_ && !polling) {
         refusal_ = missing();
         QPointer<WatchRecording> alive(this);
@@ -462,11 +508,15 @@ bool WatchRecording::begin(bool polling)
     savedUtcMs_ = wentOnUtcMs_ = unrecorded_ = 0;
     breaks_ = {};
     before_ = {};
+    written_ = wentOnDisk_ = false;
     return start(std::move(context), polling);
 }
-bool WatchRecording::start(RecordingContext&& context, bool polling)
+bool WatchRecording::start(RecordingContext&& context, bool polling, const Broken* goesOn)
 {
     interruption_.clear();
+    over_.clear();
+    onPurpose_ = slow_ = false;
+    retry_.stop();
     loss_.clear();
     unsettled_.clear();
     busy_ = true;
@@ -477,10 +527,20 @@ bool WatchRecording::start(RecordingContext&& context, bool polling)
     runId_ = context.runId;
     current_ = {context, said(), context.initialSession.key};
     current_.run.initialSession = {};
+    if (goesOn) {
+        // It is that device, by its ID or by the person's word: the ID it said once is the run's.
+        if (current_.device.id.isEmpty() && !goesOn->device.id.isEmpty()) {
+            current_.device.id = goesOn->device.id;
+            current_.device.name = goesOn->device.name;
+        }
+        current_.stop = goesOn->stop;
+        current_.lost = goesOn->lost;
+    }
     QPointer<WatchRecording> alive(this);
     auto limits = limits_;
-    // A backup that has the file just as a run goes on ends it no sooner than in its middle.
-    if (wentOnUtcMs_) limits.openLockedMs = limits.lockedMs;
+    // A backup that has the file just as a run goes on is waited for as in its middle; asked again later the file is
+    // looked at, and let go for the next ten seconds.
+    if (goesOn && current_.stop.kind.isEmpty()) limits.openLockedMs = limits.lockedMs;
     const bool accepted = store_.start(std::move(context), limits);
     if (!alive) return false;
     if (!accepted) {
@@ -509,7 +569,9 @@ void WatchRecording::ready()
     }
     QPointer<WatchRecording> alive(this);
     Q_EMIT opened(databasePath(), runId_);
-    if (alive && wentOnUtcMs_) tellReturn();
+    if (!alive) return;
+    written_ = true;
+    if (wentOnUtcMs_) tellReturn();
     if (!alive) return;
     // Opening the history is a public notification. Its receiver can Stop or
     // retire the session before any device read has been submitted.
@@ -519,6 +581,8 @@ void WatchRecording::ready()
         return;
     }
     started_ = true;
+    current_.stop = {};
+    current_.lost.clear();
     if (polling_) provider_->startWatch();
     else provider_->refreshWatch();
     if (!alive) return;
@@ -535,16 +599,21 @@ void WatchRecording::ready()
 void WatchRecording::tellReturn()
 {
     // Of breaks that follow within ten minutes one line is enough: each of them is in the list of runs.
-    if (!breaks_.count || breaks_.brokeUtcMs - breaks_.lastUtcMs >= togetherMs) breaks_ = {0, breaks_.line + 1, savedUtcMs_, 0, 0, breaks_.brokeUtcMs};
+    const auto since = savedUtcMs_ ? savedUtcMs_ : breaks_.brokeUtcMs;
+    if (!breaks_.count || breaks_.brokeUtcMs - breaks_.lastUtcMs >= togetherMs) breaks_ = {0, breaks_.line + 1, since, 0, 0, breaks_.brokeUtcMs};
     ++breaks_.count;
-    breaks_.missedMs += savedUtcMs_ ? wentOnUtcMs_ - savedUtcMs_ : 0;
+    // Where no value came between two breaks it is one hole, and the time before the last return is counted already.
+    breaks_.missedMs += wentOnUtcMs_ - std::max(since, breaks_.lastUtcMs);
     breaks_.lastUtcMs = wentOnUtcMs_;
-    const auto last = savedUtcMs_ ? tr("Nothing was recorded from %1 to %2.").arg(moment(savedUtcMs_), moment(wentOnUtcMs_)) : QString();
-    const auto line = breaks_.count == 1
-        ? tr("The recording goes on: the device is back. %1").arg(last)
-        : tr("The recording goes on: the device is back. It broke off %1 times since %2, and %3 s are missing in all. The last time: %4")
+    wentOnDisk_ = !current_.stop.kind.isEmpty();
+    auto line = wentOnDisk_ ? tr("The recording goes on: the file can be written again.") : tr("The recording goes on: the device is back.");
+    const auto last = tr("Nothing was recorded from %1 to %2.").arg(moment(since), moment(wentOnUtcMs_));
+    line += u' ';
+    line += breaks_.count == 1
+        ? last
+        : tr("It broke off %1 times since %2, and %3 s are missing in all. The last time: %4")
               .arg(QString::number(breaks_.count), moment(breaks_.sinceUtcMs), QLocale().toString(double(breaks_.missedMs) / 1000, 'f', 1), last);
-    Q_EMIT told(line.trimmed(), QStringLiteral("recording:%1.%2").arg(runId_).arg(breaks_.line));
+    Q_EMIT told(line, QStringLiteral("recording:%1.%2").arg(runId_).arg(breaks_.line));
 }
 void WatchRecording::stop()
 {
@@ -565,7 +634,8 @@ void WatchRecording::lost(const QString& reason)
 {
     // One read is one: only polling goes on. Not one that is being stopped, for whatever reason, and not one that was
     // stopped at the provider itself, whose last request may still be on its way.
-    if (busy_ && polling_ && !stopping_ && (!started_ || (provider_ && provider_->watchlistPolls()))) {
+    // One that ran out of time has ended by itself, and the connection goes after it.
+    if (busy_ && polling_ && !stopping_ && (!started_ || (provider_ && !provider_->watchlistStopped()))) {
         broken_ = current_;
         broken_->session = sessionKey_;
         breaks_.brokeUtcMs = QDateTime::currentMSecsSinceEpoch();
@@ -580,6 +650,8 @@ void WatchRecording::over(const QString& why)
 {
     broken_.reset();
     asks_ = false;
+    retry_.stop();
+    over_ = why;
     QPointer<WatchRecording> alive(this);
     Q_EMIT told(tr("The recording does not go on: %1").arg(why));
     if (alive) say();
@@ -587,7 +659,7 @@ void WatchRecording::over(const QString& why)
 void WatchRecording::look()
 {
     if (std::exchange(waits_, false)) QMetaObject::invokeMethod(this, &WatchRecording::ready, Qt::QueuedConnection);
-    if (!broken_ || busy() || updating_) return;
+    if (!broken_ || busy_ || awaited_ || updating_) return;
     const auto now = said();
     if (now.reading || !provider_ || !provider_->connected() || !session_->ready()) return setAsks(false);
     const auto before = broken_->device;
@@ -605,20 +677,37 @@ void WatchRecording::look()
     if (unsure && agreed_ != connection) return setAsks(true);
     // The provider says when it has finished: Details, or a single read of the values.
     if (!occupied(false).isEmpty() || provider_->watchActive() || provider_->watchPending()) return;
-    if (!QFileInfo::exists(QDir(broken_->run.folder).filePath(broken_->run.file))) return over(tr("its file is not there any more."));
+    if (!broken_->stop.kind.isEmpty() && retry_.isActive()) return;
+    if (!QFileInfo::exists(QDir(broken_->run.folder).filePath(broken_->run.file))) {
+        // The whole disk may be away for a while, one on the network or on a cable.
+        if (!broken_->stop.kind.isEmpty() && !QFileInfo::exists(broken_->run.folder)) return retry_.start();
+        return over(tr("its file is not there any more."));
+    }
     const auto goesOn = *std::exchange(broken_, std::nullopt);
     asks_ = false;
     RecordingContext context;
     if (!prepare(context, &goesOn)) return over(std::exchange(refusal_, {}));
     wentOnUtcMs_ = context.initialSession.utcMs;
-    before_ = {before_.first + store_.progress().accepted, before_.second + store_.progress().committed};
-    QPointer<WatchRecording> alive(this);
-    (void)start(std::move(context), true);
-    // It is that device, by its ID or by the person's word: the ID it said once is the run's.
-    if (alive && now.id.isEmpty() && !before.id.isEmpty()) {
-        current_.device.id = before.id;
-        current_.device.name = before.name;
+    // What was taken and did not come into the file was said, and lies in the hole: from here on nothing is lost.
+    const auto committed = store_.progress().committed;
+    before_ = {before_.first + committed, before_.second + committed};
+    unrecorded_ = 0;
+    (void)start(std::move(context), true, &goesOn);
+}
+void WatchRecording::failed(const RecordingStore::Progress& progress)
+{
+    // One that did not keep up may have written all it took in the end: it has stopped all the same.
+    if (progress.state != RecordingStore::State::Failed && !slow_) return;
+    if (!polling_ || onPurpose_ || !written_) return broken_.reset();
+    if (!broken_) {
+        broken_ = current_;
+        broken_->session = sessionKey_;
     }
+    if (broken_->stop.kind.isEmpty() && started_) breaks_.brokeUtcMs = QDateTime::currentMSecsSinceEpoch();
+    broken_->stop = slow_ ? ux::RecordingStop::slow() : ux::RecordingStop::of(progress, QDir(broken_->run.folder).filePath(broken_->run.file), true);
+    if (progress.failedFrom > 0)
+        broken_->lost = tr("Accepted responses %1–%2 were not saved.").arg(QString::number(progress.failedFrom), QString::number(progress.failedThrough));
+    retry_.start();
 }
 void WatchRecording::goOn()
 {
@@ -631,9 +720,12 @@ void WatchRecording::goOn()
 }
 void WatchRecording::letGo()
 {
-    if (!broken_) return;
+    const bool asked = retries();
+    if (!broken_ && !asked) return;
     broken_.reset();
     asks_ = false;
+    retry_.stop();
+    if (asked) return halt(tr("Stopped by user"), End::Asked);
     say();
 }
 void WatchRecording::halt(const QString& reason, End end)
@@ -647,6 +739,7 @@ void WatchRecording::halt(const QString& reason, End end)
         return;
     }
     if (!busy_) return;
+    onPurpose_ = onPurpose_ || end == End::Asked;
     if (!stopping_) {
         stopReason_ = reason;
         if (end == End::ByItself) interruption_ = reason;
@@ -704,8 +797,10 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         bool values = false;
         for (int i = 0; i < out.count; ++i) values = values || out.rows[size_t(i)].width > 0;
         if (values) unsettled_.emplace_back(out.sequence, out.utcMs);
-        if (accepted == RecordingStore::Submission::RetainedAtCapacity || !store_.hasCapacity())
+        if (accepted == RecordingStore::Submission::RetainedAtCapacity || !store_.hasCapacity()) {
+            slow_ = true;
             halt(tr("The storage could not keep up with the reads."), End::ByItself);
+        }
     }
     if (alive) queueUpdate(); // never finalize/drain from inside watchCompleted
 }
@@ -748,6 +843,8 @@ bool WatchRecording::forgetFinished()
     runId_.clear();
     broken_.reset();
     asks_ = false;
+    retry_.stop();
+    over_.clear();
     unrecorded_ = 0;
     before_ = {};
     refusal_.clear();
@@ -806,20 +903,29 @@ void WatchRecording::update()
         if (!pending && (started_ || stopping_)) {
             if (!terminal(progress.state)) store_.stop(stopReason_);
             else {
+                failed(progress);
                 busy_ = false;
                 started_ = false;
                 Q_EMIT finished(progress.databasePath);
                 if (!alive) return;
             }
         } else if (terminal(progress.state) && !started_) {
+            failed(progress);
             busy_ = false;
             Q_EMIT finished(progress.databasePath);
             if (!alive) return;
         }
     }
-    // What could not be saved is said, and nothing goes on over it.
-    if (broken_ && !busy_ && (unsaved_ || progress.state == RecordingStore::State::Failed)) broken_.reset();
+    // A response that could not be assigned or saved is said, and nothing goes on over it; but for what the disk did not
+    // take, which stays to be copied while the run goes on.
+    if (broken_ && !busy_ && unsaved_ && broken_->stop.kind.isEmpty()) broken_.reset();
     updating_ = false;
+    // Start was pressed while the disk was asked.
+    if (!busy_ && awaited_ && session_ && session_->identityState() != Session::IdentityState::Reading) {
+        const bool polling = *std::exchange(awaited_, std::nullopt);
+        (void)begin(polling);
+        return;
+    }
     say();
     if (alive) look(); // the device may be back already
 }

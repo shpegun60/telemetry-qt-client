@@ -181,6 +181,20 @@ bool runLookAgainCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     auto* letGo = item(top, QStringLiteral("statusRecordingLetGo"));
     check(stop && letGo && letGo->mapToItem(top, {letGo->width(), 0}).x() <= 900, QStringLiteral("both links are there at 900 px"));
     window.resize(size);
+    // Start, pressed meanwhile: whoever pressed is answered, and Problems keeps what the recording says of itself.
+    const auto problem = [&] {
+        auto& problems = app.problems();
+        for (int row = 0; row < problems.rowCount(); ++row)
+            if (problems.index(row, 0).data(ux::ProblemsModel::KeyRole).toString() == QStringLiteral("recording.storage"))
+                return problems.index(row, 0).data(ux::ProblemsModel::TextRole).toString();
+        return QString();
+    };
+    QMetaObject::invokeMethod(root, "startRecordedWatch", Q_ARG(QVariant, true));
+    auto* answer = root->findChild<QObject*>(QStringLiteral("projectErrorDialog"));
+    check(answer && await([&] { return answer->property("opened").toBool(); }) && answer->property("message").toString() == QStringLiteral("Connect to a device first."),
+          QStringLiteral("Start is answered"));
+    check(problem() == recording.error() && problem().endsWith(QStringLiteral(" It goes on when the device is back.")), QStringLiteral("and Problems still says: ") + problem());
+    if (answer) QMetaObject::invokeMethod(answer, "close");
     // What somebody types into the panel meanwhile is his: no try writes over it.
     check(select({{QStringLiteral("host"), QStringLiteral("10.0.0.9")}, {QStringLiteral("port"), 4711}}), QStringLiteral("another address is being typed"));
     (void)await([] { return false; }, 3000);
@@ -218,6 +232,7 @@ bool runLookAgainCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     check(goes() && comes() && await(known, 30000) && await([&] { return !looking() && recording.awaiting().isEmpty(); }) && still() && connection.ready(),
           QStringLiteral("another device is there: connected, not recorded"));
     check(app.eventLog().newest().contains(QStringLiteral("this is Pump 4, ID ANOTHER-ONE, and what was recorded is Pump 3")), app.eventLog().newest());
+    check(problem().contains(QStringLiteral(" It does not go on: this is Pump 4, ID ANOTHER-ONE, and what was recorded is Pump 3")), QStringLiteral("Problems says why, too: ") + problem());
     // One that does not say which one it is: it is asked.
     options = same;
     QMetaObject::invokeMethod(controller, "endConnection");
@@ -245,20 +260,31 @@ bool runLookAgainCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     check(comes() && records(5), QStringLiteral("and found"));
 
     // Ended by a person: between two tries, in the middle of one, by the recording's own Stop, and by Don't go on.
+    // The connection is still gone then: nothing was resolved.
+    const auto resolved = [&] {
+        int count = 0;
+        for (const auto& line : newest(lines())) count += line.contains(QStringLiteral("Resolved: "));
+        return count;
+    };
+    int before_it = 0;
     const auto ended = [&](const char* what) {
         const bool good = await([&] { return !looking() && !connection.connecting(); }) && still();
         check(good, QString::fromUtf8(what) + QStringLiteral(": nothing is looked for any more"));
+        check(resolved() == before_it, QString::fromUtf8(what) + QStringLiteral(": and nothing is said to be resolved"));
     };
     const auto again = [&] { return comes() && connectNow() && await(known) && await([&] { return recording.busy(); }, 1000) ? records(1) : start(); };
+    before_it = resolved();
     check(goes() && await(looking) && press("connectButton"), QStringLiteral("Stop looking in the header"));
     ended("between two tries");
     check(recording.awaiting() == QStringLiteral("The recording goes on once you connect to the device again."), recording.awaiting());
     check(again() && recording.runId() != run, QStringLiteral("connected by hand it goes on"));
     const auto second = recording.runId();
+    before_it = resolved();
     check(goes() && await(looking), QStringLiteral("it goes once more"));
     check(await([&] { return connection.connecting(); }) && press("statusStopLooking"), QStringLiteral("Stop looking at the foot, in the middle of a try"));
     ended("in the middle of a try");
     check(again() && recording.runId() == second, QStringLiteral("and by hand it goes on"));
+    before_it = resolved();
     check(goes() && await(looking) && QMetaObject::invokeMethod(root, "stopRecordedWatch"), QStringLiteral("the recording is stopped"));
     ended("Stop");
     check(recording.awaiting().isEmpty() && again() && recording.runId() != second, QStringLiteral("the next one is another run"));
@@ -273,9 +299,15 @@ bool runLookAgainCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     check(await([&] { return recording.awaiting().isEmpty(); }) && !recording.busy() && app.eventLog().newest().contains(QStringLiteral("this is Pump 5")), app.eventLog().newest());
     QMetaObject::invokeMethod(controller, "endConnection");
     check(await([&] { return !connection.ready() && !connection.busy(); }) && select(at) && again(), QStringLiteral("back at Pump 3, recorded"));
+    before_it = resolved();
     check(goes() && await(looking) && press("statusRecordingLetGo"), QStringLiteral("Don't go on"));
     ended("Don't go on");
     check(again(), QStringLiteral("recorded again"));
+    before_it = resolved();
+    check(goes() && await([&] { return looking() && connection.connecting(); }) && QMetaObject::invokeMethod(root, "stopRecordedWatch") && comes(),
+          QStringLiteral("the recording is stopped in the middle of a try, and the device is there a moment later"));
+    ended("Stop in the middle of a try");
+    check(!connection.ready() && connectNow() && await(known) && start(), QStringLiteral("connected by hand, and recorded once more"));
 
     // For good, or nearly so: half a minute more says the same as an hour, for the pauses are ten seconds by then.
     before = lines();

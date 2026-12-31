@@ -9,6 +9,7 @@
 #include "DeviceServer.hpp"
 #include "LoadProfile.hpp"
 #include "device/HeldLink.hpp"
+#include "recording/FailingDisk.hpp"
 #include <Telemetry/UX/QtConnectionBinding.hpp>
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -30,9 +31,11 @@
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlError>
 #include <QtSql/QSqlQuery>
+#include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <memory>
-#include <cstdlib>
+#include <tuple>
 #include <utility>
 
 namespace ux = telemetry::ux;
@@ -206,6 +209,21 @@ void endedByItself(Fixture& f, const char* why)
     CHECK(said.contains(savedWords(f.path)));
     CHECK(f.recording->progress().committed == savedBatches(f.path));
     CHECK(f.recording->status() == said && f.recording->property("interrupted").toBool());
+}
+// The disk stopped it: it says since when nothing is recorded, why, and that it is tried again; and then the same run goes on.
+void stoppedByTheDisk(Fixture& f, const char* why, const char* more = nullptr)
+{
+    CHECK(await([&] { return !f.recording->busy(); }));
+    const auto said = f.recording->error(), run = f.recording->runId();
+    QTextStream(stdout) << "  " << said << Qt::endl;
+    CHECK(said.startsWith(QStringLiteral("Not recording since ") + savedWords(f.path).mid(int(qstrlen("Saved up to "))).chopped(1) + u':') && said.contains(QString::fromUtf8(why)) &&
+          (!more || said.contains(QString::fromUtf8(more))));
+    CHECK(f.recording->status() == said && f.recording->interrupted() && !f.recording->awaiting().isEmpty());
+    const auto saved = f.recording->committed().toLongLong();
+    CHECK(saved == savedBatches(f.path));
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }) && f.recording->runId() == run && f.recording->error().isEmpty());
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }) && f.recording->accepted() == f.recording->committed());
 }
 // The user or the program asked for the end: nothing went wrong, and nothing says so.
 void endedAsAsked(Fixture& f)
@@ -576,7 +594,7 @@ void fatalRefusal(const QString& root)
 }
 // Another program holds the file for a moment, under the second the recording waits for it: the queue fills,
 // polling stops, and the reads taken are written out after all. That is no good end: it says so once they are,
-// with the time of the last one in the file.
+// with the time of the last one in the file, and goes on after a while.
 void storageBehind(const QString& root)
 {
     Fixture f(root);
@@ -584,6 +602,7 @@ void storageBehind(const QString& root)
     RecordingLimits few;
     few.queuedItems = 128;
     f.recording->setLimits(few);
+    f.recording->setRetryMs(1000);
     f.provider->setWatchIndividual(true);
     f.provider->setWatchIntervalMs(0);
     CHECK(f.recording->begin(true));
@@ -600,9 +619,10 @@ void storageBehind(const QString& root)
             !f.recording->status().contains(QStringLiteral("up to")));
         (void)other.query(QStringLiteral("ROLLBACK"));
     }
-    endedByItself(f, "The storage could not keep up with the reads.");
+    CHECK(await([&] { return !f.recording->busy(); }));
     CHECK(f.recording->progress().state == RecordingStore::State::Finished &&
         f.recording->progress().accepted == f.recording->progress().committed && f.recording->progress().committed > 100);
+    stoppedByTheDisk(f, ": the disk does not keep up with the recording. ", " Record fewer values, or less often, or on a faster disk.");
     f.once(); // the next run starts clean
 }
 // The file held for longer than that: the reads that waited are lost, and the time is that of the last one saved.
@@ -613,6 +633,7 @@ void storageHeld(const QString& root)
     RecordingLimits brief;
     brief.lockedMs = 1000;
     f.recording->setLimits(brief);
+    f.recording->setRetryMs(1000);
     f.provider->setWatchIntervalMs(50);
     qint64 lastAccepted = 0;
     QObject callbacks;
@@ -632,7 +653,7 @@ void storageHeld(const QString& root)
     CHECK(f.recording->progress().state == RecordingStore::State::Failed &&
         f.recording->progress().accepted > f.recording->progress().committed);
     CHECK(lastSaved > 0 && lastAccepted - lastSaved > 500);
-    endedByItself(f, "were not saved.");
+    stoppedByTheDisk(f, ": another program holds the file. ", " were not saved.");
 }
 // A pause of the disk at the rate this device answers at: 2,048 values with nothing between the
 // reads, and a second connection that holds the file for 3 s. The polling goes on and every read
@@ -962,7 +983,9 @@ void goesOnWithNoOther(const QString& root)
     const auto refused = [&](const char* words, int line) {
         check(cable.still() && cable.told.size() == 1 && cable.told[0].startsWith(QStringLiteral("The recording does not go on: ")) &&
               cable.told[0].contains(QString::fromUtf8(words)) && f.recording->awaiting().isEmpty() && !f.recording->asks(), words, line);
-        CHECK(f.recording->error().startsWith(QStringLiteral("Recording stopped: ")) && !f.recording->error().contains(QStringLiteral("goes on")));
+        // In the window as well, not in the Log alone.
+        CHECK(f.recording->error().startsWith(QStringLiteral("Recording stopped: ")) && !f.recording->error().contains(QStringLiteral("goes on")) &&
+              f.recording->error().contains(QStringLiteral(" It does not go on: ")) && f.recording->error().contains(QString::fromUtf8(words)));
         cable.told.clear();
     };
     cable.records();
@@ -1066,7 +1089,11 @@ void readWhileAsked(const QString& root)
     cable.records();
     const auto run = f.recording->runId();
     cable.pull();
-    CHECK(!f.recording->begin(false) && f.recording->error() == QStringLiteral("Connect to a device first.") && f.recording->awaiting() == waitsAtTheFoot);
+    // Whoever pressed hears why not, and the run that waits keeps its words: Start is no other matter.
+    for (const bool polling : {false, true})
+        CHECK(!f.recording->begin(polling) && f.recording->refusal() == QStringLiteral("Connect to a device first.") && f.recording->awaiting() == waitsAtTheFoot &&
+              f.recording->interrupted() && f.recording->error().startsWith(QStringLiteral("Recording stopped: The connection to the device was lost. Saved up to ")) &&
+              f.recording->error().endsWith(QStringLiteral(" It goes on once you connect to the device again.")));
     cable.back();
     CHECK(await([&] { return f.recording->asks(); }));
     const auto question = f.recording->awaiting(), saved = f.recording->committed();
@@ -1097,7 +1124,8 @@ void readWhileAsked(const QString& root)
     CHECK(reasonsOf(f.recording->databasePath()) == QStringLiteral("admission,connection") && cable.runs() == 1);
 }
 // Another program has the file just as the device comes back: it is waited for as in the middle of a run, and said; the
-// run goes on then. Not for longer than there, and Stop or another break ends the waiting.
+// run goes on then. Stop or another break ends the waiting. After half a minute it is let go and asked for again every ten
+// seconds, in words that a person knows, and the night goes on in the same run once the file is free.
 void fileHeldAtReturn(const QString& root)
 {
     Fixture f(root);
@@ -1136,20 +1164,175 @@ void fileHeldAtReturn(const QString& root)
         CHECK(sessions() == 2);
     }
     CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 1; }));
-    // For good: it ends once the wait is over, as in the middle of a run.
+    // For longer than that.
     cable.records();
+    const auto longer = f.recording->runId();
     cable.pull();
     RecordingLimits brief;
     brief.lockedMs = 2000;
     f.recording->setLimits(brief);
-    Database other(f.path);
-    (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+    f.recording->setRetryMs(500);
+    const auto saved = f.recording->committed().toLongLong();
+    {
+        Database other(f.path);
+        (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+        cable.back();
+        CHECK(waits() && await([&] { return !f.recording->busy(); }));
+        QTextStream(stdout) << "  " << f.recording->error() << Qt::endl << "  " << f.recording->awaiting() << Qt::endl;
+        CHECK(f.recording->error().startsWith(QStringLiteral("Not recording since ")) && f.recording->error().contains(QStringLiteral(": another program holds the file. ")) &&
+              f.recording->error().contains(QStringLiteral("tried again every 10 s, and goes on in the same run")) && !f.recording->error().contains(QStringLiteral("locked")));
+        CHECK(QRegularExpression(QStringLiteral("^Not recording since \\d\\d:\\d\\d:\\d\\d: another program holds the file\\. Tried again every 10 s\\.$")).match(f.recording->awaiting()).hasMatch());
+        const auto said = f.recording->error();
+        bool other_words = false;
+        QObject::connect(f.recording.get(), &WatchRecording::changed, &cable.wired, [&] { other_words = other_words || f.recording->busy() || f.recording->error() != said; });
+        (void)await([] { return false; }, 4000);
+        CHECK(!other_words && !f.recording->awaiting().isEmpty());
+        QObject::disconnect(f.recording.get(), &WatchRecording::changed, &cable.wired, nullptr);
+        QObject::connect(f.recording.get(), &WatchRecording::changed, &cable.wired, [&cable, recording = f.recording.get()] {
+            cable.trend.awaits(recording->awaiting().isEmpty() ? QString() : recording->runId(), recording->awaitingShort());
+        });
+        (void)other.query(QStringLiteral("ROLLBACK"));
+    }
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }));
+    CHECK(f.recording->runId() == longer && f.recording->error().isEmpty() && f.recording->status().contains(QStringLiteral("when the file could be written again")));
+    CHECK(cable.told.back().startsWith(QStringLiteral("The recording goes on: the file can be written again. ")));
+    cable.ends();
+    CHECK(reasonsOf(f.path).endsWith(QStringLiteral(",stopped:locked")));
+    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 1; }) &&
+          cable.entry().value(QStringLiteral("breaks")).toList()[0].toMap().value(QStringLiteral("why")) == QStringLiteral("another program held the file"));
+}
+// The disk stops it in the middle: it is full, or another program holds the file for longer than is waited for. It is asked
+// again every ten seconds, and the same run goes on, with the reason in the file; so it does when the device went meanwhile.
+// Stop ends that, and Start begins another run, also in the moment in which the disk is asked.
+void diskStops(const QString& root)
+{
+    CHECK(FailingDisk::install());
+    Fixture f(root);
+    Cable cable(f);
+    f.recording->setRetryMs(300);
+    const auto stops = [&](int code, const char* words, int line) {
+        cable.told.clear();
+        FailingDisk::code = code;
+        const auto expected = QStringLiteral(": ") + QString::fromUtf8(words) + QStringLiteral(". ");
+        check(await([&] { return !f.recording->busy() && !f.recording->awaiting().isEmpty(); }) && f.recording->error().startsWith(QStringLiteral("Not recording since ")) &&
+              f.recording->error().contains(expected) && f.recording->awaiting().contains(expected) && f.recording->interrupted(), words, line);
+        QTextStream(stdout) << "  " << f.recording->error() << Qt::endl << "  " << f.recording->awaiting() << Qt::endl;
+        CHECK(!f.recording->error().contains(QStringLiteral("SQLite")) && f.recording->errorDetail().contains(QStringLiteral("what it is")));
+        CHECK(!await([&] { return f.recording->busy() || f.provider->watchActive() || f.recording->error().isEmpty(); }, 1500) && cable.told.isEmpty());
+    };
+    const auto goesOn = [&](const QString& run, int line) {
+        FailingDisk::code = 0;
+        const auto saved = f.recording->committed().toLongLong();
+        check(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }) && f.recording->runId() == run && f.recording->error().isEmpty() &&
+              f.recording->awaiting().isEmpty() && f.recording->accepted().toLongLong() >= f.recording->committed().toLongLong() &&
+              f.recording->unrecorded() == QStringLiteral("0"), "the same run goes on", line);
+    };
+    cable.records();
+    const auto run = f.recording->runId();
+    stops(13, "the disk is full", __LINE__);
+    CHECK(f.recording->error().contains(QStringLiteral(" Make room on ")));
+    CHECK(await([&] { return cable.entry().value(QStringLiteral("detail")) == QStringLiteral("Not recording: the disk is full"); }));
+    goesOn(run, __LINE__);
+    CHECK(cable.told.size() == 1 && cable.told[0].startsWith(QStringLiteral("The recording goes on: the file can be written again. Nothing was recorded from ")));
+    stops(8, "the file may not be written", __LINE__);
+    CHECK(f.recording->error().contains(QStringLiteral(" Look whether ")));
+    goesOn(run, __LINE__);
+    stops(5, "another program holds the file", __LINE__);
+    // The device goes, too: it is what is waited for first, and what it broke off for stays the disk's.
+    f.device.stop();
+    CHECK(await([&] { return !f.session.ready(); }) && f.recording->awaiting() == waitsAtTheFoot && f.recording->deviceWanted());
+    FailingDisk::code = 0;
+    CHECK(!await([&] { return f.recording->busy(); }, 1000));
     cable.back();
-    CHECK(waits() && await([&] { return !f.recording->busy(); }));
+    goesOn(run, __LINE__);
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission,stopped:full,stopped:readonly,stopped:locked"));
+    // Stop.
+    stops(13, "the disk is full", __LINE__);
+    f.recording->stop();
+    FailingDisk::code = 0;
+    CHECK(await([&] { return !f.recording->busy(); }) && cable.still() && f.recording->awaiting().isEmpty() && cable.runs() == 1);
+    // Start, twenty times at whatever moment of the asking: another run, and the one before is over.
+    for (int i = 0; i < 20; ++i) {
+        cable.records();
+        const auto before = f.recording->runId();
+        FailingDisk::code = 13;
+        CHECK(await([&] { return !f.recording->busy() && !f.recording->awaiting().isEmpty(); }));
+        cable.told.clear();
+        (void)await([] { return false; }, 280 + 3 * i);
+        FailingDisk::code = 0;
+        CHECK(f.recording->begin(true) || !f.recording->refusal().isEmpty() || f.recording->runId() == before);
+        CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= 3 && f.provider->watchActive(); }));
+        f.recording->stop();
+        CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty());
+    }
+    CHECK(cable.still() && Database(f.path).scalar(QStringLiteral("SELECT count(*) FROM runs WHERE state='open'")).toInt() == 0);
+}
+// What the Log counts when no value came between two breaks: one hole, from the last reading on, as the list has it; and
+// where none ever came, from the first break on.
+void breaksWithoutAValue(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    const auto breaksAtOnce = [&](int times) {
+        const auto at = QObject::connect(f.recording.get(), &WatchRecording::opened, &cable.wired, [&] { f.device.stop(); });
+        for (int i = 0; i < times; ++i) {
+            const auto opened = cable.opened.size();
+            cable.back();
+            CHECK(await([&] { return cable.opened.size() == opened + 1 && !f.recording->busy() && !f.session.ready(); }));
+        }
+        QObject::disconnect(at);
+    };
+    const auto missing = [&] {
+        const auto found = QRegularExpression(QStringLiteral("It broke off (\\d+) times since (\\S+), and (\\S+) s are missing in all\\. ")).match(cable.told.back());
+        QTextStream(stdout) << "  " << cable.told.back() << Qt::endl;
+        CHECK(found.hasMatch() && QRegularExpression(QStringLiteral("^\\d\\d:\\d\\d:\\d\\d$")).match(found.captured(2)).hasMatch());
+        return std::pair(found.captured(1).toInt(), QLocale().toDouble(found.captured(3)));
+    };
+    // Nothing answers from the first moment on.
+    cable.link.hold();
+    CHECK(f.recording->begin(true) && await([&] { return f.provider->watchPending(); }));
+    QElapsedTimer clock;
+    clock.start();
+    cable.pull();
+    breaksAtOnce(2);
+    auto [times, seconds] = missing();
+    CHECK(times == 2 && seconds > 0 && seconds * 1000 <= double(clock.elapsed()) + 100);
+    f.recording->letGo();
+    cable.told.clear();
+    cable.back();
+    cable.records();
+    cable.pull();
+    breaksAtOnce(3);
+    const auto saved = f.recording->committed().toLongLong();
+    cable.back();
+    CHECK(await([&] { return f.recording->committed().toLongLong() >= saved + 5; }));
+    std::tie(times, seconds) = missing();
+    cable.ends();
+    CHECK(await([&] { return !cable.trend.busy() && !cable.entry().value(QStringLiteral("breaks")).toList().isEmpty(); }));
+    double all = 0;
+    for (const auto holes = cable.entry().value(QStringLiteral("breaks")).toList(); const auto& each : holes)
+        all += (each.toMap().value(QStringLiteral("toUtcMs")).toDouble() - each.toMap().value(QStringLiteral("fromUtcMs")).toDouble()) / 1000;
+    QTextStream(stdout) << "  the list has " << all << " s" << Qt::endl;
+    CHECK(times == 4 && std::abs(seconds - all) < 0.7);
+}
+// A line that falls silent: the request runs out of its own time, polling ends with it, and only then the connection is
+// given up. Nobody stopped anything, so it goes on when the device is back. It takes half a minute, for the time is real.
+void silentLine(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    cable.records();
+    const auto run = f.recording->runId();
+    CHECK(await([&] { return f.provider->watchPending(); }));
+    cable.link.hold();
+    CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }, 60000));
     QTextStream(stdout) << "  " << f.recording->error() << Qt::endl;
-    CHECK(f.recording->error().contains(QStringLiteral("locked")) && f.recording->error().contains(QStringLiteral("Saved up to ")) && f.recording->awaiting().isEmpty());
-    (void)other.query(QStringLiteral("ROLLBACK"));
-    CHECK(cable.still());
+    CHECK(f.recording->awaiting() == waitsAtTheFoot && f.recording->deviceWanted());
+    f.device.stop();
+    CHECK(await([&] { return !f.session.busy(); }));
+    const auto saved = f.recording->committed().toLongLong();
+    cable.back();
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }) && f.recording->runId() == run);
 }
 // Stopped at the provider itself, past the recorder, with a request on its way; and the connection goes before the answer:
 // it was stopped, so nothing goes on.
@@ -1735,6 +1918,9 @@ int main(int argc, char** argv)
         {"goes-on-id-missing", goesOnWhenAnIdIsMissing},
         {"read-while-asked", readWhileAsked},
         {"file-held-at-return", fileHeldAtReturn},
+        {"disk-stops", diskStops},
+        {"breaks-without-a-value", breaksWithoutAValue},
+        {"silent-line", silentLine},
         {"stopped-past-it", stoppedPastIt},
         {"name-being-read", nameBeingRead},
         {"trend-follows", trendFollows},
