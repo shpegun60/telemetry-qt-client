@@ -23,6 +23,7 @@ MenuBar {
     property string writeBlocked: ""
     // Whose the file in front is, where two of it are open: "device", "yours" (WriteToDevice).
     property string writeWhose: ""
+    readonly property bool writesCopy: writeWhose === "yours"
     property bool writing: false
     signal writeRequested()
     // Device > Rename the device…
@@ -142,7 +143,7 @@ MenuBar {
         }
         MenuItem {
             objectName: "menuWriteToDevice"
-            text: bar.writeWhose === "yours" ? qsTr("&Write your copy to the device…") : qsTr("&Write to the device…")
+            text: bar.writesCopy ? qsTr("&Write your copy to the device…") : qsTr("&Write to the device…")
             visible: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0 && bar.writeWhose !== "device"
             height: visible ? implicitHeight : 0
             enabled: !bar.writing && bar.writeBlocked.length === 0
