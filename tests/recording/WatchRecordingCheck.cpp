@@ -872,14 +872,19 @@ void goesOnWithItsDevice(const QString& root)
     const auto second = f.recording->committed().toLongLong();
     cable.back();
     CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= second + 5; }));
-    // And at another address.
-    cable.pull(true);
+    // And at another address: when the next request had gone out already, once more from the old one.
+    int breaks = 3;
+    for (cable.pull(true); f.session.recoveryRequired(); cable.pull(true)) {
+        const auto saved = f.recording->committed().toLongLong();
+        cable.back();
+        CHECK(++breaks < 20 && await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }));
+    }
     const auto third = f.recording->committed().toLongLong();
     cable.back(true);
     CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= third + 5; }));
     cable.ends();
-    CHECK(cable.opened == QStringList(5, run) && f.recording->accepted() == f.recording->committed());
-    CHECK(reasonsOf(f.path) == QStringLiteral("admission,connection,connection,connection,connection") && cable.runs() == 1);
+    CHECK(cable.opened == QStringList(breaks + 2, run) && f.recording->accepted() == f.recording->committed());
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission") + QStringLiteral(",connection").repeated(breaks + 1) && cable.runs() == 1);
     {
         Database db(f.path);
         CHECK(db.scalar(QStringLiteral("SELECT state FROM runs")).toString() == QStringLiteral("closed"));
@@ -888,9 +893,9 @@ void goesOnWithItsDevice(const QString& root)
         CHECK(db.scalar(QStringLiteral("SELECT (SELECT min(start_ns) FROM batches WHERE session=2)-(SELECT max(end_ns) FROM batches WHERE session=1)")).toLongLong() > 400'000'000);
     }
     // One run in the Trend, with its breaks and why; what is shown stayed as it was.
-    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 3; }));
+    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == breaks; }));
     QTextStream(stdout) << "  " << cable.entry().value(QStringLiteral("title")).toString() << "; " << cable.entry().value(QStringLiteral("detail")).toString() << Qt::endl;
-    for (const auto breaks = cable.entry().value(QStringLiteral("breaks")).toList(); const auto& each : breaks)
+    for (const auto holes = cable.entry().value(QStringLiteral("breaks")).toList(); const auto& each : holes)
         CHECK(each.toMap().value(QStringLiteral("why")) == QStringLiteral("no connection"));
     CHECK(cable.trend.runs().size() == 1 && shownAnew == 0);
     // Stopped by hand: it is over, whatever the connection does.

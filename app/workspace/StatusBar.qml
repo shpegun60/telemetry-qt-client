@@ -72,7 +72,8 @@ Rectangle {
         }
         StatusLabel {
             objectName: "statusWatch"
-            visible: text.length > 0
+            // It gives its place to a question, which is whole then in the smallest window too.
+            visible: text.length > 0 && !(bar.recording && bar.recording.asks)
             // Polling, its latest result; stopped, simply that. Behind, the
             // period it reads at (WL-6), not the interval asked for.
             readonly property var pace: bar.provider.watch.pace !== undefined && bar.provider.watch.pace !== null
