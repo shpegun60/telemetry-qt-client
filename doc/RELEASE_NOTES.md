@@ -13,6 +13,14 @@
 - **The Trend is the library's History panel.** Any day of a long run by a press on its name under the graph, and every reading as CSV with its rows said
   beforehand: of what is in view, of the run as it is drawn, or of all its values. The list of runs says how large the file is and what a day adds.
 
+## 1.7.1 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.11.1 (`a8149b8`).
+
+**The client builds in Debug on Windows again.** Opened in Qt Creator with its Debug kit, 1.6.1 and 1.7.0 ended with "too many sections" and "file too big" at
+`DynamicConfiguratorProvider.cpp` of the UX. And the compiler no longer takes more than 15 GB of memory for the model of the large emulated device in Debug; its five minutes
+stay. The program itself is the one of 1.7.0; whoever only uses it needs nothing.
+
 ## 1.7.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.11.0 (`66b261a`); what changed for a host is in the UX's MIGRATION.md.

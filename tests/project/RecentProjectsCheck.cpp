@@ -28,6 +28,9 @@
 #include <tuple>
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <process.h>
+#else
+#include <unistd.h>
 #endif
 
 using telemetry_client::RecentProjects;
@@ -85,7 +88,7 @@ void postsNothingAtExit(const std::shared_ptr<QSemaphore>& gate)
         QCoreApplication::sendPostedEvents();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         if (posted.any)
-            std::_Exit(5);
+            _exit(5); // std::_Exit does not link with MinGW in a Debug build
     });
 }
 // The same from another process, which knows nothing of what this one tried to write.
