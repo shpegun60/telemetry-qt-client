@@ -10,12 +10,14 @@
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/EventLog.hpp>
+#include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/UndoHistory.hpp>
 #include <integration/qt/ConnectionSession.hpp>
 #include <kddockwidgets/core/DockWidget.h>
 #include <kddockwidgets/qtquick/views/DockWidget.h>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QDir>
 #include <QtCore/QThread>
@@ -289,26 +291,30 @@ bool runWindowWordsCheck(telemetry_client::App& app, QQuickWindow& window, const
     }
 
     // A download whose place was chosen after the connection had ended.
+    const int first = evaluate(QStringLiteral("files.connectionNumber")).toInt();
     const auto file = app.deviceFiles().fileAt(app.deviceFiles().indexOfPath(QStringLiteral("/readme.txt")));
     app.connection().disconnect();
     CHECK(!file.isEmpty() && await([&] { return !app.connection().ready(); }), QStringLiteral("disconnected, a file's place still to choose"));
-    const auto choose = [&](const char* dialog, const QVariant& pending, const char* property) {
+    // The files are of that connection.
+    const auto choose = [&](const char* dialog, const QVariant& pending, const char* property, int connection) {
         const int before = app.eventLog().count();
         if (auto* box = evaluate(QString::fromLatin1(dialog)).value<QObject*>()) {
             box->setProperty("pending", pending);
+            box->setProperty("connectionNumber", connection);
             box->setProperty(property, QUrl::fromLocalFile(QDir(folder).filePath(QStringLiteral("readme.txt"))));
             QMetaObject::invokeMethod(box, "accepted");
         }
         settle();
         return app.eventLog().count() > before ? app.eventLog().text({0}) : QString();
     };
-    const auto one = choose("saveFileDialog", file, "selectedFile");
-    CHECK(one.contains(QStringLiteral("readme.txt not downloaded: the connection ended.")), QStringLiteral("one file: \"%1\"").arg(one));
-    const auto two = choose("saveFolderDialog", QVariantList{file, file}, "selectedFolder");
-    CHECK(two.contains(QStringLiteral("2 device files not downloaded: the connection ended.")), QStringLiteral("two files: \"%1\"").arg(two));
+    const auto one = choose("saveFileDialog", file, "selectedFile", first);
+    CHECK(one.contains(QStringLiteral("readme.txt not downloaded: the connection has ended. Connect and choose again.")), QStringLiteral("one file: \"%1\"").arg(one));
+    const auto two = choose("saveFolderDialog", QVariantList{file, file}, "selectedFolder", first);
+    CHECK(two.contains(QStringLiteral("2 device files not downloaded: the connection has ended. Connect and choose again.")), QStringLiteral("two files: \"%1\"").arg(two));
 
-    // The device back, with another list of files: what was asked for by its
-    // old place in the list is refused in words, never another file saved.
+    // The device back, with another list of files: a place that was chosen for a
+    // file of the first is not used, for this may be another device. A file that is
+    // opened is found by its path, never another that has its old place in the list.
     demo::DemoDevice peer;
     demo::DemoDevice::Options options;
     options.paused = true;
@@ -322,22 +328,22 @@ bool runWindowWordsCheck(telemetry_client::App& app, QQuickWindow& window, const
           QStringLiteral("its /readme.txt has another place in the list: %1, not %2")
               .arg(now.value(QStringLiteral("fileIndex")).toInt()).arg(file.value(QStringLiteral("fileIndex")).toInt()));
     auto& transfers = app.fileTransfers();
-    const auto ended = [&] {
-        (void)await([&] { return transfers.activeCount() == 0; });
-        return transfers.data(transfers.index(transfers.rowCount() - 1), telemetry::ux::DeviceFileTransfers::ResultRole).toString();
+    const auto place = QDir(folder).filePath(QStringLiteral("readme.txt"));
+    const auto read = [](const QString& path) {
+        QFile in(path);
+        return in.open(QIODevice::ReadOnly) ? in.readAll() : QByteArray();
     };
-    const auto refused = QStringLiteral("Not downloaded: the device's list of files changed; select the file again");
-    (void)choose("saveFileDialog", file, "selectedFile");
-    const auto download = ended();
-    CHECK(download == refused && !QFileInfo::exists(QDir(folder).filePath(QStringLiteral("readme.txt"))),
-          QStringLiteral("a download asked for before is refused, and nothing is saved: \"%1\"").arg(download));
-    QVariant ignored;
-    QMetaObject::invokeMethod(root, "openDeviceFile", Q_RETURN_ARG(QVariant, ignored), Q_ARG(QVariant, QVariant(file)));
-    const auto open = ended();
-    CHECK(open == refused, QStringLiteral("so is one to be opened: \"%1\"").arg(open));
-    (void)choose("saveFileDialog", now, "selectedFile");
-    const auto again = ended();
-    CHECK(QFileInfo::exists(QDir(folder).filePath(QStringLiteral("readme.txt"))), QStringLiteral("and selected again it is saved: \"%1\"").arg(again));
+    const auto ended = [&] { return await([&] { return transfers.activeCount() == 0; }); };
+    (void)choose("saveFileDialog", now, "selectedFile", evaluate(QStringLiteral("files.connectionNumber")).toInt());
+    const auto whole = ended() ? read(place) : QByteArray();
+    CHECK(!whole.isEmpty() && QFile::remove(place), QStringLiteral("it is saved: %1 bytes").arg(whole.size()));
+    const auto late = choose("saveFileDialog", file, "selectedFile", first);
+    CHECK(ended() && !QFileInfo::exists(place) && late.contains(QStringLiteral("readme.txt not downloaded: the connection is another one now. Choose again.")),
+          QStringLiteral("a place chosen for a file of the first connection is not used on the next: \"%1\"").arg(late));
+    const int tabs = app.openFiles().count();
+    QMetaObject::invokeMethod(root, "openDeviceFile", Q_ARG(QVariant, QVariant(file)));
+    CHECK(ended() && app.openFiles().count() == tabs + 1 && read(app.openFiles().data(app.openFiles().index(tabs), telemetry::ux::OpenFiles::LocalFileRole).toString()) == whole,
+          QStringLiteral("so does one that is opened"));
     app.connection().disconnect();
     std::printf("window words: %u checks, %u failed\n", checks, failed);
     return failed == 0;

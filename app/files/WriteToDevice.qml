@@ -21,6 +21,8 @@ Item {
     required property QtObject provider
     required property QtObject viewerFiles
     property string deviceName: ""
+    // Where it is connected, "Serial COM6": that is said of a device without a name, and is no name of one.
+    property string place: ""
     // The open project's folder, empty without one: an end is answered only
     // while the project its copy belongs to is open.
     property string projectFolder: ""
@@ -30,6 +32,10 @@ Item {
     signal deviceVersionRequested(string devicePath)
     // A write started: the host brings its row and progress into sight.
     signal writeStarted()
+    // Where two of one file are open: "device" for the device's own beside a copy, "yours" for the copy; "" else.
+    property var whoseIs: function(localFile) { return "" }
+    // Of a copy, where the device does not say which one it is: the sentence that says so, for its name is an address then; "" else.
+    property var unsureOf: function(localFile) { return "" }
     // The viewer showing a copy, while its tab is open; null otherwise.
     property var viewerFor: function(localFile) { return null }
 
@@ -52,7 +58,8 @@ Item {
     property var running: ({})
     function remember(localFile, devicePath) {
         const next = running
-        next[localFile] = { localFile: localFile, devicePath: devicePath, connection: connectionNumber, project: projectFolder }
+        next[localFile] = { localFile: localFile, devicePath: devicePath, connection: connectionNumber, project: projectFolder,
+                            unsaid: session.deviceId.length === 0 }
         running = next
     }
     function forget(localFile) {
@@ -136,6 +143,9 @@ Item {
         if (!viewer || !viewer.content || viewer.content.devicePath.length === 0)
             return ""
         const content = viewer.content
+        // Which one would be written nobody could tell: it is the copy that is a person's.
+        if (whoseIs(content.localFile) === "device")
+            return qsTr("This is the device's file: open your copy to write it")
         // The connection's own files are never written from here, whatever
         // their Stat says; the identity changes through the rename.
         if (session.protocolFile(content.devicePath))
@@ -184,7 +194,8 @@ Item {
             return
         }
         if (content.modified) {
-            const problem = viewer.save()
+            // Not by the viewer, which would ask over this question what becomes of another program's bytes.
+            const problem = content.save()
             if (problem && problem.length > 0) {
                 question.viewer = viewer
                 question.asked = asked || { connection: connectionNumber, project: projectFolder }
@@ -254,8 +265,9 @@ Item {
         readonly property var content: viewer ? viewer.content : null
         readonly property bool known: !!content && content.hasReference
         readonly property string name: content ? writer.nameOf(content.devicePath) : ""
-        title: writer.deviceName.length > 0 ? qsTr("Write %1 to %2?").arg(name).arg(writer.deviceName)
-                                            : qsTr("Write %1 to the device?").arg(name)
+        readonly property bool yours: !!content && writer.whoseIs(content.localFile) === "yours"
+        readonly property string to: writer.deviceName.length > 0 ? writer.deviceName : writer.place.length > 0 ? qsTr("the device on %1").arg(writer.place) : qsTr("the device")
+        title: (yours ? qsTr("Write your copy of %1 to %2?") : qsTr("Write %1 to %2?")).arg(name).arg(to)
         standardButtons: Dialog.Ok | Dialog.Cancel
         ColumnLayout {
             width: parent.width
@@ -266,7 +278,7 @@ Item {
                 wrapMode: Text.Wrap
                 text: !question.content ? ""
                     : !question.known
-                      ? qsTr("The device's bytes are not known in the project, so the difference cannot be counted. The whole file, %1, is sent to the device's %2.")
+                      ? qsTr("The device's bytes are not known, so the difference cannot be counted. The whole file, %1, is sent to the device's %2.")
                             .arg(writer.files.formatSize(question.content.size)).arg(question.content.devicePath)
                     : question.content.referenceDiffers === 1
                       ? qsTr("1 byte differs from %1. The whole file, %2, is sent to the device's %3.")
@@ -277,10 +289,18 @@ Item {
                             .arg(writer.files.formatSize(question.content.size)).arg(question.content.devicePath)
             }
             Label {
+                objectName: "writeToDeviceUnsure"
+                visible: text.length > 0
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.warning
+                text: question.visible && question.content ? writer.unsureOf(question.content.localFile) : ""
+            }
+            Label {
                 visible: !!question.content && question.content.modified
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
-                text: qsTr("Unsaved edits are saved in the project first.")
+                text: qsTr("Unsaved edits are saved on this computer first.")
             }
             Label {
                 objectName: "writeToDeviceProblem"
@@ -334,8 +354,10 @@ Item {
             label = viewer && viewer.content && viewer.content.hasReference ? viewer.content.referenceLabel : ""
             open()
         }
-        title: known ? qsTr("The device's %1 has changed").arg(writer.nameOf(devicePath))
-                     : qsTr("The device's %1 is not known in the project").arg(writer.nameOf(devicePath))
+        // It may be another device: only an address is known of it.
+        readonly property bool unsaid: end.unsaid === true
+        title: known ? (unsaid ? qsTr("The device's %1 is not the one that was read") : qsTr("The device's %1 has changed")).arg(writer.nameOf(devicePath))
+                     : qsTr("The device's %1 is not known").arg(writer.nameOf(devicePath))
         ColumnLayout {
             width: parent.width
             spacing: Type.padding
@@ -344,16 +366,29 @@ Item {
                 Layout.fillWidth: true
                 wrapMode: Text.Wrap
                 text: !conflict.known
-                      ? (still ? qsTr("Nothing in the project records what %1 was, so it cannot be compared. Writing replaces the device's version with this copy.")
-                               : qsTr("Nothing in the project records what %1 was, so nothing was written."))
+                      ? (still ? qsTr("What %1 was is not known, so it cannot be compared. Writing replaces the device's version with this copy.")
+                               : qsTr("What %1 was is not known, so nothing was written."))
                             .arg(conflict.devicePath)
                     : conflict.label.length > 0
                       ? (still ? qsTr("%1 is different now from %2. Writing replaces the device's version with this copy.")
                                : qsTr("%1 was different from %2, so nothing was written."))
                             .arg(conflict.devicePath).arg(conflict.label)
+                    : conflict.unsaid
+                      ? (still ? qsTr("%1 is different now from what was read. Writing replaces the device's version with this copy.")
+                               : qsTr("%1 was different from what was read, so nothing was written."))
+                            .arg(conflict.devicePath)
                       : (still ? qsTr("%1 has changed on the device since it was read. Writing replaces the device's version with this copy.")
                                : qsTr("%1 had changed on the device since it was read, so nothing was written."))
                             .arg(conflict.devicePath)
+            }
+            Label {
+                objectName: "writeToDeviceEither"
+                visible: conflict.unsaid
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Theme.warning
+                text: conflict.known ? qsTr("It was changed there, or this is another device: it does not say which one it is.")
+                                     : qsTr("This device does not say which one it is.")
             }
             OverLabel { text: conflict.notAgain }
         }

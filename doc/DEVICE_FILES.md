@@ -419,6 +419,9 @@ panels:
   [Formats and codecs](#formats-and-codecs).
 - **The viewers:** `FileViewer` selects `TablePane`, `TextPane`, `HexPane`,
   `DescriptorView` and the other codec views. The host owns document tabs.
+- **`TelemetryFiles`, the `files` of a `TelemetrySession`** (C++, since 1.6.0 of the client): it owns the three models above and joins
+  them: the folder of the copies, Open and Download, what has to be asked before a copy is replaced and in which order, the versions beside a
+  copy, the old firmware's descriptor, the problems of the transfers. It has no window.
 
 ### telemetry-qt-client
 
@@ -427,6 +430,13 @@ panels:
 - The save and folder dialogs, and the remembered download folder.
 - The status-bar transfer entry and the window-level shortcuts.
 - Connecting the panel's provider to the session, as for the other panels.
+- Where the copies are kept: `files().setFolder()` in `App.cpp`, the open project's `devices/`, and `""` without a project, so none is
+  kept anywhere.
+- The questions on the screen (`ReplaceCopyDialog`, `DownloadQuestions`), which show what the library asks and give the answer; asking for
+  a project first; the words in the Log and the status bar.
+- The Viewer's dock is `TelemetryFilesTabs` of telemetry-ux with this window's own around it (`ViewerDock.qml`): no list as a first tab, no tools
+  on the file's line, no questions, and Ctrl+Tab only where the dock is a window of its own. Writing (`WriteToDevice.qml`) hears its one signal, and says why it
+  cannot be now. The keys that work from everywhere, Ctrl+W, Ctrl+Shift+W, Ctrl+Tab and Ctrl+S, are in `Main.qml`; those of the file are the tabs'.
 
 ## Progress, everywhere, without blocking
 
@@ -988,47 +998,46 @@ device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
   copy restored through its link and saved until it reads, identity.bin's and
   values.bin's reasons, and settings.csv still editable.
 
-### Reading over a copy saved in the project (FL-1d)
+### The device's file beside a copy saved in the project (FL-1d)
 
-The architect found that Reload silently overwrote a copy saved in the project
-that differed from the device. Opening a device's file, or reading it again
-(Reload, the tab's menu, the broken copy's [Read again from the device]),
-reads the device's file into the project's copy at
-`devices/<Name [id]>/<path>`. Before it does, the window now asks - the
-designer's words:
+Opening a device's file, or reading it again (Reload, the tab's menu, the broken copy's [Read again from the device]), reads
+it into the project's copy at `devices/<Name [id]>/<path>`. A copy that was changed is a person's own, and is never read over
+by that. **Since 1.7.0 nothing is asked:** the device's file opens in a tab of its own beside it, *device, 12:10* and *your
+copy*, with *Open your copy* and *Replace your copy…* in a line over it that says how much is different. Until 1.6.0 a
+question came first, and its first button did the same.
 
 ```
-Replace the project's copy of settings.csv?
-The project's copy differs from the device's file in 3 bytes. It was saved
-at 12:10 and not written to the device. Reading the device's file replaces it.
-        [Open the device's version]  [Replace the project's copy]  [Cancel]
+Replace your copy of settings.csv?
+3 bytes of it were changed, last at 12:10. The changes will be lost.
+        [Replace]  [Cancel]
 ```
 
-- **When:** the copy exists and differs from the device's bytes as read (its
-  `.device-bytes` record), or its device's bytes are not known
-  (`DeviceFileTransfers::copyState` in telemetry-ux). A copy the same as the
-  device's bytes is read again without a question, as before.
-- **The time** is the copy's last write, "12:10", with the date when not today.
-- **The device's bytes not known** (no record, or one that no longer checks):
-  "The device's bytes are not known for the project's copy, so it may differ
-  from the device's file. It was saved at 12:10. Reading the device's file
-  replaces it." The designer gave no words for this case; these are this
-  slice's.
-- **Open the device's version** is the primary button: the device's file is
-  read into a tab of its own (`device versions/<time>/`, the existing
-  `openDeviceVersion`), the project's copy left as it is. **Replace the
-  project's copy** reads over it. **Cancel** has the keyboard and reads nothing.
-- **Edits not saved** keep today's Save / Discard / Cancel question first; once
-  they are saved or discarded, the copy is looked at again and this question
-  follows when it still differs.
-- Checked by telemetry-ux `device_files` (`copyState`: the same, a byte saved
-  differently, a length changed, a record of another path, no record, no copy)
-  and by `--file-lifecycle-check`: settings.csv saved with one byte changed,
-  then Open asks - the title, the body's count and words, Cancel focused, the
-  primary button - Cancel reads nothing, Open the device's version adds a tab
-  under `device versions`, Replace reads the device's bytes over the copy, a
-  copy the same as the device's is read without a question, and one whose
-  record was forgotten asks with the "not known" body.
+- **It is asked when *Replace your copy…* is pressed**, and only there. **Cancel** has the keyboard and changes nothing. The
+  answer holds for the copy as it stands in the question; one that was changed since is asked about once more.
+- **Changed** is a copy that differs from the device's bytes as read (its `.device-bytes` record), one whose device's bytes are
+  not known, and one with edits that are not saved. A copy that is the same as the device's bytes is read again in its own tab.
+- **The device's file** lies in `device versions/latest/`; one that was another version is kept under the time it was read.
+- **What a person wrote to the device, which has another one now**, for it forgot it at its restart, lies in `your versions/<time>/`. It is a person's, so its
+  tab says *yours* and never *device*. Back to the copy it comes by hand yet (ROADMAP SH-4).
+- **Which of the two is written:** the copy. *Write your copy to the device…*, and the question names it so; the tab of the
+  device's own file has no *Write to the device…*, and its button says to open the copy. What a colleague changed on the
+  device since the copy was read stops the write and is said, until *Write anyway*.
+- **A device that does not say which one it is** has its copies under its address, `devices/Serial COM6`: an address, and no
+  device. Two boards that change places there share the folder. A folder for each connection would bury a person's copies, so
+  it is said instead, by `files.factsOf(copy).unsure`: in the question before a write, in the line where the device's file
+  opens beside the copy, in the question after a write that was stopped ("changed there, or this is another device"), and in the
+  Log, which does not take another description for another firmware of the same device. What is compared before a write is the
+  device's file now with what the copy was read from, as ever; so a write between two boards whose files are the same is held up
+  by the question alone.
+- *Open with another program* hands over the copy, from either tab.
+- **Save looks at the bytes on the disk first.** What another program, or a download, wrote there since the copy was read is replaced only by a person who
+  says so (`FileViewer`'s question; `FileContent.save()` refuses, `saveOver()` goes on). Where saving is a step of something else, a write to the device or
+  a question about unsaved edits, that is stopped with the reason.
+- **Discard drops the edits of the files its question named** (`UnsavedChangesDialog.askAll()`): the Viewer can be a window of its own, and there a person can
+  type on while the main window asks. Whoever has edits by then is asked about next.
+- Checked by telemetry-ux `device_files` (`copyState`) and `qml_files` (`panel-copies`, `panel-whose`, `not-written` and every
+  order of two events around a changed copy), and here by `--file-lifecycle-check`, `--file-questions-check` and
+  `--viewer-tabs-check`.
 
 ### The state line, the marks and one document (FL-1e)
 
@@ -1058,17 +1067,18 @@ Two places only, the device and the project, said everywhere in those words.
   saved. A change of the state is announced to a screen reader
   (`Accessible.announce`), so a save, a read or a write is heard; the first
   state of a file is not.
-- **The words.** File › Save in the project (Ctrl+S), its pictogram "Save
-  settings.csv in the project. The device's file is unchanged."; File › Read
+- **The words.** File › Save on this computer (Ctrl+S), its pictogram "Save
+  settings.csv on this computer. The device's file is unchanged."; File › Read
   again from the device (Ctrl+R; was Reload), "(not connected)" when it cannot,
   shown for a device's file only, as Write to the device is; File › Save a
   copy as… (Ctrl+Shift+S), which writes what the tab shows, edits not saved
   included - it replaces both Save as… and Save the edited bytes as…, in the
-  File menu and the tab's menu. The hex state line reads "Saved in the project
-  · 1 byte differs from the device's"; the tab of a copy beside a device's
-  file of the same name says "project" (was "here"); the Write question says
-  "Unsaved edits are saved in the project first." and "not known in the
-  project"; the rename "Its folder in the project is now …".
+  File menu and the tab's menu. The state line reads "Changed on this computer
+  · 1 byte differs from the device's"; of a device's file and one of the
+  project of the same name the tab says "device" on the one and the folder on
+  the other; the Write question says "Unsaved edits are saved on this computer
+  first."; the rename "Its folder in the project is now …". "Project" stays
+  where the project itself is meant.
 - **The marks.** A `≠` after the name, in the info colour, on the Device
   tree's row of a file whose copy in the project is saved differently from the
   device's bytes as read, and on that copy's row in the Project tree
@@ -1134,6 +1144,49 @@ then, so reading the device's file would replace it without a question.
   device's file changed after …", Read again through the banner without a
   question, and the version opened read-only with the banner.
 
+## What a person can do with files, and what holds it
+
+Walked in the client of 1.7.0, 27 December 2026, before the Viewer's own tabs left it. **ux** is `tests/device_files` and `tests/qml_files` of telemetry-ux; the rest are options of `telemetry-qt-client-checks`, whose
+lines carry these numbers in `--viewer-tabs-check`.
+
+| # | What | Held by |
+| --- | --- | --- |
+| 1 | The device's list: a tree by its paths, read at every connection; why there is none, with *Try again* | ux, `files`, `files-only` |
+| 2 | Choosing: click, Ctrl, Shift, arrows, Space, Ctrl+A, Esc | ux |
+| 3 | Double click or Enter opens; Enter on several opens them all | ux, `file-questions` |
+| 4 | Menus on a file, a folder, a selection, empty space | ux, `row-menus` |
+| 5 | Download: one through a save dialog, several into a folder; the place is offered again | `window-words`, `file-questions` |
+| 6 | Copy path, Copy name, Properties, Refresh | ux, `files` |
+| 7 | Columns resized, moved, hidden | ux |
+| 8 | `≠` on a changed copy in both trees | `file-lifecycle` |
+| 9 | The sections Project and Device; how they share the height is kept with the project | `file-lifecycle`, `viewer-tabs` |
+| 10, 11, 12 | The project's tree follows the disk; open, copy the path, show in its folder; a file from outside is copied in | `project` |
+| 13 | Without a project it is asked for first, and what was asked for goes on then | `project`, `file-questions`, `viewer-tabs` |
+| 14 | A tab for each file, the same from either tree; two of one name say whose they are; ● not saved, ↑ on its way | `viewer-tabs` |
+| 15 | Close: ×, middle button, menu, Ctrl+W, Ctrl+Shift+W; Ctrl+Tab goes on by one, from everywhere | `viewer-tabs` |
+| 16, 17 | Descriptor, Values with Live, Capability, Modbus map, JSON, Table, Text, Hex; Find, Go to, sort, filter, F8 | ux, `files` |
+| 18 | A row of a decoded file leads to its value | `endpoint-requests` |
+| 19 | Edit, Undo, Paste, Replace, Save, Save a copy as… | ux, `files`, `viewer-tabs` |
+| 20 | Discard the changes, Restore the device's version: each asks | `files`, `file-lifecycle`, `viewer-tabs` |
+| 21 | How the copy stands; one that another program changed is shown as it is | `file-lifecycle`, `viewer-tabs` |
+| 22 | Read again, Copy path, Copy local path, Show in folder, Open in another program | `viewer-tabs`, `project-data` |
+| 23 | The connection's own files are read-only and say why; one that cannot be read says why | `file-lifecycle` |
+| 24, 25 | Write to the device: why not now, the question, the ends that ask | `write-questions`, `close-during-write`, `viewer-tabs` |
+| 26 | Transfers: Cancel, Cancel all, Try again, Write anyway, Clear finished, Show in folder | ux, `viewer-tabs` |
+| 27 | The status bar names the running one; a press shows Transfers | `viewer-tabs` |
+| 28 | Reading over a changed copy asks. **Since 1.7.0:** the device's file opens beside it and nothing is asked; *Replace your copy…* asks | ux, `file-lifecycle`, `file-questions`, `viewer-tabs` |
+| 29 | Edits not saved: Save, Discard, Cancel, at closing a tab, another project, the window's end | `viewer-tabs`, `project-close`, `close-together` |
+| 30 | The window closed during a write | `close-during-write`, `close-together` |
+| 31 | Copies in `devices/<name> [<id>]/`, the device's bytes beside them | ux, `file-lifecycle` |
+| 32 | Another firmware: the old descriptor is kept once | `file-lifecycle` |
+| 33 | The project keeps the open tabs and the view of each; one of 1.6.0 opens as it was | `project-presentation`, `viewer-tabs` |
+| 34 | Device › Show downloaded files | `viewer-tabs` |
+| 35 | Problems and Log: a failed transfer, a refused download, the firmware | `log-and-problems`, `window-words`, `file-lifecycle` |
+| 36 | A device with files and no description | `files-only` |
+
+**Only in real windows**, for no check sees them: the desktop's own dialogs (5, 12, 19), what *Show in folder* and *Open in another program* open (22, 26, 34), the tips under the pointer, the keys of menus (4, 22) that open
+as windows of their own, a Viewer dragged out and back (15), and a screen reader.
+
 ## Slices from here
 
 | Slice | What |
@@ -1167,6 +1220,6 @@ then, so reading the device's file would replace it without a question.
 | FL-1a | Done: the Files explorer's header buttons always shown, a disabled one saying why in brackets in its tooltip and to a screen reader ("Show the project folder (no project open)", "(not connected)", "(select a file first)", "(the device lets none of these be read)"); `IconToolButton.disabledReason` in telemetry-ux. See [the lifecycle of a device's files](#the-lifecycle-of-a-devices-files-fl-1-15-november-2026) |
 | FL-1b | Done: a descriptor that cannot be read says why in the files-only card's words, never a status number ("This descriptor cannot be read: its fingerprint does not match its content, so it was changed after it was built. It is shown as Hex."); values.bin beside a broken descriptor is read with the connected device's descriptor of its fingerprint, and says why when there is none (telemetry-ux) |
 | FL-1c | Done: the connection's own files are read-only in the Viewer when opened from the device, each with the designer's reason ("Read-only: the device's firmware makes descriptor.bin. To change its bytes, save a copy outside the device's folder."); Edit, Paste and Replace off with it; a copy a codec cannot read offers Restore the device's version and Read again from the device |
-| FL-1d | Done: Open or Read again over a project's copy saved differently from the device's bytes as read, or whose device's bytes are not known, asks first - "Replace the project's copy of settings.csv?" with Open the device's version (primary), Replace the project's copy, Cancel (focused); `DeviceFileTransfers::copyState` in telemetry-ux |
+| FL-1d | Done: Open or Read again over a project's copy saved differently from the device's bytes as read, or whose device's bytes are not known, asks first - "Replace the project's copy of settings.csv?" with Open the device's version (primary), Replace the project's copy, Cancel (focused); `DeviceFileTransfers::copyState` in telemetry-ux. Since 1.7.0 it opens beside the copy and asks nothing |
 | FL-1e | Done: the Viewer's footer says first how the copy stands with the device's file ("Same as the device's · read 12:04", "Saved in the project · 3 bytes differ from the device's", "Written 12:10 · read back the same", "! The device's file changed after 12:04", "The device's bytes are not known", "Read-only · made by the device's firmware", "· not connected"), the times on hover, a change announced; Save in the project, Read again from the device, Save a copy as…; a `≠` after a file whose copy differs in both trees; `.device-bytes` hidden; a copy opened from the Project tree is the device's file. See [the state line](#the-state-line-the-marks-and-one-document-fl-1e) |
 | FL-1f | Done: on connect, a project's descriptor of another fingerprint is kept as a device version once and the Log says so; its viewer shows "This descriptor is not the connected device's (3f2a… against 9b10…)" with Read again; a downloaded descriptor is checked against the one read at connect. See [the firmware changed](#the-devices-firmware-changed-fl-1f) |

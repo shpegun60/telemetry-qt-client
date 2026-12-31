@@ -8,9 +8,50 @@
   Once that device, known by its ID, is back, the value is read again, the line leaves, and the Log says what the value is. A Command, a Service and the items of a Batch no
   reading can tell of: they stand until you press *Put away*, and before the same goes to that device again you are asked. Nothing is sent again by itself. The lines
   end with the program.
-- **Recent says whose a connection was**, by the device's own name.
+- **Recent says whose a connection was**, by the device's own name. A device with an ID is there once, where it was last.
+- **A device on a serial port that falls silent** during a transfer or a Batch is said not to have answered. It was called cancelled.
 - **The Plot shows that a connection was lost.** The band "Disconnected 14:32:07" was missing, and it also says "then another device", or "then perhaps another device" for one
   without an ID: one curve over two devices is no curve of either.
+
+## 1.7.0 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.11.0 (`66b261a`); what changed for a host is in the UX's MIGRATION.md.
+
+- **What you were asked about is what is replaced.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or is changed
+  there, stays, and Transfers and Problems say so. The project's copy of a file is known again by its bytes, also after a tool that keeps the time of what it
+  changes; a file in a folder you download into by its size and its time.
+- **The tab in front, the file under it, what the keys act on and the file marked in *Files* are always one.** The arrows on the tabs change the file; Ctrl+Tab goes on by one from a
+  tree and a table too, and it works, as Ctrl+W, in a Viewer that is a window of its own. The keys stay with you when you change the tab from another panel.
+- **Opening the device's file asks nothing any more when you have changed your copy.** It opens beside it, *device, 14:20* and *your copy* on the tabs, and a line over it says what is different - a table and JSON by
+  their values - with *Open your copy* and *Replace your copy…*. Only that one asks, and it says when your copy was saved. The question that came before every opening is gone; what it offered first is what happens.
+- **Which one is written is said**: *Write your copy to the device…*, and "Write your copy of settings.json to Pump?". The tab of the device's own file cannot be edited or written: it is there to compare with. *Open with
+  another program* hands over your copy from either tab.
+- **Of a device without an ID the files say so too**, as 1.6.1 does of what was typed. Its copies are under *Serial COM6*, and two boards that change places there share them. The question before a write says "This device does not
+  say which one it is: your copy was read at 14:20 from what was on Serial COM6 then.", and so does the line where a file opens beside your copy; a write that is stopped says that the file was changed there, or that this is
+  another device. Before *Replace your copy* it says so as well, and "Write settings.csv to the device on Serial COM6?" names a place. A board with an ID of its own has a folder of its own.
+- **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
+- *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
+- **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only
+  copy left, without a question. Your copy goes to `your versions` under its time now, its tab says *yours*, and the Log says where. So it was in every release before.
+- **Save goes over what another program wrote only when you say so.** With edits in the tab it took the place of the other one's without a word, whatever the line over the file said. Now it asks: *Replace*, *Save a copy as…* or
+  *Cancel*. So it was in every release before.
+- **Discard is about the files that the question names.** Before another project, *Save as*, the project's end and the window's, what you had typed meanwhile into another file, in a Viewer that is a window of its own, was gone
+  too. You are asked about that one after it.
+- **Open your copy** leads to the tab with your edits, also of a file that you had opened from the project's tree.
+- **What another program writes into a copy the moment it comes** is not taken for the device's own any more, and is not replaced later without a question.
+- **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
+  connection is not used on the next: it is said, and you choose again.
+- **The second question is on the screen when the first is answered**, also of two downloads.
+- **Edits that you gave up for the device's file are in their tab until it is there.** They were gone, though the file could not be read.
+- **Nothing comes into a project that was closed.** A file that was being opened, or was tried again from Problems, was written into its folder afterwards.
+- **The device's version beside your copy is one tab**, read again there; a version that was another one is kept under the time it was read, the Log says where, and one
+  that was the same is not kept twice. Each *Open the device's version* made a folder that nobody cleared.
+- **A program of yours whose device has a struct's members in another order says so in the warning colour**, with each member and its place before and now: "Ki 2nd, Kd 3rd", "Ki 3rd, Kd 2nd". C++ with the numbers in
+  braces still compiles then, and puts them into other members.
+- **A file you open goes before the downloads that wait**, not behind them.
+- **The reason of a failed transfer is never cut**, and the row says how often it was tried. *Retry* is *Try again*, and what is said of a copy says "on this computer".
+- A device that got another name has one folder again when an earlier file is tried again; a changed copy could be out of sight.
+- A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
 
 ## 1.6.1 (December 2026)
 

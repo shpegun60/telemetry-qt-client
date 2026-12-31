@@ -1033,8 +1033,8 @@ void yourPrograms(Bench& bench)
         if (at->objectName() == S("changesAdvice"))
             colours << at->property("color").value<QColor>();
     });
-    check(paths == QStringList{S("motor/Current"), S("motor/Level"), S("motor/Limits"), S("motor/Target"), S("motor/Temperature"), S("motor/Enabled"), S("motor/Gains"), S("motor/Ramp"), S("motor/Ramp")}, paths.join(QLatin1Char(' ')));
-    check(colours.size() == 9 && colours[0] == colours[4] && colours[4] != colours[5] && colours[5] == colours[8], S("the first five in the warning colour, the rest not"));
+    check(paths == QStringList{S("motor/Current"), S("motor/Level"), S("motor/Limits"), S("motor/Gains"), S("motor/Target"), S("motor/Temperature"), S("motor/Enabled"), S("motor/Ramp"), S("motor/Ramp")}, paths.join(QLatin1Char(' ')));
+    check(colours.size() == 9 && colours[0] == colours[5] && colours[5] != colours[6] && colours[6] == colours[8], S("the first six in the warning colour, the rest not"));
     bench.picture(S("mine-kinds-880"));
     QVariantList many;
     for (int at = 0; at < 40; ++at)

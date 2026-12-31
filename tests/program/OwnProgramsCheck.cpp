@@ -112,7 +112,7 @@ void programsChecks()
                    QString::number(changes.size()));
         bool order = false;
         for (const auto& change : changes)
-            order = order || (change.toMap().value("what") == "order" && change.toMap().value("was") == "Kp, Ki, Kd" && change.toMap().value("is") == "Kp, Kd, Ki");
+            order = order || (change.toMap().value("what") == "order" && change.toMap().value("was") == "Ki 2nd, Kd 3rd" && change.toMap().value("is") == "Ki 3rd, Kd 2nd" && change.toMap().value("weight") == "misleads");
         CHECK(order);
         CHECK(bench.role("name").toString() == "MotorService" && bench.role("folder").toString() == QDir::toNativeSeparators(bench.at("P/Service")));
         CHECK(bench.role("firmware").toString().isEmpty() && bench.role("only").toBool() && bench.role("canChange").toBool() && !bench.role("needsLine").toBool());

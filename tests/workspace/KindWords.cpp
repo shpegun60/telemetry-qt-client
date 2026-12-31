@@ -111,7 +111,7 @@ QString windowOf(QQuickItem* item)
             found = QStringLiteral("Watchlist");
         else if (is("EndpointPanel"))
             found = QStringLiteral("Details");
-        else if (is("FileViewer") || at->objectName() == QStringLiteral("fileViewer"))
+        else if (is("FileViewer") || at->objectName() == QStringLiteral("fileTabsViewer"))
             found = QStringLiteral("Viewer");
         else if (at->objectName() == QStringLiteral("logPanel"))
             found = QStringLiteral("Log");

@@ -34,7 +34,7 @@ void needsChecks()
     for (int at = 0; at < 3; ++at)
         CHECK(state(needs, at) == "missing");
     // What is enough is what the program that is made asks for.
-    CHECK_SAID(row(needs, 0).value("needed") == "3.10" && row(needs, 1).value("needed") == "6.12" && row(needs, 2).value("needed") == "1.8",
+    CHECK_SAID(row(needs, 0).value("needed") == "3.10" && row(needs, 1).value("needed") == "6.12" && row(needs, 2).value("needed") == "1.11",
                row(needs, 1).value("needed").toString() + u' ' + row(needs, 2).value("needed").toString());
     CHECK(needs.libraryOptions().isEmpty() && needs.python().isEmpty() && needs.serial() && needs.creator().isEmpty());
 
@@ -79,13 +79,13 @@ void needsChecks()
     look(needs);
     CHECK(state(needs, 2) == "old" && row(needs, 2).value("version") == "1.4.0" && needs.libraryOptions().isEmpty());
     fake.gone(QStringLiteral("Telemetry"));
-    fake.libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.8.0"), QStringLiteral("Qt/6.12.0/") + kitName, true, false);
+    fake.libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.11.0"), QStringLiteral("Qt/6.12.0/") + kitName, true, false);
     fake.gone(QStringLiteral("Telemetry/sdk"));
     look(needs);
     CHECK(state(needs, 2) == "parts" && lacks(needs, 2) == QStringList("sdk"));
-    fake.libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.8.0"), QStringLiteral("Qt/6.12.0/") + kitName, true, false);
+    fake.libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.11.0"), QStringLiteral("Qt/6.12.0/") + kitName, true, false);
     look(needs);
-    CHECK_SAID(needs.complete() && needs.missingCount() == 0 && needs.uxVersion() == "1.8.0" && needs.sdkVersion() == "1.4.0", state(needs, 1) + state(needs, 2));
+    CHECK_SAID(needs.complete() && needs.missingCount() == 0 && needs.uxVersion() == "1.11.0" && needs.sdkVersion() == "1.4.0", state(needs, 1) + state(needs, 2));
     CHECK(needs.libraryOptions() == QStringList({"--libraries", fake.native(QStringLiteral("Telemetry"))}));
     CHECK(needs.uxFolder() == fake.native(QStringLiteral("Telemetry/ux")) && row(needs, 2).value("folder") == fake.native(QStringLiteral("Telemetry")));
     // Without the serial port the kit needs none either.
@@ -105,18 +105,18 @@ void needsChecks()
     CHECK(needs.qtVersion() == "6.12.3" && needs.libraryOptions().value(2) == "--qt-prefix" && needs.libraryOptions().value(3) == needs.qtFolder());
 
     // --- "Its folder…": the folder above or below is meant as well, is kept, and a wrong one is said.
-    fake.libraries(QStringLiteral("elsewhere/libs"), QStringLiteral("1.4.0"), QStringLiteral("1.9.0"), QStringLiteral("Qt/6.12.3/") + kitName);
+    fake.libraries(QStringLiteral("elsewhere/libs"), QStringLiteral("1.4.0"), QStringLiteral("1.12.0"), QStringLiteral("Qt/6.12.3/") + kitName);
     needs.choose(QStringLiteral("ux"), url(fake.at(QStringLiteral("elsewhere/libs/ux"))));
     CHECK(await([&] { return !needs.looking(); }));
-    CHECK(needs.uxVersion() == "1.9.0" && needs.librariesFolder() == fake.native(QStringLiteral("elsewhere/libs")) && !row(needs, 2).contains("chosen"));
+    CHECK(needs.uxVersion() == "1.12.0" && needs.librariesFolder() == fake.native(QStringLiteral("elsewhere/libs")) && !row(needs, 2).contains("chosen"));
     {
         ProgramNeeds later(&memory, nullptr, fake.computer());
         look(later);
-        CHECK(later.uxVersion() == "1.9.0");
+        CHECK(later.uxVersion() == "1.12.0");
     }
     needs.choose(QStringLiteral("ux"), url(fake.at(QStringLiteral("path"))));
     CHECK(await([&] { return !needs.looking(); }));
-    CHECK(row(needs, 2).value("chosen") == fake.native(QStringLiteral("path")) && needs.uxVersion() == "1.8.0");
+    CHECK(row(needs, 2).value("chosen") == fake.native(QStringLiteral("path")) && needs.uxVersion() == "1.11.0");
     fake.qt(QStringLiteral("D"), QStringLiteral("6.13.0"));
     fake.tools(QStringLiteral("D"));
     for (const auto* chosen : {"D", "D/6.13.0"}) {

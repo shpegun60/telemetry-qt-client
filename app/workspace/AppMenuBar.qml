@@ -21,6 +21,9 @@ MenuBar {
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
     property string writeBlocked: ""
+    // Whose the file in front is, where two of it are open: "device", "yours" (WriteToDevice).
+    property string writeWhose: ""
+    readonly property bool writesCopy: writeWhose === "yours"
     property bool writing: false
     signal writeRequested()
     // Device > Rename the device…
@@ -134,14 +137,14 @@ MenuBar {
             objectName: "menuSave"
             // Every file in the Viewer is the project's; a device's file is
             // saved to its copy there, never on the device.
-            text: qsTr("&Save in the project\tCtrl+S")
+            text: qsTr("&Save on this computer\tCtrl+S")
             enabled: !!bar.viewerContent && bar.viewerContent.modified && !bar.writing
             onTriggered: bar.viewer.save()
         }
         MenuItem {
             objectName: "menuWriteToDevice"
-            text: qsTr("&Write to the device…")
-            visible: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0
+            text: bar.writesCopy ? qsTr("&Write your copy to the device…") : qsTr("&Write to the device…")
+            visible: !!bar.viewerContent && bar.viewerContent.devicePath.length > 0 && bar.writeWhose !== "device"
             height: visible ? implicitHeight : 0
             enabled: !bar.writing && bar.writeBlocked.length === 0
             onTriggered: bar.writeRequested()

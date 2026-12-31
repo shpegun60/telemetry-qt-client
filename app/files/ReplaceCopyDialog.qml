@@ -1,58 +1,52 @@
-// Reading a device's file replaces the project's copy of it. When that copy
-// differs from the device's bytes as read - saved in the project and not
-// written to the device - or those bytes are not known, the window asks first
-// (FL-1d, the designer's words): Open the device's version beside it (the
-// primary way: nothing is lost), Replace the project's copy, or Cancel, which
-// has the keyboard. Edits not saved are part of the same question: a Save asked
-// for first led at once to a second one, about replacing what was just saved.
+// Replace your copy of settings.csv? - asked when that is pressed in the line over the device's file, which opens beside a
+// copy that was changed: Replace, or Cancel, which has the keyboard. Nothing is asked when a file is opened or read again.
 //
-// The answer is about what was asked and no more. The question stands over the
-// main window alone: a Viewer in a window of its own takes keys meanwhile, and
-// a device may go. The host compares what is so then (same) and asks again.
-//
-// One question at a time (FI-1). Files asked for while it is on the screen -
-// Enter on several - wait, in their order; each is asked for again once this is
-// answered, and opens or has a question of its own. MIT.
+// What is to be asked, and when, is the library's (TelemetryFiles.question): one question at a time (FI-1), for what is
+// asked for meanwhile waits in its order there, and an answer holds for the copy as it stands here. This shows it. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import Telemetry
 import Telemetry.UX
 
 Dialog {
     id: dialog
     objectName: "replaceCopyDialog"
-    // What it asks about: the file's path on the device and how it was to be
-    // opened; the project's copy, DeviceFileTransfers.copyState() of it, and
-    // which edits its tab has that are not saved, by a number that grows with
-    // each, 0 for none; the connection.
-    property var question: ({ path: "", view: "", local: "", copy: ({}), edits: 0, connection: 0 })
-    // The primary way: read into a tab of its own, the copy left as it is.
-    signal openDeviceVersionRequested(var question)
-    // Read over the copy after all.
-    signal replaceRequested(var question)
-    // One that waited, {path, view, connection}: opened, or asked about, now.
-    signal openRequested(var request)
+    required property TelemetryFiles files
+    // The question on the screen: { number, path, edited, changed, ... } with the copy's
+    // state as DeviceFileTransfers.copyState() has it.
+    property var copy: ({})
+    // The next one opens where the last one stood.
+    property bool following: false
 
-    // The files that wait.
-    property var waiting: []
-    property bool passing: false
-    // Whether a file asked for now has to wait; it is kept then.
-    function waits(request) {
-        if (passing || (!visible && waiting.length === 0))
-            return false
-        waiting = waiting.concat([request])
-        return true
-    }
-    function next() {
-        passing = true
-        while (!visible && waiting.length > 0) {
-            const one = waiting[0]
-            waiting = waiting.slice(1)
-            openRequested(one)
-        }
-        passing = false
-        if (visible)
+    function show() {
+        if (visible || files.question.what !== "copy")
+            return
+        copy = files.question
+        if (following)
             settling.restart()
+        open()
+    }
+    function answer(how) {
+        following = true
+        files.answer(copy.number, how)
+        // None is asked at once: a later one has nothing to do with this press.
+        if (!visible && files.question.what !== "copy")
+            following = false
+    }
+    Connections {
+        target: dialog.files
+        function onAsked() {
+            if (dialog.following)
+                Qt.callLater(dialog.show)
+            else
+                dialog.show()
+        }
+        // Its device has gone, or the copy is in another place now: there is nothing left to answer.
+        function onQuestionChanged() {
+            if (dialog.visible && dialog.files.question.number !== dialog.copy.number)
+                dialog.close()
+        }
     }
     // The next question opens where the last one stood, with its buttons under
     // the pointer: the second press of a double click is not its answer.
@@ -60,34 +54,15 @@ Dialog {
         id: settling
         interval: Application.styleHints.mouseDoubleClickInterval
     }
-    onClosed: Qt.callLater(next)
-
-    readonly property string fileName: question.path.substring(question.path.lastIndexOf("/") + 1)
+    onClosed: Qt.callLater(show)
+    onRejected: answer(TelemetryFiles.Cancel)
 
     parent: Overlay.overlay
     anchors.centerIn: parent
     width: Math.max(280, Math.min(520, (parent ? parent.width : 520) - 2 * Type.groupSpacing))
     modal: true
-    title: qsTr("Replace the project's copy of %1?").arg(fileName)
+    title: qsTr("Replace your copy of %1?").arg(copy.name || "")
 
-    // Whether the copy differs from the device's bytes, or may.
-    function differs(copy) {
-        return copy.exists === true && (copy.known !== true || copy.differs > 0)
-    }
-    // Whether it is to be asked before a read replaces what is there.
-    function needed(about) {
-        return about.edits > 0 || differs(about.copy)
-    }
-    // Whether an answer to `asked` is one to `now` as well.
-    function same(asked, now) {
-        return !!asked && asked.local === now.local && asked.connection === now.connection && asked.edits === now.edits
-               && ["exists", "known", "differs"].every(function(key) { return asked.copy[key] === now.copy[key] })
-               && String(Number(asked.copy.savedAt)) === String(Number(now.copy.savedAt))
-    }
-    function ask(about) {
-        question = about
-        open()
-    }
     // "12:10", with the date when not today.
     function timeText(when) {
         if (!when || isNaN(when.getTime()))
@@ -104,45 +79,41 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: {
-                const copy = dialog.question.copy
-                if (!dialog.differs(copy))
-                    return qsTr("Your edits to it are not saved. Reading the device's file drops them.")
-                const saved = dialog.timeText(copy.savedAt)
+                const copy = dialog.copy, one = copy.changed === 1
                 if (copy.known !== true)
-                    return qsTr("The device's bytes are not known for the project's copy, so it may differ from the device's file. It was saved at %1. Reading the device's file replaces it.").arg(saved)
-                return copy.differs === 1
-                    ? qsTr("The project's copy differs from the device's file in 1 byte. It was saved at %1 and not written to the device. Reading the device's file replaces it.").arg(saved)
-                    : qsTr("The project's copy differs from the device's file in %L1 bytes. It was saved at %2 and not written to the device. Reading the device's file replaces it.").arg(copy.differs).arg(saved)
+                    return qsTr("What the device had when it was read is not known, so your copy may hold changes. They would be lost.")
+                const lost = one ? qsTr("The change will be lost.") : qsTr("The changes will be lost.")
+                if (copy.edited === true)
+                    return (one ? qsTr("1 byte of it was changed.") : qsTr("%L1 bytes of it were changed.").arg(copy.changed)) + " " + lost
+                const saved = dialog.timeText(copy.savedAt)
+                return (one ? qsTr("1 byte of it was changed, last at %1.").arg(saved) : qsTr("%L1 bytes of it were changed, last at %2.").arg(copy.changed).arg(saved)) + " " + lost
             }
         }
+        // Of a device without an ID: the file that comes may be another one's.
         Label {
-            visible: dialog.question.edits > 0 && dialog.differs(dialog.question.copy)
+            objectName: "replaceCopyUnsure"
+            visible: text.length > 0
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Your edits since then are not saved and go with it.")
+            color: Theme.warning
+            text: dialog.copy.unsure || ""
+        }
+        Label {
+            visible: dialog.copy.edited === true
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: qsTr("Your edits that are not saved go with it.")
         }
     }
     footer: DialogButtonBox {
         Button {
-            objectName: "replaceCopyOpenDevice"
-            text: qsTr("Open the device's version")
-            // The safe way on carries the accent, not the accepting role.
-            primary: true
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: {
-                if (settling.running) return
-                dialog.close()
-                dialog.openDeviceVersionRequested(dialog.question)
-            }
-        }
-        Button {
             objectName: "replaceCopyReplace"
-            text: qsTr("Replace the project's copy")
+            text: qsTr("Replace")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: {
                 if (settling.running) return
                 dialog.close()
-                dialog.replaceRequested(dialog.question)
+                dialog.answer(TelemetryFiles.Replace)
             }
         }
         Button {

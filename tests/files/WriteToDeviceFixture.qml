@@ -66,6 +66,8 @@ Item {
     }
     function clearRows() { transfers.rows = transfers.rows.filter(job => job.outcome === 0) }
     function disconnect() { session.ready = false }
+    // The device says which one it is, or does not.
+    function names(id) { session.deviceId = id }
     function lock(on) { session.details.allowMutations = !on }
     // Another connection, to the same device or to another one.
     function connectAgain() {
@@ -104,6 +106,7 @@ Item {
     QtObject {
         id: session
         property bool ready: true
+        property string deviceId: "BENCH-1"
         function protocolFile(path) { return false }
         property bool filesOnly: false
         // The provider's part: whether changes are allowed.

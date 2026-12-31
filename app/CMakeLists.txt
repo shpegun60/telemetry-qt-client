@@ -34,7 +34,6 @@ set(client_app_sources
     project/RecentProjects.cpp project/RecentProjects.hpp
     project/DeviceModelCopy.cpp project/DeviceModelCopy.hpp
     files/ProjectFilesModel.cpp files/ProjectFilesModel.hpp
-    files/FileStamp.hpp
     recording/Recording.hpp
     recording/WatchRecording.cpp recording/WatchRecording.hpp
     recording/ProjectTraces.cpp recording/ProjectTraces.hpp

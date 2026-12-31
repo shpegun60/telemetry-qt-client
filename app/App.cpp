@@ -32,7 +32,7 @@ static_assert(int(RenameResult::Renamed) == 0 && int(RenameResult::RenamedUntilR
 using CallOutcome = telemetry::ux::states::Outcome;
 static_assert(int(CallOutcome::None) == 0 && int(CallOutcome::Done) == 1 && int(CallOutcome::Accepted) == 2);
 using Transfers = telemetry::ux::DeviceFileTransfers;
-static_assert(int(Transfers::State::Cancelled) == 3 && int(Transfers::State::Failed) == 4 &&
+static_assert(int(Transfers::State::Reading) == 1 && int(Transfers::State::Cancelled) == 3 && int(Transfers::State::Failed) == 4 &&
               int(Transfers::State::Writing) == 5 && int(Transfers::State::Written) == 6);
 static_assert(int(Transfers::Outcome::Checked) == 1 && int(Transfers::Outcome::NotChecked) == 3 &&
               int(Transfers::Outcome::Changed) == 4 && int(Transfers::Outcome::NotKnown) == 5 &&
@@ -239,6 +239,10 @@ App::App(const Options& options)
     log_.follow(&connection_);
     log_.follow(device_);
     telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_, log_);
+    // Copies of the device's files are the project's: without one none is kept, anywhere.
+    const auto keepFiles = [this] { files().setFolder(project_.active() ? project_.deviceFilesRoot() : QString()); };
+    keepFiles();
+    QObject::connect(&project_, &ProjectState::stateChanged, telemetrySession_.get(), keepFiles);
     // The device's changes are steps of the workspace's history, and so is
     // Reset Columns (CO-1).
     device_->setHistory(&workspaceHistory_);
@@ -310,26 +314,20 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
     context->setContextProperty(QStringLiteral("recordedTraces"), recordedTraces_.get());
     context->setContextProperty(QStringLiteral("projectRecordings"), projectRecordings_.get());
-    context->setContextProperty(QStringLiteral("deviceFiles"), &files_);
-    context->setContextProperty(QStringLiteral("fileTransfers"), &transfers_);
+    context->setContextProperty(QStringLiteral("deviceFiles"), &deviceFiles());
+    context->setContextProperty(QStringLiteral("fileTransfers"), &fileTransfers());
     context->setContextProperty(QStringLiteral("deviceModelCopy"), &deviceModelCopy_);
-    // The Viewer reads the Telemetry formats (the descriptor, values.bin) with
-    // their own views: values against the connected device's descriptor or one
-    // downloaded into a device's folder, and read live through the connection.
-    telemetry::ux::installTelemetryCodecs(openFiles_);
-    // A file read for the Viewer leaves the device's bytes as read in its
-    // device's folder (.device-bytes); each copy is compared against them.
-    transfers_.setKeepDeviceBytes(true);
-    // Read-only holds for the device's files as for its Fields, whichever way a write is asked for.
-    const auto lockFiles = [this] { transfers_.setAllowChanges(device_->allowMutations()); };
-    QObject::connect(device_, &telemetry::ux::DynamicConfiguratorProvider::stateChanged, &transfers_, lockFiles);
+    // Read-only holds for the device's files as for its Fields, whichever way a write is asked for: it is the
+    // person's word, for each connection, where the session has the program's, which is always yes here.
+    const auto lockFiles = [this] { fileTransfers().setAllowChanges(device_->allowMutations()); };
+    QObject::connect(device_, &telemetry::ux::DynamicConfiguratorProvider::stateChanged, &fileTransfers(), lockFiles);
     lockFiles();
-    openFiles_.setReferenceLookup(telemetry::ux::DeviceBytes::lookup());
     // The connection's own files are not edited in the Viewer: the firmware
     // makes the descriptor, the rename writes the identity, the rest belong
     // to the protocol (FL-1c, the designer's words). A copy saved elsewhere
-    // is opened from disk and stays editable.
-    openFiles_.setReadOnlyLookup([this](const QString& devicePath) -> QString {
+    // is opened from disk and stays editable. The library says it without the
+    // ways out, which are this window's.
+    openFiles().setReadOnlyLookup([this](const QString& devicePath) -> QString {
         if (!connection_.protocolFile(devicePath))
             return {};
         const auto name = devicePath.mid(devicePath.lastIndexOf(QLatin1Char('/')) + 1);
@@ -341,10 +339,7 @@ App::App(const Options& options)
                                                       "Rename the device\u2026").arg(name);
         return QCoreApplication::translate("App", "Read-only: %1 is one of the connection's own files.").arg(name);
     });
-    telemetry::ux::connectTelemetryDevice(openFiles_, &connection_, &files_, [this] {
-        return project_.active() ? QStringList{project_.deviceFilesRoot()} : QStringList{};
-    });
-    context->setContextProperty(QStringLiteral("openFiles"), &openFiles_);
+    context->setContextProperty(QStringLiteral("openFiles"), &openFiles());
     context->setContextProperty(QStringLiteral("eventLog"), &log_);
     context->setContextProperty(QStringLiteral("project"), &project_);
     context->setContextProperty(QStringLiteral("recentProjects"), &recent_);
@@ -352,8 +347,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("projectImport"), &projectImport_);
     context->setContextProperty(QStringLiteral("projectCopy"), &projectCopy_);
     context->setContextProperty(QStringLiteral("projectPlan"), &projectPlan_);
-    context->setContextProperty(QStringLiteral("fileStamp"), &fileStamp_);
-    projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles_, &connection_);
+    projectPresentation_ = std::make_unique<ProjectPresentation>(&project_, device_, &openFiles(), &connection_);
     context->setContextProperty(QStringLiteral("projectPresentation"), projectPresentation_.get());
     QObject::connect(&project_, &ProjectState::stateChanged, &engine_, [this] {
         // A renamed file stays hidden from the tree under its new name, and

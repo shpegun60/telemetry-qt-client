@@ -112,12 +112,13 @@ bool runFileMenusCheck(telemetry_client::App& app, QQuickWindow& window)
         return made && await([&] { return app.openFiles().rowOf(folder.filePath(name)) >= 0; });
     };
     QQuickItem* tabs = nullptr;
-    auto* tabMenu = root->findChild<QObject*>(QStringLiteral("viewerTabMenu"));
-    check(open(QStringLiteral("one.txt")) && open(QStringLiteral("two.txt")) && open(QStringLiteral("three.txt")) && tabMenu &&
-              await([&] { return (tabs = shownItem(window.contentItem(), QStringLiteral("viewerTabs"))) != nullptr; }),
+    QObject* tabMenu = nullptr;
+    check(open(QStringLiteral("one.txt")) && open(QStringLiteral("two.txt")) && open(QStringLiteral("three.txt")) &&
+              await([&] { return (tabs = shownItem(window.contentItem(), QStringLiteral("fileTabs"))) != nullptr; }) &&
+              (tabMenu = tabs->findChild<QObject*>(QStringLiteral("fileTabMenu"))) != nullptr,
           QStringLiteral("three files are open in the Viewer"));
     settle();
-    const auto tabOf = [&](const QString& name) { return named(tabs, {}, name); };
+    const auto tabOf = [&](const QString& name) { return named(tabs, QStringLiteral("fileTab"), name); };
     QPointer<QQuickItem> tab = tabOf(QStringLiteral("two.txt"));
     if (tab)
         rightClick(tab);
@@ -129,7 +130,7 @@ bool runFileMenusCheck(telemetry_client::App& app, QQuickWindow& window)
     if (tab)
         rightClick(tab);
     check(tab && await([&] { return shown(tabMenu); }, 1000), QStringLiteral("the menu opens on another tab"));
-    if (auto* item = root->findChild<QObject*>(QStringLiteral("viewerTabMenuClose")))
+    if (auto* item = root->findChild<QObject*>(QStringLiteral("fileTabMenuClose")))
         QMetaObject::invokeMethod(item, "triggered");
     check(closed(tabMenu) && await([&] { return !tab; }, 2000) && hears(), QStringLiteral("so it does after a tab closed from its own menu"));
 
