@@ -394,7 +394,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         await([&] { return link("statusRecordingGoOn"); }), "it goes away and one is back");
     std::printf("Recording UI asks: %s [%s] [%s]\n", qPrintable(footSays()), qPrintable(link("statusRecordingGoOn")->property("text").toString()),
         qPrintable(link("statusRecordingLetGo")->property("text").toString()));
-    REQUIRE(footSays().startsWith(QStringLiteral("This device does not say which one it is. Is it the one that was recorded until ")) &&
+    REQUIRE(footSays().startsWith(QStringLiteral("This device says no ID. Is it the one recorded until ")) &&
         !recording.busy() && !provider.watchActive(), "the status line asks whether it is the same one");
     // All of it is in sight, in a small window too.
     const auto size = window.size();

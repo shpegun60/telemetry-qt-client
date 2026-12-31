@@ -120,12 +120,14 @@ Rectangle {
             LinkButton {
                 objectName: "statusRecordingGoOn"
                 visible: !!bar.recording && bar.recording.asks
+                tint: Theme.accent
                 font.pointSize: Type.caption
                 text: qsTr("Yes, go on recording")
                 onClicked: bar.recording.goOn()
             }
             LinkButton {
                 objectName: "statusRecordingLetGo"
+                tint: bar.recording && bar.recording.asks ? Theme.accent : Theme.textSecondary
                 font.pointSize: Type.caption
                 text: bar.recording && bar.recording.asks ? qsTr("No, it is another one") : qsTr("Don't go on")
                 onClicked: bar.recording.letGo()

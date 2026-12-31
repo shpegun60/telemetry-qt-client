@@ -1007,7 +1007,7 @@ void goesOnWhenTold(const QString& root)
         const auto run = f.recording->runId();
         CHECK(await([&] { return f.recording->asks(); }));
         const bool good = cable.still() && f.recording->asks() && f.recording->committed() == saved && f.recording->runId() == run &&
-            f.recording->awaiting().startsWith(QStringLiteral("This device does not say which one it is. Is it the one that was recorded until ")) &&
+            f.recording->awaiting().startsWith(QStringLiteral("This device says no ID. Is it the one recorded until ")) &&
             f.recording->awaiting().endsWith(u'?') && f.recording->error().endsWith(QStringLiteral(" is asked at the foot of the window."));
         if (!good)
             QTextStream(stdout) << "  asks " << f.recording->asks() << ", saved " << f.recording->committed() << " of " << saved << ": " << f.recording->error() << Qt::endl;

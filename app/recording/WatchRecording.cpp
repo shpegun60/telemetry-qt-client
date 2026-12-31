@@ -131,8 +131,8 @@ QString WatchRecording::awaiting() const
 {
     if (!broken_ || busy()) return {};
     if (!asks_) return tr("The recording goes on when the device is back.");
-    return savedUtcMs_ ? tr("This device does not say which one it is. Is it the one that was recorded until %1?").arg(moment(savedUtcMs_))
-                       : tr("This device does not say which one it is. Is it the one that was being recorded?");
+    return savedUtcMs_ ? tr("This device says no ID. Is it the one recorded until %1?").arg(moment(savedUtcMs_))
+                       : tr("This device says no ID. Is it the one that was being recorded?");
 }
 QString WatchRecording::status() const
 {
