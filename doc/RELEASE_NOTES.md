@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.7.1 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.11.1 (`a8149b8`).
+
+**The client builds in Debug on Windows again.** Opened in Qt Creator with its Debug kit, 1.6.1 and 1.7.0 ended with "too many sections" and "file too big" at
+`DynamicConfiguratorProvider.cpp` of the UX. The program itself is the one of 1.7.0; whoever only uses it needs nothing.
+
 ## 1.7.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.11.0 (`66b261a`); what changed for a host is in the UX's MIGRATION.md.
