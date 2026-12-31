@@ -28,7 +28,8 @@ target_compile_definitions(telemetry_demo_device_lib PRIVATE QT_NO_KEYWORDS)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device_lib PRIVATE -Wall -Wextra -Wpedantic)
     # The compiler works these models out, and there is nothing in them to step through. With
-    # debug information the Large one took it more than 15 GB of memory, the load profile 12.
+    # debug information the Large one took it more than 15 GB of memory. (The load profile below
+    # takes 13 GB in any build; only the checks have it.)
     set_source_files_properties(RichProfile.cpp LargeProfile.cpp LoadProfile.cpp PROPERTIES COMPILE_OPTIONS -g0)
 endif()
 
