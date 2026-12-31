@@ -7,6 +7,7 @@ namespace telemetry_client {
 ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObject* parent)
     : RecordedTraces(reader, parent), project_(project)
 {
+    setWholeRuns();
     QObject::connect(this, &RecordedTraces::runsChanged, this, &ProjectTraces::lookAtNewest);
     if (!project) return;
     QObject::connect(project, &ProjectState::stateChanged, this, &ProjectTraces::follow);
@@ -24,7 +25,8 @@ void ProjectTraces::begun(const QString& file, const QString& run)
     const bool follows = !hasDatabase() || showsLiveRun();
     const bool here = hasDatabase() && QFileInfo(databasePath()) == QFileInfo(file);
     setLiveRunId(run);
-    newRun_ = !follows && here ? run : QString();
+    newRun_ = !follows && here && run != lastRun_ ? run : QString();
+    lastRun_ = run;
     if (follows)
         (void)open(file, run);
     else

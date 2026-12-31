@@ -54,12 +54,12 @@ bool settled(RecordedTraces& traces)
 {
     return waitFor([&] { return !traces.busy() && !traces.loading(); }) && traces.problem().isEmpty();
 }
-int indexOf(const RecordedTraces& traces, const QString& run, qint64 session)
+int indexOf(const RecordedTraces& traces, const QString& run)
 {
     const auto runs = traces.runs();
     for (int i = 0; i < runs.size(); ++i) {
         const auto row = runs[i].toMap();
-        if (row.value(QStringLiteral("runId")).toString() == run && row.value(QStringLiteral("session")).toLongLong() == session)
+        if (row.value(QStringLiteral("runId")).toString() == run)
             return i;
     }
     return -1;
@@ -239,30 +239,32 @@ int main(int argc, char** argv)
     CHECK(multi.create(project, QStringLiteral("multi")));
     HistoryReader reader;
 
-    // The runs, newest first, each session its own; the preferred run's newest
-    // session chosen; its words.
+    // The runs, newest first, each one row however many sessions it has; the preferred
+    // one chosen; its words.
     {
         ProjectTraces traces(&project, &reader);
         CHECK(!traces.open(folder.path() + QStringLiteral("/elsewhere.sqlite")) && !traces.problem().isEmpty());
         CHECK(traces.open(multi.database, multi.context.runId));
         CHECK(settled(traces));
-        CHECK(traces.runs().size() == 3);
-        const int second = indexOf(traces, multi.context.runId, 2), first = indexOf(traces, multi.context.runId, 1);
-        CHECK(indexOf(traces, multi.otherRun, 1) == 0 && second == 1 && first == 2);
-        CHECK(traces.runIndex() == second);
+        CHECK(traces.runs().size() == 2);
+        const int first = indexOf(traces, multi.context.runId);
+        CHECK(indexOf(traces, multi.otherRun) == 0 && first == 1 && traces.runIndex() == first);
         const auto row = traces.run();
-        CHECK(row.value(QStringLiteral("label")).toString().endsWith(QStringLiteral(" · session 2")) &&
-              row.value(QStringLiteral("detail")).toString() == QStringLiteral("session 2 · ") + multi.context.runId.left(8) &&
-              row.value(QStringLiteral("tooltip")).toString().contains(QStringLiteral("session 2 of 2")) &&
-              row.value(QStringLiteral("tooltip")).toString().contains(multi.database) &&
+        // It was of two connections, and the device said no ID: that is one break of the run.
+        CHECK(row.value(QStringLiteral("detail")).toString() ==
+                  QStringLiteral("1 break of 2 s: the device says no ID, so it may be another one since") &&
+              row.value(QStringLiteral("breaks")).toList().size() == 1 && row.value(QStringLiteral("sessions")).toInt() == 2 &&
+              row.value(QStringLiteral("tooltip")).toString().contains(QStringLiteral("\nNot recorded:\n")) &&
               !row.value(QStringLiteral("recording")).toBool() && !row.value(QStringLiteral("unclean")).toBool());
-        // A run with one session has no session in its label.
-        CHECK(!traces.runs().first().toMap().value(QStringLiteral("label")).toString().contains(QStringLiteral("session")));
+        // Nobody who looks at it is told of sessions.
+        for (const auto runs = traces.runs(); const auto& each : runs)
+            for (const auto* words : {"label", "title", "detail", "tooltip"})
+                CHECK(!each.toMap().value(QString::fromLatin1(words)).toString().contains(QStringLiteral("session")));
         // The anchor: the run's start on this PC's clock at its origin.
         CHECK(traces.watchTraces().anchor().monotonicNs == multi.context.monotonicOriginNs &&
               traces.watchTraces().anchor().utcMs == multi.context.startedUtcMs);
 
-        // Session 1: its eighteen values, by path.
+        // Its values, by path.
         CHECK(traces.selectRun(first) && traces.runIndex() == first);
         // In the catalogue's order: by path.
         CHECK(traces.values().size() == 20 && traces.values().first().toMap().value(QStringLiteral("path")).toString() ==
@@ -276,8 +278,10 @@ int main(int argc, char** argv)
         const auto* one = ring(traces, QStringLiteral("measure/Signal 01"));
         const auto* two = ring(traces, QStringLiteral("measure/Signal 02"));
         const auto* three = ring(traces, QStringLiteral("measure/Signal 03"));
-        CHECK(one && one->size() == 6 && one->front().ns == multi.context.monotonicOriginNs + 1'000'000'000 &&
-              one->front().value == 11 && one->back().value == 16);
+        // Of both connections, the line broken between them.
+        CHECK(one && one->size() == 8 && one->front().ns == multi.context.monotonicOriginNs + 1'000'000'000 &&
+              one->front().value == 11 && (*one)[5].value == 16 && std::isnan((*one)[6].value) && one->back().value == 20);
+        CHECK(traces.watchTraces().pauses().size() == 1);
         // Its unit and range as the recording kept them (CL-3), in the words
         // of the live Plot; a U64's bound in full; nothing where the device
         // declared nothing.
@@ -291,9 +295,9 @@ int main(int argc, char** argv)
               drawn.beyondWords(signal(2), 23.0).isEmpty());
         CHECK(drawn.unit(signal(4)).isEmpty() && drawn.bounds(signal(4)).isEmpty());
         // A failed read is a NaN reading: the line breaks there.
-        CHECK(two && two->size() == 6 && std::isnan((*two)[2].value) && (*two)[3].value == 26);
+        CHECK(two && two->size() == 7 && std::isnan((*two)[2].value) && (*two)[3].value == 26);
         // A U64 past what a double holds exactly is no number.
-        CHECK(three && three->size() == 1 && std::isnan(three->front().value));
+        CHECK(three && three->size() == 2 && std::isnan(three->front().value));
         // Sixteen at most, in the Trend's words.
         for (int field = 4; field <= 16; ++field)
             CHECK(traces.add(QStringLiteral("measure/Signal %1").arg(field, 2, 10, QLatin1Char('0'))).isEmpty());
@@ -304,7 +308,7 @@ int main(int argc, char** argv)
         traces.remove(QStringLiteral("measure/Signal 16"));
         CHECK(waitFor([&] { return ring(traces, QStringLiteral("measure/Signal 16"))->empty(); }));
         // Another run keeps the values it has too; the rest leave.
-        CHECK(traces.selectRun(indexOf(traces, multi.otherRun, 1)) && settled(traces));
+        CHECK(traces.selectRun(indexOf(traces, multi.otherRun)) && settled(traces));
         CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")} &&
               ring(traces, QStringLiteral("measure/Signal 01"))->size() == 1);
         // That run's own range; with every run on one axis, only what the runs
@@ -312,13 +316,14 @@ int main(int argc, char** argv)
         CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 400 V"));
         CHECK(traces.selectAllRuns() && settled(traces));
         CHECK(drawn.unit(signal(1)) == QStringLiteral("V") && drawn.bounds(signal(1)).isEmpty());
-        CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
+        CHECK(traces.selectRun(indexOf(traces, multi.context.runId)) && settled(traces));
         CHECK(drawn.boundsWords(signal(1)) == QStringLiteral("Device's range 0 to 300 V"));
         traces.closeDatabase();
         CHECK(!traces.hasDatabase() && traces.runs().isEmpty() && traces.watchTraces().plotted().isEmpty());
     }
 
-    // Full Watchlists: every run and session is offered, and its values are read when it is chosen.
+    // Full Watchlists: every run is offered, and its values are read when it is chosen: every one it ever recorded,
+    // those that were taken off the Watchlist since too.
     {
         using Wide = checks::FullListsFixture;
         Wide wide;
@@ -328,13 +333,12 @@ int main(int argc, char** argv)
         clock.start();
         CHECK(traces.open(wide.database) && settled(traces));
         const auto opened = clock.elapsed();
-        CHECK(traces.runs().size() == 4 && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 3);
-        std::printf("full lists: %d runs and sessions offered, the newest open after %lld ms\n", int(traces.runs().size()),
+        CHECK(traces.runs().size() == 3 && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 3);
+        std::printf("full lists: %d runs offered, the newest open after %lld ms\n", int(traces.runs().size()),
                     static_cast<long long>(opened));
-        const int newest = indexOf(traces, wide.newest, 1), later = indexOf(traces, wide.middle, 2),
-                  earlier = indexOf(traces, wide.middle, 1), oldest = indexOf(traces, wide.oldest, 1);
-        CHECK(newest == 0 && later == 1 && earlier == 2 && oldest == 3 && traces.runIndex() == newest);
-        if (oldest == 3) {
+        const int newest = indexOf(traces, wide.newest), middle = indexOf(traces, wide.middle), oldest = indexOf(traces, wide.oldest);
+        CHECK(newest == 0 && middle == 1 && oldest == 2 && traces.runIndex() == newest);
+        if (oldest == 2) {
             CHECK(traces.values().size() == Wide::values && !traces.catalogLimited());
             const auto first = Wide::path(0), last = Wide::path(Wide::values - 1);
             const auto readings = [&](const QString& path) {
@@ -347,33 +351,39 @@ int main(int argc, char** argv)
             };
             CHECK(traces.add(first).isEmpty() && traces.add(last).isEmpty() && settled(traces));
             CHECK(readings(first) == (std::vector<double>{301, 302}) && readings(last) == readings(first));
-            // The same run before its list changed, and after: what is plotted stays where the run has it.
-            CHECK(traces.selectRun(later) && traces.runIndex() == later && traces.loading() && settled(traces));
-            CHECK(traces.values().size() == Wide::values - 1 && traces.watchTraces().plotted() == QStringList{first} &&
-                  readings(first) == (std::vector<double>{203, 204, 205}));
-            CHECK(traces.selectRun(earlier) && settled(traces) && traces.values().size() == Wide::values &&
-                  readings(first) == (std::vector<double>{201, 202}));
+            // A run whose list lost its last value: what is plotted stays, that value too, and it is offered. Its other
+            // lines go on where the list was changed: that is no break of the run.
+            CHECK(traces.selectRun(middle) && traces.runIndex() == middle && traces.loading() && settled(traces));
+            CHECK(traces.watchTraces().plotted() == (QStringList{first, last}) && readings(last) == (std::vector<double>{201, 202}) &&
+                  readings(first) == (std::vector<double>{201, 202, 203, 204, 205}) && ring(traces, first)->size() == 5);
+            CHECK(traces.watchTraces().pauses().empty() && traces.run().value(QStringLiteral("breaks")).toList().isEmpty());
+            CHECK(waitFor([&] { return traces.values().size() == Wide::values; }) &&
+                  std::any_of(traces.values().cbegin(), traces.values().cend(), [&](const QVariant& value) { return value.toMap().value(QStringLiteral("path")) == last; }));
+            traces.remove(last);
+            CHECK(settled(traces) && traces.add(last).isEmpty() && settled(traces) && readings(last) == (std::vector<double>{201, 202}));
             // Chosen, and another before its values came: the last one is shown.
             traces.closeDatabase();
             CHECK(traces.open(wide.database) && settled(traces));
-            CHECK(traces.selectRun(earlier) && traces.selectRun(later) && traces.selectRun(oldest) && !traces.add(first).isEmpty() &&
+            CHECK(traces.selectRun(middle) && traces.selectRun(newest) && traces.selectRun(oldest) && !traces.add(first).isEmpty() &&
                   settled(traces) && traces.runIndex() == oldest && traces.values().size() == 3);
             CHECK(traces.add(QStringLiteral("load/Old")).isEmpty() && traces.add(first).isEmpty() && settled(traces) &&
                   readings(first) == (std::vector<double>{101, 102}));
             const auto saved = traces.capture();
             // A value of another run beside it: that run's values are read when they are asked for.
-            CHECK(traces.valuesOf(later).isEmpty() && waitFor([&] { return !traces.valuesOf(later).isEmpty(); }) &&
-                  traces.valuesOf(later).size() == Wide::values - 1);
-            CHECK(traces.addFromRun(later, first).isEmpty() && settled(traces));
+            CHECK(traces.valuesOf(middle).isEmpty() && waitFor([&] { return traces.valuesOf(middle).size() == Wide::values; }));
+            CHECK(traces.addFromRun(middle, last).isEmpty() && settled(traces));
+            CHECK(readings(traces.watchTraces().plotted().last()) == (std::vector<double>{201, 202}));
+            traces.remove(traces.watchTraces().plotted().last());
+            CHECK(traces.addFromRun(middle, first).isEmpty() && settled(traces));
             const auto beside = traces.watchTraces().plotted().last();
-            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{203, 204, 205}));
+            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{201, 202, 203, 204, 205}));
             // It stays however many other runs are looked at.
-            for (const int run : {earlier, newest, later, oldest})
+            for (const int run : {newest, middle, oldest})
                 CHECK(traces.selectRun(run) && settled(traces));
-            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{203, 204, 205}));
+            CHECK(traces.isOverlay(beside) && readings(beside) == (std::vector<double>{201, 202, 203, 204, 205}));
             // Read again, as while a run is written: the run shown keeps its values.
             traces.refresh();
-            CHECK(settled(traces) && traces.runIndex() == oldest && traces.values().size() == 3 && traces.runs().size() == 4 &&
+            CHECK(settled(traces) && traces.runIndex() == oldest && traces.values().size() == 3 && traces.runs().size() == 3 &&
                   readings(first) == (std::vector<double>{101, 102}));
             // Every run on one axis: each run's part of the value, the oldest too.
             CHECK(traces.selectRun(newest) && settled(traces) && traces.selectAllRuns() && settled(traces));
@@ -398,13 +408,13 @@ int main(int argc, char** argv)
     {
         ProjectTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.context.runId) && settled(traces));
-        CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)));
+        CHECK(traces.selectRun(indexOf(traces, multi.context.runId)));
         CHECK(traces.add(QStringLiteral("measure/Signal 02")).isEmpty() && traces.add(QStringLiteral("measure/Signal 01")).isEmpty());
         CHECK(traces.watchTraces().setAppearance(QStringLiteral("measure/Signal 01"), QStringLiteral("#123456"), 2, -5));
         traces.setFromStart(false);
         CHECK(settled(traces));
         const auto saved = traces.capture();
-        CHECK(saved.value(QStringLiteral("version")).toInt() == 4 && saved.value(QStringLiteral("session")).toString() == QStringLiteral("1") &&
+        CHECK(saved.value(QStringLiteral("version")).toInt() == 4 && saved.value(QStringLiteral("runId")).toString() == multi.context.runId &&
               saved.value(QStringLiteral("plotted")).toStringList() ==
                   (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}) &&
               !saved.value(QStringLiteral("fromStart")).toBool());
@@ -412,7 +422,7 @@ int main(int argc, char** argv)
         CHECK(again.restore(saved) && settled(again));
         CHECK(again.capture() == saved && again.watchTraces().multiplier(QStringLiteral("measure/Signal 01")) == 2 &&
               again.watchTraces().color(QStringLiteral("measure/Signal 01")) == QStringLiteral("#123456") && !again.fromStart());
-        CHECK(ring(again, QStringLiteral("measure/Signal 01"))->size() == 6);
+        CHECK(ring(again, QStringLiteral("measure/Signal 01"))->size() == 8);
 
         // Version 3: series by Field id, a palette colour, a hidden one, k and b.
         const auto relative = project.relativePath(multi.database);
@@ -429,7 +439,7 @@ int main(int argc, char** argv)
                                                                       entry(4, QStringLiteral("#f3b562"), false, QStringLiteral("1"), QStringLiteral("0"))}}};
         ProjectTraces migrated(&project, &reader);
         CHECK(migrated.restore(old) && settled(migrated));
-        CHECK(migrated.runIndex() == indexOf(migrated, multi.context.runId, 1));
+        CHECK(migrated.runIndex() == indexOf(migrated, multi.context.runId));
         CHECK(migrated.watchTraces().plotted() == (QStringList{QStringLiteral("measure/Signal 02"), QStringLiteral("measure/Signal 01")}));
         CHECK(migrated.watchTraces().color(QStringLiteral("measure/Signal 02")).isEmpty() &&
               migrated.watchTraces().color(QStringLiteral("measure/Signal 01")) == QStringLiteral("#abcdef") &&
@@ -557,7 +567,7 @@ int main(int argc, char** argv)
         ProjectTraces traces(&project, &reader);
         CHECK(traces.open(multi.database, multi.otherRun) && settled(traces));
         traces.setPreferredPaths({QStringLiteral("measure/Signal 01"), QStringLiteral("measure/Missing")});
-        CHECK(traces.selectRun(indexOf(traces, multi.context.runId, 1)) && settled(traces));
+        CHECK(traces.selectRun(indexOf(traces, multi.context.runId)) && settled(traces));
         // The live Plot's values, those recorded, when a run opens with none.
         CHECK(traces.watchTraces().plotted() == QStringList{QStringLiteral("measure/Signal 01")});
     }
@@ -574,7 +584,7 @@ int main(int argc, char** argv)
         CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
         ProjectTraces traces(&project, &reader);
         CHECK(traces.open(database, newerRun) && settled(traces));
-        const int newer = indexOf(traces, newerRun, 1), older = indexOf(traces, olderRun, 1);
+        const int newer = indexOf(traces, newerRun), older = indexOf(traces, olderRun);
         CHECK(newer == 0 && older == 1 && traces.runIndex() == newer);
         CHECK(traces.runs()[older].toMap().value(QStringLiteral("any")).toBool());
         CHECK(traces.add(QStringLiteral("pair/Wave")).isEmpty() && settled(traces));
@@ -640,7 +650,7 @@ int main(int argc, char** argv)
         CHECK(Mini::write(project, relative, newerOrigin, newerUtc, 0, newerRun, database));
         ProjectTraces traces(&project, &reader);
         CHECK(traces.open(database, newerRun) && settled(traces));
-        const int older = indexOf(traces, olderRun, 1);
+        const int older = indexOf(traces, olderRun);
         CHECK(!traces.allRuns() && traces.allRunsEntry().value(QStringLiteral("runs")).toInt() == 2 &&
               traces.allRunsEntry().value(QStringLiteral("detail")).toString().startsWith(QStringLiteral("2 runs")));
         CHECK(traces.add(wavePath).isEmpty() && settled(traces));
@@ -683,13 +693,13 @@ int main(int argc, char** argv)
         CHECK(saved.value(QStringLiteral("allRuns")).toBool() && saved.value(QStringLiteral("plotted")).toStringList() == QStringList{wavePath} &&
               saved.value(QStringLiteral("fromStart")).toBool());
         // One run again: its own readings, no pause, its axis choice back.
-        CHECK(traces.selectRun(indexOf(traces, newerRun, 1)) && settled(traces) && !traces.allRuns() && traces.fromStart());
+        CHECK(traces.selectRun(indexOf(traces, newerRun)) && settled(traces) && !traces.allRuns() && traces.fromStart());
         CHECK(waitFor([&] { return ring(traces, wavePath) && ring(traces, wavePath)->size() == 10; }) &&
               traces.watchTraces().pauses().empty() && !traces.capture().contains(QStringLiteral("allRuns")));
         // The run whose clock the axis was, chosen from every run: shown alone.
         CHECK(traces.selectAllRuns() && joinedOnce(traces));
-        CHECK(traces.selectRun(indexOf(traces, olderRun, 1)) && settled(traces) && !traces.allRuns() &&
-              traces.runIndex() == indexOf(traces, olderRun, 1));
+        CHECK(traces.selectRun(indexOf(traces, olderRun)) && settled(traces) && !traces.allRuns() &&
+              traces.runIndex() == indexOf(traces, olderRun));
         CHECK(waitFor([&] { return ring(traces, wavePath) && ring(traces, wavePath)->size() == 10 && ring(traces, wavePath)->front().value == 101; }));
         // Restored from the project: every run again.
         ProjectTraces again(&project, &reader);

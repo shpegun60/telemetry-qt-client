@@ -77,8 +77,23 @@ struct LiveRunFixture {
         timer_.start(100);
         return waitHistory([this] { return store_.progress().committed >= 2; });
     }
-    // The list of values changed: the run goes on as another session, a row of its own in the lists. With one value
-    // more, whose path is before all others.
+    // Stop and Start: another run is written, a row of its own in the lists.
+    bool nextRun()
+    {
+        if (!store_.stop() || !reaches(store_, RecordingStore::State::Finished))
+            return false;
+        auto next = context_;
+        next.runId = run = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        next.startedUtcMs += number_ * 100 + 60'000;
+        next.initialSession.utcMs = next.startedUtcMs;
+        context_ = next;
+        number_ = 0;
+        session_ = 1;
+        return store_.start(context_) && reaches(store_, RecordingStore::State::Recording) &&
+               waitHistory([this] { return store_.progress().committed >= 2; });
+    }
+    // The list of values changed: the run goes on as another session of it. With one value
+    // more, another one each time, whose path is before all others.
     bool nextSession(bool more = false)
     {
         auto next = context_.initialSession;
@@ -87,7 +102,10 @@ struct LiveRunFixture {
         next.utcMs += number_ * 100;
         next.monotonicNs += number_ * 100'000'000;
         if (more)
-            next.fields.push_front({quint64(values) + 1, QStringLiteral("a/First"), RecordedScalar::F32, false});
+        {
+            ++added_;
+            next.fields.push_front({quint64(values + added_), QStringLiteral("a/%1").arg(10 - added_), RecordedScalar::F32, false});
+        }
         return store_.beginSession(next);
     }
     bool finish()
@@ -101,6 +119,7 @@ private:
     RecordingStore store_;
     QTimer timer_;
     qint64 number_ = 0, session_ = 1;
+    int added_ = 0;
 };
 } // namespace telemetry_client::checks
 #endif

@@ -21,8 +21,11 @@ public:
     // A run has begun in this file. It is shown when nothing is, or the run
     // before it: the one written last, or the newest of the same file, as a
     // project opened again shows it. An earlier run, chosen, stays and so does
-    // every run on one axis; the new one is in the run picker.
+    // every run on one axis; the new one is in the run picker. A run that goes on
+    // after a break takes no other's place.
     void begun(const QString& file, const QString& run);
+    // The run that goes on when its device is back, or empty: the list says so.
+    void awaits(const QString& run) { setOpenRun(run); }
 
 protected:
     bool accepts(const QString& file) const override;
@@ -34,6 +37,7 @@ private:
     void lookAtNewest();
     QPointer<ProjectState> project_;
     QString newRun_; // begun, and not decided yet whether it is shown
+    QString lastRun_; // begun last
 };
 } // namespace telemetry_client
 #endif

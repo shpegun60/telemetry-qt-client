@@ -113,10 +113,10 @@ int main(int argc, char** argv)
     int first = -1;
     for (int i = 0; i < history.runs().size(); ++i) {
         const auto row = history.runs()[i].toMap();
-        if (row.value("runId").toString() == fixture.context.runId && row.value("session").toLongLong() == 1)
+        if (row.value("runId").toString() == fixture.context.runId)
             first = i;
     }
-    check(history.selectRun(first), "Session 1 is chosen");
+    check(history.selectRun(first), "The run is chosen");
     auto engine = std::make_unique<QQmlApplicationEngine>();
     engine->addImportPath(QStringLiteral("qrc:/"));
     engine->setInitialProperties({{"historyController", QVariant::fromValue(&history)},

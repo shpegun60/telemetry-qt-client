@@ -152,10 +152,10 @@ int main(int argc, char** argv)
     int first = -1;
     for (int i = 0; i < history.runs().size(); ++i) {
         const auto row = history.runs()[i].toMap();
-        if (row.value("runId").toString() == fixture.context.runId && row.value("session").toLongLong() == 1)
+        if (row.value("runId").toString() == fixture.context.runId)
             first = i;
     }
-    check(history.selectRun(first), "Session 1 of the run is chosen");
+    check(history.selectRun(first), "The run is chosen");
 
     auto ownedEngine = std::make_unique<QQmlApplicationEngine>();
     auto& engine = *ownedEngine;
@@ -268,9 +268,9 @@ int main(int argc, char** argv)
           "The run picker opens the recording's runs");
     auto* runs = item(window, QStringLiteral("trendRuns"));
     auto* path = item(window, QStringLiteral("trendRunPath"));
-    check(runs && await([&] { return runs->property("count").toInt() == 3; }) && path &&
+    check(runs && await([&] { return runs->property("count").toInt() == 2; }) && path &&
               path->property("text").toString() == history.databasePath(),
-          "Three runs and sessions, and the file's path at the foot");
+          "Two runs, each one row, and the file's path at the foot");
     check(window->grabWindow().save(prefix + QStringLiteral("-runs.png")), "Run picker screenshot saved");
     check(click(window, item(window, QStringLiteral("trendCopyPath"))) &&
               await([&] { return QGuiApplication::clipboard()->text() == history.databasePath(); }),
@@ -549,7 +549,7 @@ int main(int argc, char** argv)
     check(window->grabWindow().save(prefix + QStringLiteral("-compact.png")), "Compact screenshot saved");
     window->resize(960, 570);
 
-    // Full Watchlists: the run picker offers every run and session, and + Value the values of one
+    // Full Watchlists: the run picker offers every run, and + Value the values of one
     // that is not among the newest: they are read when it is chosen there.
     {
         checks::FullListsFixture full;
@@ -559,15 +559,16 @@ int main(int argc, char** argv)
               "Three recordings are open, two of full Watchlists");
         check(click(window, picker) && await([&] {
                   auto* runs = item(window, QStringLiteral("trendRuns"));
-                  return runs && runs->property("count").toInt() == 4;
+                  return runs && runs->property("count").toInt() == 3;
               }),
-              "The run picker lists every run and session");
+              "The run picker lists every run once");
         QTest::keyClick(window, Qt::Key_Escape);
         check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }) &&
                   click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
-                  await([&] { return item(window, QStringLiteral("trendOtherRun_2")) != nullptr; }),
-              "From another run lists the three others");
-        check(click(window, item(window, QStringLiteral("trendOtherRun_2"))) && await([&] {
+                  await([&] { return item(window, QStringLiteral("trendOtherRun_1")) != nullptr; }) &&
+                  !item(window, QStringLiteral("trendOtherRun_2")),
+              "From another run lists the two others");
+        check(click(window, item(window, QStringLiteral("trendOtherRun_1"))) && await([&] {
                   auto* values = item(window, QStringLiteral("trendValues"));
                   return values && values->property("count").toInt() == 3 && !item(window, QStringLiteral("trendValuesNone"));
               }),
@@ -582,8 +583,8 @@ int main(int argc, char** argv)
         const auto fromTheNext = [&] {
             return click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }) &&
                    click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
-                   await([&] { return item(window, QStringLiteral("trendOtherRun_1")) != nullptr; }) &&
-                   click(window, item(window, QStringLiteral("trendOtherRun_1")));
+                   await([&] { return item(window, QStringLiteral("trendOtherRun_0")) != nullptr; }) &&
+                   click(window, item(window, QStringLiteral("trendOtherRun_0")));
         };
         check(moves(true) && fromTheNext() && await([&] { return !history.busy() && !history.problem().isEmpty(); }) && await([&] {
                   auto* none = item(window, QStringLiteral("trendValuesNone"));
@@ -692,6 +693,13 @@ int main(int argc, char** argv)
         };
         const auto showLive = [&] { return history.selectRun(indexOfLive()) && await([&] { return !history.busy() && !history.loading(); }) && history.writing(); };
         const auto say = [&](const char* what, const QString& now) { std::printf("  %s: %s\n", what, qPrintable(now)); };
+        // Stop and Start, as the window tells the Trend of it: a row comes above.
+        const auto nextRun = [&] {
+            const auto rows = history.runs().size();
+            const bool good = live.nextRun();
+            history.begun(live.database, live.run);
+            return good && await([&] { return history.runs().size() == rows + 1; });
+        };
 
         // The run picker by the keys: down to the third row, the file read twice, Enter.
         picker->forceActiveFocus(Qt::TabFocusReason);
@@ -710,7 +718,7 @@ int main(int argc, char** argv)
         check(marked("trendRuns") == wordsOf(2) && list("trendRuns")->hasActiveFocus(), "The same run is marked, and the list has the keys");
         press(Qt::Key_Return);
         check(await([&] { return !list("trendRuns"); }) && chosen() == wanted, "Enter takes the run that was marked");
-        // Another row comes above: the run being written goes on as a new session.
+        // Another row comes above: the next run.
         check(showLive(), "The run being written is shown again");
         picker->forceActiveFocus(Qt::TabFocusReason);
         press(Qt::Key_Space);
@@ -718,9 +726,7 @@ int main(int argc, char** argv)
         press(Qt::Key_Down);
         press(Qt::Key_Down);
         wanted = keyAt(2);
-        const auto before = history.runs().size();
-        check(marked("trendRuns") == wordsOf(2) && live.nextSession() && await([&] { return history.runs().size() == before + 1; }) &&
-                  await([&] { return marked("trendRuns") == wordsOf(3); }, 1000),
+        check(marked("trendRuns") == wordsOf(2) && nextRun() && await([&] { return marked("trendRuns") == wordsOf(3); }, 1000),
               "A row comes above: the mark goes along with its run");
         say("marked", marked("trendRuns"));
         press(Qt::Key_Return);
@@ -750,9 +756,7 @@ int main(int argc, char** argv)
         check(!pointed.isEmpty() && at > 0 && twice(), "Scrolled to an older run, and the file read twice more");
         std::printf("  scrolled to %.0f, then %.0f\n", at, rows->property("contentY").toDouble());
         check(under() == pointed, "The same run is under the pointer");
-        const auto held = history.runs().size();
-        check(live.nextSession() && await([&] { return history.runs().size() == held + 1; }) && await([&] { return under() == pointed; }, 1000),
-              "And it is as a row comes above");
+        check(nextRun() && await([&] { return under() == pointed; }, 1000), "And it is as a row comes above");
         QTest::mouseMove(window, centre + QPoint(3, 0));
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, centre + QPoint(3, 0));
         const bool grew = twice();
@@ -849,9 +853,8 @@ int main(int argc, char** argv)
             return text;
         };
         const auto taken = source();
-        const auto sessions = history.runs().size();
         check(other.startsWith(taken) && !taken.isEmpty(), "Enter shows that run's values");
-        check(live.nextSession() && await([&] { return history.runs().size() == sessions + 1; }), "And a row comes above it");
+        check(nextRun(), "And a row comes above it");
         settle(window);
         say("the values are of", taken);
         say("and then of", source());
@@ -867,6 +870,21 @@ int main(int argc, char** argv)
               "Its second value is plotted with Space, and keeps the keys");
         press(Qt::Key_Escape);
         await([&] { return !list("trendValues"); });
+        // The Watchlist is changed while the run shown is written: it is the same row, its line goes on with no band in
+        // it, and the value that came is offered.
+        for (const auto& path : history.watchTraces().plotted())
+            history.remove(path);
+        const auto signal = QStringLiteral("measure/Signal 02");
+        check(showLive() && history.add(signal).isEmpty() && await([&] { return history.watchTraces().count(signal) > 3; }), "The run being written is drawn");
+        const auto rowsBefore = history.runs().size();
+        const auto valuesBefore = history.values().size();
+        const auto drawnBefore = history.watchTraces().count(signal);
+        check(live.nextSession(true) && await([&] { return history.values().size() == valuesBefore + 1; }) && history.runs().size() == rowsBefore &&
+                  history.run().value(QStringLiteral("sessions")).toInt() == 2,
+              "The list of values is changed: the run is the same row, and + Value has the new one");
+        check(await([&] { return history.watchTraces().count(signal) > drawnBefore + 5; }) && history.watchTraces().pauses().empty() &&
+                  history.run().value(QStringLiteral("breaks")).toList().isEmpty() && view->property("drawnGaps").toInt() == 0,
+              "Its line goes on, and nothing is drawn or said of a break");
         // Every run on one axis: a value that a new session brings, first in the list, moves the others and not the keys.
         for (const auto& path : history.watchTraces().plotted())
             history.remove(path);
