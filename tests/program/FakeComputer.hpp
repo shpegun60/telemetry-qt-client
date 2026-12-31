@@ -77,7 +77,7 @@ struct Fake {
         python(QStringLiteral("pythons/new"), QStringLiteral("3.13.1"));
         qt(QStringLiteral("Qt"), QStringLiteral("6.12.0"));
         tools(QStringLiteral("Qt"));
-        libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.10.0"), QStringLiteral("Qt/6.12.0/") + kitName);
+        libraries(QStringLiteral("Telemetry"), QStringLiteral("1.4.0"), QStringLiteral("1.11.0"), QStringLiteral("Qt/6.12.0/") + kitName);
     }
 
     telemetry_client::ProgramComputer computer() const

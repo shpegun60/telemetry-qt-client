@@ -637,7 +637,7 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     // Two boards that do not say which one they are, on one port: they have one folder, and it is said of each step that it may be the other.
     demo::DemoDevice silent, silentToo;
     auto unnamed = options;
-    unnamed.unnamed = true;
+    unnamed.withoutId = true;
     const auto joins = [&](demo::DemoDevice& to) {
         connection.disconnect();
         return await([&] { return !connection.ready() && !connection.busy(); }) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), to.port()) && await([&] {

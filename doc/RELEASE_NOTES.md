@@ -2,7 +2,7 @@
 
 ## 1.7.0 (not released yet)
 
-On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
+On UX 1.11.0; what changed for a host is in the UX's MIGRATION.md.
 
 - **What you were asked about is what is replaced.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or is changed
   there, stays, and Transfers and Problems say so. The project's copy of a file is known again by its bytes, also after a tool that keeps the time of what it
@@ -13,9 +13,9 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
   their values - with *Open your copy* and *Replace your copy…*. Only that one asks, and it says when your copy was saved. The question that came before every opening is gone; what it offered first is what happens.
 - **Which one is written is said**: *Write your copy to the device…*, and "Write your copy of settings.json to Pump?". The tab of the device's own file cannot be edited or written: it is there to compare with. *Open with
   another program* hands over your copy from either tab.
-- **A device without an id is not taken for another one at the same port.** Its copies are under *Serial COM6*, and two boards that change places there share them. The question before a write says so, "This device does not say
-  which one it is: your copy was read at 14:20 from what was on Serial COM6 then.", and so does the line where a file opens beside your copy; a write that is stopped says that the file was changed there, or that this is
-  another device. Give your firmware an id, and each board has a folder of its own.
+- **Of a device without an ID the files say so too**, as 1.6.1 does of what was typed. Its copies are under *Serial COM6*, and two boards that change places there share them. The question before a write says "This device does not
+  say which one it is: your copy was read at 14:20 from what was on Serial COM6 then.", and so does the line where a file opens beside your copy; a write that is stopped says that the file was changed there, or that this is
+  another device. A board with an ID of its own has a folder of its own.
 - **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
 - *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
 - **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only
@@ -34,6 +34,25 @@ On UX 1.10.0; what changed for a host is in the UX's MIGRATION.md.
 - **The reason of a failed transfer is never cut**, and the row says how often it was tried. *Retry* is *Try again*, and what is said of a copy says "on this computer".
 - A device that got another name has one folder again when an earlier file is tried again; a changed copy could be out of sight.
 - A file asked for by its row before a reconnect is found by its path, where it was refused when the device's list had become another.
+
+## 1.6.1 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.10.0 (`42ad5c4`); what changed for a host is in the UX's MIGRATION.md.
+
+**Update if you have two devices of one kind.** With the same firmware in both, and one connected after the other while the program ran, the second was taken
+for the first:
+
+- A value typed for the first and not applied stood in *Details* of the second as an edit of its own, and one press on *Apply* wrote it there. So it was with a write
+  that had got no answer, with the arguments of a Command or a Service, and with a text that waited in a row of the Watchlist.
+- Polling that a lost connection had stopped began on the second by itself.
+
+The device's ID decides now, and no longer its description. The same ID: all of it comes back. Another one: nothing does, and the Log says once what was typed, and
+for whom. A device without an ID may be the same one or not: *Details* shows its own values, and beside them "Typed before the break: 2000" with *Put it in*; polling
+waits for *Start*, and *Execute* and *Call* until you have put it in or typed a value. The line comes again after another break, and what you do not take is in the Log.
+**Give each of your devices an ID of its own**, the microcontroller's own number: one ID in every board is worse than none, for they are one device to the program then.
+
+- **Polling comes back when a Field stood in *Details*** as the connection was lost. The Watchlist said that it would, and it did not.
+- **After closing, the process stayed**, now and then: a drive or a script had answered in the moment the program went.
 
 ## 1.6.0 (December 2026)
 
