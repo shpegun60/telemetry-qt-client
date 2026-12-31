@@ -112,6 +112,14 @@ WatchRecording::~WatchRecording()
     if (provider_ && busy_) provider_->stopWatch();
 }
 
+void WatchRecording::say()
+{
+    // First who looks for the device: the words that are asked for then have it.
+    QPointer<WatchRecording> alive(this);
+    if (const bool now = deviceWanted(); std::exchange(deviceWanted_, now) != now) Q_EMIT deviceWantedChanged();
+    if (alive) Q_EMIT changed();
+}
+
 bool WatchRecording::interrupted() const
 {
     return refusal_.isEmpty() && (!interruption_.isEmpty() || !loss_.isEmpty() ||
@@ -137,7 +145,9 @@ QString WatchRecording::error() const
 QString WatchRecording::awaiting() const
 {
     if (!broken_ || busy()) return {};
-    if (!asks_) return tr("The recording goes on %1.").arg(when());
+    if (!asks_)
+        return lookingFor_.isEmpty() ? tr("The recording goes on %1.").arg(when())
+                                     : tr("Looking for %1… The recording goes on %2.").arg(lookingFor_, when());
     // The question first and the names last: where the line is too narrow for it, that is what is cut off.
     const auto before = broken_->device, now = said();
     const auto question = savedUtcMs_ ? tr("Is this the device that was recorded until %1?").arg(moment(savedUtcMs_))
@@ -151,9 +161,14 @@ QString WatchRecording::awaitingShort() const
     if (!broken_ || busy()) return {};
     return asks_ ? tr("Whether it goes on is asked at the foot of the window") : tr("Goes on %1").arg(when());
 }
-QString WatchRecording::when()
+QString WatchRecording::when() const
 {
-    return tr("once you connect to the device again");
+    return lookingFor_.isEmpty() ? tr("once you connect to the device again") : tr("when the device is back");
+}
+void WatchRecording::setLookingFor(const QString& device)
+{
+    // It is found: whether the recording goes on is told in a moment, and nothing else before.
+    if (std::exchange(lookingFor_, device) != device && broken_ && !(session_ && session_->ready())) say();
 }
 QString WatchRecording::status() const
 {
@@ -412,7 +427,7 @@ bool WatchRecording::begin(bool polling)
     if (busy() || updating_) return false;
     if (unsaved_) {
         refusal_ = tr("Copy the unsaved response, then explicitly discard it before starting another recording.");
-        Q_EMIT changed();
+        say();
         return false;
     }
     refusal_.clear();
@@ -424,7 +439,7 @@ bool WatchRecording::begin(bool polling)
             Q_EMIT told(tr("The values are read and not recorded: whether the recording goes on is not decided yet."));
             if (alive && provider_) provider_->refreshWatch();
         }
-        if (alive) Q_EMIT changed();
+        if (alive) say();
         return reads;
     }
     if (missing().isEmpty() && session_->identityState() == Session::IdentityState::Reading) {
@@ -433,18 +448,19 @@ bool WatchRecording::begin(bool polling)
         if (!alive || !project_) return false;
         awaited_ = polling;
         projectRoot_ = QFileInfo(project_->rootPath()).canonicalFilePath(); // for this project and no other
-        Q_EMIT changed();
+        say();
         return true;
     }
     RecordingContext context;
     if (!prepare(context)) {
-        Q_EMIT changed();
+        say();
         return false;
     }
     QPointer<WatchRecording> alive(this);
     if (broken_) over(another());
     if (!alive) return false;
     savedUtcMs_ = wentOnUtcMs_ = unrecorded_ = 0;
+    breaks_ = {};
     before_ = {};
     return start(std::move(context), polling);
 }
@@ -471,7 +487,7 @@ bool WatchRecording::start(RecordingContext&& context, bool polling)
         busy_ = false;
         refusal_ = store_.progress().error;
     }
-    Q_EMIT changed();
+    say();
     return accepted;
 }
 QString WatchRecording::notReady() const
@@ -493,10 +509,7 @@ void WatchRecording::ready()
     }
     QPointer<WatchRecording> alive(this);
     Q_EMIT opened(databasePath(), runId_);
-    if (alive && wentOnUtcMs_)
-        Q_EMIT told(savedUtcMs_ ? tr("The recording goes on: the device is back. Nothing was recorded from %1 to %2.")
-                                      .arg(moment(savedUtcMs_), moment(wentOnUtcMs_))
-                                : tr("The recording goes on: the device is back."));
+    if (alive && wentOnUtcMs_) tellReturn();
     if (!alive) return;
     // Opening the history is a public notification. Its receiver can Stop or
     // retire the session before any device read has been submitted.
@@ -518,6 +531,20 @@ void WatchRecording::ready()
                            : tr("The Watchlist did not start reading: %1").arg(why), End::ByItself);
     }
     queueUpdate();
+}
+void WatchRecording::tellReturn()
+{
+    // Of breaks that follow within ten minutes one line is enough: each of them is in the list of runs.
+    if (!breaks_.count || breaks_.brokeUtcMs - breaks_.lastUtcMs >= togetherMs) breaks_ = {0, breaks_.line + 1, savedUtcMs_, 0, 0, breaks_.brokeUtcMs};
+    ++breaks_.count;
+    breaks_.missedMs += savedUtcMs_ ? wentOnUtcMs_ - savedUtcMs_ : 0;
+    breaks_.lastUtcMs = wentOnUtcMs_;
+    const auto last = savedUtcMs_ ? tr("Nothing was recorded from %1 to %2.").arg(moment(savedUtcMs_), moment(wentOnUtcMs_)) : QString();
+    const auto line = breaks_.count == 1
+        ? tr("The recording goes on: the device is back. %1").arg(last)
+        : tr("The recording goes on: the device is back. It broke off %1 times since %2, and %3 s are missing in all. The last time: %4")
+              .arg(QString::number(breaks_.count), moment(breaks_.sinceUtcMs), QLocale().toString(double(breaks_.missedMs) / 1000, 'f', 1), last);
+    Q_EMIT told(line.trimmed(), QStringLiteral("recording:%1.%2").arg(runId_).arg(breaks_.line));
 }
 void WatchRecording::stop()
 {
@@ -541,12 +568,13 @@ void WatchRecording::lost(const QString& reason)
     if (busy_ && polling_ && !stopping_ && (!started_ || (provider_ && provider_->watchlistPolls()))) {
         broken_ = current_;
         broken_->session = sessionKey_;
+        breaks_.brokeUtcMs = QDateTime::currentMSecsSinceEpoch();
     }
     halt(reason, End::ByItself);
 }
 void WatchRecording::setAsks(bool asks)
 {
-    if (std::exchange(asks_, asks) != asks) Q_EMIT changed();
+    if (std::exchange(asks_, asks) != asks) say();
 }
 void WatchRecording::over(const QString& why)
 {
@@ -554,7 +582,7 @@ void WatchRecording::over(const QString& why)
     asks_ = false;
     QPointer<WatchRecording> alive(this);
     Q_EMIT told(tr("The recording does not go on: %1").arg(why));
-    if (alive) Q_EMIT changed();
+    if (alive) say();
 }
 void WatchRecording::look()
 {
@@ -606,7 +634,7 @@ void WatchRecording::letGo()
     if (!broken_) return;
     broken_.reset();
     asks_ = false;
-    Q_EMIT changed();
+    say();
 }
 void WatchRecording::halt(const QString& reason, End end)
 {
@@ -614,7 +642,7 @@ void WatchRecording::halt(const QString& reason, End end)
         // Nothing was begun, so nothing is to be written out.
         if (end == End::ByItself) refusal_ = tr("Recording did not start: %1").arg(sentence(reason));
         QPointer<WatchRecording> waited(this);
-        Q_EMIT changed();
+        say();
         if (waited) Q_EMIT finished(databasePath());
         return;
     }
@@ -727,14 +755,14 @@ bool WatchRecording::forgetFinished()
         interruption_.clear();
         loss_.clear();
     }
-    Q_EMIT changed();
+    say();
     return true;
 }
 bool WatchRecording::discardUnsavedTerminal()
 {
     if (busy_ || !unsaved_) return false;
     unsaved_.reset();
-    Q_EMIT changed();
+    say();
     return true;
 }
 void WatchRecording::queueUpdate()
@@ -792,7 +820,7 @@ void WatchRecording::update()
     // What could not be saved is said, and nothing goes on over it.
     if (broken_ && !busy_ && (unsaved_ || progress.state == RecordingStore::State::Failed)) broken_.reset();
     updating_ = false;
-    Q_EMIT changed();
+    say();
     if (alive) look(); // the device may be back already
 }
 } // namespace telemetry_client

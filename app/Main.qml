@@ -103,6 +103,8 @@ ApplicationWindow {
         id: connectionController
         session: connection
         closer: connectionCloser
+        searcher: connectionLook
+        deviceWanted: watchRecording.deviceWanted
         history: connectionHistory
         methods: connectionMethods
         initialSelection: startSelection
@@ -110,6 +112,13 @@ ApplicationWindow {
         onLogged: function(text, problem) { window.logEvent(text, problem, qsTr("Connection")) }
         // A method connecting again keeps its window open.
         onReleased: if (!connectionController.reopening && methodWindow.status === Loader.Ready) methodWindow.item.close()
+    }
+
+    // What the waiting recording says of its device: that it is looked for, or that somebody has to connect.
+    Binding {
+        target: watchRecording
+        property: "lookingFor"
+        value: connectionController.lookingFor
     }
 
     WorkspaceViews {
@@ -256,10 +265,10 @@ ApplicationWindow {
                 objectName: "connectButton"
                 // While the start card shows a dropped connection, its Reconnect
                 // is the one accent on screen.
-                primary: !connectionController.linkBusy
+                primary: !connectionController.linkBusy && !connectionController.looking
                          && !(connectionController.recoveryPending && device.watch.count === 0)
-                action: connectionController.linkBusy ? workspaceActions.disconnectAction : workspaceActions.connectAction
-                text: connectionController.closing ? qsTr("Disconnecting…") : connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
+                action: connectionController.linkBusy || connectionController.looking ? workspaceActions.disconnectAction : workspaceActions.connectAction
+                text: connectionController.closing ? qsTr("Disconnecting…") : connectionController.looking ? qsTr("Stop looking") : connection.connecting ? qsTr("Cancel") : connection.ready || connection.filesOnly ? qsTr("Disconnect")
                     : connectionController.reconnects ? qsTr("Reconnect") : qsTr("Connect")
                 ToolTip.visible: connectionController.recoveryPending && (hovered || visualFocus)
                 ToolTip.text: connectionController.recoveryExplanation
@@ -862,9 +871,14 @@ ApplicationWindow {
     Connections {
         target: watchRecording
         function onChanged() {
-            if (watchRecording.error.length > 0)
-                window.problemsModel.raise("recording.storage", 2, qsTr("History"), watchRecording.error)
-            else window.problemsModel.resolve("recording.storage")
+            // Of a recording that breaks off again and again the Log has one line, which counts: told, below.
+            const problems = window.problemsModel
+            if (watchRecording.error.length === 0)
+                watchRecording.wentOn ? problems.withdraw("recording.storage") : problems.resolve("recording.storage")
+            else if (watchRecording.repeats)
+                problems.raiseSaid("recording.storage", 2, qsTr("History"), watchRecording.error)
+            else
+                problems.raise("recording.storage", 2, qsTr("History"), watchRecording.error)
         }
         function onFinished(databasePath) {
             projectFiles.refresh()

@@ -13,11 +13,13 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QProcess>
 #include <QtCore/QTemporaryDir>
+#include <QtCore/QTimer>
 #include <QtGui/QGuiApplication>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlProperty>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
+#include <algorithm>
 
 namespace telemetry_client::checks {
 namespace {
@@ -233,6 +235,48 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
         const auto before = bench.requests(port) + bench.pushes(port);
         device.startWatch();
         check(await([&] { return bench.requests(port) + bench.pushes(port) >= before + 5; }, 10000)).says(QStringLiteral("and runs again"));
+        device.stopWatch();
+        check(await([&] { return !device.watchActive() && !connection.busy(); }, 10000)).says(QStringLiteral("and stops"));
+
+        // Recorded, and the cable comes out: the port is looked for by itself while it is not there, and while another
+        // program has it, and the window does not stand still over that; once it is there again under its name the
+        // recording goes on.
+        auto& recording = app.watchRecording();
+        const auto records = [&](int more) {
+            const auto saved = recording.committed().toLongLong();
+            return await([&] { return recording.busy() && recording.committed().toLongLong() >= saved + more; }, 40000);
+        };
+        QMetaObject::invokeMethod(app.root(), "startRecordedWatch", Q_ARG(QVariant, true));
+        check(records(3)).says(QStringLiteral("recorded: %1").arg(recording.status()));
+        const auto run = recording.runId();
+        const auto lines = app.eventLog().rowCount();
+        bench.unplug(port);
+        check(await([&] { return textOf(QStringLiteral("connectionState")).startsWith(QStringLiteral("Looking for ")); }, 5000))
+            .says(QStringLiteral("the port is looked for: \"%1\", \"%2\"").arg(textOf(QStringLiteral("connectionState")), textOf(QStringLiteral("connectButton"))));
+        check(textOf(QStringLiteral("connectionState")).endsWith(port + QStringLiteral("…")) && textOf(QStringLiteral("connectButton")) == QStringLiteral("Stop looking"))
+            .says(recording.awaiting());
+        qint64 longest = 0;
+        QElapsedTimer turn;
+        turn.start();
+        QTimer pulse;
+        QObject::connect(&pulse, &QTimer::timeout, &pulse, [&] { longest = std::max(longest, turn.restart()); });
+        pulse.start(10);
+        settle(4500);
+        bench.plug(stlink, behind);
+        bench.setTaken(port, true);
+        settle(5500);
+        check(!connection.ready() && textOf(QStringLiteral("connectionState")).startsWith(QStringLiteral("Looking for ")) && longest < 500)
+            .says(QStringLiteral("ten seconds without it, five of them taken by another program: the window stood still for %1 ms at most; \"%2\"").arg(longest).arg(connection.lastError()));
+        bench.setTaken(port, false);
+        check(await([&] { return connection.ready(); }, 40000)).says(QStringLiteral("it is there again, and connected by itself"));
+        if (await([&] { return recording.asks(); }, 1500)) {
+            check(connection.deviceId().isEmpty() && !device.watchActive()).says(QStringLiteral("asked, for it says no ID: ") + recording.awaiting());
+            recording.goOn();
+        }
+        check(records(3) && recording.runId() == run).says(QStringLiteral("the same run goes on: %1").arg(app.eventLog().newest()));
+        check(app.eventLog().rowCount() - lines <= 5).says(QStringLiteral("%1 lines in the Log for it").arg(app.eventLog().rowCount() - lines));
+        QMetaObject::invokeMethod(app.root(), "stopRecordedWatch");
+        check(await([&] { return !recording.busy() && window.quiet(); }, 20000)).says(QStringLiteral("stopped"));
         // Stopped, then the operator's own Disconnect.
         device.stopWatch();
         check(await([&] { return !device.watchPending() && !connection.busy(); }, 10000) && click(QStringLiteral("connectButton")) &&

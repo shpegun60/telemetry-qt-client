@@ -127,6 +127,14 @@ Rectangle {
                 onClicked: bar.recording.goOn()
             }
             LinkButton {
+                objectName: "statusStopLooking"
+                visible: bar.controller.looking
+                tint: Theme.accent
+                font.pointSize: Type.caption
+                text: qsTr("Stop looking")
+                onClicked: bar.controller.stopLooking()
+            }
+            LinkButton {
                 objectName: "statusRecordingLetGo"
                 tint: bar.recording && bar.recording.asks ? Theme.accent : Theme.textSecondary
                 font.pointSize: Type.caption

@@ -168,6 +168,8 @@ def main() -> int:
         run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
         run('Two devices of one kind, one after the other by the form, Recent and a project: nothing typed for the first comes to the second',
             [checks, '--one-kind-check']),
+        run('A recorded device that goes: looked for by itself with pauses that grow, until it is back or somebody stops it; ten times, for good, another one, one without an ID',
+            [checks, '--look-again-check']),
         run('Start card and connection panel by keyboard, the failed device marked, a double click in Recent',
             [checks, '--start-keys-check']),
         run('Window words: the Log\'s filter, an & in a name, why a command is off, where a problem leads, a download refused',

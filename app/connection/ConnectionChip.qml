@@ -27,7 +27,7 @@ Rectangle {
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
     // A dropped connection is an error, as the status bar's count says.
-    readonly property bool dropped: chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting
+    readonly property bool dropped: chip.controller.looking || (chip.controller.recoveryPending && !chip.session.ready && !chip.session.connecting)
     color: chip.session.filesOnly ? Theme.warningContainer : chip.session.ready ? Theme.successContainer : chip.dropped ? Theme.errorContainer
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
@@ -53,6 +53,7 @@ Rectangle {
                 : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
                 : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
                                                                    : qsTr("Connected"))
+                : chip.controller.looking ? qsTr("Looking for %1…").arg(chip.controller.lookingFor)
                 : chip.session.connecting ? chip.controller.connectingText
                 : chip.controller.recoveryPending ? qsTr("Connection dropped")
                 : chip.controller.failure.length > 0
@@ -75,7 +76,7 @@ Rectangle {
         }
         LinkButton {
             objectName: "retryLink"
-            visible: !chip.controller.linkBusy && !chip.controller.recoveryPending
+            visible: !chip.controller.linkBusy && !chip.controller.recoveryPending && !chip.controller.looking
                      && chip.controller.failure.length > 0 && chip.controller.lastAttempt.method !== undefined
             text: qsTr("Retry")
             onClicked: chip.controller.retry()

@@ -16,12 +16,24 @@ QtObject {
     required property QtObject closer
     required property QtObject history
     required property var methods
+    // ConnectionLook: when a device that went is asked for again. It is looked for while somebody wants it back: a
+    // connection broke off in the middle of a recording, which waits for its device (WatchRecording.deviceWanted).
+    required property QtObject searcher
+    property bool deviceWanted: false
+    readonly property bool looking: searcher.looking
+    // "Pump 3 on COM6", for as long as it is.
+    readonly property string lookingFor: looking ? held.text : ""
+    // The attempt in progress is one that nobody pressed for.
+    property bool byItself: false
+    // The connection there was last: how it was made, and what the device is called and where.
+    property var held: ({ text: "" })
     // What to select at start ({method, settings}, or empty for the last
     // connection), and whether to connect to it at once.
     property var initialSelection: ({})
     property bool connectInitially: false
     readonly property bool linkEstablished: session.ready || session.filesOnly
-    readonly property bool linkBusy: linkEstablished || session.connecting
+    // A try that nobody pressed for keeps nobody from connecting: it gives way (begin()).
+    readonly property bool linkBusy: linkEstablished || (session.connecting && !byItself)
     // Over a slow link the device's description takes seconds to come, so once
     // an attempt has taken one, how much of it is in is said.
     property bool connectingSlowly: false
@@ -149,34 +161,81 @@ QtObject {
     }
     // A person connects, to the device that went or to another.
     function connectSelected() { return begin(false) }
-    // byItself: nobody pressed for it, and it is for the same device alone (ConnectionSession::giveUpRecovery()).
-    function begin(byItself) {
+    // alone: nobody pressed for it, and it is for the same device alone (ConnectionSession::giveUpRecovery()).
+    function begin(alone) {
         if (linkBusy || !selectedMethod || selectionProblem.length > 0)
             return false
-        const method = selectedMethod
-        const settings = selectedSettings
+        if (session.connecting)
+            closer.close()
+        // Another one was chosen: the one that went is not looked for beside it.
+        if (looking && !(held.method === selectedId && sameSettings(selectedMethod, selectedSettings, held.settings)))
+            giveUp()
+        return connectWith(selectedMethod, selectedSettings, alone)
+    }
+    function connectWith(method, settings, alone) {
         lastAttempt = { method: method.id, settings: settings }
         activeMethod = method
         activeSettings = settings
         activeText = textFor(method, settings)
         activeFolderName = method.folderName(settings)
         openFailure = ""
-        if (!byItself)
+        byItself = alone
+        if (!alone)
             session.giveUpRecovery()
         const reason = method.open(settings)
         if (reason.length > 0) {
             activeMethod = null
             openFailure = reason
-            logged(qsTr("Could not connect to %2: %1").arg(reason).arg(activeText), true)
+            if (!looking)
+                logged(qsTr("Could not connect to %2: %1").arg(reason).arg(activeText), true)
             return false
         }
         return true
     }
+    // Somebody said not to look for it: until it is there, or another break.
+    property bool givenUp: false
+    onDeviceWantedChanged: {
+        if (deviceWanted) {
+            lookAgain()
+        } else {
+            if (looking)
+                stopLooking()
+            givenUp = false
+        }
+    }
+    // Asked for whenever the connection is gone, too: one that breaks off before the recording has gone on wants it still.
+    // While there is a device, and while it is looked for already, this does nothing.
+    function lookAgain() {
+        if (deviceWanted && !givenUp && held.method !== undefined)
+            searcher.start()
+    }
+    function giveUp() {
+        givenUp = true
+        searcher.stop()
+    }
+    readonly property Connections searching: Connections {
+        target: controller.searcher
+        // As it was made before, whatever has been typed or chosen in the panel since.
+        function onDue() {
+            const method = controller.methodById(controller.held.method)
+            if (method !== null && !controller.linkBusy && !controller.session.connecting)
+                controller.connectWith(method, controller.held.settings, true)
+        }
+    }
+    function stopLooking() {
+        if (!looking)
+            return
+        const target = held.text
+        giveUp()
+        if (session.connecting)
+            closer.close()
+        logged(qsTr("Stopped looking for %1").arg(target), false)
+    }
     function isLastAttempt(id, settings) {
         const method = methodById(id)
-        return method !== null && lastAttempt.method === id &&
-               method.label(settings) === method.label(lastAttempt.settings)
+        return method !== null && lastAttempt.method === id && sameSettings(method, settings, lastAttempt.settings)
     }
+    function sameSettings(method, one, other) { return method.label(one) === method.label(other) }
     // Retry the attempt that failed, even if the selection changed since.
     function retry() { return again(false) }
     function again(byItself) {
@@ -194,11 +253,20 @@ QtObject {
     }
     // A deliberate end of the connection, by the operator or by the method asking to open again.
     function closeConnection() {
+        if (!reopening)
+            givenUp = true
         closer.close()
     }
-    function connectOrDisconnect() {
-        if (linkBusy)
+    // The person's Disconnect, which is Cancel while it connects and Stop looking while a device is looked for.
+    function endConnection() {
+        if (looking)
+            stopLooking()
+        else
             closeConnection()
+    }
+    function connectOrDisconnect() {
+        if (linkBusy || looking)
+            endConnection()
         else
             connectSelected()
     }
@@ -219,8 +287,17 @@ QtObject {
     }
     // It says its name a moment after it is connected, and may be given another.
     function nameActive() {
-        if (activeMethod && linkEstablished)
-            history.setDevice(activeMethod.id, activeMethod.label(activeSettings), session.deviceId, session.deviceName)
+        if (!activeMethod || !linkEstablished)
+            return
+        const place = activeMethod.label(activeSettings)
+        history.setDevice(activeMethod.id, place, session.deviceId, session.deviceName)
+        hold(session.deviceName)
+    }
+    function hold(name) {
+        // "serial:COM6" is COM6 to a person.
+        const target = session.target()
+        const place = target.slice(target.indexOf(":") + 1)
+        held = { method: activeMethod.id, settings: activeSettings, text: name.length > 0 ? qsTr("%1 on %2").arg(name).arg(place) : place }
     }
     // A row of Recent: whose it is and where, or where alone.
     function placeOf(entry) { return textFor(methodById(entry.method), entry.settings) }
@@ -251,13 +328,24 @@ QtObject {
                 }
             }
             const target = controller.activeText.length > 0 ? controller.activeText : qsTr("the device")
+            const alone = controller.byItself
+            if (state !== "connecting")
+                controller.byItself = false
+            if (state === "idle" || state === "failed")
+                controller.lookAgain()
             if (state === "ready" || state === "files-only") {
                 controller.openFailure = ""
+                controller.givenUp = false
+                if (controller.activeMethod)
+                    controller.hold("")
                 controller.rememberActive()
-                controller.logged(state === "files-only"
-                    ? qsTr("Connected to %2. Telemetry is unavailable: %1").arg(controller.session.limitationText).arg(target)
-                    : qsTr("Connected to %1").arg(target), false)
+                // Of a device that comes and goes one line counts the times.
+                if (!controller.searcher.repeats())
+                    controller.logged(state === "files-only"
+                        ? qsTr("Connected to %2. Telemetry is unavailable: %1").arg(controller.session.limitationText).arg(target)
+                        : qsTr("Connected to %1").arg(target), false)
             }
+            else if (alone) { /* one of many tries: Problems says that it is tried again */ }
             else if (state === "connecting") controller.logged(qsTr("Connecting to %1").arg(target), false)
             // SessionProblems reports session failures once, as a current problem
             // and a Log entry. Method.open() refusals above remain this controller's.

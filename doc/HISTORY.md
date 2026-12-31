@@ -38,14 +38,22 @@ back up the closed project rather than copying an active database file alone.
 
 ## When the connection breaks off
 
-Polling that is recorded goes on in the same run once you connect to the device
-again: press **Connect**, which says **Reconnect** while a request to it did not
-finish, or connect to it at another port or address. The program does not look
-for the device by itself: a cable put back is not enough, and the foot of the
-window, Problems and the list of runs say so. There is no Start to press then. The
-time between is a break of the run: nothing is drawn or written over it, the
+Polling that is recorded goes on in the same run when the device is back, and the
+program looks for it by itself: "Looking for Pump 3 on COM6…" stands in the header
+and at the foot of the window. It asks where the device was, after 1, 2, 5 and 10
+seconds and every 10 from then on, for as long as the recording waits. A device
+that comes and goes does not begin that anew; a connection that held for ten
+seconds does. **Stop looking**, in both places, ends it: the recording still waits
+then, and goes on once you connect, at the same place or at another port or
+address. While it is looked for you can do that at any time, too.
+
+Only what is needed to connect is sent for this. No write, no Command and no
+Service is ever sent again by itself.
+
+The time between is a break of the run: nothing is drawn or written over it, the
 Trend and its list say from when to when and why, and the file has the reason
-(the new session's event says `connection`).
+(the new session's event says `connection`). The Log has a line for it; breaks that
+follow each other within ten minutes are one line, which counts them.
 
 Three things are kept apart, and none stands for another: the description's
 fingerprint says whether data and firmware fit, the device's ID says which
@@ -54,26 +62,23 @@ device it is, and the port or address says where it is connected.
 | What is connected then | What happens |
 |---|---|
 | The device with the same ID and the same description | Its recording goes on, and polling with it. The Log says so, with the time nothing was recorded |
-| A device with another ID | Nothing goes on. One line in the Log says which device this is and which one was recorded |
+| A device with another ID | It stays connected, and nothing goes on or is looked for any more. One line in the Log says which device this is and which one was recorded |
 | The same ID with another description, as after a change of its firmware | Nothing goes on, and one line says so: its values are other ones |
 | A device that says no ID, or one that says an ID where the recorded one said none | It may be the same one and may not. The line at the foot of the window asks, with the name that is known, and nothing is polled or recorded before the answer. **Read once** reads the values, so that you can see whose they are: that is not recorded, and the question stays. After a *Yes* the ID belongs to the run: when the device that says it is there again, nothing is asked |
 
-While the device is away the foot of the window says that the recording waits,
-with **Don't go on**. The wait ends with that, with Stop, with Start (which
+Beside **Stop looking** the foot of the window has **Don't go on**. The wait ends with that, with Stop, with Start (which
 begins a run of its own; the Log says that the other one does not go on), with
 another project, though the first one is opened again, with Clear recordings and
 with the program. A recording that was stopped, or whose connection was closed
-by hand, does not wait; neither does a single read.
+by hand, does not wait, and nothing is looked for; neither does a single read.
 
 When another program holds the recording's file just as the device is back, a
 backup say, the file is tried again for half a minute, as in the middle of a
 recording, and the foot of the window says until when. After that the recording
 has ended, and Problems says why.
 
-Two things to know. A request that did not finish as the connection broke off is
-settled at the address it was sent to, so the connection panel asks for that one
-first, and for another only then. And give each of your devices an ID of its own:
-with one ID in every board each of them is the device that was recorded.
+And give each of your devices an ID of its own: with one ID in every board each of
+them is the device that was recorded.
 
 ## Inspect a run
 
@@ -89,8 +94,8 @@ the axis switch and **Next change** / **Previous change**. It is the library's
 - **The run.** The run picker at the head of the header row names the run
   shown ("Today 22:26"). Its list holds every run of the recording, newest
   first, one row for each: its span ("Today 22:26 to 22:41, 15 min"), that this
-  program or another one is recording it, that it goes on once you connect
-  again, the breaks it had with their reasons, and "Cut short" for one whose
+  program or another one is recording it, that it goes on when the device is
+  back, the breaks it had with their reasons, and "Cut short" for one whose
   writer did not stop cleanly. A Watchlist changed while it records is no
   break: the run goes on with the other values, and **+ Value** has all that it
   ever recorded. Its foot has the
@@ -145,8 +150,7 @@ stops visibly rather than overwriting old values.
 A recording that ended by itself never reads as *History saved*. Problems, the
 tag in Trend's header and the recorder's status say **Recording stopped**, why,
 and up to when the values are saved: *Recording stopped: The connection to the
-device was lost. Saved up to 24 Dec 15:22:51. It goes on once you connect to the
-device again.*
+device was lost. Saved up to 24 Dec 15:22:51. It goes on when the device is back.*
 That is the day and time of the last read which is in the file, not of the last one taken, so it is said only
 once the queue is written out; until then the status says that the reads already
 taken are being saved. With nothing in the file it says *No values were saved.* Such ends are a

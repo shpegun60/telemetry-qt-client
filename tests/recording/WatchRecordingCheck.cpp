@@ -1026,7 +1026,9 @@ void goesOnWhenTold(const QString& root)
     asked(__LINE__);
     f.recording->goOn();
     CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= first + 5; }));
-    CHECK(f.recording->runId() == run && f.recording->databasePath() == file && !f.recording->asks() && f.recording->awaiting().isEmpty() && cable.told.size() == 1);
+    CHECK(f.recording->runId() == run && f.recording->databasePath() == file);
+    CHECK(!f.recording->asks() && f.recording->awaiting().isEmpty());
+    CHECK(cable.told.size() == 1);
     cable.pull();
     CHECK(reasonsOf(file) == QStringLiteral("admission,connection") && cable.runs() == 1);
     // No.

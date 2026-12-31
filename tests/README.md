@@ -45,6 +45,9 @@ or ends, while the Plot reads on: the recording ends with the reason), `read-onc
 once that stops part way is not *History saved*),
 `name-being-read` (*Start* while the device's name is still on its way, held back by `HeldLink`: the
 recording waits for it and is the device's; stopped, or the device gone, before that, nothing is recorded),
+the five called `goes-on…`, `read-while-asked`, `file-held-at-return` and `stopped-past-it` (a connection that breaks off while it is
+recorded: the same device goes on in the same run, another one does not, one without an ID is asked about, and the values may be read before the
+answer; the file held just then; polling stopped past the recorder),
 `trend-follows` (which run the Trend shows when another begins: the new one after the newest of the
 file, in a project opened again too, and never in place of an earlier one that was chosen),
 `what-is-missing` (the sentence for each condition Start lacks), `none-on-this-device` (a list
@@ -56,6 +59,11 @@ holds the recording's file: the status line and the question say so and until wh
 the window, the project's refusal names it, and the window closes by itself with every read
 saved once the file is free, or at once on *Close now*; when the file is not given back in time it
 stays open and says which reads were lost.
+`--look-again-check` has the whole of it in the real window, with a device that goes for three seconds, ten times one after the other, for good, and
+comes back as another one or without an ID: which one is looked for and where stands in the header and at the foot, with pauses that grow, until it is
+back or somebody stops it, between two tries and in the middle of one; what a person types into the panel meanwhile is his, a press on *Connect* goes
+before a try, the Log has a line and not one for each time, and nothing is written or called. It takes five minutes, for the pauses are real. The
+serial checks' `session` has the port that is not there, is taken by another program, and is there again under its name.
 
 ## Projects
 

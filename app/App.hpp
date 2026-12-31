@@ -16,6 +16,7 @@
 #include <integration/qt/ConnectionSession.hpp>
 
 #include "connection/ConnectionCloser.hpp"
+#include "connection/ConnectionLook.hpp"
 #include "connection/ConnectionHistory.hpp"
 #include "connection/Methods.hpp"
 #include "workspace/ViewSettings.hpp"
@@ -162,6 +163,7 @@ private:
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     ConnectionCloser connectionCloser_{&connection_};
+    ConnectionLook connectionLook_{&connection_};
     // Made before the providers that record into it, so it outlives them.
     telemetry::ux::UndoHistory workspaceHistory_;
     telemetry::ux::QtConnectionBinding binding_;

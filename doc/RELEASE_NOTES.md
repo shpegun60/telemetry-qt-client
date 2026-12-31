@@ -1,9 +1,13 @@
 # Release notes
 
-## Next
+## 1.9.0 (January 2027)
 
-- **A recording goes on after the connection broke off, once you connect again.** Pull the cable, put it back and press *Connect*: polling and its recording go on in the
-  same run, where every break made another one that had to be started by hand. The time between stays empty, on the graph and in the table, with its reason.
+On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`8268367`); what changed for a host is in the UX's MIGRATION.md.
+
+- **A recording goes on by itself after the connection broke off.** Pull the cable and put it back: the program looks for the device, says "Looking for Pump 3 on COM6…" with
+  *Stop looking* beside it, and polling and its recording go on in the same run, where every break made another one that had to be started by hand. It tries after 1, 2, 5 and
+  10 seconds and every 10 from then on, only while a recording waits, and repeats no write, Command or Service. The time between stays empty, on the graph and in the
+  table, with its reason.
   It is the device that counts, by its ID, not the port it is at: with another device nothing goes on, though its firmware is the same, and the Log
   says why. A device that says no ID may be the same one or not, so the line at the foot of the window asks, and nothing is recorded before you answer. After
   *Stop*, or in another project, nothing goes on. *Read once* shows the values before you answer and records nothing. [What happens when](HISTORY.md#when-the-connection-breaks-off).

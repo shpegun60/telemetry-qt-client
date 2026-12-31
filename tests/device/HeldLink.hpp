@@ -27,6 +27,8 @@ public:
             QObject::connect(device_, &QTcpSocket::readyRead, &listener_, [this] { answer(); });
             QObject::connect(client_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
             QObject::connect(device_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
+            // No device there: nobody answers here either.
+            QObject::connect(device_, &QTcpSocket::errorOccurred, &listener_, [this] { end(); });
             device_->connectToHost(QHostAddress(QHostAddress::LocalHost), leadsTo_);
         });
         return listener_.listen(QHostAddress::LocalHost, 0);

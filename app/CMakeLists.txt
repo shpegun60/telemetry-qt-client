@@ -46,7 +46,7 @@ set(client_app_sources
     program/ProgramScripts.cpp program/ProgramScripts.hpp
     program/ProgramMemory.cpp program/ProgramMemory.hpp
     connection/ConnectionHistory.cpp connection/ConnectionHistory.hpp
-    connection/ConnectionCloser.hpp
+    connection/ConnectionCloser.hpp connection/ConnectionLook.hpp
     ${client_methods_sources})
 set(client_module_qml
     Main.qml

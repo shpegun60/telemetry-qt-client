@@ -46,6 +46,14 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(QString awaiting READ awaiting NOTIFY changed)
     // It is a question: goOn() says yes, letGo() no.
     Q_PROPERTY(bool asks READ asks NOTIFY changed)
+    // It waits for its device to be connected again, and no question is open: whoever connects looks for it.
+    Q_PROPERTY(bool deviceWanted READ deviceWanted NOTIFY deviceWantedChanged)
+    // Which device is looked for, "Pump 3 on COM6", as he says it; empty while nobody looks, and then a person has to connect.
+    Q_PROPERTY(QString lookingFor READ lookingFor WRITE setLookingFor NOTIFY changed)
+    // It broke off again soon after it had gone on; and it is recorded since a break. One line in the Log counts such
+    // breaks (told), so that no other is written for each.
+    Q_PROPERTY(bool repeats READ repeats NOTIFY changed)
+    Q_PROPERTY(bool wentOn READ wentOn NOTIFY changed)
     Q_PROPERTY(QString held READ held NOTIFY changed)
     Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
     Q_PROPERTY(QString runId READ runId NOTIFY changed)
@@ -76,6 +84,11 @@ public:
     // The same of its row in the list of runs, in few words.
     QString awaitingShort() const;
     bool asks() const { return asks_; }
+    bool deviceWanted() const { return broken_ && !busy() && !asks_; }
+    QString lookingFor() const { return lookingFor_; }
+    void setLookingFor(const QString& device);
+    bool repeats() const { return broken_ && breaks_.count > 0 && breaks_.brokeUtcMs - breaks_.lastUtcMs < togetherMs; }
+    bool wentOn() const { return busy_ && wentOnUtcMs_; }
     // Of the whole run, whatever breaks it had.
     QString accepted() const { return QString::number(before_.first + store_.progress().accepted); }
     QString committed() const { return QString::number(before_.second + store_.progress().committed); }
@@ -108,12 +121,16 @@ public:
     static QString tooMany(const RecordedSession& session);
 Q_SIGNALS:
     void changed();
+    void deviceWantedChanged();
     // Metadata is committed; observers may open the independent readonly view.
     void opened(const QString& databasePath, const QString& runId);
     void finished(const QString& databasePath);
-    // A line for the Log: a run went on after a break, or does not and why.
-    void told(const QString& line);
+    // A line for the Log: a run went on after a break, or does not and why. With a key it takes the place of the one
+    // that was told with it before: a run that breaks off again and again has one line, which counts.
+    void told(const QString& line, const QString& key = {});
 private:
+    // changed(), and deviceWantedChanged() before it where that is another.
+    void say();
     // A run that a lost connection broke off, and the device it is of.
     struct Broken {
         RecordingContext run; // without its session
@@ -122,9 +139,10 @@ private:
     };
     // What the device that is connected says of itself; reading while there is none.
     telemetry::ux::DeviceSaid said() const;
-    // When a run that broke off goes on, as each of the sentences about it ends. Here alone: today nobody but the
-    // person connects again.
-    static QString when();
+    // When a run that broke off goes on, as each of the sentences about it ends.
+    QString when() const;
+    // It goes on now, for the Log.
+    void tellReturn();
     // The connection has gone by itself.
     void lost(const QString& reason);
     // Whether the device of the run that broke off is there: it goes on, asks, or is over.
@@ -215,6 +233,14 @@ private:
     bool asks_ = false;
     // It goes on as soon as the provider has finished what it asked the device meanwhile.
     bool waits_ = false;
+    QString lookingFor_;
+    // The breaks that are told in one line: how many, since when, how long nothing was recorded in all, and when the last ended.
+    static constexpr qint64 togetherMs = 600'000;
+    struct Breaks {
+        int count = 0, line = 0;
+        qint64 sinceUtcMs = 0, missedMs = 0, lastUtcMs = 0, brokeUtcMs = 0;
+    } breaks_;
+    bool deviceWanted_ = false; // as it was told last
     // Since when the run went on; 0 for one without a break. What it had accepted and saved before that.
     qint64 wentOnUtcMs_ = 0;
     std::pair<qint64, qint64> before_{};

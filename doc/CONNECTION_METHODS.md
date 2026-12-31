@@ -93,6 +93,15 @@ connection ends, and a write, a Command or a Service without an answer stands in
 with the device's name and address until that device is back and was read again, or it is
 put away (telemetry-ux, *A change without an answer*).
 
+A device that went in the middle of a recording is looked for by itself:
+`ConnectionController` opens the method again with the settings of the connection
+that broke off, whatever has been typed since, each time `ConnectionLook` says so.
+That is `LookAgain` of the UX library, which a program of one's own has as
+`TelemetrySession.reconnect`. A method knows nothing of it, but `open()` is called
+for a port that is not there, so it says so at once or lets the transport find out;
+it must not hold the window up. What a person sees is in
+[HISTORY.md](HISTORY.md#when-the-connection-breaks-off).
+
 ### In the SDK: `Link` and `Framer`
 
 The SDK has them since its steps 2 and 3; this is the review that proposed them.

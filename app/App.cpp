@@ -236,7 +236,7 @@ App::App(const Options& options)
     // Changes and calls stay off until the user ticks "Allow changes and calls".
     binding_.setMutationsAllowed(true);
     device_ = binding_.createProvider();
-    log_.follow(&connection_);
+    connectionLook_.follow(log_.follow(&connection_));
     log_.follow(device_);
     telemetrySession_ = std::make_unique<telemetry::ux::TelemetrySession>(connection_, binding_, *device_, log_);
     // Copies of the device's files are the project's: without one none is kept, anywhere.
@@ -269,7 +269,10 @@ App::App(const Options& options)
             recordedTraces_->awaits(words.isEmpty() ? QString() : watchRecording_->runId(), words);
         });
     QObject::connect(watchRecording_.get(), &WatchRecording::told, &engine_,
-        [this](const QString& line) { log_.add(line, QCoreApplication::translate("App", "History")); });
+        [this](const QString& line, const QString& key) {
+            (void)log_.lines()->record({{QStringLiteral("source"), QCoreApplication::translate("App", "History")},
+                                        {QStringLiteral("text"), line}, {QStringLiteral("key"), key}});
+        });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
         warnings_ += unsigned(list.size());
@@ -314,6 +317,7 @@ App::App(const Options& options)
     auto* context = engine_.rootContext();
     context->setContextProperty(QStringLiteral("connection"), &connection_);
     context->setContextProperty(QStringLiteral("connectionCloser"), &connectionCloser_);
+    context->setContextProperty(QStringLiteral("connectionLook"), &connectionLook_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("telemetrySession"), telemetrySession_.get());
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
