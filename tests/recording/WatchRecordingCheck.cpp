@@ -768,7 +768,7 @@ struct Cable {
         options.ownThread = false;
         options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");
         options.deviceName = QStringLiteral("Pump 3");
-        options.identified = identified;
+        options.withoutId = !identified;
         CHECK(link.listen(f.device.port()));
         auto* recording = f.recording.get();
         QObject::connect(recording, &WatchRecording::told, &wired, [this](const QString& line) {
@@ -794,7 +794,7 @@ struct Cable {
         link.leadTo(f.device.port());
         CHECK(f.session.connectTcpReference(QStringLiteral("127.0.0.1"), elsewhere ? f.device.port() : link.port()));
         CHECK(await([&] { return f.session.ready() && f.provider->connected() && f.session.identityState() != host::ConnectionSession::IdentityState::Reading; }));
-        CHECK(f.session.deviceId() == (options.identified ? options.deviceId : QString()));
+        CHECK(f.session.deviceId() == (options.withoutId ? QString() : options.deviceId));
     }
     void pull()
     {
@@ -961,7 +961,7 @@ void goesOnWithNoOther(const QString& root)
     // One that says no ID any more.
     cable.records();
     cable.pull();
-    cable.options.identified = false;
+    cable.options.withoutId = true;
     cable.back();
     refused("this is a device that says no ID, and what was recorded is Pump 3, ID WATCH-RECORDING-CHECK.", __LINE__);
     cable.pull();

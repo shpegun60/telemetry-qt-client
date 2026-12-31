@@ -116,9 +116,10 @@ bool runEmulatorSmoke(telemetry::integration::qt::ConnectionSession& connection,
     REQUIRE(connection.connectTcpReference(host, port), "Explicit reconnect accepted");
     REQUIRE(await([&] { return connection.ready() || (!connection.connecting() && !connection.lastError().isEmpty()); }), "Reconnect completes");
     REQUIRE(connection.ready() && provider.connected(), "New Session admitted");
-    // The Config picked before is picked again and read once (telemetry-ux DE-5).
-    REQUIRE(await([&] { return !provider.busy() && !provider.detailsRetained(); }) &&
-            text(provider.values(), member(provider.values(), QStringLiteral("Gain"))) == QStringLiteral("4.25"),
+    // The Config picked before is picked again and read once (telemetry-ux DE-5), when the
+    // device has said which one it is: a moment after the connection (UX 1.10.0).
+    REQUIRE(await([&] { return !provider.busy() && !provider.detailsRetained() &&
+                               text(provider.values(), member(provider.values(), QStringLiteral("Gain"))) == QStringLiteral("4.25"); }),
             "The Config on show is read again by itself");
     REQUIRE(provider.selectEndpoint(endpoint(provider.endpoints(), QStringLiteral("Config"))), "Config rediscovered after reconnect");
     REQUIRE(provider.refresh(), "Explicit Config read after reconnect");

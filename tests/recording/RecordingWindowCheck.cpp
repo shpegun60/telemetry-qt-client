@@ -384,7 +384,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     app.connection().disconnect();
     REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy(); }), "and disconnected");
     peer.stop();
-    options.identified = false;
+    options.withoutId = true;
     REQUIRE(isBack(Identity::Absent) && footSays().isEmpty() && !recording.busy(), "a device without an ID is connected, and nothing is asked");
     (void)call(root, "startRecordedWatch", true);
     REQUIRE(await([&] { return recording.committed().toLongLong() > 3; }), "it is recorded");
@@ -419,7 +419,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     app.connection().disconnect();
     REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy(); }), "the device is taken off");
     peer.stop();
-    options.identified = true;
+    options.withoutId = false;
     REQUIRE(isBack(Identity::Known) && await([&] { return !app.connection().busy() && app.deviceFiles().available() && !app.deviceFiles().loading(); }) &&
         !recording.busy() && !provider.watchActive() &&
         click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&

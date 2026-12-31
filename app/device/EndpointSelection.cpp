@@ -173,8 +173,9 @@ bool EndpointSelection::selectNow(const QModelIndex& target, Discard discard)
             admitted() && model->matchesEndpoint(wanted, category, id);
     };
     // Native Field editing also needs to end before selecting a Command or
-    // Service, even when the user has not changed the initial field value.
-    if (different && provider->editing()) provider->cancelEdit();
+    // Service, even when the user has not changed the initial field value; and
+    // what was typed before a break is let go, which is no edit yet.
+    if (different && (provider->editing() || provider->selectionRequiresDiscard())) provider->cancelEdit();
     if (!alive) return false;
     bool accepted = false;
     if (current() && !provider->busy() && provider->selectedEndpointIndex() == selected &&

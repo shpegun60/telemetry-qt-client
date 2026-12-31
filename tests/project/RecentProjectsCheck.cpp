@@ -3,13 +3,15 @@
 //
 // Run with add, remove or clear, a list and a path, this program is the other window; with show
 // it says what a window started now holds, and with hangs it is one that ends while a file is
-// still looked for.
+// still looked for. With late the drive answers in the very moment the program goes, and with
+// exits just after std::exit() was called.
 #include "AskApart.hpp"
 #include "project/RecentProjects.hpp"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QEvent>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtCore/QLockFile>
@@ -20,8 +22,10 @@
 #include <QtCore/QThread>
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <memory>
+#include <tuple>
 #ifdef Q_OS_WIN
 #include <windows.h>
 #endif
@@ -57,6 +61,33 @@ QStringList names(const RecentProjects& list)
 }
 // What a window started now would show.
 QStringList inFile(const QString& file) { return names(RecentProjects(file)); }
+// Whether anything was posted to this thread.
+class Posted final : public QObject {
+public:
+    bool any = false;
+private:
+    bool eventFilter(QObject*, QEvent*) override { return any = true; }
+};
+std::shared_ptr<QSemaphore> gateAtExit;
+// Before anything is asked: as the program goes the drive answers, and then no thread may post
+// anything to this one. The process ends with 5 if one does.
+void postsNothingAtExit(const std::shared_ptr<QSemaphore>& gate)
+{
+    gateAtExit = gate;
+    // The first of these routines to be known is the last to run.
+    std::atexit([] {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        gateAtExit->release(10);
+        QThread::msleep(200);
+        Posted posted;
+        QCoreApplication::instance()->installEventFilter(&posted);
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        if (posted.any)
+            std::_Exit(5);
+    });
+}
 // The same from another process, which knows nothing of what this one tried to write.
 QStringList elsewhere(const QString& file)
 {
@@ -83,6 +114,12 @@ bool is(const QStringList& found, const QStringList& wanted)
 int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+    // Let go once the application object is gone.
+    struct Late {
+        std::shared_ptr<QSemaphore> gate = std::make_shared<QSemaphore>();
+        bool wanted = false;
+        ~Late() { if (wanted) gate->release(10); }
+    } late;
     QCoreApplication app(argc, argv);
     const auto arguments = app.arguments();
     const auto what = arguments.value(1), listFile = arguments.value(2), given = arguments.value(3);
@@ -95,6 +132,23 @@ int main(int argc, char** argv)
             return false;
         });
         return begun->tryAcquire(1, 5000) ? 0 : 3;
+    }
+    if (what == QStringLiteral("late") || what == QStringLiteral("exits")) {
+        const bool exits = what == QStringLiteral("exits");
+        if (exits)
+            postsNothingAtExit(late.gate);
+        const auto begun = std::make_shared<QSemaphore>();
+        RecentProjects list(listFile, nullptr, [begun, gate = late.gate](const QString&) {
+            begun->release();
+            gate->acquire();
+            return false;
+        });
+        if (!begun->tryAcquire(1, 5000))
+            return 3;
+        if (exits)
+            std::exit(0);
+        late.wanted = true;
+        return 0;
     }
     if (!what.isEmpty()) {
         RecentProjects other(listFile);
@@ -287,6 +341,25 @@ int main(int argc, char** argv)
             ends.kill();
             ends.waitForFinished();
         }
+    }
+    // Nor does an answer that comes as the program goes keep it: Windows ends the threads of a
+    // process wherever they are, and Qt waits for ever for a lock that one of them held. What two
+    // threads do in one moment is chance, so it is tried many times, and once by its cause.
+    for (const auto& [how, times, what] : {std::tuple("late", 60, "a program ends though a drive answers in that moment"),
+                                           std::tuple("exits", 1, "after std::exit() a late answer posts nothing to the main thread")}) {
+        const auto own = home.filePath(QStringLiteral("own.ini"));
+        int badly = 0;
+        for (int time = 0; time < times && badly == 0; ++time) {
+            QProcess ends;
+            ends.start(QCoreApplication::applicationFilePath(), {QString::fromLatin1(how), own});
+            const bool ended = ends.waitForFinished(8000);
+            badly += !(ended && ends.exitStatus() == QProcess::NormalExit && ends.exitCode() == 0);
+            if (!ended) {
+                ends.kill();
+                ends.waitForFinished();
+            }
+        }
+        check(badly == 0, what);
     }
     std::printf("RecentProjects: %u checks, %u failures\n", checks, failures);
     return failures ? 1 : 0;
