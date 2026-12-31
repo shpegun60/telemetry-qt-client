@@ -349,6 +349,7 @@ ApplicationWindow {
         transfers: fileTransfers
         zoom: uiZoom
         lasting: watchRecording.held
+        recording: watchRecording
         onProblemsRequested: workspaceActions.problemsAction.trigger()
         onTransfersRequested: window.showDock(transfersDock)
     }
@@ -910,7 +911,7 @@ ApplicationWindow {
         if (!watchRecording.begin(polling)) projectProblem(watchRecording.error)
     }
     function stopRecordedWatch() {
-        if (watchRecording.busy) watchRecording.stop()
+        if (watchRecording.busy || watchRecording.awaiting.length > 0) watchRecording.stop()
         else device.watch.stop()
     }
     Connections {

@@ -355,20 +355,82 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     REQUIRE(row.contains(problem()), "in the words its list shows");
     REQUIRE(tagSays("text") == QStringLiteral("Recording stopped") && tagSays("detail").startsWith(problem()) &&
         !tagSays("detail").contains(QStringLiteral("History saved")), "the Trend's tag says the same, not that the history is saved");
-    REQUIRE(peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
-        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
-            app.deviceFiles().available() && !app.deviceFiles().loading() &&
-            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }), "the device is back");
-    REQUIRE(!recording.busy() && !provider.watchActive() &&
+    // The foot of the window says what the recording waits for, in one place; the same device is back, and it goes on.
+    auto* foot = window.contentItem()->parentItem() ? window.contentItem()->parentItem() : window.contentItem();
+    const auto footSays = [&] {
+        auto* line = item(foot, QStringLiteral("statusRecordingText"));
+        return line ? line->property("text").toString() : QString();
+    };
+    const auto link = [&](const char* name) { return item(foot, QString::fromLatin1(name)); };
+    REQUIRE(await([&] { return footSays() == QStringLiteral("The recording goes on when the device is back."); }) && !link("statusRecordingGoOn") &&
+        link("statusRecordingLetGo") && link("statusRecordingLetGo")->property("text").toString() == QStringLiteral("Don't go on") &&
+        !link("statusPassing"), "the status line says that it goes on, and offers to end that");
+    const auto broken = recording.runId();
+    const auto savedBefore = recording.committed().toLongLong();
+    const auto isBack = [&](auto identity) {
+        return peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+            await([&] { return app.connection().ready() && provider.connected() && app.connection().identityState() == identity; });
+    };
+    using Identity = telemetry::integration::qt::ConnectionSession::IdentityState;
+    REQUIRE(isBack(Identity::Known) && await([&] { return recording.busy() && provider.watchActive() && recording.committed().toLongLong() > savedBefore; }) &&
+        recording.runId() == broken && problem().isEmpty() && footSays().isEmpty() && tagSays("text") == QStringLiteral("Recording"),
+        "the same device is back: its recording goes on by itself, and nothing says any more that it stopped");
+    REQUIRE(app.eventLog().newest().startsWith(QStringLiteral("The recording goes on: the device is back. Nothing was recorded from ")), "the Log says so, with the time without it");
+    REQUIRE(await([&] { return !history.busy() && history.runs().size() == 1 && history.run().value(QStringLiteral("breaks")).toList().size() == 1; }),
+        "the Trend has one run, with one break");
+    // A device that does not say which one it is: the status line asks, and nothing is recorded before the answer.
+    (void)call(root, "stopRecordedWatch");
+    REQUIRE(await([&] { return !recording.busy(); }), "stopped by hand");
+    app.connection().disconnect();
+    REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy(); }), "and disconnected");
+    peer.stop();
+    options.identified = false;
+    REQUIRE(isBack(Identity::Absent) && footSays().isEmpty() && !recording.busy(), "a device without an ID is connected, and nothing is asked");
+    (void)call(root, "startRecordedWatch", true);
+    REQUIRE(await([&] { return recording.committed().toLongLong() > 3; }), "it is recorded");
+    const auto nameless = recording.runId();
+    peer.stop();
+    REQUIRE(await([&] { return !recording.busy() && !app.connection().ready() && !footSays().isEmpty(); }) && isBack(Identity::Absent) &&
+        await([&] { return link("statusRecordingGoOn"); }), "it goes away and one is back");
+    std::printf("Recording UI asks: %s [%s] [%s]\n", qPrintable(footSays()), qPrintable(link("statusRecordingGoOn")->property("text").toString()),
+        qPrintable(link("statusRecordingLetGo")->property("text").toString()));
+    REQUIRE(footSays().startsWith(QStringLiteral("This device does not say which one it is. Is it the one that was recorded until ")) &&
+        !recording.busy() && !provider.watchActive(), "the status line asks whether it is the same one");
+    // All of it is in sight, in a small window too.
+    const auto size = window.size();
+    for (const int width : {size.width(), 900}) {
+        window.resize(width, size.height());
+        REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
+        QTest::qWait(100);
+        auto* line = item(foot, QStringLiteral("statusRecordingText"));
+        auto* no = link("statusRecordingLetGo");
+        const auto right = no->mapToItem(foot, {no->width(), 0}).x();
+        std::printf("Recording UI at %d: the question %s, its last link ends at %.0f\n", width, line->property("truncated").toBool() ? "CUT SHORT" : "whole", right);
+        REQUIRE(!line->property("truncated").toBool() && right <= width, "the question is whole and both answers are there");
+        if (!screenshot.isEmpty())
+            REQUIRE(window.grabWindow().save(QFileInfo(screenshot).absolutePath() + QStringLiteral("/asks-%1.png").arg(width)), "a picture of it");
+    }
+    window.resize(size);
+    REQUIRE(await([&] { return window.size() == size; }) && click(link("statusRecordingGoOn")) && await([&] { return recording.busy() && recording.progress().committed > 0; }) &&
+        recording.runId() == nameless && problem().isEmpty() && footSays().isEmpty(), "Yes: its recording goes on");
+    peer.stop();
+    REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }) && isBack(Identity::Absent) && await([&] { return link("statusRecordingGoOn"); }) &&
+        click(link("statusRecordingLetGo")) && await([&] { return footSays().isEmpty(); }) && !recording.busy(), "No: nothing goes on, and nothing asks");
+    app.connection().disconnect();
+    REQUIRE(await([&] { return !app.connection().ready() && !app.connection().busy(); }), "the device is taken off");
+    peer.stop();
+    options.identified = true;
+    REQUIRE(isBack(Identity::Known) && await([&] { return !app.connection().busy() && app.deviceFiles().available() && !app.deviceFiles().loading(); }) &&
+        !recording.busy() && !provider.watchActive() &&
         click(item(window.contentItem(), QStringLiteral("startWatchButton"), QStringLiteral("Start"))) &&
         await([&] { return recording.busy() && provider.watchActive(); }) && problem().isEmpty() &&
-        tagSays("text") == QStringLiteral("Recording"), "nothing starts by itself; the next Start takes the problem back");
+        tagSays("text") == QStringLiteral("Recording"), "Start begins the next run and takes the problem back");
     REQUIRE(await([&] { return provider.watchPending(); }), "a real accepted Watch request is pending before native Close");
     REQUIRE(!window.close() && window.isVisible() && root->property("closingAfterRecording").toBool(),
         "native Close is vetoed while the accepted request and recording still need draining");
     REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
         "the real window hides only after the final terminal result and worker flush complete");
-    REQUIRE(finishes == 3 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
+    REQUIRE(finishes == 6 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
         closedRuns(database, 2), "the runs after Clear recordings are durably closed, alone in a new file, before window teardown");
     const auto stoppedAt = peer.requests();
     QCoreApplication::processEvents();

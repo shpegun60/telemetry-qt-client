@@ -339,7 +339,7 @@ void changeWhileRecording(const QString& root)
     CHECK(await([&] { return f.recording->progress().committed >= 2; }));
     const auto added = f.provider->addWatchBindings({pathOf("device", "Config", "Gain")});
     CHECK(added.value(QStringLiteral("added")).toInt() == 1 && f.provider->watchActive() && f.recording->busy());
-    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("with the changed Watchlist")); }));
     const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 2; }));
     f.recording->stop();
@@ -359,7 +359,7 @@ void clearWhileRecording(const QString& root)
     f.provider->clearWatch();
     CHECK(f.provider->watchCount() == 0 && f.provider->watchActive() && f.recording->busy());
     CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
-    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("with the changed Watchlist")); }));
     const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 1; }));
     f.recording->stop();
@@ -398,7 +398,7 @@ void pushedRecording(const QString& root)
     CHECK(!f.provider->watchPending());
     f.provider->clearWatch();
     CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
-    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("session 2")); }));
+    CHECK(await([&] { return f.recording->status().contains(QStringLiteral("with the changed Watchlist")); }));
     const auto split = f.recording->progress().accepted; // the last of the first list may still wait to be written
     CHECK(await([&] { return f.recording->progress().committed >= split + 3; }));
     f.recording->stop();
@@ -749,6 +749,296 @@ void nameBeingRead(const QString& root)
     CHECK(await([&] { return !f.session.ready(); }) && !f.recording->busy() && runs() == 1);
     QTextStream(stdout) << "  " << f.recording->error() << Qt::endl;
     CHECK(f.recording->error() == QStringLiteral("Recording did not start: The connection to the device was lost."));
+}
+// The device's cable: pulled while it is recorded, and with the same device or another one at its end again. The Trend
+// looks on, as the window has it.
+struct Cable {
+    Fixture& f;
+    HeldLink link;
+    QObject wired;
+    demo::DemoDevice::Options options;
+    HistoryReader reader;
+    ProjectTraces trend{&f.project, &reader};
+    QStringList told, opened;
+
+    explicit Cable(Fixture& fixture, bool identified = true) : f(fixture)
+    {
+        f.provider->setWatchIntervalMs(20);
+        options.paused = true;
+        options.ownThread = false;
+        options.deviceId = QStringLiteral("WATCH-RECORDING-CHECK");
+        options.deviceName = QStringLiteral("Pump 3");
+        options.identified = identified;
+        CHECK(link.listen(f.device.port()));
+        auto* recording = f.recording.get();
+        QObject::connect(recording, &WatchRecording::told, &wired, [this](const QString& line) {
+            told << line;
+            QTextStream(stdout) << "  Log: " << line << Qt::endl;
+        });
+        QObject::connect(recording, &WatchRecording::opened, &wired, [this](const QString& path, const QString& run) {
+            opened << run;
+            trend.begun(path, run);
+        });
+        QObject::connect(recording, &WatchRecording::finished, &wired, [this](const QString&) { trend.setLiveRunId({}); });
+        QObject::connect(recording, &WatchRecording::changed, &wired,
+                         [this, recording] { trend.awaits(recording->awaiting().isEmpty() ? QString() : recording->runId()); });
+        f.session.disconnect();
+        CHECK(await([&] { return !f.session.ready() && !f.session.busy(); }));
+        f.device.stop();
+        back();
+    }
+    // The device is at the end of the cable, and said which one it is.
+    void back(bool elsewhere = false)
+    {
+        CHECK(f.device.start(options));
+        link.leadTo(f.device.port());
+        CHECK(f.session.connectTcpReference(QStringLiteral("127.0.0.1"), elsewhere ? f.device.port() : link.port()));
+        CHECK(await([&] { return f.session.ready() && f.provider->connected() && f.session.identityState() != host::ConnectionSession::IdentityState::Reading; }));
+        CHECK(f.session.deviceId() == (options.identified ? options.deviceId : QString()));
+    }
+    void pull()
+    {
+        f.device.stop();
+        CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }));
+    }
+    void records()
+    {
+        const auto before = f.recording->progress().committed;
+        CHECK(f.recording->begin(true) || f.recording->busy());
+        CHECK(await([&] { return f.recording->progress().committed != before && f.recording->progress().committed >= 5; }));
+    }
+    // Neither polled nor recorded, for a while.
+    bool still()
+    {
+        return !await([&] { return f.recording->busy() || f.provider->watchActive() || f.provider->watchPending(); }, 400);
+    }
+    void ends()
+    {
+        f.recording->stop();
+        endedAsAsked(f);
+    }
+    qint64 runs() const
+    {
+        qint64 all = 0;
+        for (const auto paths = ProjectRecordings::databases(f.project.rootPath()); const auto& path : paths)
+            all += Database(path).scalar(QStringLiteral("SELECT count(*) FROM runs")).toLongLong();
+        return all;
+    }
+    QVariantMap entry() { return trend.runs().value(0).toMap(); }
+};
+QString reasonsOf(const QString& path)
+{
+    return Database(path).scalar(QStringLiteral("SELECT group_concat(reason) FROM (SELECT reason FROM events WHERE kind='session' ORDER BY run,session)")).toString();
+}
+// The connection breaks off while the Watchlist is polled, and the same device comes back: its run goes on by itself, as
+// one more session, with a hole in it that is as long as the device was away and has its reason in the file. Whatever
+// address it is at, and though the connection breaks again before a value came. After Stop nothing goes on.
+void goesOnWithItsDevice(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    // Details holds a Field: it is read once when the device is back, and the recording waits for that.
+    CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))));
+    CHECK(await([&] { return !f.provider->busy(); }));
+    cable.records();
+    CHECK(await([&] { return !cable.trend.busy() && cable.trend.runs().size() == 1; }));
+    int shownAnew = 0;
+    QObject::connect(&cable.trend, &RecordedTraces::runChanged, &cable.wired, [&] { ++shownAnew; });
+    const auto run = f.recording->runId();
+    CHECK(f.recording->awaiting().isEmpty() && !f.recording->asks());
+    cable.pull();
+    const auto first = f.recording->committed().toLongLong();
+    QTextStream(stdout) << "  " << f.recording->error() << Qt::endl << "  " << f.recording->awaiting() << Qt::endl;
+    CHECK(f.recording->error().startsWith(QStringLiteral("Recording stopped: The connection to the device was lost. Saved up to ")) &&
+          f.recording->error().endsWith(QStringLiteral(" It goes on when the device is back.")));
+    CHECK(f.recording->awaiting() == QStringLiteral("The recording goes on when the device is back.") && !f.recording->asks() && cable.still());
+    CHECK(await([&] { return cable.entry().value(QStringLiteral("detail")) == QStringLiteral("Goes on when the device is back"); }));
+    cable.back();
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= first + 5; }));
+    QTextStream(stdout) << "  " << f.recording->status() << Qt::endl;
+    CHECK(f.recording->runId() == run && f.recording->error().isEmpty() && !f.recording->interrupted() && f.recording->awaiting().isEmpty());
+    CHECK(f.recording->status().contains(QStringLiteral(", when the device was back · ")) && cable.told.size() == 1 &&
+          cable.told[0].startsWith(QStringLiteral("The recording goes on: the device is back. Nothing was recorded from ")));
+    // Away again, and once more as soon as it is back; then at another address.
+    cable.pull();
+    const auto again = QObject::connect(f.recording.get(), &WatchRecording::opened, &cable.wired, [&] { f.device.stop(); });
+    cable.back();
+    CHECK(await([&] { return cable.opened.size() == 3 && !f.recording->busy() && !f.session.ready(); }));
+    QObject::disconnect(again);
+    CHECK(!f.recording->awaiting().isEmpty() && f.recording->error().contains(QStringLiteral("Saved up to ")));
+    const auto second = f.recording->committed().toLongLong();
+    f.session.disconnect(); // the address is another one: nothing is recovered at the old one
+    cable.back(true);
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= second + 5; }));
+    cable.ends();
+    CHECK(cable.opened == QStringList(4, run) && f.recording->accepted() == f.recording->committed());
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission,connection,connection,connection") && cable.runs() == 1);
+    {
+        Database db(f.path);
+        CHECK(db.scalar(QStringLiteral("SELECT state FROM runs")).toString() == QStringLiteral("closed"));
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches")).toLongLong() == f.recording->committed().toLongLong());
+        CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE session=1")).toLongLong() == first);
+        CHECK(db.scalar(QStringLiteral("SELECT (SELECT min(start_ns) FROM batches WHERE session=2)-(SELECT max(end_ns) FROM batches WHERE session=1)")).toLongLong() > 400'000'000);
+    }
+    // One run in the Trend, with its breaks and why; what is shown stayed as it was.
+    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 2; }));
+    QTextStream(stdout) << "  " << cable.entry().value(QStringLiteral("title")).toString() << "; " << cable.entry().value(QStringLiteral("detail")).toString() << Qt::endl;
+    for (const auto breaks = cable.entry().value(QStringLiteral("breaks")).toList(); const auto& each : breaks)
+        CHECK(each.toMap().value(QStringLiteral("why")) == QStringLiteral("no connection"));
+    CHECK(cable.trend.runs().size() == 1 && shownAnew == 0);
+    // Stopped by hand: it is over, whatever the connection does.
+    const auto lines = cable.told.size();
+    cable.pull();
+    CHECK(f.recording->awaiting().isEmpty() && f.recording->error().isEmpty());
+    cable.back();
+    CHECK(cable.still() && cable.runs() == 1 && cable.told.size() == lines);
+}
+// What ends the wait: Stop, another project though the first one is opened again, the person's word. And what was no
+// recording that goes on: a single read, a connection closed by hand.
+void goesOnNoMore(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    const auto over = [&](int line) {
+        const auto runs = cable.runs();
+        cable.back();
+        const bool good = cable.still() && cable.runs() == runs && cable.told.isEmpty() && f.recording->awaiting().isEmpty();
+        check(good, "nothing goes on", line);
+        CHECK(!f.recording->status().contains(QStringLiteral("goes on")));
+    };
+    cable.records();
+    cable.pull();
+    CHECK(!f.recording->awaiting().isEmpty());
+    f.recording->stop();
+    over(__LINE__);
+    cable.records();
+    cable.pull();
+    f.recording->letGo();
+    over(__LINE__);
+    cable.records();
+    cable.pull();
+    CHECK(!f.recording->awaiting().isEmpty() && f.project.create(root + QStringLiteral("-other/other.tproj")));
+    CHECK(f.recording->awaiting().isEmpty() && f.recording->error().isEmpty());
+    CHECK(f.project.open(root + QStringLiteral("/project.tproj")));
+    over(__LINE__);
+    cable.records();
+    f.session.disconnect();
+    CHECK(await([&] { return !f.recording->busy() && !f.session.busy(); }));
+    f.device.stop();
+    CHECK(f.recording->awaiting().isEmpty() && f.recording->error().isEmpty());
+    over(__LINE__);
+    // A single read that no answer came to.
+    cable.link.hold();
+    CHECK(f.recording->begin(false) && await([&] { return f.provider->watchPending(); }));
+    cable.pull();
+    CHECK(f.recording->interrupted() && f.recording->awaiting().isEmpty());
+    over(__LINE__);
+}
+// Another device is there: nothing goes on, and one line says why. By its ID, though its firmware is the same; and by
+// what it describes, though the ID is. Its own run is not for it either once another one was there.
+void goesOnWithNoOther(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    const auto same = cable.options;
+    const auto refused = [&](const char* words, int line) {
+        check(cable.still() && cable.told.size() == 1 && cable.told[0].startsWith(QStringLiteral("The recording does not go on: ")) &&
+              cable.told[0].contains(QString::fromUtf8(words)) && f.recording->awaiting().isEmpty() && !f.recording->asks(), words, line);
+        CHECK(f.recording->error().startsWith(QStringLiteral("Recording stopped: ")) && !f.recording->error().contains(QStringLiteral("goes on")));
+        cable.told.clear();
+    };
+    cable.records();
+    cable.pull();
+    cable.options.deviceId = QStringLiteral("ANOTHER-ONE");
+    cable.options.deviceName = QStringLiteral("Pump 4");
+    cable.back();
+    refused("this is Pump 4, ID ANOTHER-ONE, and what was recorded is Pump 3, ID WATCH-RECORDING-CHECK.", __LINE__);
+    CHECK(cable.runs() == 1);
+    cable.pull();
+    cable.options = same;
+    cable.back();
+    CHECK(cable.still() && cable.told.isEmpty() && cable.runs() == 1);
+    // One that says no ID any more.
+    cable.records();
+    cable.pull();
+    cable.options.identified = false;
+    cable.back();
+    refused("this is a device that says no ID, and what was recorded is Pump 3, ID WATCH-RECORDING-CHECK.", __LINE__);
+    cable.pull();
+    cable.options = same;
+    cable.back();
+    // Its file was removed meanwhile.
+    cable.records();
+    cable.pull();
+    cable.trend.closeDatabase();
+    bool removed = false;
+    cable.reader.release(f.project.rootPath(), [&] { removed = QFile::remove(f.path); });
+    CHECK(await([&] { return removed; }));
+    cable.back();
+    refused("its file is not there any more.", __LINE__);
+    CHECK(cable.runs() == 0);
+    // The same device with another firmware.
+    cable.records();
+    cable.pull();
+    {
+        Load load;
+        cable.back();
+        refused("the device describes other values than before, as with another firmware.", __LINE__);
+        cable.pull();
+    }
+    cable.back();
+    CHECK(cable.still() && cable.told.isEmpty() && cable.runs() == 1);
+}
+// A device that says no ID may be the same one and may not: it is asked, and nothing is read or recorded before the
+// answer. Asked anew for every connection; Start is an answer too, and begins another run.
+void goesOnWhenTold(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f, false);
+    const auto asked = [&](int line) {
+        const auto saved = f.recording->committed();
+        const auto run = f.recording->runId();
+        CHECK(await([&] { return f.recording->asks(); }));
+        const auto requests = f.device.requests();
+        const bool good = cable.still() && f.recording->asks() && f.recording->committed() == saved && f.recording->runId() == run && f.device.requests() == requests &&
+            f.recording->awaiting().startsWith(QStringLiteral("This device does not say which one it is. Is it the one that was recorded until ")) &&
+            f.recording->awaiting().endsWith(u'?') && f.recording->error().endsWith(QStringLiteral(" is asked at the foot of the window."));
+        check(good, "asked, and nothing recorded", line);
+    };
+    cable.records();
+    const auto run = f.recording->runId(), file = f.recording->databasePath();
+    const auto first = f.recording->committed().toLongLong();
+    cable.pull();
+    CHECK(!f.recording->asks() && f.recording->awaiting() == QStringLiteral("The recording goes on when the device is back."));
+    cable.back();
+    QTextStream(stdout) << "  " << f.recording->awaiting() << Qt::endl;
+    asked(__LINE__);
+    cable.pull();
+    CHECK(!f.recording->asks() && !f.recording->awaiting().isEmpty());
+    f.recording->goOn(); // nobody is asked now
+    cable.back();
+    asked(__LINE__);
+    f.recording->goOn();
+    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= first + 5; }));
+    CHECK(f.recording->runId() == run && f.recording->databasePath() == file && !f.recording->asks() && f.recording->awaiting().isEmpty() && cable.told.size() == 1);
+    cable.pull();
+    CHECK(reasonsOf(file) == QStringLiteral("admission,connection") && cable.runs() == 1);
+    // No.
+    cable.back();
+    asked(__LINE__);
+    f.recording->letGo();
+    CHECK(!f.recording->asks() && cable.still() && cable.runs() == 1 && cable.told.size() == 1);
+    // Start, while it is asked: a run of its own, and the one before is over.
+    cable.records();
+    CHECK(f.recording->runId() != run);
+    cable.pull();
+    cable.back();
+    asked(__LINE__);
+    const auto left = f.recording->runId();
+    cable.records();
+    CHECK(f.recording->runId() != left && !f.recording->asks() && f.recording->awaiting().isEmpty());
+    cable.ends();
+    CHECK(cable.runs() == 3 && cable.told.size() == 1);
 }
 // The run a Trend shows when another one begins in the same file.
 void trendFollows(const QString& root)
@@ -1239,6 +1529,10 @@ int main(int argc, char** argv)
         {"pause-of-the-disk", pauseOfTheDisk},
         {"connection-lost", connectionLost},
         {"lost-before-first-read", lostBeforeFirstRead},
+        {"goes-on", goesOnWithItsDevice},
+        {"goes-on-no-more", goesOnNoMore},
+        {"goes-on-with-no-other", goesOnWithNoOther},
+        {"goes-on-when-told", goesOnWhenTold},
         {"name-being-read", nameBeingRead},
         {"trend-follows", trendFollows},
         {"asked-first", askedFirst},

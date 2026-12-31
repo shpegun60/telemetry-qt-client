@@ -259,6 +259,10 @@ App::App(const Options& options)
         [this](const QString& path, const QString& run) { recordedTraces_->begun(path, run); });
     QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
         [this](const QString&) { recordedTraces_->setLiveRunId({}); });
+    QObject::connect(watchRecording_.get(), &WatchRecording::changed, recordedTraces_.get(),
+        [this] { recordedTraces_->awaits(watchRecording_->awaiting().isEmpty() ? QString() : watchRecording_->runId()); });
+    QObject::connect(watchRecording_.get(), &WatchRecording::told, &engine_,
+        [this](const QString& line) { log_.add(line, QCoreApplication::translate("App", "History")); });
     KDDockWidgets::QtQuick::Platform::instance()->setQmlEngine(&engine_);
     QObject::connect(&engine_, &QQmlApplicationEngine::warnings, &engine_, [this](const QList<QQmlError>& list) {
         warnings_ += unsigned(list.size());

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Recording.hpp"
+#include <Telemetry/UX/SameDevice.hpp>
 #include <Telemetry/UX/WatchFrame.hpp>
 #include <QtCore/QHash>
 #include <QtCore/QSet>
@@ -19,9 +20,16 @@ class ProjectState;
 
 // GUI-thread owner. Only the existing provider sends reads. Its owned terminal
 // signal is enqueued directly; Qt signals never contain a SQL connection/view.
-// A run ends at Stop/disconnect/admission change, never resumes automatically.
-// An end nobody asked for - the storage fell behind, the connection was lost,
-// polling failed - says so, why, and up to when its values are saved.
+// A run ends at Stop, Disconnect or another project. An end nobody asked for - the
+// storage fell behind, the connection was lost, polling failed - says so, why, and
+// up to when its values are saved.
+//
+// Polling that a lost connection ended goes on by itself, in the same run, when that
+// device is back: the one with its ID and its description (ux::sameDevice), whatever port
+// or address it is at. The time between is a break of the run, with its reason in the file.
+// With another device nothing goes on, and one line says why (told). A device without an
+// ID may be the same one and may not: asks is true then, and nothing is recorded before
+// goOn() or letGo(). Stop, Start, another project and removed recordings end the wait.
 class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -31,6 +39,11 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(bool interrupted READ interrupted NOTIFY changed)
+    // What the run that broke off with the connection waits for, or the question about it, in
+    // words; empty when none waits.
+    Q_PROPERTY(QString awaiting READ awaiting NOTIFY changed)
+    // It is a question: goOn() says yes, letGo() no.
+    Q_PROPERTY(bool asks READ asks NOTIFY changed)
     Q_PROPERTY(QString held READ held NOTIFY changed)
     Q_PROPERTY(QString databasePath READ databasePath NOTIFY changed)
     Q_PROPERTY(QString runId READ runId NOTIFY changed)
@@ -57,8 +70,11 @@ public:
     QString held() const;
     QString databasePath() const { return store_.progress().databasePath; }
     QString runId() const { return runId_; }
-    QString accepted() const { return QString::number(store_.progress().accepted); }
-    QString committed() const { return QString::number(store_.progress().committed); }
+    QString awaiting() const;
+    bool asks() const { return asks_; }
+    // Of the whole run, whatever breaks it had.
+    QString accepted() const { return QString::number(before_.first + store_.progress().accepted); }
+    QString committed() const { return QString::number(before_.second + store_.progress().committed); }
     QString unrecorded() const { return QString::number(unrecorded_); }
     bool hasUnsavedTerminal() const { return unsaved_.has_value(); }
     Q_INVOKABLE QString unsavedTerminalJson() const;
@@ -70,6 +86,10 @@ public:
     // While the device's name is still being read it waits for that first.
     Q_INVOKABLE bool begin(bool polling);
     Q_INVOKABLE void stop();
+    // The device that is connected is the one that was recorded: its run goes on.
+    Q_INVOKABLE void goOn();
+    // The run that broke off is over, whichever device comes.
+    Q_INVOKABLE void letGo();
     // The last run's path and counters, once its file was removed (Clear
     // recordings) or another project is open. Not while recording. An unsaved
     // response stays, and so does the problem that says why it was not saved.
@@ -87,15 +107,33 @@ Q_SIGNALS:
     // Metadata is committed; observers may open the independent readonly view.
     void opened(const QString& databasePath, const QString& runId);
     void finished(const QString& databasePath);
+    // A line for the Log: a run went on after a break, or does not and why.
+    void told(const QString& line);
 private:
+    // A run that a lost connection broke off, and the device it is of.
+    struct Broken {
+        RecordingContext run; // without its session
+        telemetry::ux::DeviceSaid device;
+        qint64 session = 0; // its newest one
+    };
+    // What the device that is connected says of itself; reading while there is none.
+    telemetry::ux::DeviceSaid said() const;
+    // The connection has gone by itself.
+    void lost(const QString& reason);
+    // Whether the device of the run that broke off is there: it goes on, asks, or is over.
+    void look();
+    void setAsks(bool asks);
+    // It does not go on, for this reason.
+    void over(const QString& why);
     bool current() const;
     // The first thing missing for a read that is recorded, in words; empty when nothing is.
     QString missing() const;
     // What of the program has the device now and has to finish first, as a refusal says it, or
     // (now false) as the end of a run that did not come to its first read; empty when nothing.
     QString occupied(bool now) const;
-    // False, with refusal_ saying why.
-    bool prepare(RecordingContext& context);
+    // False, with refusal_ saying why. A run of its own, or a session more of the one that broke off.
+    bool prepare(RecordingContext& context, const Broken* goesOn = nullptr);
+    bool start(RecordingContext&& context, bool polling);
     // The watched rows as recorded fields, with each series' value type.
     struct Described {
         QVector<RecordedField> fields;
@@ -162,6 +200,17 @@ private:
     // Start was pressed while the device's name was being read, and with it whether to poll: a
     // recording is filed under the device, so it begins once that is known. Nothing is begun yet.
     std::optional<bool> awaited_;
+    // The run being recorded, and the one that may go on.
+    Broken current_;
+    std::optional<Broken> broken_;
+    // The connection whose device was said to be the same one, by its number.
+    quint32 agreed_ = 0;
+    bool asks_ = false;
+    // It goes on as soon as the provider has finished what it asked the device meanwhile.
+    bool waits_ = false;
+    // Since when the run went on; 0 for one without a break. What it had accepted and saved before that.
+    qint64 wentOnUtcMs_ = 0;
+    std::pair<qint64, qint64> before_{};
     bool busy_ = false, polling_ = false, started_ = false, stopping_ = false;
     bool queued_ = false, updating_ = false;
 };

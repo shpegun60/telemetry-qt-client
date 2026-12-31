@@ -17,7 +17,8 @@ public:
     // The program connects to port() instead of the device's own; one client at a time.
     bool listen(quint16 device)
     {
-        QObject::connect(&listener_, &QTcpServer::newConnection, &listener_, [this, device] {
+        leadTo(device);
+        QObject::connect(&listener_, &QTcpServer::newConnection, &listener_, [this] {
             end();
             client_ = listener_.nextPendingConnection();
             device_ = new QTcpSocket(&listener_);
@@ -26,11 +27,13 @@ public:
             QObject::connect(device_, &QTcpSocket::readyRead, &listener_, [this] { answer(); });
             QObject::connect(client_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
             QObject::connect(device_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
-            device_->connectToHost(QHostAddress(QHostAddress::LocalHost), device);
+            device_->connectToHost(QHostAddress(QHostAddress::LocalHost), leadsTo_);
         });
         return listener_.listen(QHostAddress::LocalHost, 0);
     }
     quint16 port() const { return listener_.serverPort(); }
+    // The next connection is to this device: another one in the same place.
+    void leadTo(quint16 device) { leadsTo_ = device; }
     void hold() { held_ = true; }
     void letGo() { held_ = false; answer(); }
 
@@ -57,6 +60,7 @@ private:
     }
     QTcpServer listener_;
     QPointer<QTcpSocket> client_, device_;
+    quint16 leadsTo_ = 0;
     bool held_ = false;
 };
 #endif

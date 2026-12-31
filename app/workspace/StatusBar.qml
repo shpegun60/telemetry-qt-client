@@ -1,6 +1,8 @@
 // The status bar: on the left the connection a device is reached through
 // (the header's chip already says whether it is connected and the device's
-// own name), the Watchlist, and the latest passing status; on the right, in
+// own name), the Watchlist, and the latest passing status, in whose place a
+// recording that the connection broke off says what it waits for, or asks
+// whether the device is the same one; on the right, in
 // places that never move, a running transfer's progress (which shows
 // Transfers), the Problems counts (which show Problems) and the zoom. MIT.
 import QtQuick
@@ -30,6 +32,9 @@ Rectangle {
     }
     // Words that stay in the status line while they are true.
     property string lasting: ""
+    // WatchRecording: what a run that broke off waits for (awaiting, asks).
+    property var recording: null
+    readonly property string awaiting: recording && recording.awaiting ? recording.awaiting : ""
     Timer {
         id: saidFor
         interval: 8000
@@ -89,18 +94,56 @@ Rectangle {
             elide: Text.ElideRight
             Layout.maximumWidth: 360
         }
+        // Nothing is recorded until it is answered, so it stays, and it covers nothing.
+        RowLayout {
+            objectName: "statusRecording"
+            visible: bar.awaiting.length > 0
+            spacing: Type.spacing * 2
+            Layout.fillWidth: true
+            StatusLabel {
+                id: awaitingText
+                objectName: "statusRecordingText"
+                text: bar.awaiting
+                color: bar.recording && bar.recording.asks ? Theme.textPrimary : Theme.textSecondary
+                font.bold: !!bar.recording && bar.recording.asks
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+                Layout.maximumWidth: Math.ceil(implicitWidth)
+                // A question is read aloud as it comes.
+                Accessible.role: bar.recording && bar.recording.asks ? Accessible.AlertMessage : Accessible.StaticText
+                Accessible.name: text
+                HoverHandler { id: overAwaiting }
+                ToolTip.visible: overAwaiting.hovered && truncated
+                ToolTip.delay: 500
+                ToolTip.text: text
+            }
+            LinkButton {
+                objectName: "statusRecordingGoOn"
+                visible: !!bar.recording && bar.recording.asks
+                font.pointSize: Type.caption
+                text: qsTr("Yes, go on recording")
+                onClicked: bar.recording.goOn()
+            }
+            LinkButton {
+                objectName: "statusRecordingLetGo"
+                font.pointSize: Type.caption
+                text: bar.recording && bar.recording.asks ? qsTr("No, it is another one") : qsTr("Don't go on")
+                onClicked: bar.recording.letGo()
+            }
+            Item { Layout.fillWidth: true }
+        }
         // What just happened ("Read complete"): it comes and goes here, on
         // the left, where nothing after it moves.
         StatusLabel {
             id: passing
             objectName: "statusPassing"
-            readonly property bool shown: bar.session.ready || bar.said.length > 0 || bar.lasting.length > 0
+            readonly property bool shown: bar.awaiting.length === 0 && (bar.session.ready || bar.said.length > 0 || bar.lasting.length > 0)
             visible: shown
             text: bar.said.length > 0 ? bar.said : bar.lasting.length > 0 ? bar.lasting : bar.provider.statusText
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
-        Item { Layout.fillWidth: true; visible: !passing.shown }
+        Item { Layout.fillWidth: true; visible: !passing.shown && bar.awaiting.length === 0 }
         // While a transfer runs: what and how far, with a line along its
         // foot; a click shows Transfers. A failure does not stay here - it
         // becomes a Problem.

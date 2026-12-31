@@ -59,7 +59,7 @@ DemoEngine::Result DemoEngine::start(const DemoDevice::Options& options, const Q
     server->setReadManyEnabled(options.readMany);
     server->setPushFrameBytes(options.pushFrameBytes);
     const auto firmware = QCoreApplication::applicationVersion();
-    if (!server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),
+    if (options.identified && !server->setIdentity(id, options.deviceName, QStringLiteral("Telemetry demo device"),
                              firmware.isEmpty() ? QStringLiteral("demo") : firmware)) {
         result.error = QStringLiteral("The device id or name cannot be served: ") + id;
         device.configStore = nullptr;

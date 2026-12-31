@@ -69,6 +69,7 @@ public:
         QString configFile;         // opt-in persistence of device.Config
         QString deviceId;           // empty: one derived from this computer
         QString deviceName = QStringLiteral("Emulated device");
+        bool identified = true;     // off: it does not say which one it is, neither ID nor name
         // The device runs on a thread of its own, so a busy window cannot stop
         // it producing. Off: it lives on the calling thread, which a check that
         // must intervene between a request and its reply needs.
