@@ -2,7 +2,7 @@
 
 ## 1.8.0 (December 2026)
 
-On SDK 1.5.0 (`419e4ce`) and UX 1.12.0 (`129752c`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.5.0 (`419e4ce`) and UX 1.12.0 (`c5d03ce`); what changed for a host is in the UX's MIGRATION.md.
 
 - **After a pulled cable you can connect to any device.** A connection that broke in the middle of a request, as a pulled cable mostly breaks it, held the program to
   that device: the others waited, grey, and "restarting the program gives the request up". *Reconnect* is still offered first; Recent and the methods are below it.
@@ -15,6 +15,14 @@ On SDK 1.5.0 (`419e4ce`) and UX 1.12.0 (`129752c`); what changed for a host is i
 - **A device on a serial port that falls silent** during a transfer or a Batch is said not to have answered. It was called cancelled.
 - **The Plot shows that a connection was lost.** The band "Disconnected 14:32:07" was missing, and it also says "then another device", or "then perhaps another device" for one
   without an ID: one curve over two devices is no curve of either.
+
+## 1.7.1 (December 2026)
+
+On SDK 1.4.0 (`2854d01`) and UX 1.11.1 (`a8149b8`).
+
+**The client builds in Debug on Windows again.** Opened in Qt Creator with its Debug kit, 1.6.1 and 1.7.0 ended with "too many sections" and "file too big" at
+`DynamicConfiguratorProvider.cpp` of the UX. And the compiler no longer takes more than 15 GB of memory for the model of the large emulated device in Debug; its five minutes
+stay. The program itself is the one of 1.7.0; whoever only uses it needs nothing.
 
 ## 1.7.0 (December 2026)
 
