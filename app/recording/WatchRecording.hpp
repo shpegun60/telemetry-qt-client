@@ -27,9 +27,9 @@ class ProjectState;
 // Polling that a lost connection ended goes on by itself, in the same run, when that
 // device is back: the one with its ID and its description (ux::sameDevice), whatever port
 // or address it is at. The time between is a break of the run, with its reason in the file.
-// With another device nothing goes on, and one line says why (told). A device without an
-// ID may be the same one and may not: asks is true then, and nothing is recorded before
-// goOn() or letGo(). Stop, Start, another project and removed recordings end the wait.
+// With another device nothing goes on, and one line says why (told). Where the one or the
+// other says no ID it may be the same one and may not: asks is true then, and nothing is
+// recorded before goOn() or letGo(). What the person said holds for the run. Stop, Start, another project and removed recordings end the wait.
 class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)

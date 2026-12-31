@@ -38,6 +38,11 @@ QString moment(qint64 utcMs)
 {
     return QDateTime::fromMSecsSinceEpoch(utcMs).date() == QDate::currentDate() ? clock(utcMs) : dayAndClock(utcMs);
 }
+// What a device is called where it is meant alone, one that says an ID.
+QString called(const ux::DeviceSaid& device)
+{
+    return device.name.isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.name;
+}
 // A reason as a sentence: some come from below without their stop.
 QString sentence(QString text)
 {
@@ -131,8 +136,16 @@ QString WatchRecording::awaiting() const
 {
     if (!broken_ || busy()) return {};
     if (!asks_) return tr("The recording goes on when the device is back.");
-    return savedUtcMs_ ? tr("This device says no ID. Is it the one recorded until %1?").arg(moment(savedUtcMs_))
-                       : tr("This device says no ID. Is it the one that was being recorded?");
+    const auto before = broken_->device, now = said();
+    const auto until = savedUtcMs_ ? moment(savedUtcMs_) : QString();
+    if (!now.id.isEmpty())
+        return until.isEmpty() ? tr("This is %1. Is it the one that was being recorded, which said no ID?").arg(called(now))
+                               : tr("This is %1. Is it the one recorded until %2, which said no ID?").arg(called(now), until);
+    if (!before.id.isEmpty())
+        return until.isEmpty() ? tr("This device says no ID now. Is it %1, which was being recorded?").arg(called(before))
+                               : tr("This device says no ID now. Is it %1, recorded until %2?").arg(called(before), until);
+    return until.isEmpty() ? tr("This device says no ID. Is it the one that was being recorded?")
+                           : tr("This device says no ID. Is it the one recorded until %1?").arg(until);
 }
 QString WatchRecording::status() const
 {
@@ -522,19 +535,19 @@ void WatchRecording::look()
     if (!broken_ || busy() || updating_) return;
     const auto now = said();
     if (now.reading || !provider_ || !provider_->connected() || !session_->ready()) return setAsks(false);
-    const auto& before = broken_->device;
+    const auto before = broken_->device;
     const auto same = ux::sameDevice(before, now);
-    if (same == ux::SameDevice::No) {
-        const auto called = [](const ux::DeviceSaid& device) {
-            return device.id.isEmpty() ? tr("a device that says no ID") : device.name.isEmpty() ? tr("the device with the ID %1").arg(device.id)
-                                                                                                 : tr("%1, ID %2").arg(device.name, device.id);
-        };
-        return over(tr("this is %1, and what was recorded is %2. Start polling to record this one.").arg(called(now), called(before)));
+    // With an ID on one side alone nobody can tell. What was typed for a device stays with it then (sameDevice() says No);
+    // a recording does nothing to a device, so the person is asked.
+    const bool unsure = before.id.isEmpty() || now.id.isEmpty();
+    if (same == ux::SameDevice::No && !unsure) {
+        const auto whole = [](const ux::DeviceSaid& device) { return device.name.isEmpty() ? called(device) : tr("%1, ID %2").arg(device.name, device.id); };
+        return over(tr("this is %1, and what was recorded is %2. Start polling to record this one.").arg(whole(now), whole(before)));
     }
     if (!ux::sameDescription(before, now))
         return over(tr("the device describes other values than before, as with another firmware. Start polling to record it."));
     const auto connection = session_->storage()->inspector.session();
-    if (same == ux::SameDevice::NotSaid && agreed_ != connection) return setAsks(true);
+    if (unsure && agreed_ != connection) return setAsks(true);
     if (!occupied(false).isEmpty()) return; // the provider says when it has finished
     if (!QFileInfo::exists(QDir(broken_->run.folder).filePath(broken_->run.file))) return over(tr("its file is not there any more."));
     const auto goesOn = *std::exchange(broken_, std::nullopt);
@@ -543,7 +556,13 @@ void WatchRecording::look()
     if (!prepare(context, &goesOn)) return over(std::exchange(refusal_, {}));
     wentOnUtcMs_ = context.initialSession.utcMs;
     before_ = {before_.first + store_.progress().accepted, before_.second + store_.progress().committed};
+    QPointer<WatchRecording> alive(this);
     (void)start(std::move(context), true);
+    // It is that device, by its ID or by the person's word: the ID it said once is the run's.
+    if (alive && now.id.isEmpty() && !before.id.isEmpty()) {
+        current_.device.id = before.id;
+        current_.device.name = before.name;
+    }
 }
 void WatchRecording::goOn()
 {

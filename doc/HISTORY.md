@@ -51,9 +51,9 @@ device it is, and the port or address says where it is connected.
 | What is connected then | What happens |
 |---|---|
 | The device with the same ID and the same description | Its recording goes on, and polling with it. The Log says so, with the time nothing was recorded |
-| A device with another ID, or one that says none where the recorded one did | Nothing goes on. One line in the Log says which device this is and which one was recorded |
+| A device with another ID | Nothing goes on. One line in the Log says which device this is and which one was recorded |
 | The same ID with another description, as after a change of its firmware | Nothing goes on, and one line says so: its values are other ones |
-| A device that says no ID, as the one before | It may be the same one and may not. The line at the foot of the window asks, and nothing is polled or recorded before the answer |
+| A device that says no ID, or one that says an ID where the recorded one said none | It may be the same one and may not. The line at the foot of the window asks, with the name that is known, and nothing is polled or recorded before the answer. After a *Yes* the ID belongs to the run: when the device that says it is there again, nothing is asked |
 
 While the device is away the foot of the window says that the recording waits,
 with **Don't go on**. The wait ends with that, with Stop, with Start (which

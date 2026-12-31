@@ -970,15 +970,6 @@ void goesOnWithNoOther(const QString& root)
     cable.options = same;
     cable.back();
     CHECK(cable.still() && cable.told.isEmpty() && cable.runs() == 1);
-    // One that says no ID any more.
-    cable.records();
-    cable.pull();
-    cable.options.withoutId = true;
-    cable.back();
-    refused("this is a device that says no ID, and what was recorded is Pump 3, ID WATCH-RECORDING-CHECK.", __LINE__);
-    cable.pull();
-    cable.options = same;
-    cable.back();
     // Its file was removed meanwhile.
     cable.records();
     cable.pull();
@@ -1052,6 +1043,78 @@ void goesOnWhenTold(const QString& root)
     CHECK(f.recording->runId() != left && !f.recording->asks() && f.recording->awaiting().isEmpty());
     cable.ends();
     CHECK(cable.runs() == 3 && cable.told.size() == 1);
+}
+// An ID is said on one side of the break alone: that does not say whether it is the same device, so the person is asked,
+// with the name it had or has. What they say holds: the ID belongs to the run from then on, so the device that says it
+// again goes on unasked, and one with another ID does not go on.
+void goesOnWhenAnIdIsMissing(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    const auto same = cable.options;
+    const auto asked = [&](const char* words, int line) {
+        const auto saved = f.recording->committed();
+        const bool good = await([&] { return f.recording->asks(); }) && cable.still() && f.recording->asks() && f.recording->committed() == saved &&
+            QRegularExpression(QString::fromUtf8(words)).match(f.recording->awaiting()).hasMatch();
+        QTextStream(stdout) << "  " << f.recording->awaiting() << Qt::endl;
+        check(good, words, line);
+    };
+    const auto goesOn = [&](const QString& run, int line) {
+        const auto saved = f.recording->committed().toLongLong();
+        check(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }) && f.recording->runId() == run &&
+              !f.recording->asks() && f.recording->error().isEmpty(), "the run goes on", line);
+    };
+    cable.records();
+    const auto run = f.recording->runId();
+    cable.pull();
+    cable.options.withoutId = true;
+    cable.back();
+    asked("^This device says no ID now\\. Is it Pump 3, recorded until \\d\\d:\\d\\d:\\d\\d\\?$", __LINE__);
+    CHECK(cable.told.isEmpty() && cable.runs() == 1);
+    f.recording->goOn();
+    goesOn(run, __LINE__);
+    CHECK(f.recording->databasePath() == f.path);
+    cable.pull();
+    cable.options = same;
+    cable.back();
+    goesOn(run, __LINE__);
+    cable.pull();
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission,connection,connection") && cable.runs() == 1 && cable.told.size() == 2);
+    // No, this time.
+    cable.options.withoutId = true;
+    cable.back();
+    asked("^This device says no ID now\\. ", __LINE__);
+    f.recording->letGo();
+    CHECK(cable.still() && cable.runs() == 1 && f.recording->awaiting().isEmpty());
+    // The other way round: it was recorded without one, and says one now.
+    cable.records();
+    const auto nameless = f.recording->runId(), file = f.recording->databasePath();
+    CHECK(nameless != run && file != f.path);
+    cable.pull();
+    cable.options = same;
+    cable.back();
+    asked("^This is Pump 3\\. Is it the one recorded until \\d\\d:\\d\\d:\\d\\d, which said no ID\\?$", __LINE__);
+    f.recording->goOn();
+    goesOn(nameless, __LINE__);
+    CHECK(f.recording->databasePath() == file && cable.runs() == 2);
+    cable.pull();
+    cable.told.clear();
+    cable.options.deviceId = QStringLiteral("ANOTHER-ONE");
+    cable.options.deviceName = QStringLiteral("Pump 4");
+    cable.back();
+    CHECK(cable.still() && !f.recording->asks() && cable.told.size() == 1 &&
+          cable.told[0].contains(QStringLiteral("this is Pump 4, ID ANOTHER-ONE, and what was recorded is Pump 3, ID WATCH-RECORDING-CHECK.")));
+    CHECK(reasonsOf(file) == QStringLiteral("admission,connection") && cable.runs() == 2);
+    // Without a name it is called by its ID.
+    cable.options = same;
+    cable.options.deviceName.clear();
+    cable.pull();
+    cable.back();
+    cable.records();
+    cable.pull();
+    cable.options.withoutId = true;
+    cable.back();
+    asked("^This device says no ID now\\. Is it the device with the ID WATCH-RECORDING-CHECK, recorded until ", __LINE__);
 }
 // The run a Trend shows when another one begins in the same file.
 void trendFollows(const QString& root)
@@ -1546,6 +1609,7 @@ int main(int argc, char** argv)
         {"goes-on-no-more", goesOnNoMore},
         {"goes-on-with-no-other", goesOnWithNoOther},
         {"goes-on-when-told", goesOnWhenTold},
+        {"goes-on-id-missing", goesOnWhenAnIdIsMissing},
         {"name-being-read", nameBeingRead},
         {"trend-follows", trendFollows},
         {"asked-first", askedFirst},
