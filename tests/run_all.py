@@ -279,6 +279,8 @@ def main() -> int:
             [checks, '--file-lifecycle-check', '--screenshot', output / 'file-lifecycle.png']),
         run('File questions: several opened at once, edits not saved, downloads into a folder that has them or of the copies',
             [checks, '-platform', 'offscreen', '--file-questions-check', '--screenshot', output / 'file-questions.png']),
+        run('Viewer tabs: every way to change and close one, its menu, the tabs a project of 1.6.0 saved, and what else is done with files',
+            [checks, '-platform', 'offscreen', '--viewer-tabs-check', '--screenshot', output / 'viewer-tabs.png']),
         run('Menus of files: the tab or the row goes while its menu is open, the shortcuts of the window stay',
             [checks, '-platform', 'offscreen', '--file-menus-check']),
         with_device('Connection: selector, panel, forms, Recent kept across a restart', checks, device, '--connection-check'),

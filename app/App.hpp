@@ -8,7 +8,7 @@
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/FileContent.hpp>
 #include <Telemetry/UX/QmlTypes.hpp>
-#include <Telemetry/UX/TelemetryCodecs.hpp>
+#include <Telemetry/TelemetryFiles.hpp>
 #include <Telemetry/TelemetryLog.hpp>
 #include <Telemetry/TelemetrySession.hpp>
 #include <Telemetry/UX/QtConnectionBinding.hpp>
@@ -25,7 +25,6 @@
 #include "files/ProjectFilesModel.hpp"
 #include "project/ProjectImport.hpp"
 #include "project/ProjectCopy.hpp"
-#include "files/FileStamp.hpp"
 #include "project/ProjectPlan.hpp"
 #include "project/ProjectPresentation.hpp"
 #include "project/RecentProjects.hpp"
@@ -133,9 +132,11 @@ public:
     ProjectPlan& projectPlan() { return projectPlan_; }
     ProjectPresentation& projectPresentation() { return *projectPresentation_; }
     QQmlEngine& engine() { return engine_; }
-    telemetry::ux::DeviceFilesModel& deviceFiles() { return files_; }
-    telemetry::ux::DeviceFileTransfers& fileTransfers() { return transfers_; }
-    telemetry::ux::OpenFiles& openFiles() { return openFiles_; }
+    // The device's files as the library keeps them: its list, the reads and the writes, and what is open in the Viewer.
+    telemetry::ux::TelemetryFiles& files() { return *telemetrySession_->files(); }
+    telemetry::ux::DeviceFilesModel& deviceFiles() { return *files().list(); }
+    telemetry::ux::DeviceFileTransfers& fileTransfers() { return *files().transfers(); }
+    telemetry::ux::OpenFiles& openFiles() { return *files().opened(); }
     DeviceModelCopy& deviceModelCopy() { return deviceModelCopy_; }
     telemetry::ux::LogModel& eventLog() { return *log_.lines(); }
     telemetry::ux::ProblemsModel& problems() { return *log_.problems(); }
@@ -158,7 +159,6 @@ private:
     ProjectImport projectImport_{&project_};
     ProjectCopy projectCopy_{&project_};
     ProjectPlan projectPlan_;
-    FileStamp fileStamp_;
     QString projectPath_;
     telemetry::integration::qt::ConnectionSession connection_;
     ConnectionCloser connectionCloser_{&connection_};
@@ -171,7 +171,8 @@ private:
     // of the panels, and the values past their range; the window its own.
     telemetry::ux::TelemetryLog log_;
     // The library's elements that ask for a session (the Arrays tab), over the
-    // four above: it opens and closes nothing, and keeps no log of its own.
+    // four above: it opens and closes nothing, and keeps no log of its own. The
+    // device's files are its own (files()), and go with it before the connection.
     std::unique_ptr<telemetry::ux::TelemetrySession> telemetrySession_;
     // The Details panel's input decision; it borrows the one existing connection.
     std::unique_ptr<EndpointSelection> endpointSelection_;
@@ -180,12 +181,6 @@ private:
     std::unique_ptr<WatchRecording> watchRecording_;
     std::unique_ptr<ProjectTraces> recordedTraces_;
     std::unique_ptr<ProjectRecordings> projectRecordings_;
-    // The device's files and their downloads, on the same connection; after it,
-    // so they go first and a read still in flight is handed to the session.
-    telemetry::ux::DeviceFilesModel files_{&connection_};
-    telemetry::ux::DeviceFileTransfers transfers_{&connection_};
-    // The files open in the Viewer, each with its content.
-    telemetry::ux::OpenFiles openFiles_;
     // The project's copy of the device's descriptor and Modbus map (MB-1c).
     DeviceModelCopy deviceModelCopy_{&connection_};
     std::unique_ptr<ProjectPresentation> projectPresentation_;

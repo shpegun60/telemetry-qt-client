@@ -38,6 +38,7 @@ qt_add_executable(telemetry-qt-client-checks
     files/WriteQuestions.cpp files/WriteQuestions.hpp
     files/FileQuestions.cpp files/FileQuestions.hpp
     files/FileMenus.cpp files/FileMenus.hpp
+    files/ViewerTabs.cpp files/ViewerTabs.hpp
     project/ProjectWorkflow.cpp project/ProjectWorkflow.hpp
     project/ProjectPresentationCheck.cpp project/ProjectPresentationCheck.hpp
     project/ChangedDescriptor.cpp project/ChangedDescriptor.hpp
@@ -57,6 +58,9 @@ target_link_libraries(telemetry-qt-client-checks PRIVATE
     Qt6::Test
     Qt6::QmlPrivate)
 qt_import_qml_plugins(telemetry-qt-client-checks)
+# A project as the released 1.6.0 saved it, for --viewer-tabs-check.
+target_compile_definitions(telemetry-qt-client-checks PRIVATE
+    CLIENT_SAVED_1_6_0="${CMAKE_CURRENT_SOURCE_DIR}/files/saved-by-1.6.0")
 
 # The checks' QML scenes, each a resource of the programs that load it.
 set(history_content_fixture recording/HistoryContentFixture.qml)
