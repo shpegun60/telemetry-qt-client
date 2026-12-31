@@ -265,9 +265,10 @@ Graphs dependency are gone.
   every 150 ms, a newer view's read taking an older one's place on the curve's lane. A run this program writes is
   followed: every 500 ms each value's readings after its newest are read and appended
   (`WatchTraces::appendRecorded`), without copying the rest.
-- **The dock.** `HistoryContent` puts the run picker ("Today 22:26 · session 1") and + Value at the head of the
+- **The dock.** `HistoryContent` puts the run picker ("Today 22:26") and + Value at the head of the
   Plot's header row and the recording's tag at its end (`TracePlot.leading`, `trailing`). The run picker's list
-  holds every run and session, up to 4,096, newest first, "– now · Recording" while written, "ended unexpectedly" for a run whose
+  has a row for each run, whatever breaks it had and however often the Watchlist was changed, newest first (of up to 4,096 runs and
+  sessions of the file): "Today 22:26 to now" and "Recording" while written, its breaks with their reasons, "Cut short" for a run whose
   writer did not stop cleanly, and the file's path with Copy path and Show in folder at its foot. + Value filters the
   run's values and ticks the plotted ones, 16 at most. Follow appears only for a run being written; All is the
   default and the presets end at the run's end; the axis defaults to "From run start (s)". The empty states are the

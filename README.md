@@ -427,7 +427,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Recent projects: one list for two windows, a file another program holds, a drive that does not answer | `telemetry-recent-projects-checks` |
 | Where a new project goes: the disk asked once the typing rests, never in the window's thread | `telemetry-project-plan-checks` |
 | Exact recording, rollback, bounded storage, readonly ranges and historical presentation | `telemetry-watch-recording-checks`, `telemetry-recorded-traces-checks`, and telemetry-ux's `tests/recording` |
-| Real TCP recording, accepted Stop/disconnect and visible storage refusal | `telemetry-watch-recording-checks` |
+| Real TCP recording, accepted Stop/disconnect, visible storage refusal, and a recording that goes on after a break with the same device alone | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | Closing the window while another program holds the recording's file: said with the time, waited for, Close now, or the loss said first | `telemetry-qt-client-checks --close-while-saving-check wait`, `now` and `lost` |
 | Closing the window while the device has not answered a write, a Command, a Service or a Batch: waited for, asked about, open when the answer is lost | `telemetry-qt-client-checks --close-during-call-check` |

@@ -12,8 +12,8 @@ in [ROADMAP.md](ROADMAP.md).
 
 - Changing the Watchlist while it polls (the Details family's fix 8) is built
   (14 November 2026): boxes, add, remove, Undo and Clear work between two
-  reads; a new row shows "Next read"; a recording carries on as a new session
-  ("Recording continues as session 2 from 12:04:31: the Watchlist changed.").
+  reads; a new row shows "Next read"; a recording goes on in its run
+  ("Recording goes on since 12:04:31 with the changed Watchlist.").
 - Ticking a large array adds every element at once, with Undo as the guard,
   no question first; the row limit still applies.
 - Ctrl+C in the Watchlist copies `path = value` (Details' rule); values.bin's
