@@ -747,9 +747,9 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     if (visible(overEdits))
         QMetaObject::invokeMethod(overEdits, "reject");
     settle(300);
-    // Saved there while it is asked: there is nothing to choose between any more.
+    // Saved there while it is asked, over the download, which is another question: there is nothing to choose between any more.
     under = over2();
-    CHECK(under && opened(overEdits) && under->save().isEmpty(), QStringLiteral("the edits are saved while it is asked"));
+    CHECK(under && opened(overEdits) && !under->save().isEmpty() && read(noted) == device.value(readme) && under->saveOver().isEmpty(), QStringLiteral("the edits are saved while it is asked"));
     CHECK(await([&] { return !visible(overEdits); }, 1000) && read(noted) == QByteArray("Written by hand\n") && textOf(noted) == read(noted), QStringLiteral("the question goes by itself, and what was saved is there"));
     if (visible(overEdits))
         QMetaObject::invokeMethod(overEdits, "reject");
@@ -759,9 +759,9 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     settle(700);
     press(overEdits, keep);
     (void)await([&] { return !visible(overEdits); }, 2000);
-    const auto wrote = under ? under->save() : QStringLiteral("not there");
+    const auto refused = under ? under->save() : QString(), wrote = under ? under->saveOver() : QStringLiteral("not there");
     settle(200);
-    CHECK(wrote.isEmpty() && read(noted) == QByteArray("Written by hand\n") && textOf(noted) == read(noted), QStringLiteral("a Save puts them in its place, asked for by then"));
+    CHECK(!refused.isEmpty() && wrote.isEmpty() && read(noted) == QByteArray("Written by hand\n") && textOf(noted) == read(noted), QStringLiteral("a Save puts them in its place, asked for by then"));
     CHECK(app.warnings() == 0, QStringLiteral("no QML warnings"));
     app.connection().disconnect();
     return finish();

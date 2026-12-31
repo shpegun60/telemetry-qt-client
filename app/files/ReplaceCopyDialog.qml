@@ -89,6 +89,15 @@ Dialog {
                 return (one ? qsTr("1 byte of it was changed, last at %1.").arg(saved) : qsTr("%L1 bytes of it were changed, last at %2.").arg(copy.changed).arg(saved)) + " " + lost
             }
         }
+        // Of a device without an ID: the file that comes may be another one's.
+        Label {
+            objectName: "replaceCopyUnsure"
+            visible: text.length > 0
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            color: Theme.warning
+            text: dialog.copy.unsure || ""
+        }
         Label {
             visible: dialog.copy.edited === true
             Layout.fillWidth: true

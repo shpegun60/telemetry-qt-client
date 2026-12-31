@@ -1,8 +1,8 @@
 // A file of the device was downloaded over one that is open in the Viewer with
 // edits not saved, made before it or while it was read. The tab has the file
-// from before with the edits, the disk the download, and a Save would put the
-// one in the place of the other. So it is asked which is wanted: Keep the edits,
-// which has the keyboard, or Show the downloaded file. One at a time. MIT.
+// from before with the edits, the disk the download, and a Save asks before it
+// puts the one in the place of the other. Here it is asked which is wanted: Keep
+// the edits, which has the keyboard, or Show the downloaded file. One at a time. MIT.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -73,7 +73,7 @@ Dialog {
             textFormat: Text.PlainText
             text: dialog.takenBack
                   ? qsTr("The device's file is on the disk. The Viewer still has the one from before. You took your edits to it back; Redo brings them again.")
-                  : qsTr("The device's file is on the disk. The Viewer still has the one from before, with your edits, which are not saved: Save would put it in the place of the download.")
+                  : qsTr("The device's file is on the disk. The Viewer still has the one from before, with your edits, which are not saved. Save asks before it puts it in the place of the download.")
         }
         Label {
             Layout.fillWidth: true

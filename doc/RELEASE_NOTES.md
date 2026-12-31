@@ -15,11 +15,16 @@ On UX 1.11.0; what changed for a host is in the UX's MIGRATION.md.
   another program* hands over your copy from either tab.
 - **Of a device without an ID the files say so too**, as 1.6.1 does of what was typed. Its copies are under *Serial COM6*, and two boards that change places there share them. The question before a write says "This device does not
   say which one it is: your copy was read at 14:20 from what was on Serial COM6 then.", and so does the line where a file opens beside your copy; a write that is stopped says that the file was changed there, or that this is
-  another device. A board with an ID of its own has a folder of its own.
+  another device. Before *Replace your copy* it says so as well, and "Write settings.csv to the device on Serial COM6?" names a place. A board with an ID of its own has a folder of its own.
 - **A copy that another program changed is shown as it is** when you come back to the window. With edits that are not saved, or that you took back, it says that what you see is from before.
 - *Save in the project* is *Save on this computer*: the device's file is not changed by it, and that is what it is about.
 - **What you wrote to the device is not lost when the device forgets it.** One without a save has its old file again after a restart, and *Open* put that in the place of the only
-  copy left, without a question. Your copy goes to `device versions` under its time now, and the Log says where. So it was in every release before.
+  copy left, without a question. Your copy goes to `your versions` under its time now, its tab says *yours*, and the Log says where. So it was in every release before.
+- **Save goes over what another program wrote only when you say so.** With edits in the tab it took the place of the other one's without a word, whatever the line over the file said. Now it asks: *Replace*, *Save a copy as…* or
+  *Cancel*. So it was in every release before.
+- **Discard is about the files that the question names.** Before another project, *Save as*, the project's end and the window's, what you had typed meanwhile into another file, in a Viewer that is a window of its own, was gone
+  too. You are asked about that one after it.
+- **Open your copy** leads to the tab with your edits, also of a file that you had opened from the project's tree.
 - **What another program writes into a copy the moment it comes** is not taken for the device's own any more, and is not replaced later without a question.
 - **A question leaves with its connection.** Another device at the same address is not asked about the first one's copy, and a place that you chose for a file of one
   connection is not used on the next: it is said, and you choose again.

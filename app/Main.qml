@@ -418,7 +418,8 @@ ApplicationWindow {
         session: connection
         provider: device
         viewerFiles: openFiles
-        deviceName: connection.deviceName.length > 0 ? connection.deviceName : connectionController.activeFolderName
+        deviceName: connection.deviceName
+        place: connectionController.activeFolderName
         projectFolder: project.rootPath
         deviceFolder: function() { return window.deviceFolder() }
         onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
@@ -997,11 +998,7 @@ ApplicationWindow {
             const chosenWatch = window.afterProjectOpened !== null && window.afterProjectKeepsWatch
             Qt.callLater(function() { window.restoreProject(creating, chosenWatch) })
         }
-        const names = openFiles.modifiedNames()
-        if (names.length > 0)
-            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
-                               function() { openFiles.discardAll() }, finish)
-        else finish()
+        unsavedChanges.askAll(openFiles, finish)
         return true
     }
     function saveProject() {
@@ -1092,11 +1089,7 @@ ApplicationWindow {
         const ask = function() {
             newProjectDialog.showSaveAs(window.parentFolder(project.rootPath), qsTr("%1 copy").arg(project.name))
         }
-        const names = openFiles.modifiedNames()
-        if (names.length > 0)
-            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
-                               function() { openFiles.discardAll() }, ask)
-        else ask()
+        unsavedChanges.askAll(openFiles, ask)
         return true
     }
     function copyProject(file, leaveRecordingsOut) {
@@ -1350,11 +1343,7 @@ ApplicationWindow {
             window.projectChanging = false
             if (typeof after === "function") Qt.callLater(after)
         }
-        const names = openFiles.modifiedNames()
-        if (names.length > 0)
-            unsavedChanges.ask(names, function() { return openFiles.saveAll() },
-                               function() { openFiles.discardAll() }, finish)
-        else finish()
+        unsavedChanges.askAll(openFiles, finish)
         return true
     }
     function nativePath(path) {
@@ -1776,7 +1765,9 @@ ApplicationWindow {
         function onOtherFirmware(facts) { window.sayOtherFirmware(facts) }
         // One that was changed by hand, perhaps, or written to a device that has forgotten it: where it is now.
         function onVersionKept(path, file) {
-            window.logEvent(qsTr("%1: the version before is kept as %2")
+            window.logEvent((window.files.factsOf(file).yours === true
+                             ? qsTr("%1: the device has another one than you wrote to it. Yours is kept as %2")
+                             : qsTr("%1: the version before is kept as %2"))
                                 .arg(path.substring(path.lastIndexOf("/") + 1)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
         }
     }
@@ -1960,22 +1951,20 @@ ApplicationWindow {
             watchRecording.stop()
             return false
         }
-        const names = openFiles.modifiedNames()
-        if (names.length === 0) {
+        if (openFiles.modifiedNames().length === 0) {
             if (!persist()) return false
             if (!finishRecording()) return false
             window.quitting = true
             return true
         }
         closeDecisionPending = true
-        unsavedChanges.ask(names, function() { return openFiles.saveAll() }, function() { openFiles.discardAll() },
-                           function() {
-                               window.closeDecisionPending = false
-                               if (!persist()) return
-                               if (!finishRecording()) return
-                               window.quitting = true
-                               window.close()
-                           })
+        unsavedChanges.askAll(openFiles, function() {
+            window.closeDecisionPending = false
+            if (!persist()) return
+            if (!finishRecording()) return
+            window.quitting = true
+            window.close()
+        })
         return false
     }
     onClosing: function(close) {

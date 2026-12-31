@@ -1017,6 +1017,8 @@ Replace your copy of settings.csv?
 - **Changed** is a copy that differs from the device's bytes as read (its `.device-bytes` record), one whose device's bytes are
   not known, and one with edits that are not saved. A copy that is the same as the device's bytes is read again in its own tab.
 - **The device's file** lies in `device versions/latest/`; one that was another version is kept under the time it was read.
+- **What a person wrote to the device, which has another one now**, for it forgot it at its restart, lies in `your versions/<time>/`. It is a person's, so its
+  tab says *yours* and never *device*. Back to the copy it comes by hand yet (ROADMAP SH-4).
 - **Which of the two is written:** the copy. *Write your copy to the device…*, and the question names it so; the tab of the
   device's own file has no *Write to the device…*, and its button says to open the copy. What a colleague changed on the
   device since the copy was read stops the write and is said, until *Write anyway*.
@@ -1028,6 +1030,11 @@ Replace your copy of settings.csv?
   device's file now with what the copy was read from, as ever; so a write between two boards whose files are the same is held up
   by the question alone.
 - *Open with another program* hands over the copy, from either tab.
+- **Save looks at the bytes on the disk first.** What another program, or a download, wrote there since the copy was read is replaced only by a person who
+  says so (`FileViewer`'s question; `FileContent.save()` refuses, `saveOver()` goes on). Where saving is a step of something else, a write to the device or
+  a question about unsaved edits, that is stopped with the reason.
+- **Discard drops the edits of the files its question named** (`UnsavedChangesDialog.askAll()`): the Viewer can be a window of its own, and there a person can
+  type on while the main window asks. Whoever has edits by then is asked about next.
 - Checked by telemetry-ux `device_files` (`copyState`) and `qml_files` (`panel-copies`, `panel-whose`, `not-written` and every
   order of two events around a changed copy), and here by `--file-lifecycle-check`, `--file-questions-check` and
   `--viewer-tabs-check`.

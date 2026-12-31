@@ -21,6 +21,8 @@ Item {
     required property QtObject provider
     required property QtObject viewerFiles
     property string deviceName: ""
+    // Where it is connected, "Serial COM6": that is said of a device without a name, and is no name of one.
+    property string place: ""
     // The open project's folder, empty without one: an end is answered only
     // while the project its copy belongs to is open.
     property string projectFolder: ""
@@ -192,7 +194,8 @@ Item {
             return
         }
         if (content.modified) {
-            const problem = viewer.save()
+            // Not by the viewer, which would ask over this question what becomes of another program's bytes.
+            const problem = content.save()
             if (problem && problem.length > 0) {
                 question.viewer = viewer
                 question.asked = asked || { connection: connectionNumber, project: projectFolder }
@@ -263,10 +266,8 @@ Item {
         readonly property bool known: !!content && content.hasReference
         readonly property string name: content ? writer.nameOf(content.devicePath) : ""
         readonly property bool yours: !!content && writer.whoseIs(content.localFile) === "yours"
-        title: yours ? (writer.deviceName.length > 0 ? qsTr("Write your copy of %1 to %2?").arg(name).arg(writer.deviceName)
-                                                     : qsTr("Write your copy of %1 to the device?").arg(name))
-             : writer.deviceName.length > 0 ? qsTr("Write %1 to %2?").arg(name).arg(writer.deviceName)
-                                            : qsTr("Write %1 to the device?").arg(name)
+        readonly property string to: writer.deviceName.length > 0 ? writer.deviceName : writer.place.length > 0 ? qsTr("the device on %1").arg(writer.place) : qsTr("the device")
+        title: (yours ? qsTr("Write your copy of %1 to %2?") : qsTr("Write %1 to %2?")).arg(name).arg(to)
         standardButtons: Dialog.Ok | Dialog.Cancel
         ColumnLayout {
             width: parent.width
