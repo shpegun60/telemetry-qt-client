@@ -33,6 +33,8 @@ as the same device. A schema fingerprint alone is never a device identity.
 A device says its identity a moment after it connects: a start within that
 moment waits for it, so the recording is filed under the device.
 The recording folder and downloaded-device-file folder serve different purposes.
+SQLite may keep WAL/SHM sidecars beside the database; keep them together and
+back up the closed project rather than copying an active database file alone.
 
 ## When the connection breaks off
 
@@ -59,8 +61,11 @@ begins a run of its own), with another project, though the first one is opened
 again, with Clear recordings and with the program. A recording that was
 stopped, or whose connection was closed by hand, does not wait; neither does a
 single read.
-SQLite may keep WAL/SHM sidecars beside the database; keep them together and
-back up the closed project rather than copying an active database file alone.
+
+Two things to know. A request that did not finish as the connection broke off is
+settled at the address it was sent to, so the connection panel asks for that one
+first, and for another only then. And give each of your devices an ID of its own:
+with one ID in every board each of them is the device that was recorded.
 
 ## Inspect a run
 
