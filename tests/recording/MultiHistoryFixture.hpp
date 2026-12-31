@@ -90,7 +90,9 @@ struct MultiHistoryFixture {
     }
     return store.submit(frame) == RecordingStore::Submission::Queued;
   }
-  bool create(ProjectState &project, const QString &name) {
+  // The run was of two connections, eight seconds of readings and one more of the second. apart: that one is a
+  // run of its own, for the checks that look at one run's readings and choose among three.
+  bool create(ProjectState &project, const QString &name, bool apart = false) {
     context.folder = project.rootPath();
     context.file = QStringLiteral("devices/multi/recordings/%1.sqlite").arg(name);
     context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -147,7 +149,16 @@ struct MultiHistoryFixture {
       next.nativeSession = QStringLiteral("native/second");
       next.monotonicNs += 9000000000LL;
       next.utcMs += 9000;
-      if (!store.beginSession(next) || !append(store, 2, 10, {1}) || !finish(store)) return false;
+      if (!apart && (!store.beginSession(next) || !append(store, 2, 10, {1}))) return false;
+      if (!finish(store)) return false;
+    }
+    if (apart) {
+      auto between = context;
+      between.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+      between.startedUtcMs += 10000;
+      sequence = 0;
+      RecordingStore store;
+      if (!store.start(between) || !ready(store) || !append(store, 1, 1, {1}) || !finish(store)) return false;
     }
     // A second run shares the file, not the graph's time/admission domain.
     auto other = context;

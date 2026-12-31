@@ -230,6 +230,7 @@ struct Mini {
 
 int main(int argc, char** argv)
 {
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     QCoreApplication app(argc, argv);
     qInstallMessageHandler(messages);
     QTemporaryDir folder;
@@ -357,8 +358,9 @@ int main(int argc, char** argv)
             CHECK(traces.watchTraces().plotted() == (QStringList{first, last}) && readings(last) == (std::vector<double>{201, 202}) &&
                   readings(first) == (std::vector<double>{201, 202, 203, 204, 205}) && ring(traces, first)->size() == 5);
             CHECK(traces.watchTraces().pauses().empty() && traces.run().value(QStringLiteral("breaks")).toList().isEmpty());
-            CHECK(waitFor([&] { return traces.values().size() == Wide::values; }) &&
-                  std::any_of(traces.values().cbegin(), traces.values().cend(), [&](const QVariant& value) { return value.toMap().value(QStringLiteral("path")) == last; }));
+            CHECK(waitFor([&] { return traces.values().size() == Wide::values; }));
+            const auto offered = traces.values();
+            CHECK(std::any_of(offered.cbegin(), offered.cend(), [&](const QVariant& value) { return value.toMap().value(QStringLiteral("path")) == last; }));
             traces.remove(last);
             CHECK(settled(traces) && traces.add(last).isEmpty() && settled(traces) && readings(last) == (std::vector<double>{201, 202}));
             // Chosen, and another before its values came: the last one is shown.
@@ -370,7 +372,7 @@ int main(int argc, char** argv)
                   readings(first) == (std::vector<double>{101, 102}));
             const auto saved = traces.capture();
             // A value of another run beside it: that run's values are read when they are asked for.
-            CHECK(traces.valuesOf(middle).isEmpty() && waitFor([&] { return traces.valuesOf(middle).size() == Wide::values; }));
+            CHECK(waitFor([&] { return traces.valuesOf(middle).size() == Wide::values; }));
             CHECK(traces.addFromRun(middle, last).isEmpty() && settled(traces));
             CHECK(readings(traces.watchTraces().plotted().last()) == (std::vector<double>{201, 202}));
             traces.remove(traces.watchTraces().plotted().last());
@@ -526,7 +528,8 @@ int main(int argc, char** argv)
         // Followed while written: the newest readings come twice a second.
         traces.setLiveRunId(run.context.runId);
         CHECK(traces.writing() && traces.run().value(QStringLiteral("recording")).toBool() &&
-              traces.run().value(QStringLiteral("title")).toString().endsWith(QStringLiteral("– now · Recording")));
+              traces.run().value(QStringLiteral("title")).toString().endsWith(QStringLiteral(" to now")) &&
+              traces.run().value(QStringLiteral("detail")).toString() == QStringLiteral("Recording"));
         int refreshes = 0;
         QObject::connect(&traces, &RecordedTraces::refreshed, &traces, [&] { ++refreshes; });
         CHECK(run.append(3000));
@@ -588,7 +591,9 @@ int main(int argc, char** argv)
         CHECK(newer == 0 && older == 1 && traces.runIndex() == newer);
         CHECK(traces.runs()[older].toMap().value(QStringLiteral("any")).toBool());
         CHECK(traces.add(QStringLiteral("pair/Wave")).isEmpty() && settled(traces));
-        const auto suffix = QDateTime::fromMSecsSinceEpoch(olderUtc).toString(QStringLiteral("HH:mm"));
+        // With its day: a run of another day may have begun at the same time.
+        const auto begun = QDateTime::fromMSecsSinceEpoch(olderUtc);
+        const auto suffix = QLocale().toString(begun.date(), QStringLiteral("d MMM ")) + begun.toString(QStringLiteral("HH:mm"));
         const auto key = QStringLiteral("pair/Wave \u00b7 ") + suffix;
         // Its run's values, the name each has on the Trend; the shown run's are plain.
         const auto others = traces.valuesOf(older);

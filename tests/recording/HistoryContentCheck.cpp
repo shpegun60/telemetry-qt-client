@@ -132,7 +132,7 @@ int main(int argc, char** argv)
     ProjectState project;
     checks::MultiHistoryFixture fixture;
     if (!check(folder.isValid() && project.create(folder.path() + QStringLiteral("/project/project.tproj")) &&
-                   fixture.create(project, QStringLiteral("content")),
+                   fixture.create(project, QStringLiteral("content"), true),
                "A real recording of two runs is committed"))
         return 2;
     telemetry::recording::HistoryReader reader;
@@ -268,9 +268,9 @@ int main(int argc, char** argv)
           "The run picker opens the recording's runs");
     auto* runs = item(window, QStringLiteral("trendRuns"));
     auto* path = item(window, QStringLiteral("trendRunPath"));
-    check(runs && await([&] { return runs->property("count").toInt() == 2; }) && path &&
-              path->property("text").toString() == history.databasePath(),
-          "Two runs, each one row, and the file's path at the foot");
+    check(runs && await([&] { return runs->property("count").toInt() == 3; }) && path &&
+              path->property("text").toString() == QDir::toNativeSeparators(history.databasePath()),
+          "Three runs, and the file's path at the foot, as the desktop writes it");
     check(window->grabWindow().save(prefix + QStringLiteral("-runs.png")), "Run picker screenshot saved");
     check(click(window, item(window, QStringLiteral("trendCopyPath"))) &&
               await([&] { return QGuiApplication::clipboard()->text() == history.databasePath(); }),
@@ -293,9 +293,9 @@ int main(int argc, char** argv)
               await([&] { return history.allRuns() && !history.loading() && !history.busy(); }) &&
               await([&] { return picker->property("text").toString() == QStringLiteral("All runs"); }),
           "All runs is chosen and the picker says so");
-    check(await([&] { return view->property("drawnCurves").toInt() == 1 && view->property("drawnGaps").toInt() == 1; }) &&
+    check(await([&] { return view->property("drawnCurves").toInt() == 1 && view->property("drawnGaps").toInt() == 2; }) &&
               !view->property("fromStart").toBool(),
-          "Every run drawn on the time of day, the time between them a band");
+          "Every run drawn on the time of day, the time between two a band");
     check(item(window, QStringLiteral("plotWaiting")) == nullptr, "And nothing says that there are no readings");
     check(window->grabWindow().save(prefix + QStringLiteral("-all-runs.png")), "All runs screenshot saved");
     check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendValues")) != nullptr; }) &&
@@ -408,7 +408,7 @@ int main(int argc, char** argv)
     {
         const int other = 0; // the second run of the file, newest first
         check(history.runIndex() == first && history.runs()[other].toMap().value("runId").toString() == fixture.otherRun,
-              "Session 1 is shown and the other run is the file's newest");
+              "The run is shown and the other one is the file's newest");
         check(click(window, addValue) && await([&] { return item(window, QStringLiteral("trendFromAnotherRun")) != nullptr; }),
               "+ Value offers From another run");
         check(click(window, item(window, QStringLiteral("trendFromAnotherRun"))) &&
@@ -422,7 +422,8 @@ int main(int argc, char** argv)
                   await([&] { return item(window, QStringLiteral("trendValues")) != nullptr &&
                                      item(window, QStringLiteral("trendValues"))->property("count").toInt() == 1; }),
               "A run is chosen: its values");
-        const auto suffix = QDateTime::fromMSecsSinceEpoch(21000).toString(QStringLiteral("HH:mm:ss"));
+        const auto begun = QDateTime::fromMSecsSinceEpoch(21000);
+        const auto suffix = QLocale().toString(begun.date(), QStringLiteral("d MMM ")) + begun.toString(QStringLiteral("HH:mm:ss"));
         const auto key = QStringLiteral("measure/Signal 01 \u00b7 ") + suffix;
         check(click(window, item(window, QStringLiteral("trendValue_0"))) &&
                   await([&] { return history.watchTraces().isPlotted(key) && !history.loading(); }),
@@ -683,7 +684,8 @@ int main(int argc, char** argv)
         };
         const auto wordsOf = [&](int index) {
             const auto run = history.runs().value(index).toMap();
-            return run.value(QStringLiteral("title")).toString() + QStringLiteral(" / ") + run.value(QStringLiteral("detail")).toString();
+            const auto title = run.value(QStringLiteral("title")).toString(), detail = run.value(QStringLiteral("detail")).toString();
+            return detail.isEmpty() ? title : title + QStringLiteral(" / ") + detail;
         };
         const auto indexOfLive = [&] {
             for (int i = 0; i < history.runs().size(); ++i)
@@ -896,7 +898,7 @@ int main(int argc, char** argv)
         press(Qt::Key_Down);
         const auto here = focusedValue();
         const int listed = list("trendValues")->property("count").toInt();
-        check(here == QStringLiteral("measure/Signal 02") && live.nextSession(true) && await([&] { return list("trendValues")->property("count").toInt() == listed + 1; }),
+        check(here == QStringLiteral("measure/Signal 01") && live.nextSession(true) && await([&] { return list("trendValues")->property("count").toInt() == listed + 1; }),
               "A value comes into the list of every run");
         QTest::qWait(200);
         say("the keys", focusedValue());
