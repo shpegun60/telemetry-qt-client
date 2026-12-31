@@ -1,8 +1,8 @@
 # Release notes
 
-## 1.7.0 (not released yet)
+## 1.7.0 (December 2026)
 
-On UX 1.11.0; what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.4.0 (`2854d01`) and UX 1.11.0 (`c8ad404`); what changed for a host is in the UX's MIGRATION.md.
 
 - **What you were asked about is what is replaced.** A download or a file you open can wait for minutes; whatever comes to its place meanwhile, or is changed
   there, stays, and Transfers and Problems say so. The project's copy of a file is known again by its bytes, also after a tool that keeps the time of what it
