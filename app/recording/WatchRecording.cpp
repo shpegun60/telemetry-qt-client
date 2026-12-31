@@ -43,6 +43,8 @@ QString called(const ux::DeviceSaid& device)
 {
     return device.name.isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.name;
 }
+// Why a run does not go on that nobody ended: Start was pressed.
+QString another() { return WatchRecording::tr("another one was started."); }
 // A reason as a sentence: some come from below without their stop.
 QString sentence(QString text)
 {
@@ -129,23 +131,29 @@ QString WatchRecording::error() const
             .arg(QString::number(progress.failedFrom), QString::number(progress.failedThrough)));
     if (broken_)
         said.push_back(asks_ ? tr("Whether it goes on with the device that is connected now is asked at the foot of the window.")
-                             : tr("It goes on when the device is back."));
+                             : tr("It goes on %1.").arg(when()));
     return tr("Recording stopped: %1").arg(said.join(u' '));
 }
 QString WatchRecording::awaiting() const
 {
     if (!broken_ || busy()) return {};
-    if (!asks_) return tr("The recording goes on when the device is back.");
+    if (!asks_) return tr("The recording goes on %1.").arg(when());
+    // The question first and the names last: where the line is too narrow for it, that is what is cut off.
     const auto before = broken_->device, now = said();
-    const auto until = savedUtcMs_ ? moment(savedUtcMs_) : QString();
-    if (!now.id.isEmpty())
-        return until.isEmpty() ? tr("This is %1. Is it the one that was being recorded, which said no ID?").arg(called(now))
-                               : tr("This is %1. Is it the one recorded until %2, which said no ID?").arg(called(now), until);
-    if (!before.id.isEmpty())
-        return until.isEmpty() ? tr("This device says no ID now. Is it %1, which was being recorded?").arg(called(before))
-                               : tr("This device says no ID now. Is it %1, recorded until %2?").arg(called(before), until);
-    return until.isEmpty() ? tr("This device says no ID. Is it the one that was being recorded?")
-                           : tr("This device says no ID. Is it the one recorded until %1?").arg(until);
+    const auto question = savedUtcMs_ ? tr("Is this the device that was recorded until %1?").arg(moment(savedUtcMs_))
+                                      : tr("Is this the device that was being recorded?");
+    if (!now.id.isEmpty()) return tr("%1 That one said no ID, and this is %2.").arg(question, called(now));
+    if (!before.id.isEmpty()) return tr("%1 This one says no ID, and that was %2.").arg(question, called(before));
+    return tr("%1 It says no ID.").arg(question);
+}
+QString WatchRecording::awaitingShort() const
+{
+    if (!broken_ || busy()) return {};
+    return asks_ ? tr("Whether it goes on is asked at the foot of the window") : tr("Goes on %1").arg(when());
+}
+QString WatchRecording::when()
+{
+    return tr("once you connect to the device again");
 }
 QString WatchRecording::status() const
 {
@@ -408,9 +416,21 @@ bool WatchRecording::begin(bool polling)
         return false;
     }
     refusal_.clear();
+    if (broken_ && !polling) {
+        refusal_ = missing();
+        QPointer<WatchRecording> alive(this);
+        const bool reads = refusal_.isEmpty();
+        if (reads) {
+            Q_EMIT told(tr("The values are read and not recorded: whether the recording goes on is not decided yet."));
+            if (alive && provider_) provider_->refreshWatch();
+        }
+        if (alive) Q_EMIT changed();
+        return reads;
+    }
     if (missing().isEmpty() && session_->identityState() == Session::IdentityState::Reading) {
-        broken_.reset(); // what is begun by hand is another run
-        asks_ = false;
+        QPointer<WatchRecording> alive(this);
+        if (broken_) over(another());
+        if (!alive || !project_) return false;
         awaited_ = polling;
         projectRoot_ = QFileInfo(project_->rootPath()).canonicalFilePath(); // for this project and no other
         Q_EMIT changed();
@@ -421,8 +441,9 @@ bool WatchRecording::begin(bool polling)
         Q_EMIT changed();
         return false;
     }
-    broken_.reset();
-    asks_ = false;
+    QPointer<WatchRecording> alive(this);
+    if (broken_) over(another());
+    if (!alive) return false;
     savedUtcMs_ = wentOnUtcMs_ = unrecorded_ = 0;
     before_ = {};
     return start(std::move(context), polling);
@@ -441,7 +462,10 @@ bool WatchRecording::start(RecordingContext&& context, bool polling)
     current_ = {context, said(), context.initialSession.key};
     current_.run.initialSession = {};
     QPointer<WatchRecording> alive(this);
-    const bool accepted = store_.start(std::move(context), limits_);
+    auto limits = limits_;
+    // A backup that has the file just as a run goes on ends it no sooner than in its middle.
+    if (wentOnUtcMs_) limits.openLockedMs = limits.lockedMs;
+    const bool accepted = store_.start(std::move(context), limits);
     if (!alive) return false;
     if (!accepted) {
         busy_ = false;
@@ -497,6 +521,8 @@ void WatchRecording::ready()
 }
 void WatchRecording::stop()
 {
+    // A single read while a run waits is no recording: it ends alone, and the run goes on waiting.
+    if (!busy() && broken_ && provider_ && provider_->watchActive()) return provider_->stopWatch();
     QPointer<WatchRecording> alive(this);
     letGo();
     if (alive) halt(tr("Stopped by user"), End::Asked);
@@ -510,8 +536,9 @@ ux::DeviceSaid WatchRecording::said() const
 }
 void WatchRecording::lost(const QString& reason)
 {
-    // One read is one: only polling goes on. Not one that is being stopped, for whatever reason.
-    if (busy_ && polling_ && !stopping_) {
+    // One read is one: only polling goes on. Not one that is being stopped, for whatever reason, and not one that was
+    // stopped at the provider itself, whose last request may still be on its way.
+    if (busy_ && polling_ && !stopping_ && (!started_ || (provider_ && provider_->watchlistPolls()))) {
         broken_ = current_;
         broken_->session = sessionKey_;
     }
@@ -548,7 +575,8 @@ void WatchRecording::look()
         return over(tr("the device describes other values than before, as with another firmware. Start polling to record it."));
     const auto connection = session_->storage()->inspector.session();
     if (unsure && agreed_ != connection) return setAsks(true);
-    if (!occupied(false).isEmpty()) return; // the provider says when it has finished
+    // The provider says when it has finished: Details, or a single read of the values.
+    if (!occupied(false).isEmpty() || provider_->watchActive() || provider_->watchPending()) return;
     if (!QFileInfo::exists(QDir(broken_->run.folder).filePath(broken_->run.file))) return over(tr("its file is not there any more."));
     const auto goesOn = *std::exchange(broken_, std::nullopt);
     asks_ = false;

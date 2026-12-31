@@ -24,8 +24,8 @@ public:
     // every run on one axis; the new one is in the run picker. A run that goes on
     // after a break takes no other's place.
     void begun(const QString& file, const QString& run);
-    // The run that goes on when its device is back, or empty: the list says so.
-    void awaits(const QString& run) { setOpenRun(run); }
+    // The run that may go on after a break, or empty, and what the list says of it.
+    void awaits(const QString& run, const QString& words) { setOpenRun(run, {}, words); }
 
 protected:
     bool accepts(const QString& file) const override;

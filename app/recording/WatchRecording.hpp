@@ -24,12 +24,14 @@ class ProjectState;
 // storage fell behind, the connection was lost, polling failed - says so, why, and
 // up to when its values are saved.
 //
-// Polling that a lost connection ended goes on by itself, in the same run, when that
-// device is back: the one with its ID and its description (ux::sameDevice), whatever port
+// Polling that a lost connection ended goes on, in the same run and without another Start, when that
+// device is connected again: the one with its ID and its description (ux::sameDevice), whatever port
 // or address it is at. The time between is a break of the run, with its reason in the file.
 // With another device nothing goes on, and one line says why (told). Where the one or the
 // other says no ID it may be the same one and may not: asks is true then, and nothing is
-// recorded before goOn() or letGo(). What the person said holds for the run. Stop, Start, another project and removed recordings end the wait.
+// recorded before goOn() or letGo(). What the person said holds for the run. A single read meanwhile is a read and is
+// not recorded: the values say something about whose they are. Stop, Start, another project and removed recordings end the
+// wait.
 class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -71,6 +73,8 @@ public:
     QString databasePath() const { return store_.progress().databasePath; }
     QString runId() const { return runId_; }
     QString awaiting() const;
+    // The same of its row in the list of runs, in few words.
+    QString awaitingShort() const;
     bool asks() const { return asks_; }
     // Of the whole run, whatever breaks it had.
     QString accepted() const { return QString::number(before_.first + store_.progress().accepted); }
@@ -118,6 +122,9 @@ private:
     };
     // What the device that is connected says of itself; reading while there is none.
     telemetry::ux::DeviceSaid said() const;
+    // When a run that broke off goes on, as each of the sentences about it ends. Here alone: today nobody but the
+    // person connects again.
+    static QString when();
     // The connection has gone by itself.
     void lost(const QString& reason);
     // Whether the device of the run that broke off is there: it goes on, asks, or is over.

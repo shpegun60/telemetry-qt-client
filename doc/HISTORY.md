@@ -38,8 +38,11 @@ back up the closed project rather than copying an active database file alone.
 
 ## When the connection breaks off
 
-Polling that is recorded goes on by itself in the same run when the device is
-back: press **Reconnect**, or connect to it at another port or address. The
+Polling that is recorded goes on in the same run once you connect to the device
+again: press **Connect**, which says **Reconnect** while a request to it did not
+finish, or connect to it at another port or address. The program does not look
+for the device by itself: a cable put back is not enough, and the foot of the
+window, Problems and the list of runs say so. There is no Start to press then. The
 time between is a break of the run: nothing is drawn or written over it, the
 Trend and its list say from when to when and why, and the file has the reason
 (the new session's event says `connection`).
@@ -53,14 +56,19 @@ device it is, and the port or address says where it is connected.
 | The device with the same ID and the same description | Its recording goes on, and polling with it. The Log says so, with the time nothing was recorded |
 | A device with another ID | Nothing goes on. One line in the Log says which device this is and which one was recorded |
 | The same ID with another description, as after a change of its firmware | Nothing goes on, and one line says so: its values are other ones |
-| A device that says no ID, or one that says an ID where the recorded one said none | It may be the same one and may not. The line at the foot of the window asks, with the name that is known, and nothing is polled or recorded before the answer. After a *Yes* the ID belongs to the run: when the device that says it is there again, nothing is asked |
+| A device that says no ID, or one that says an ID where the recorded one said none | It may be the same one and may not. The line at the foot of the window asks, with the name that is known, and nothing is polled or recorded before the answer. **Read once** reads the values, so that you can see whose they are: that is not recorded, and the question stays. After a *Yes* the ID belongs to the run: when the device that says it is there again, nothing is asked |
 
 While the device is away the foot of the window says that the recording waits,
 with **Don't go on**. The wait ends with that, with Stop, with Start (which
-begins a run of its own), with another project, though the first one is opened
-again, with Clear recordings and with the program. A recording that was
-stopped, or whose connection was closed by hand, does not wait; neither does a
-single read.
+begins a run of its own; the Log says that the other one does not go on), with
+another project, though the first one is opened again, with Clear recordings and
+with the program. A recording that was stopped, or whose connection was closed
+by hand, does not wait; neither does a single read.
+
+When another program holds the recording's file just as the device is back, a
+backup say, the file is tried again for half a minute, as in the middle of a
+recording, and the foot of the window says until when. After that the recording
+has ended, and Problems says why.
 
 Two things to know. A request that did not finish as the connection broke off is
 settled at the address it was sent to, so the connection panel asks for that one
@@ -81,8 +89,8 @@ the axis switch and **Next change** / **Previous change**. It is the library's
 - **The run.** The run picker at the head of the header row names the run
   shown ("Today 22:26"). Its list holds every run of the recording, newest
   first, one row for each: its span ("Today 22:26 to 22:41, 15 min"), that this
-  program or another one is recording it, that it goes on when the device is
-  back, the breaks it had with their reasons, and "Cut short" for one whose
+  program or another one is recording it, that it goes on once you connect
+  again, the breaks it had with their reasons, and "Cut short" for one whose
   writer did not stop cleanly. A Watchlist changed while it records is no
   break: the run goes on with the other values, and **+ Value** has all that it
   ever recorded. Its foot has the
@@ -118,7 +126,7 @@ the axis switch and **Next change** / **Previous change**. It is the library's
   Follow; the presets end at its end, and **All** is the default.
 - **Gaps.** A break of the run is a band that says why; where only the
   Watchlist was changed there is none, unless nothing was read for longer than
-  about two readings. A failed, unavailable or drained reading breaks the line. A U64 or
+  about two readings, and a quarter of a second. A failed, unavailable or drained reading breaks the line. A U64 or
   S64 outside the plotting range of +-(2^53 - 1), a NaN, an infinity or an
   invalid bool is not drawn as a number.
 
@@ -137,7 +145,8 @@ stops visibly rather than overwriting old values.
 A recording that ended by itself never reads as *History saved*. Problems, the
 tag in Trend's header and the recorder's status say **Recording stopped**, why,
 and up to when the values are saved: *Recording stopped: The connection to the
-device was lost. Saved up to 24 Dec 15:22:51. It goes on when the device is back.*
+device was lost. Saved up to 24 Dec 15:22:51. It goes on once you connect to the
+device again.*
 That is the day and time of the last read which is in the file, not of the last one taken, so it is said only
 once the queue is written out; until then the status says that the reads already
 taken are being saved. With nothing in the file it says *No values were saved.* Such ends are a

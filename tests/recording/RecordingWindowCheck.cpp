@@ -12,6 +12,7 @@
 #include <QtCore/QLocale>
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
+#include <QtGui/QFontMetricsF>
 #include <QtGui/QImage>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
@@ -362,9 +363,12 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         return line ? line->property("text").toString() : QString();
     };
     const auto link = [&](const char* name) { return item(foot, QString::fromLatin1(name)); };
-    REQUIRE(await([&] { return footSays() == QStringLiteral("The recording goes on when the device is back."); }) && !link("statusRecordingGoOn") &&
+    REQUIRE(await([&] { return footSays() == QStringLiteral("The recording goes on once you connect to the device again."); }) && !link("statusRecordingGoOn") &&
         link("statusRecordingLetGo") && link("statusRecordingLetGo")->property("text").toString() == QStringLiteral("Don't go on") &&
-        !link("statusPassing"), "the status line says that it goes on, and offers to end that");
+        !link("statusPassing"), "the status line says what makes it go on, and offers to end that");
+    REQUIRE(problem().endsWith(QStringLiteral(" It goes on once you connect to the device again.")) &&
+        await([&] { return history.run().value(QStringLiteral("detail")).toString().startsWith(QStringLiteral("Goes on once you connect to the device again")); }),
+        "Problems and the Trend's list say the same");
     const auto broken = recording.runId();
     const auto savedBefore = recording.committed().toLongLong();
     const auto isBack = [&](auto identity) {
@@ -394,7 +398,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         await([&] { return link("statusRecordingGoOn"); }), "it goes away and one is back");
     std::printf("Recording UI asks: %s [%s] [%s]\n", qPrintable(footSays()), qPrintable(link("statusRecordingGoOn")->property("text").toString()),
         qPrintable(link("statusRecordingLetGo")->property("text").toString()));
-    REQUIRE(footSays().startsWith(QStringLiteral("This device says no ID. Is it the one recorded until ")) &&
+    REQUIRE(footSays().startsWith(QStringLiteral("Is this the device that was recorded until ")) &&
+        footSays().endsWith(QStringLiteral("? It says no ID.")) &&
         !recording.busy() && !provider.watchActive(), "the status line asks whether it is the same one");
     // All of it is in sight, in a small window too.
     const auto size = window.size();
@@ -413,6 +418,39 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     window.resize(size);
     REQUIRE(await([&] { return window.size() == size; }) && click(link("statusRecordingGoOn")) && await([&] { return recording.busy() && recording.progress().committed > 0; }) &&
         recording.runId() == nameless && problem().isEmpty() && footSays().isEmpty(), "Yes: its recording goes on");
+    // One that says a long name now: where the line is too narrow for all of it, the question is what stays.
+    peer.stop();
+    options.withoutId = false;
+    options.deviceName = QStringLiteral("Feed pump 3, north hall, line B");
+    REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }) && isBack(Identity::Known) && await([&] { return link("statusRecordingGoOn"); }), "one with a name is back");
+    for (const int width : {size.width(), 900}) {
+        window.resize(width, size.height());
+        REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
+        QTest::qWait(100);
+        auto* line = item(foot, QStringLiteral("statusRecordingText"));
+        auto* no = link("statusRecordingLetGo");
+        const auto question = footSays().left(footSays().indexOf(u'?') + 1);
+        const auto needs = QFontMetricsF(line->property("font").value<QFont>()).horizontalAdvance(question + QStringLiteral(" …"));
+        std::printf("Recording UI at %d: \"%s\", %s; the question needs %.0f of %.0f px\n", width, qPrintable(footSays()),
+            line->property("truncated").toBool() ? "cut short" : "whole", needs, line->width());
+        REQUIRE(footSays().contains(options.deviceName) && !question.contains(options.deviceName) && needs <= line->width() &&
+            no->mapToItem(foot, {no->width(), 0}).x() <= width, "the question is in sight, and both answers");
+        if (!screenshot.isEmpty())
+            REQUIRE(window.grabWindow().save(QFileInfo(screenshot).absolutePath() + QStringLiteral("/asks-name-%1.png").arg(width)), "a picture of it");
+    }
+    window.resize(size);
+    REQUIRE(await([&] { return window.size() == size; }), "the window is as it was");
+    // The values are read once, to see whose they are: they are new, nothing of it is recorded, and the question stays.
+    const auto question = footSays(), kept = recording.committed();
+    const auto asksBefore = peer.requests();
+    const bool onlyRecorded = pendingAfterReady; // of every other read
+    REQUIRE(click(item(window.contentItem(), QStringLiteral("refreshWatchButton"))) &&
+        await([&] { return peer.requests() > asksBefore && !provider.watchActive() && !provider.watchPending(); }) && !recording.busy(), "Read once, while it is asked");
+    pendingAfterReady = onlyRecorded;
+    REQUIRE(footSays() == question && link("statusRecordingGoOn") && recording.runId() == nameless && recording.committed() == kept && !problem().isEmpty(), "the question stays, and nothing was recorded");
+    REQUIRE(app.eventLog().newest() == QStringLiteral("The values are read and not recorded: whether the recording goes on is not decided yet."), "the Log says so");
+    REQUIRE(click(link("statusRecordingGoOn")) && await([&] { return recording.committed().toLongLong() > kept.toLongLong(); }) && recording.runId() == nameless, "Yes, after it");
+    options.withoutId = true;
     peer.stop();
     REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }) && isBack(Identity::Absent) && await([&] { return link("statusRecordingGoOn"); }) &&
         click(link("statusRecordingLetGo")) && await([&] { return footSays().isEmpty(); }) && !recording.busy(), "No: nothing goes on, and nothing asks");
@@ -430,7 +468,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         "native Close is vetoed while the accepted request and recording still need draining");
     REQUIRE(await([&] { return !window.isVisible(); }) && !recording.busy() && !provider.watchActive() && !provider.watchPending(),
         "the real window hides only after the final terminal result and worker flush complete");
-    REQUIRE(finishes == 6 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
+    REQUIRE(finishes == 7 && pendingAfterReady && finishedOnlyAfterDrain && recording.progress().accepted == recording.progress().committed &&
         closedRuns(database, 2), "the runs after Clear recordings are durably closed, alone in a new file, before window teardown");
     const auto stoppedAt = peer.requests();
     QCoreApplication::processEvents();
