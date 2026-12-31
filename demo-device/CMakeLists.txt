@@ -27,6 +27,9 @@ target_link_libraries(telemetry_demo_device_lib PUBLIC
 target_compile_definitions(telemetry_demo_device_lib PRIVATE QT_NO_KEYWORDS)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device_lib PRIVATE -Wall -Wextra -Wpedantic)
+    # The compiler works these two models out, and there is nothing in them to step through. With
+    # debug information the Large one took it more than 15 GB of memory.
+    set_source_files_properties(RichProfile.cpp LargeProfile.cpp PROPERTIES COMPILE_OPTIONS -g0)
 endif()
 
 qt_add_executable(telemetry-demo-device main.cpp)

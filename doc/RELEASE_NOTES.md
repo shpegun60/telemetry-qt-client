@@ -5,7 +5,8 @@
 On SDK 1.4.0 (`2854d01`) and UX 1.11.1 (`a8149b8`).
 
 **The client builds in Debug on Windows again.** Opened in Qt Creator with its Debug kit, 1.6.1 and 1.7.0 ended with "too many sections" and "file too big" at
-`DynamicConfiguratorProvider.cpp` of the UX. The program itself is the one of 1.7.0; whoever only uses it needs nothing.
+`DynamicConfiguratorProvider.cpp` of the UX. And the compiler no longer takes more than 15 GB of memory for the model of the large emulated device in Debug; its five minutes
+stay. The program itself is the one of 1.7.0; whoever only uses it needs nothing.
 
 ## 1.7.0 (December 2026)
 
