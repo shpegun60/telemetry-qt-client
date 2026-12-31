@@ -1,5 +1,18 @@
 # Release notes
 
+## Next
+
+- **A recording goes on by itself after the connection broke off.** Pull the cable, put it back and press *Reconnect*: polling and its recording go on in the
+  same run, where every break made another one that had to be started by hand. The time between stays empty, on the graph and in the table, with its reason.
+  It is the device that counts, by its ID, not the port it is at: with another device nothing goes on, though its firmware is the same, and the Log
+  says why. A device that says no ID may be the same one or not, so the line at the foot of the window asks, and nothing is recorded before you answer. After
+  *Stop*, or in another project, nothing goes on. [What happens when](HISTORY.md#when-the-connection-breaks-off).
+- **A run is one row in the Trend.** Each change of the Watchlist and each break made a row of its own, a part of the run that was looked at alone. The list has one
+  row for a run now, with its breaks and why each was, and the graph and the CSV have all of it. A changed Watchlist is no break: the lines go on through it.
+  *+ Value* offers every value the run ever recorded, those taken off the Watchlist since too.
+- **The Trend is the library's History panel.** Any day of a long run by a press on its name under the graph, and every reading as CSV with its rows said
+  beforehand: of what is in view, of the run as it is drawn, or of all its values. The list of runs says how large the file is and what a day adds.
+
 ## 1.6.0 (December 2026)
 
 On SDK 1.4.0 (`2854d01`) and UX 1.9.0 (`9971ae1`); what changed for a host is in the UX's MIGRATION.md.

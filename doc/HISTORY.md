@@ -19,8 +19,10 @@ Trend reads that saved history; it does not need a connected device.
    then storage flushes. Changing projects waits until both have finished.
    Normal window close follows the same drain-and-save sequence.
 
-Each explicit start creates a new run. Disconnect or admission change ends that
-run. Reconnecting, reopening a project or inspecting history never restarts it.
+Each explicit start creates a new run. Stop, Disconnect, another project and
+closing the window end it; opening a project or looking at history never starts
+one. A connection that breaks off by itself is another matter, and is
+[below](#when-the-connection-breaks-off).
 The PC stores completion UTC and monotonic time; these are not timestamps from
 the device or a guarantee that Fields were measured simultaneously.
 
@@ -31,6 +33,32 @@ as the same device. A schema fingerprint alone is never a device identity.
 A device says its identity a moment after it connects: a start within that
 moment waits for it, so the recording is filed under the device.
 The recording folder and downloaded-device-file folder serve different purposes.
+
+## When the connection breaks off
+
+Polling that is recorded goes on by itself in the same run when the device is
+back: press **Reconnect**, or connect to it at another port or address. The
+time between is a break of the run: nothing is drawn or written over it, the
+Trend and its list say from when to when and why, and the file has the reason
+(the new session's event says `connection`).
+
+Three things are kept apart, and none stands for another: the description's
+fingerprint says whether data and firmware fit, the device's ID says which
+device it is, and the port or address says where it is connected.
+
+| What is connected then | What happens |
+|---|---|
+| The device with the same ID and the same description | Its recording goes on, and polling with it. The Log says so, with the time nothing was recorded |
+| A device with another ID, or one that says none where the recorded one did | Nothing goes on. One line in the Log says which device this is and which one was recorded |
+| The same ID with another description, as after a change of its firmware | Nothing goes on, and one line says so: its values are other ones |
+| A device that says no ID, as the one before | It may be the same one and may not. The line at the foot of the window asks, and nothing is polled or recorded before the answer |
+
+While the device is away the foot of the window says that the recording waits,
+with **Don't go on**. The wait ends with that, with Stop, with Start (which
+begins a run of its own), with another project, though the first one is opened
+again, with Clear recordings and with the program. A recording that was
+stopped, or whose connection was closed by hand, does not wait; neither does a
+single read.
 SQLite may keep WAL/SHM sidecars beside the database; keep them together and
 back up the closed project rather than copying an active database file alone.
 
@@ -46,10 +74,13 @@ the axis switch and **Next change** / **Previous change**. It is the library's
 `TelemetryHistoryPanel`, with the client's own words and its tag.
 
 - **The run.** The run picker at the head of the header row names the run
-  shown ("Today 22:26 · session 1"). Its list holds every run and session of
-  the recording, newest first, each with its span ("Today 22:26-22:41 ·
-  15 min") or "now · Recording" while this program writes it, and "ended
-  unexpectedly" for one whose writer did not stop cleanly. Its foot has the
+  shown ("Today 22:26"). Its list holds every run of the recording, newest
+  first, one row for each: its span ("Today 22:26 to 22:41, 15 min"), that this
+  program or another one is recording it, that it goes on when the device is
+  back, the breaks it had with their reasons, and "Cut short" for one whose
+  writer did not stop cleanly. A Watchlist changed while it records is no
+  break: the run goes on with the other values, and **+ Value** has all that it
+  ever recorded. Its foot has the
   file's path, how large it is and what a day of recording adds, **Copy path**
   and **Show in folder**. An existing recording can
   also be opened from **Files > Project**. A run that begins is shown when the
@@ -80,11 +111,13 @@ the axis switch and **Next change** / **Previous change**. It is the library's
 - **Follow.** While this program writes the run shown, **Follow** is offered
   and the newest readings are read twice a second. A finished run has no
   Follow; the presets end at its end, and **All** is the default.
-- **Gaps.** A failed, unavailable or drained reading breaks the line. A U64 or
+- **Gaps.** A break of the run is a band that says why; where only the
+  Watchlist was changed there is none, unless nothing was read for longer than
+  about two readings. A failed, unavailable or drained reading breaks the line. A U64 or
   S64 outside the plotting range of +-(2^53 - 1), a NaN, an infinity or an
   invalid bool is not drawn as a number.
 
-The project keeps the Trend: the file, the run and session, the values plotted
+The project keeps the Trend: the file, the run, the values plotted
 and their looks, and the axis. A project saved by an earlier version (a series
 by run, session and Field id, with a colour, a visibility and k and b) still
 opens: each visible series is plotted by its path with its colour and k and b.
@@ -99,8 +132,8 @@ stops visibly rather than overwriting old values.
 A recording that ended by itself never reads as *History saved*. Problems, the
 tag in Trend's header and the recorder's status say **Recording stopped**, why,
 and up to when the values are saved: *Recording stopped: The connection to the
-device was lost. Saved up to 24 Dec 15:22:51.* That is the day and time of the
-last read which is in the file, not of the last one taken, so it is said only
+device was lost. Saved up to 24 Dec 15:22:51. It goes on when the device is back.*
+That is the day and time of the last read which is in the file, not of the last one taken, so it is said only
 once the queue is written out; until then the status says that the reads already
 taken are being saved. With nothing in the file it says *No values were saved.* Such ends are a
 lost or changed connection, storage that fell behind or failed, polling that
