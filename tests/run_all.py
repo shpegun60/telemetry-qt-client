@@ -40,6 +40,10 @@ NEEDS_DESKTOP = {
 }
 
 
+# The folder where what each check has said is kept whole.
+LOGS = []
+
+
 class Check(NamedTuple):
     title: str
     command: list
@@ -94,6 +98,9 @@ def run(title: str, command: list, timeout: int = 600) -> bool:
     tail = output.strip().splitlines()[-1:] if output.strip() else ['']
     verdict = 'PASS' if code == 0 else f'FAIL ({code})'
     text = f'{verdict:10} {title} [{time.monotonic() - started:.1f} s] {tail[0][:160]}\n'
+    if LOGS:
+        name = ''.join(letter if letter.isalnum() else '-' for letter in title[:60]).strip('-')
+        (LOGS[0] / f'{name}.txt').write_text(f'{[str(part) for part in command]}\n{verdict}\n\n{output}', encoding='utf-8')
     if code != 0:
         # Of a long one the lines that say what fell, wherever they stand.
         fell = [line for line in output[:-4000].splitlines() if 'FAIL' in line]
@@ -210,7 +217,8 @@ def main() -> int:
         sys.exit('The output directory must be outside the source workspace')
     if output.exists() or arguments.output_dir.is_symlink():
         sys.exit('The output directory must be new and not a symlink')
-    output.mkdir(parents=True)
+    (output / 'said').mkdir(parents=True)
+    LOGS.append(output / 'said')
     checks = program(arguments.build, 'telemetry-qt-client-checks')
     device = program(arguments.build, 'telemetry-demo-device')
     cmake = configured_tool(arguments.build, 'CMAKE_COMMAND', 'cmake')

@@ -45,6 +45,8 @@ jobs:
         with:
           name: programs-${{ inputs.system }}
           if-no-files-found: error
+          # A program made from own-program/ takes its .gitignore along.
+          include-hidden-files: true
           retention-days: 3
           path: |
             build/ci/telemetry-*
