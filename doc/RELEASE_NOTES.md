@@ -1,5 +1,16 @@
 # Release notes
 
+## Not released yet
+
+- **"Pump 3 was here, 14:20"** stands at a port in the list of the serial ports: who was there last, and when it went. It never says that it is there; which board is at a port is known once it is connected. A port where the last one had no ID says nothing.
+  It is known since the program was started, as Recent is.
+- **Recent connections are called as their devices are now**, by the name that you gave one since as well, with the address under it. Two boards of one kind have the signs of their IDs, and the time is that of the end of the connection.
+- **The Trend's list of runs says whose each is.** With the recordings of more than one device in the project the runs stand under their devices, and the newest run of each other recording is a row there: a press opens it. The button says "Today 14:20 · Pump 3".
+- **Which of two boards is being looked for after a break**, whose recording it is that waits, and to which one a file goes: "Looking for NUCLEO-H7S3L8 1D003F0012…3333 on COM6…". Their names alone are the same in each.
+- **A project that is opened while a device is connected keeps its Modbus map at once.** It had none until the next connection, and *Device › Export Modbus Map* was grey when the device had gone.
+- **A name that turns the text after it round is refused**, for the ID beside it read backwards (U+202E and its like). Of a device's own name such a mark is left out.
+- **The window does not wait for the list of names** when another program holds its file. It stood for 45 ms once a second, for 40 s at most.
+
 ## 1.12.0 (January 2027)
 
 On SDK 1.6.0 (`31ab705`) and UX 1.16.0 (`6473dd8`); what changed for a host is in the UX's MIGRATION.md.
