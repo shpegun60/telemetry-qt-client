@@ -3,6 +3,8 @@
 ## Not released yet
 
 - **The time under the Trend is a clock's on the wall, also over the day the clocks change.** In a recording from 24 to 26 October 2026 the days before the change stood an hour beside the cursor.
+- **A time in which nothing came is a break of a recording**, though the connection stood: the computer slept, or the device had something else to do. Longer than five seconds and than three readings take it has its band in the
+  Trend and its entry in the list, *nothing came*, where a straight line stood.
 - **What you typed stays yours when something else changes the device.** A Batch took the arguments typed for a Command without a word, and an edit that was not applied stood in *Details* as if it
   had been read. *Details* offers the arguments with *Put it in*, and an edit waits for the next *Read*. Beside it there is a way to say no, *Leave it out*: the Log has it then. So there is for what was typed before
   the connection broke off.

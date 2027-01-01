@@ -4,6 +4,7 @@
 #pragma once
 
 #include "Recording.hpp"
+#include <Telemetry/Recording/RecordingPace.hpp>
 #include <Telemetry/Recording/RecordingStop.hpp>
 #include <Telemetry/UX/SameDevice.hpp>
 #include <Telemetry/UX/WatchFrame.hpp>
@@ -248,6 +249,8 @@ private:
     qint64 listedNs_ = 0; // when listed_ last changed, by the monotonic clock
     qint64 sessionKey_ = 1;
     QSet<quint64> sessionKeys_;
+    QVector<RecordedField> sessionFields_;
+    telemetry::recording::RecordingPace pace_; // of its readings, for a time in which nothing came
     // How long the file has been held, as last told, and until when it is tried again.
     qint64 heldMs_ = 0, heldUntilUtcMs_ = 0;
     qint64 splitUtcMs_ = 0;

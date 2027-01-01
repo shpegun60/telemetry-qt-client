@@ -1315,6 +1315,33 @@ void breaksWithoutAValue(const QString& root)
     QTextStream(stdout) << "  the list has " << all << " s" << Qt::endl;
     CHECK(times == 4 && std::abs(seconds - all) < 0.7);
 }
+// Nothing comes for a while though the connection stands: the device had something else to do, or this computer slept. The
+// same run goes on, with a break and its reason where a straight line stood; a shorter wait is none. The values that were
+// chosen stay recorded, and another choice after it is one more session as ever.
+void nothingCame(const QString& root)
+{
+    Fixture f(root);
+    Cable cable(f);
+    cable.records();
+    const auto run = f.recording->runId();
+    const auto waits = [&](int milliseconds) {
+        cable.link.hold();
+        (void)await([] { return false; }, milliseconds);
+        cable.link.letGo();
+        const auto saved = f.recording->committed().toLongLong();
+        return await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; });
+    };
+    CHECK(waits(2000) && waits(6500));
+    CHECK(f.recording->busy() && f.recording->runId() == run && f.recording->error().isEmpty() && f.recording->unrecorded() == QStringLiteral("0") && cable.told.isEmpty());
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }));
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission,silence") && cable.runs() == 1);
+    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 1; }));
+    const auto hole = cable.entry().value(QStringLiteral("breaks")).toList().value(0).toMap();
+    const double seconds = (hole.value(QStringLiteral("toUtcMs")).toDouble() - hole.value(QStringLiteral("fromUtcMs")).toDouble()) / 1000;
+    QTextStream(stdout) << "  a break of " << seconds << " s: " << hole.value(QStringLiteral("why")).toString() << Qt::endl;
+    CHECK(seconds > 6.3 && seconds < 9 && hole.value(QStringLiteral("why")) == QStringLiteral("nothing came") && !hole.value(QStringLiteral("wrong")).toBool());
+}
 // A line that falls silent: the request runs out of its own time, polling ends with it, and only then the connection is
 // given up. Nobody stopped anything, so it goes on when the device is back. It takes half a minute, for the time is real.
 void silentLine(const QString& root)
@@ -1919,6 +1946,7 @@ int main(int argc, char** argv)
         {"read-while-asked", readWhileAsked},
         {"file-held-at-return", fileHeldAtReturn},
         {"disk-stops", diskStops},
+        {"nothing-came", nothingCame},
         {"breaks-without-a-value", breaksWithoutAValue},
         {"silent-line", silentLine},
         {"stopped-past-it", stoppedPastIt},
