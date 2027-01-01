@@ -2,7 +2,7 @@
 
 ## 1.12.0 (January 2027)
 
-On SDK 1.6.0 (`31ab705`) and UX 1.16.0 (`6473dd8`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.6.0 (`31ab705`) and UX 1.16.0 (`63bc3c0`); what changed for a host is in the UX's MIGRATION.md.
 
 - **A name for a board that keeps none.** *Device › Rename the device…* was grey for most boards: their name is in the firmware, the same in each. Now such a one is called as you call it on this computer, by its ID, here and in every program of your own:
   in the header, the window's title, the Log and Problems. A program that is connected just then has the name from its next connection on. The dialog says before the press where the name goes: "Written into the device: every program
@@ -17,6 +17,7 @@ On SDK 1.6.0 (`31ab705`) and UX 1.16.0 (`6473dd8`); what changed for a host is i
 - **The file offered for a Modbus map keeps the letters of every script:** "насос-3-modbus-2026-12-27.xlsx". Of "Насос 3" only the 3 was left.
 - **"2 watched values are not on Pump 3"** has the device's name also where that comes a moment after its values; it said its address. And it is the name that the device has now.
 - **Your own Qt program: what a new firmware changes for it** says before which member of a struct a new one stands, "f32, before hold", and says what to do where C++ writes the struct in braces, which still compiles then and puts its numbers into other members: "add a number for it before that of "hold"".
+- **The third run that is chosen in the Trend offers all its values.** In a file with many, *+ Value* had only those of its last part, and not what was recorded before a break or a changed Watchlist; since 1.9.0. The program could also crash by it, which was seen as it ended. Your recordings are whole.
 - **Two files whose names differ in capitals alone are two where the disk has two.** In a folder of Windows, or on a volume of macOS, that keeps capitals apart, opening `Settings.csv` showed the tab of `settings.csv`.
 - **A file whose name the device has twice is called by its path** wherever something is said of it: "/cfg/plan.csv is part old, part new", in the questions, the Viewer, Transfers, Problems and the Log. It said "plan.csv" of both.
 
