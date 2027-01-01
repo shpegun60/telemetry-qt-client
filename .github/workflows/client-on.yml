@@ -29,6 +29,8 @@ jobs:
     name: Build
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
+    outputs:
+      programs: ${{ steps.programs.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +43,7 @@ jobs:
       - name: Build
         run: python -B .github/peak.py build/ci/peak.json -- cmake --build build/ci
       - name: The programs, for the jobs that run them
+        id: programs
         uses: actions/upload-artifact@v4
         with:
           name: programs-${{ inputs.system }}
@@ -65,6 +68,8 @@ jobs:
   checks:
     name: Checks ${{ matrix.part }}
     needs: build
+    # Where there are programs they are run, also where the build tree is not as it should be: each fault is told in one run.
+    if: ${{ !cancelled() && needs.build.outputs.programs == 'success' }}
     strategy:
       fail-fast: false
       matrix:
