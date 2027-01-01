@@ -123,9 +123,14 @@ bool runDevicePlacesCheck(telemetry_client::App& app, QQuickWindow& window, cons
         return await([&] { return !connection.ready() && !connection.connecting() && !recording.busy(); });
     };
     QVariant done;
+    const int percent = app.zoom().percent();
     QMetaObject::invokeMethod(root, "activateProject", Q_RETURN_ARG(QVariant, done), Q_ARG(QVariant, QDir(folder).filePath(QStringLiteral("Bench/Bench.tproj"))), Q_ARG(QVariant, true));
     if (!check(await([&] { return app.project().active(); }), QStringLiteral("a project")))
         return false;
+    QTest::qWait(300);
+    // A project has a zoom of its own; the one that was asked for is meant here.
+    while (app.zoom().percent() < percent && app.zoom().canZoomIn())
+        app.zoom().zoomIn();
     QTest::qWait(300);
 
     const auto first = QStringLiteral("1D003F001251333239353333"), second = QStringLiteral("2A004B001251333239353333");
