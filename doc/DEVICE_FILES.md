@@ -1042,9 +1042,9 @@ Replace your copy of settings.csv?
 
 ### Writing to the device, as the library has it
 
-Until 1.9.0 this window had a machine of its own for it, `WriteToDevice.qml`. It stands on the library's now, as a program of one's own does: one way of writing in both. Each point that it had, and how it is today:
+Until 1.10.0 this window had a machine of its own for it, `WriteToDevice.qml`. It stands on the library's now, as a program of one's own does: one way of writing in both. Each point that it had, and how it is today:
 
-| Until 1.9.0 | Now, not released yet |
+| Until 1.10.0 | Now, not released yet |
 | --- | --- |
 | *Write to the device…* on the toolbar, in the menu File and of a tab, grey with its reason | the same. Where this window has a way out the reason says it, as before: *Connect to write*, *Read-only: press Read-only in the header…*, *use Device › Rename the device…*, *open your copy*, *connect to it*. The others are the library's words now |
 | it asks each time, Cancel has the keys | the same, and says what is different by its values where it can, "limit: 21.5 on the device, 23 in your copy" |
@@ -1053,7 +1053,7 @@ Until 1.9.0 this window had a machine of its own for it, `WriteToDevice.qml`. It
 | stopped part way: *Write again* | and *Put back what it had*: what the device had is kept in `device versions/<time>/` before the first byte goes |
 | questions come one at a time, each about its own file | the same |
 | a question whose connection or project is gone stays and offers nothing | it goes with the connection. What is not settled stays in Problems, on its row in Transfers and in a line over the file, with its ways on: when the same device is back, and from another project too, where the copy stays in its own and what the device had can go back |
-| one that was not written at all: a window with the reason | the reason in those three places; what could not even begin is said in the tabs, at the foot of the window and in the Log |
+| one that was not written at all: a window with the reason | the reason in those three places; what could not even begin, pressed in Problems or in Transfers too, is said in the tabs, at the foot of the window and in the Log |
 | locked while it is asked: the button is grey and says the way; what is being written ends | the same |
 | *Write anyway*, *Write again* on a row of Transfers, *Try again* in Problems: at one press | each asks first (ROADMAP SH-3). In Problems the link says what it does, *Write again…* |
 | after a cut nobody knows what the device has | once the same device is there again, by its ID, its file is read and that is said: your copy, as it was before, part of each, or something else. After a break the file is read again by itself only when nothing is polled or recorded, the values beside the Device tree among it; otherwise press *Check it* |
@@ -1098,7 +1098,7 @@ Two places only, the device and the project, said everywhere in those words.
   File menu and the tab's menu. The state line reads "Changed on this computer
   · 1 byte differs from the device's"; of a device's file and one of the
   project of the same name the tab says "device" on the one and the folder on
-  the other; the Write question says "Unsaved edits are saved on this computer
+  the other; the Write question says "Your edits are saved on this computer
   first."; the rename "Its folder in the project is now …". "Project" stays
   where the project itself is meant.
 - **The marks.** A `≠` after the name, in the info colour, on the Device

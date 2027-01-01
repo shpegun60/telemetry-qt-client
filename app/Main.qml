@@ -1791,6 +1791,8 @@ ApplicationWindow {
         // Its tab is there, in the view that was asked for; beside a copy that was changed, the device's.
         function onOpening(path, file, view, beside) { viewerDock.showFile(file) }
         function onCopiesChanged() { ++window.copiesTold }
+        // A way on that was pressed in Problems or in Transfers came to nothing. The tabs say it too, where they are on show.
+        function onRefused(why) { window.sayNotBegun(qsTr("Files")) }
         // One more has begun: its row and how far it is.
         function onWritingChanged() {
             const now = window.files.writing.length

@@ -16,6 +16,7 @@
 #include <QtCore/QThread>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
+#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <cstdio>
 #include <functional>
@@ -182,7 +183,15 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     const auto step = [&](int row) { return ux::DeviceFileTransfers::Step(role(row, ux::DeviceFileTransfers::StepRole).toInt()); };
     const auto words = [&](int row) { return role(row, ux::DeviceFileTransfers::ResultRole).toString(); };
     const auto lockedRow = QStringLiteral("Not written: changes to the device were locked");
-    const auto idle = [&] { return await([&] { return transfers.activeCount() == 0; }, 30000); };
+    int row = -1;
+    // An earlier row of the same file gives way to the one that has ended: that one is where it is then.
+    const auto idle = [&] {
+        const auto its = transfers.idAt(row);
+        const bool is = await([&] { return transfers.activeCount() == 0; }, 30000);
+        settle(30);
+        row = transfers.rowOfId(its);
+        return is;
+    };
     const auto connects = [&] {
         return connection.connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
                await([&] { return connection.ready() && !connection.busy() && files.available() && !files.loading() &&
@@ -215,7 +224,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     lock(false);
     const auto listed = files.fileAt(files.indexOfPath(big.path));
     (void)transfers.download(big.path, listed.value(QStringLiteral("fileIndex")).toInt(), listed.value(QStringLiteral("size")).toULongLong(), QDir(folder).filePath(QStringLiteral("aside.bin")));
-    int row = begins(small);
+    row = begins(small);
     check(transfers.stateAt(row) == int(State::Waiting), "a write waits behind a download");
     lock(true);
     (void)idle();
@@ -311,17 +320,63 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     }
     settle();
     check(!asks.dialog() && said().size() == 1 && said()[0].startsWith(QStringLiteral("capture.bin: Writing stopped at ")), "that stays among the problems", said().join(QStringLiteral(" | ")));
+    const auto key = QStringLiteral("transfer:") + transfers.idAt(row);
+    const auto id = transfers.idAt(row);
+    // A way on that is pressed ends in a question, in something that begins, or in a sentence where a person looks: at the foot of the window, and in the Log.
+    const auto foot = [&] {
+        auto* passing = root->findChild<QQuickItem*>(QStringLiteral("statusPassing"));
+        return passing && passing->isVisible() ? passing->property("text").toString() : QString();
+    };
+    const auto refused = [&](const char* state, const QString& reason) {
+        for (const auto* link : {"its link in Problems", "its second one", "the link of its row in Transfers"}) {
+            const bool second = QLatin1String(link) == QLatin1String("its second one"), its = QLatin1String(link).startsWith(QLatin1String("the link"));
+            // Nobody puts it away here.
+            QString also;
+            for (int at = 0; at < problems.rowCount(); ++at)
+                if (problems.index(at, 0).data(ux::ProblemsModel::KeyRole).toString() == key)
+                    also = problems.index(at, 0).data(ux::ProblemsModel::AlsoRole).toString();
+            if (second && (also.isEmpty() || also == QStringLiteral("Put away")))
+                continue;
+            evaluate(root, QStringLiteral("statusBar.say('')"));
+            app.eventLog().clear();
+            if (its)
+                (void)transfers.retry(transfers.rowOfId(id), true);
+            else if (second)
+                problems.also(key);
+            else
+                evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
+            settle();
+            const auto seen = foot();
+            check(app.files().question().isEmpty() && transfers.activeCount() == 0 && seen.contains(reason) && app.eventLog().text().contains(reason),
+                  qPrintable(QStringLiteral("%1, %2: it does nothing, and says why at the foot and in the Log").arg(QLatin1String(state), QLatin1String(link))), seen + QStringLiteral(" | ") + app.eventLog().text());
+        }
+    };
+    refused("without a connection", QStringLiteral("capture.bin was not written: the connection ended."));
+    {
+        demo::DemoDevice another;
+        auto one = options;
+        one.deviceId = QStringLiteral("ANOTHER-ONE");
+        check(another.start(one) && connection.connectTcpReference(QStringLiteral("127.0.0.1"), another.port()) &&
+                  await([&] { return connection.ready() && !connection.busy() && files.available() && !files.loading() &&
+                                     connection.identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }),
+              "another device of the same make is connected");
+        lock(false);
+        refused("another device", QStringLiteral("capture.bin was not written: it was ordered for "));
+        connection.disconnect();
+        settle();
+    }
     QMetaObject::invokeMethod(root, "activateProject", Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, QDir(folder).filePath(QStringLiteral("Q2/Q2.tproj"))), Q_ARG(QVariant, true));
     check(opened.toBool() && await([&] { return app.project().active() && !root->property("projectChanging").toBool() && app.files().folder().contains(QStringLiteral("Q2")); }) && connects(), "another project is open, and the device is there again");
-    const auto key = QStringLiteral("transfer:") + transfers.idAt(row);
     // Nothing is polled here: by itself the file is read again, and the words say what the device has. Each connection begins Read-only: the way on is there, and says what is in its way.
     check(await([&] { return said().value(0).startsWith(QStringLiteral("capture.bin is as it was before: nothing of your copy is there.")); }, 10000), "the device's file was read again, and it is said what it has", said().join(QStringLiteral(" | ")));
     check(transfers.activeCount() == 0 && app.files().question().isEmpty() && app.problems().fixOf(key) == QStringLiteral("Write again\u2026"), "nothing is asked for it, and nothing went", app.problems().fixOf(key));
+    refused("Read-only", QStringLiteral("capture.bin was not written: changes to the device are locked, press Read-only in the header to allow them."));
     evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
     settle();
     check(app.files().question().isEmpty() && evaluate(root, QStringLiteral("files.problem")).toString() == QStringLiteral("capture.bin was not written: changes to the device are locked, press Read-only in the header to allow them."),
           "pressed while the changes are locked it says so", app.files().problem());
     lock(false);
+    refused("another project", QStringLiteral("capture.bin was not written: your copy is in "));
     evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
     settle();
     check(!asks.dialog() && app.files().problem().contains(QStringLiteral("your copy is in ")) && app.files().problem().contains(QStringLiteral("and this program keeps the files of its devices in ")) && transfers.activeCount() == 0 && held(big) == before,

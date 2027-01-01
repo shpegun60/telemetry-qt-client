@@ -186,6 +186,8 @@ Problems says what there is to know. Then Read-only at the moment a write waits,
 written, is asked about, is asked for by the window and past it: only the one that is being written
 reaches the device, and the others say why. Nor is the device renamed. At the end a write is cut
 and another project is opened: the program says what the device has, and the copy stays in the project it is of.
+Its links are pressed in Problems and in Transfers without a connection, on another device, Read-only and in that other
+project: nothing goes, and why is read at the foot of the window and in the Log.
 
 `--file-questions-check -platform offscreen` holds that no file of the device takes the place of one here unasked: Enter on
 three files without a project opens all three once there is one; with two changed copies among them each is asked about in its
