@@ -1359,27 +1359,31 @@ void nothingCame(const QString& root)
     CHECK(reasonsOf(f.path) == QStringLiteral("admission,silence,silence") && cable.runs() == 1);
     CHECK(lasted.size() == 2 && lasted[0] > 6.3 && lasted[0] < 9 && lasted[1] >= 3600 && lasted[1] < 3603);
 }
-// The Watchlist is emptied while it is recorded, and nothing is asked for: that is no silence of the device. With the same values
-// again the run goes on as it was; with other ones there is one session more, with its readings and its own reason.
+// The Watchlist is emptied while it is recorded, or has only a value left that this device lacks, and nothing is asked for: that is
+// no silence of the device. With the same values again the run goes on as it was; with other ones there is one session more, with its
+// readings and its own reason.
 void nothingAsked(const QString& root)
 {
-    for (const bool same : {true, false}) {
-        const auto folder = root + (same ? QStringLiteral("/same") : QStringLiteral("/other"));
+    for (const auto* what : {"the same values", "another value", "the same values, and one left that the device lacks"}) {
+        const bool same = qstrcmp(what, "another value") != 0, lacks = qstrlen(what) > 20;
+        const auto folder = root + QLatin1Char('/') + (lacks ? QStringLiteral("lacks") : same ? QStringLiteral("same") : QStringLiteral("other"));
         CHECK(QDir().mkpath(folder));
         Fixture f(folder);
+        if (lacks) CHECK(f.provider->restoreWatchBindings({pathOf("measure", "Voltage"), pathOf("measure", "Counter"), pathOf("measure", "Gone")}).value(QStringLiteral("status")) == QStringLiteral("ok"));
         f.provider->setWatchIntervalMs(50);
         // With a request on its way, whose answer comes when the list is empty already.
         CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed >= 5; }) && await([&] { return f.provider->watchPending(); }));
-        f.provider->clearWatch();
+        if (lacks) for (int i = 0; i < 2; ++i) f.provider->removeWatch(0);
+        else f.provider->clearWatch();
         (void)await([] { return false; }, 6500);
-        CHECK(f.provider->watchCount() == 0 && f.provider->watchActive() && f.recording->busy());
+        CHECK(f.provider->watchCount() == int(lacks) && f.provider->watchActive() && f.recording->busy());
         const auto before = f.recording->progress().committed;
         const auto paths = same ? QVariantList{pathOf("measure", "Voltage"), pathOf("measure", "Counter")} : QVariantList{pathOf("device", "Config", "Gain")};
         CHECK(f.provider->addWatchBindings(paths).value(QStringLiteral("added")).toInt() == paths.size());
         CHECK(await([&] { return f.recording->progress().committed >= before + 5; }));
         f.recording->stop();
         CHECK(await([&] { return !f.recording->busy(); }));
-        QTextStream(stdout) << "  " << (same ? "the same values" : "another value") << ": " << reasonsOf(f.path) << Qt::endl;
+        QTextStream(stdout) << "  " << what << ": " << reasonsOf(f.path) << Qt::endl;
         CHECK(reasonsOf(f.path) == (same ? QStringLiteral("admission") : QStringLiteral("admission,watchlist")));
     }
 }

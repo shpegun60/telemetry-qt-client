@@ -400,8 +400,11 @@ void WatchRecording::follow()
         halt(why, End::ByItself);
         return;
     }
-    // Nor does one of which this device has nothing.
-    if (described->fields.isEmpty()) return;
+    // Nor does one of which this device has nothing: nothing is asked for then either.
+    if (described->fields.isEmpty()) {
+        emptied_ = true;
+        return;
+    }
     // Told now, before a read of the new list that no session can take.
     auto next = sessionNow(sessionKey_ + 1);
     next.reason = QStringLiteral("watchlist");
