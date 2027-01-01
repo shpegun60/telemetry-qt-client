@@ -14,7 +14,8 @@ Rectangle {
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
     signal detailsRequested()
-    readonly property string deviceName: chip.session.deviceName
+    // What the device is called (TelemetrySession.shownName).
+    required property string deviceName
     readonly property string deviceId: chip.session.deviceId
     // The unit's ID, which people paste: on hover and for screen readers.
     readonly property string idText: chip.deviceId.length > 0 ? qsTr("ID %1").arg(chip.deviceId) : ""
@@ -48,7 +49,7 @@ Rectangle {
         Label {
             id: connectionStateLabel
             objectName: "connectionState"
-            // The device's own name, from its identity file, once it has said it.
+            // The device's name, once it has said who it is.
             text: chip.controller.closing ? qsTr("Disconnecting…")
                 : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
                 : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)

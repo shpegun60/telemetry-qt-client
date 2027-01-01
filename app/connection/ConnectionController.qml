@@ -12,6 +12,9 @@ QtObject {
 
     // The session that connects, Recent, and the methods of this build.
     required property QtObject session
+    // What the connected device is called, "" where it has no name.
+    property string shownName: ""
+    onShownNameChanged: nameActive()
     // The operator's Disconnect: a close that lets the requests on the wire finish first.
     required property QtObject closer
     required property QtObject history
@@ -291,7 +294,7 @@ QtObject {
             return
         const place = activeMethod.label(activeSettings)
         history.setDevice(activeMethod.id, place, session.deviceId, session.deviceName)
-        hold(session.deviceName)
+        hold(shownName)
     }
     function hold(name) {
         // "serial:COM6" is COM6 to a person.

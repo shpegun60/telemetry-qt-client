@@ -156,6 +156,7 @@ def main() -> int:
     ])
     results += [
         run('Every visible string goes through qsTr', [python, HERE / 'check_strings.py']),
+        run('One place says what a device is called', [python, HERE / 'check_device_names.py']),
         run('Emulated device model validation', [device, '--self-test']),
         run('Emulated device files: Basic lists its Modbus map, Rich and Large list no modbus.bin',
             [program(arguments.build, 'telemetry-demo-modbus-file-checks')]),

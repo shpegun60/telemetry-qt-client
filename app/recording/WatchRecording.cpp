@@ -3,6 +3,7 @@
 #include <QtCore/QSet>
 #include "project/ProjectState.hpp"
 #include <Telemetry/Recording/RecordedValues.hpp>
+#include <Telemetry/UX/DeviceHere.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -41,7 +42,7 @@ QString moment(qint64 utcMs)
 // What a device is called where it is meant alone, one that says an ID.
 QString called(const ux::DeviceSaid& device)
 {
-    return device.name.isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.name;
+    return device.shown().isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.shown();
 }
 // Why a run does not go on that nobody ended: Start was pressed.
 QString another() { return WatchRecording::tr("another one was started."); }
@@ -88,7 +89,7 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
         connect(session, &Session::identityChanged, this, [this] {
             if (!session_ || session_->identityState() == Session::IdentityState::Reading) return;
             // Renamed while it is recorded: called by its new name from now on.
-            if (busy_ && !current_.device.id.isEmpty() && current_.device.id == session_->deviceId()) current_.device.name = session_->deviceName();
+            if (busy_ && !current_.device.id.isEmpty() && current_.device.id == session_->deviceId()) current_.device.name = ux::deviceHere(*session_).name;
             if (!awaited_) return look();
             const bool polling = *std::exchange(awaited_, std::nullopt);
             (void)begin(polling); // refused by now, it says why
@@ -637,8 +638,9 @@ ux::DeviceSaid WatchRecording::said() const
 {
     const auto storage = session_ ? session_->storage() : nullptr;
     if (!storage || !storage->schema.valid()) return {.reading = true};
-    return {.id = session_->deviceId(), .name = session_->deviceName(), .description = QString::number(storage->schema.fingerprint(), 16),
-            .reading = session_->identityState() == Session::IdentityState::Reading};
+    auto here = ux::deviceHere(*session_);
+    here.description = QString::number(storage->schema.fingerprint(), 16);
+    return here;
 }
 void WatchRecording::lost(const QString& reason)
 {
@@ -678,7 +680,7 @@ void WatchRecording::look()
     // a recording does nothing to a device, so the person is asked.
     const bool unsure = before.id.isEmpty() || now.id.isEmpty();
     if (same == ux::SameDevice::No && !unsure) {
-        const auto whole = [](const ux::DeviceSaid& device) { return device.name.isEmpty() ? called(device) : tr("%1, ID %2").arg(device.name, device.id); };
+        const auto whole = [](const ux::DeviceSaid& device) { return device.shown().isEmpty() ? called(device) : tr("%1, ID %2").arg(device.shown(), device.id); };
         return over(tr("this is %1, and what was recorded is %2. Start polling to record this one.").arg(whole(now), whole(before)));
     }
     if (!ux::sameDescription(before, now))

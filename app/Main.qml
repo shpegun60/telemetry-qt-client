@@ -68,7 +68,7 @@ ApplicationWindow {
             feed.addPaths(lines)
         return true
     }
-    readonly property string deviceTitle: connection.deviceName.length > 0 ? connection.deviceName : activeText
+    readonly property string deviceTitle: telemetrySession.shownName.length > 0 ? telemetrySession.shownName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
     title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device")).arg(applicationTitle)
          : connection.ready && deviceTitle.length > 0 ? qsTr("%1 — %2").arg(deviceTitle).arg(applicationTitle) : applicationTitle
@@ -102,6 +102,7 @@ ApplicationWindow {
     ConnectionController {
         id: connectionController
         session: connection
+        shownName: telemetrySession.shownName
         closer: connectionCloser
         searcher: connectionLook
         deviceWanted: watchRecording.deviceWanted
@@ -276,6 +277,7 @@ ApplicationWindow {
             ConnectionChip {
                 controller: connectionController
                 session: connection
+                deviceName: telemetrySession.shownName
                 panelOpen: selector.panelOpen
                 // A long failure gives way before the buttons after it do.
                 Layout.fillWidth: true
@@ -648,7 +650,7 @@ ApplicationWindow {
     // offered: the device that was connected last. By its name once it has said it, and
     // never by what is only chosen or was tried in vain.
     readonly property bool deviceThere: connection.ready || connection.filesOnly
-    readonly property string deviceSaidName: connection.deviceName
+    readonly property string deviceSaidName: telemetrySession.shownName
     onDeviceThereChanged: if (deviceThere) eventLog.lines.device = deviceTitle
     onDeviceSaidNameChanged: if (deviceSaidName.length > 0) eventLog.lines.device = deviceSaidName
     Connections {

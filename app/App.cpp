@@ -249,8 +249,8 @@ App::App(const Options& options)
     telemetry::ux::ColumnStore::instance()->setHistory(&workspaceHistory_);
     // The "+" rows' words name the device ("Nothing on Bench R matches …")
     // instead of "this device", following a rename or another device.
-    const auto nameDevice = [this] { device_->setDeviceName(connection_.deviceName()); };
-    QObject::connect(&connection_, &telemetry::integration::qt::ConnectionSession::identityChanged, device_, nameDevice);
+    const auto nameDevice = [this] { device_->setDeviceName(telemetrySession_->shownName()); };
+    QObject::connect(telemetrySession_.get(), &telemetry::ux::TelemetrySession::deviceChanged, device_, nameDevice);
     nameDevice();
     programSource_.follow(&connection_);
     programMaker_.follow(device_);
