@@ -1,5 +1,11 @@
 # Release notes
 
+## Not released yet
+
+- **A break of a recording is as long as nothing came.** A device that stops answering is given up after half a minute, and the list said "1.9 s, no connection" for a hole of 34 s; after a night in which the computer slept
+  and the connection was lost it said 0 s. It is counted from the last value now, in the Trend and its list, and in recordings that you have already.
+- **A cell in which you type stays open when something else changes the device.** It closed in the middle of a number. Now it takes every key, and "The device holds 2500 Hz" stands under it.
+
 ## 1.10.0 (January 2027)
 
 On SDK 1.5.0 (`419e4ce`) and UX 1.14.0 (`98ba8ff`); what changed for a host is in the UX's MIGRATION.md.
