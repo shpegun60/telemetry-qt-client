@@ -121,6 +121,13 @@ Dialog {
         }
     }
 
+    // The list cannot be read, for another program holds it or has broken it: as soon as it can, Rename can be pressed.
+    Timer {
+        interval: 500
+        repeat: true
+        running: dialog.visible && dialog.here && dialog.naming.problem.length > 0
+        onTriggered: dialog.naming.look()
+    }
     Connections {
         target: dialog.session
         enabled: dialog.visible && !dialog.running && !dialog.done

@@ -10,6 +10,7 @@ few places only, each in the list below with why. Standard library only; the sea
 (telemetry-ux, tests/support/one_name.py), which holds its own sources to it too.
 """
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -26,8 +27,19 @@ SAYS = {
     'app/connection/emulated/EmulatedDeviceWindow.qml': [('settings.device.deviceName', "the emulated device's own settings")],
     'app/device/RenameDevice.qml': [('session.deviceName', "the device's own name is what is changed here")],
     'app/program/ProgramSource.cpp': [('connection->deviceName()', 'a program is called after what the device says')],
+    'app/project/ProjectProblems.qml': [('own: owner.session.deviceName', 'kept beside its ID, to ask what it is called later')],
     'app/project/DeviceModelCopy.cpp': [('connection_->deviceName()', 'kept beside its ID with the copy')],
 }
+
+# The library's finder does not know these two (ID-5 in doc/ROADMAP.md): "the device", however a file calls it.
+CHAINED = re.compile(r'\.arg\((?:\w+\.)*(?:device|missingOn)\)\s*\.arg\(')
+
+
+def going_on(root, folders):
+    return [f'{path.relative_to(root).as_posix()}:{number}: {line.strip()}' for folder in folders for path in sorted((root / folder).rglob('*'))
+            if path.suffix in ('.qml', '.js', '.cpp', '.hpp')
+            for number, line in enumerate(path.read_text(encoding='utf8').splitlines(), 1) if CHAINED.search(line.split('//')[0])]
+
 
 if __name__ == '__main__':
     found = outside(ROOT, ['app'], SAYS)
@@ -35,7 +47,7 @@ if __name__ == '__main__':
         print(line)
     if found:
         sys.exit("A device's name is taken past shownName and deviceHere()")
-    if lines := chained(ROOT, ['app']):
+    if lines := chained(ROOT, ['app']) + going_on(ROOT, ['app']):
         sys.exit('A name may have a %1 of its own, and the next .arg() goes there; Format.fill() puts all in at once:\n' + '\n'.join(lines))
     if scripts := unguarded(ROOT / 'tests', '*.py'):
         sys.exit('These start programs with the list of names of the person who runs them, and want `import own_names`: ' + ', '.join(scripts))

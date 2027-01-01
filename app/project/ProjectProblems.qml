@@ -8,6 +8,7 @@
 // line too, and a failed restore keeps its own words. Never a line per path,
 // and never an old warning's words read as if it still held. MIT.
 import QtQml
+import "../connection/Format.js" as Format
 
 QtObject {
     id: owner
@@ -20,8 +21,15 @@ QtObject {
     // The watched values' problem: "waiting" for a device, "missing" on the
     // one that took them, or none.
     property string watchState: ""
-    // The device the missing values are not on.
+    // The device the missing values are not on, as it is called now: its line stays, and the device may be called
+    // otherwise meanwhile, and another one as it was. Who that is: { id, own, keeps }, "" for one without an ID; and
+    // whether it is still this connection's, for a device says who it is a moment after its values are there.
     property string missingOn: ""
+    property var missingOf: ({ id: "" })
+    property bool missingHere: false
+    required property QtObject session
+    // The names that are given on this computer (DeviceNaming).
+    required property QtObject naming
 
     readonly property string watchKey: "project.watch"
     readonly property string documentsKey: "project.documents"
@@ -34,7 +42,7 @@ QtObject {
     }
     function notOnWords(count, device) {
         return count === 1 ? qsTr("1 watched value is not on %1").arg(device)
-                           : qsTr("%L1 watched values are not on %2").arg(count).arg(device)
+                           : Format.fill(qsTr("%L1 watched values are not on %2"), count, device)
     }
     function update() {
         const error = owner.presentation.error
@@ -68,7 +76,7 @@ QtObject {
         if (missing.length === 0) {
             owner.problems.resolveWith(owner.watchKey, total === 1
                 ? qsTr("The watched value was found on %1").arg(owner.device)
-                : qsTr("All %L1 watched values found on %2").arg(total).arg(owner.device))
+                : Format.fill(qsTr("All %L1 watched values found on %2"), total, owner.device))
             owner.watchState = ""
             return
         }
@@ -77,11 +85,13 @@ QtObject {
             severity: 1,
             source: qsTr("Watch"),
             text: missing.length === 1
-                ? qsTr("%L1 of %L2 found on %3 · 1 is not on it").arg(found).arg(total).arg(owner.device)
-                : qsTr("%L1 of %L2 found on %3 · %L4 are not on it").arg(found).arg(total).arg(owner.device).arg(missing.length),
+                ? Format.fill(qsTr("%L1 of %L2 found on %3 · 1 is not on it"), found, total, owner.device)
+                : Format.fill(qsTr("%L1 of %L2 found on %3 · %L4 are not on it"), found, total, owner.device, missing.length),
             items: missing
         })
         owner.missingOn = owner.device
+        owner.missingHere = true
+        owner.know()
         owner.watchState = "missing"
         owner.problems.raise(owner.watchKey, 1, qsTr("Watch"), owner.notOnWords(missing.length, owner.missingOn), "", missing)
     }
@@ -98,13 +108,34 @@ QtObject {
             found === 0 && removed === 0
                 ? qsTr("The project changed: the watched values not on %1 are no longer looked for").arg(owner.missingOn)
             : removed === 0
-                ? qsTr("The watched values not on %1 were found on %2").arg(owner.missingOn).arg(owner.device)
+                ? Format.fill(qsTr("The watched values not on %1 were found on %2"), owner.missingOn, owner.device)
             : found === 0
                 ? qsTr("The watched values not on %1 left the Watchlist").arg(owner.missingOn)
-                : qsTr("The watched values not on %1 were found on %2 or left the Watchlist").arg(owner.missingOn).arg(owner.device))
+                : Format.fill(qsTr("The watched values not on %1 were found on %2 or left the Watchlist"), owner.missingOn, owner.device))
         owner.watchState = ""
     }
 
+    function know() {
+        owner.missingOf = { id: owner.session.deviceId, own: owner.session.deviceName, keeps: owner.session.keepsName }
+    }
+    function named() {
+        if (!owner.session.ready)
+            owner.missingHere = false
+        if (owner.missingHere)
+            owner.know()
+        if (owner.watchState !== "missing" || owner.missingOf.id.length === 0)
+            return
+        const now = owner.naming.called(owner.missingOf.id, owner.missingOf.own, owner.missingOf.keeps)
+        const left = owner.presentation.notFound
+        if (now.length === 0 || now === owner.missingOn || left.length === 0)
+            return
+        owner.missingOn = now
+        owner.problems.raise(owner.watchKey, 1, qsTr("Watch"), owner.notOnWords(left.length, now), "", left)
+    }
+    property Connections naming_: Connections {
+        target: owner.naming
+        function onChanged() { owner.named() }
+    }
     property Connections following: Connections {
         target: owner.presentation
         function onChanged() { owner.update() }

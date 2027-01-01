@@ -9,10 +9,13 @@ On SDK 1.6.0 (`31ab705`) and UX 1.16.0 (`6473dd8`); what changed for a host is i
   sees it", or "This device keeps no name, so it stays on this computer". An empty field takes that one away again. It is there Read-only too, for it changes nothing of the device. One that does not say which one it is has no name: on
   the next board at that port it would be wrong.
 - **Which of two boards this is, where you look first.** Beside a name that is only the firmware's, or that another device has too, the header has the ID for the eye: "Connected · NUCLEO-H7S3L8 1D003F0012…3333", and so has the window's title. The tip
-  on it says what the device calls itself, its whole ID and where it is. In a narrow window the name gives way first and then the sign; neither makes the window wider, as a long name did until now.
+  on it says what the device calls itself, its whole ID and where it is. In a narrow window the word "Connected" gives way first, then the name and then the sign; none of them makes the
+  window wider, as a long name did until now.
 - **Whose Modbus map it is, without a device.** *Device › Export Modbus Map* said "of Serial COM6 (kept in the project)", as if the port were the device. It says "of Pump 3, as it was on 27 December", or of one that does not say which one it is
   "of what was on COM6 on 27 December"; on the same day the time. "Pump 3" is also the name that you gave a board here, and of two boards of one kind without one each has its sign. The same stands in the workbook, and the file
   offered has that day in its name. Of two boards without an ID at one port the last one's map is the one that is kept.
+- **The file offered for a Modbus map keeps the letters of every script:** "насос-3-modbus-2026-12-27.xlsx". Of "Насос 3" only the 3 was left.
+- **"2 watched values are not on Pump 3"** has the device's name also where that comes a moment after its values; it said its address. And it is the name that the device has now.
 - **Your own Qt program: what a new firmware changes for it** says before which member of a struct a new one stands, "f32, before hold", and says what to do where C++ writes the struct in braces, which still compiles then and puts its numbers into other members: "add a number for it before that of "hold"".
 - **Two files whose names differ in capitals alone are two where the disk has two.** In a folder of Windows, or on a volume of macOS, that keeps capitals apart, opening `Settings.csv` showed the tab of `settings.csv`.
 - **A file whose name the device has twice is called by its path** wherever something is said of it: "/cfg/plan.csv is part old, part new", in the questions, the Viewer, Transfers, Problems and the Log. It said "plan.csv" of both.

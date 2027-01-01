@@ -777,6 +777,8 @@ ApplicationWindow {
         problems: window.problemsModel
         log: eventLog.lines
         presentation: projectPresentation
+        session: connection
+        naming: deviceNaming
         deviceTitle: window.deviceTitle
     }
     function showDock(dock) {
