@@ -314,6 +314,15 @@ target_link_libraries(telemetry-own-program-window-checks PRIVATE telemetry_qt_c
 qt_import_qml_plugins(telemetry-own-program-window-checks)
 add_test(NAME own-program-window COMMAND telemetry-own-program-window-checks -platform offscreen)
 
+# Every one of them, and each to come: not the list of device names of whoever runs it.
+get_property(client_checks DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(client_check IN LISTS client_checks)
+    get_target_property(client_check_type ${client_check} TYPE)
+    if(client_check_type STREQUAL "EXECUTABLE")
+        target_sources(${client_check} PRIVATE OwnNames.cpp)
+    endif()
+endforeach()
+
 # Qt Creator shows the files as they lie on the disk: every target of this
 # directory by its own sources. Sources of ../app belong to app/ and the
 # generated ones to the build.
@@ -333,14 +342,5 @@ foreach(target IN LISTS client_check_targets)
     endforeach()
     if(own_sources)
         source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${own_sources})
-    endif()
-endforeach()
-
-# Every one of them, and each to come: not the list of device names of whoever runs it.
-get_property(client_checks DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
-foreach(client_check IN LISTS client_checks)
-    get_target_property(client_check_type ${client_check} TYPE)
-    if(client_check_type STREQUAL "EXECUTABLE")
-        target_sources(${client_check} PRIVATE OwnNames.cpp)
     endif()
 endforeach()
