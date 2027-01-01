@@ -73,7 +73,7 @@ Rectangle {
                 Label {
                     text: Words.needName(row.modelData)
                     font.weight: Type.headingWeight
-                    Layout.preferredWidth: Type.bodyPixels * 8.5
+                    Layout.preferredWidth: Type.bodyPixels * 9.5
                     Layout.alignment: Qt.AlignTop
                 }
                 GridLayout {

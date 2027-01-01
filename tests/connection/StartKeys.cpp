@@ -344,7 +344,8 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     // Enter on a row connects; it fails, and the keys and the frame are on it again.
     CHECK(toRow(QStringLiteral("startRecent_2")), QStringLiteral("Tab reaches the third device"));
     key(Qt::Key_Return);
-    CHECK(connection.connecting() && lastTried() == portOf(2) && settled(), QStringLiteral("Enter connects to it, and it does not answer (%1)").arg(lastTried()));
+    // On Linux a port where nobody listens says so before the key is done.
+    CHECK((connection.connecting() || !connection.lastError().isEmpty()) && lastTried() == portOf(2) && settled(), QStringLiteral("Enter connects to it, and it does not answer (%1)").arg(lastTried()));
     settle();
     auto* third = shown(QStringLiteral("startRecent_2"));
     CHECK(focused() == QStringLiteral("startRecent_2") && third && third->property("framed").toBool(),

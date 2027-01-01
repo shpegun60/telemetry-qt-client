@@ -160,8 +160,10 @@ int main(int argc, char** argv)
     {
         // Another window has no part in it: the project is this one's.
         telemetry_client::ProjectState other;
-        check(running.size() == 1 && !other.open(project.file()) && staged() == running,
-              "another window refused the project leaves a running import's file");
+        const bool refused = running.size() == 1 && !other.open(project.file());
+        // On a quick disk the copy is whole by then, and its file has its own name.
+        const bool whole = staged().isEmpty() && await([&] { return !importer.active(); }) && error.isEmpty() && QFileInfo(local).size() == QFileInfo(big).size();
+        check(refused && (whole || staged() == running), "another window refused the project leaves a running import's file");
     }
     importer.cancel();
     check(await([&] { return !importer.active(); }) && noStaging(project), "it is cancelled");
