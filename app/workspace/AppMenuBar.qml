@@ -29,7 +29,8 @@ MenuBar {
     // Device > Rename the device…
     signal renameRequested()
     // Device > Export Modbus Map… (MB-1c): the connected device's map, or
-    // without a connection the copy the project keeps (a ModbusMapFile).
+    // without a connection the copy the project keeps, and it says of what and
+    // from when that is (DeviceModelCopy's map).
     signal exportModbusRequested()
     property var keptModbus: null
     readonly property var viewerContent: viewer ? viewer.content : null
@@ -393,7 +394,7 @@ MenuBar {
             readonly property bool known: live ? bar.provider.modbusMap.state === "known"
                                                : !!bar.keptModbus && bar.keptModbus.state === "known"
             text: live && known ? qsTr("Export &Modbus Map…")
-                : known ? qsTr("Export &Modbus Map of %1 (kept in the project)…").arg(bar.commands.literal(bar.keptModbus.deviceName))
+                : known ? qsTr("Export &Modbus Map of %1…").arg(bar.commands.literal(bar.keptModbus.words))
                 : live ? qsTr("Export &Modbus Map (the device publishes none)")
                 : qsTr("Export &Modbus Map (none kept in the project)")
             enabled: known

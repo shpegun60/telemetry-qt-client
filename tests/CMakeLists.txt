@@ -10,6 +10,7 @@ qt_add_executable(telemetry-qt-client-checks
     connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
     connection/StartKeys.cpp connection/StartKeys.hpp
     connection/OneKind.cpp connection/OneKind.hpp
+    project/KeptMapCheck.cpp project/KeptMapCheck.hpp
     connection/LookAgain.cpp connection/LookAgain.hpp
     watch/PlotDrops.cpp watch/PlotDrops.hpp
     watch/ArraysTab.cpp watch/ArraysTab.hpp

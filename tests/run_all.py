@@ -168,6 +168,8 @@ def main() -> int:
         run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
         run('Two devices of one kind, one after the other by the form, Recent and a project: nothing typed for the first comes to the second',
             [checks, '--one-kind-check']),
+        run('Kept map: whose Modbus map Device exports without a connection and from when, with an ID and without one, in a copied project and in one of an earlier version',
+            [checks, '--kept-map-check']),
         run('A recorded device that goes: looked for by itself with pauses that grow, until it is back or somebody stops it; ten times, for good, another one, one without an ID',
             [checks, '--look-again-check']),
         run('Start card and connection panel by keyboard, the failed device marked, a double click in Recent',

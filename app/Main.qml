@@ -406,6 +406,9 @@ ApplicationWindow {
             keptModelProblem = ""
             return
         }
+        // Until it has said which one it is, its copy would be called by its address. The map comes after that.
+        if (connection.identityState === Client.ConnectionSession.Reading)
+            return
         const named = fileTransfers.deviceFolderName()
         const label = connectionController.activeFolderName
         const why = deviceModelCopy.keep(project.rootPath, named.length > 0 ? named : label.length > 0 ? label : qsTr("Unnamed device"))

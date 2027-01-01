@@ -652,23 +652,22 @@ bool runValueLimitsCheck(telemetry_client::App& app, QQuickWindow& window, const
         app.connection().disconnect();
         check(await([&] { return !app.connection().ready(); }), QStringLiteral("Modbus offline: the device is gone"));
         copy.findLatest(projectRoot);
-        check(copy.file().modbusMapState() == QStringLiteral("known") && copy.file().modbusValues(QString()) == served &&
-                  copy.file().deviceName() == QStringLiteral("Emulated device"),
-              QStringLiteral("Modbus offline: the kept map reads back, %1 values").arg(copy.file().modbusValues(QString())));
+        const auto& kept = copy.kept();
+        check(kept.state() == QStringLiteral("known") && kept.values(QString()) == served,
+              QStringLiteral("Modbus offline: the kept map reads back, %1 values").arg(kept.values(QString())));
         check(exportItem && exportItem->property("enabled").toBool() &&
-                  exportItem->property("text").toString() ==
-                      QStringLiteral("Export &Modbus Map of Emulated device (kept in the project)…"),
+                  exportItem->property("text").toString().startsWith(QStringLiteral("Export &Modbus Map of Emulated device, as it was at ")),
               QStringLiteral("Modbus offline: Device > Export names the kept map (\"%1\")")
                   .arg(exportItem ? exportItem->property("text").toString() : QString()));
         QMetaObject::invokeMethod(exporter, "exportTo", Q_ARG(QVariant, QString()));
         settle(100);
         check(exporter->property("values").toInt() == served,
               QStringLiteral("Modbus offline: the dialog counts the kept map's values"));
-        const auto [kept, keptBytes] = save(QStringLiteral("csv"), QStringLiteral("offline.csv"));
-        check(kept.value(QStringLiteral("saved")).toBool() &&
-                  QString::fromUtf8(keptBytes).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts).size() == served + 1,
+        const auto [offline, offlineBytes] = save(QStringLiteral("csv"), QStringLiteral("offline.csv"));
+        check(offline.value(QStringLiteral("saved")).toBool() &&
+                  QString::fromUtf8(offlineBytes).split(QStringLiteral("\r\n"), Qt::SkipEmptyParts).size() == served + 1,
               QStringLiteral("Modbus offline: the kept map saved as CSV without the device (%1)")
-                  .arg(kept.value(QStringLiteral("error")).toString()));
+                  .arg(offline.value(QStringLiteral("error")).toString()));
         QMetaObject::invokeMethod(exporter, "close");
         settle(100);
     }

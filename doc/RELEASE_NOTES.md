@@ -1,5 +1,10 @@
 # Release notes
 
+## Not released yet
+
+- **Whose Modbus map it is, without a device.** *Device › Export Modbus Map* said "of Serial COM6 (kept in the project)", as if the port were the device. It says "of Pump 3, as it was on 27 December", or of one that does not say which one it is
+  "of what was on COM6 on 27 December"; on the same day the time. The same stands in the workbook, and the file offered has that day in its name. Of two such boards at one port the last one's map is the one that is kept.
+
 ## 1.11.0 (January 2027)
 
 On SDK 1.6.0 (`31ab705`) and UX 1.15.0 (`67c434c`); what changed for a host is in the UX's MIGRATION.md.
