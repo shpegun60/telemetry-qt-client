@@ -237,7 +237,7 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
         check(sorted && places >= 7, "a match in the name stands before one in the category, and that before one in the reason; what can run first in each");
         // What Enter takes. One or two letters show the panel that begins with them; what acts at once and cannot be taken back needs more.
         QStringList other;
-        for (const auto& [typed, key] : {std::pair{"w", "panel.watch"}, {"p", "panel.plot"}, {"a", "panel.arrays"}, {"sp", "find"}, {"or", "find"}, {"an", "panel.tree"}, {"s", "saveProjectAs"},
+        for (const auto& [typed, key] : {std::pair{"w", "panel.watch"}, {"p", "panel.plot"}, {"a", "panel.arrays"}, {"sp", "find"}, {"or", "find"}, {"an", "panel.tree"}, {"s", "saveProjectAs"}, {"re", "find"},
                  {"sa", "saveProject"}, {"res", "resetLayout"}, {"watchlist", "panel.watch"}, {"connect", "connect"}}) {
             query(QLatin1String(typed));
             const auto first = expression(palette, QStringLiteral("(filteredEntries.find(e => available(e)) || {}).key || ''")).toString();

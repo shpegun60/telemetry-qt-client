@@ -60,7 +60,7 @@ QtObject {
     // A palette borrows these same Actions. Keep their enabled, checked and
     // translated text on the Action, rather than copying a command's state.
     // step: what Undo or Redo would do, which is not what it is called. needs: how
-    // many letters find it first, for it acts at once and cannot be taken back.
+    // many letters find it first, for it cannot be taken back.
     readonly property var entries: [
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
         { key: "undo", category: qsTr("Edit"), action: undoAction, shortcut: "Ctrl+Z", step: router.undoText, reason: router.undoReason },
@@ -76,7 +76,7 @@ QtObject {
           reason: saveProjectAsAction.enabled ? "" : projectReason },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : projectReason },
-        { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
+        { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction, needs: 3,
           reason: clearRecordingsAction.enabled ? "" : !commands.project.active
                   ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
         { key: "closeProject", category: qsTr("Project"), action: closeProjectAction, needs: 3,

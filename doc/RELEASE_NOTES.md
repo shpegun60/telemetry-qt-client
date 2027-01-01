@@ -15,7 +15,7 @@ On SDK 1.5.0 (`419e4ce`) and UX 1.14.0 (`98ba8ff`); what changed for a host is i
 - **A name typed in haste finds the nearest one, where nothing is found:** `mtrspd` lists `motor/Speed` under the word *Similar*, in every "+ Add" row, in *+ Value* of the Trend and in the command palette, and the
   Device tree offers it as a link. Enter takes none of them by itself.
 - **The command palette shows first what you mean:** one or two letters find the panel that begins with them, `w` the Watchlist; then the start of a word in the name, its middle, the category, and the reason why a command
-  is off. What acts at once and cannot be taken back needs more letters. And typing on marks the first of what is found now.
+  is off. What cannot be taken back needs more letters. And typing on marks the first of what is found now.
 
 ## 1.9.0 (January 2027)
 

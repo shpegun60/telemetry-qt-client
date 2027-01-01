@@ -83,8 +83,8 @@ Popup {
     // Where an entry that is looked for belongs, -1 for nowhere. By one or two letters its name begins with them, a panel's
     // (0) before a command's (1). Else each word begins one of its name (2), or is in it (3), or in its category (4). One or
     // two letters in the middle of a name say little (5), and last is the reason why it is off (6). The step that Undo and
-    // Redo name is not what they are called, and counts like the category. What acts at once and cannot be taken back
-    // needs more letters before it stands where its name would put it.
+    // Redo name is not what they are called, and counts like the category. What cannot be taken back needs more
+    // letters before it stands where its name would put it.
     function placeOf(entry, words) {
         const step = entry.step || ""
         const name = (step.length > 0 ? labelFor(entry).replace(step, "") : labelFor(entry)).toLocaleLowerCase()
