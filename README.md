@@ -166,7 +166,9 @@ device.
   closes this connection too.
 - **View → Command palette…** (Ctrl+Shift+P) finds window commands and panels by
   name. Type a few words, use Up/Down and Enter, or click a result. Escape closes
-  it. Unavailable commands stay visible with an explanation. Panel results open
+  it. A match in the name comes first, then one in the category. Where nothing is
+  found the nearest names stand under *Similar*, `zmin` for *Zoom in*: Enter runs none of
+  them until you have gone to it with Down. Unavailable commands stay visible with an explanation. Panel results open
   the existing panel; they do not close it when it is already open. Searching
   does not connect, read or execute anything. **Ctrl+K** still finds endpoints.
 - **Watchlist:** like Live Expressions, with writing — one row per Field, values

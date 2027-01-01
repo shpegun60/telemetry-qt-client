@@ -248,6 +248,12 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
         await([&] { return palette->property("query").toString() == QStringLiteral("project") && !palette->property("currentKey").toString().isEmpty(); });
         check(!marked.isEmpty() && palette->property("currentKey").toString() == expression(palette, QStringLiteral("filteredEntries.find(e => available(e)).key")).toString() &&
               marked != palette->property("currentKey").toString(), "typing on marks the first of what is found now");
+        send(Qt::Key_Down);
+        const auto chosen = palette->property("currentKey").toString();
+        key(*search()->window(), 0, Qt::NoModifier, QStringLiteral(" "));
+        check(await([&] { return palette->property("query").toString() == QStringLiteral("project "); }), "a blank is typed");
+        settle();
+        check(!chosen.isEmpty() && palette->property("currentKey").toString() == chosen, "a blank is no other text: what was marked by hand stays");
     }
     query(QStringLiteral("open file"));
     // The row's delegate is made a turn after the filter; wait for it.

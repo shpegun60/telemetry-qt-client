@@ -49,7 +49,7 @@ Popup {
         }
         return [].concat(...found)
     }
-    // Where nothing is found, the nearest by name, under a word that says so: "rstlay" is Reset layout. None of them is
+    // Where nothing is found, the nearest by name, under a word that says so: "zmin" is Zoom in. None of them is
     // marked by itself, so Enter runs nothing that nobody chose.
     readonly property var nearEntries: {
         if (foundEntries.length > 0)
@@ -60,7 +60,8 @@ Popup {
     readonly property bool similar: nearEntries.length > 0
     readonly property var filteredEntries: similar ? nearEntries : foundEntries
     // With another text the first one is what is meant, not the one that was marked for the text before.
-    onQueryChanged: selectedKey = ""
+    readonly property string sought: query.trim()
+    onSoughtChanged: selectedKey = ""
 
     parent: hostWindow.contentItem
     x: Math.max(outerMargin, Math.round((parent.width - width) / 2))
