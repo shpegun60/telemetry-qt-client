@@ -47,8 +47,7 @@ jobs:
       - name: Build
         run: |
           python -B .github/peak.py build/ci/peak.json -- cmake --build build/ci
-      - name: What looks at the sources and at the build tree
-        run: python -B tests/run_all.py --offscreen --part build --build build/ci --output-dir "$RUNNER_TEMP/results"
+          cp build/ci/.ninja_log build/ci/ninja-log.txt
       - name: The programs, for the jobs that run them
         uses: actions/upload-artifact@v4
         with:
@@ -59,6 +58,8 @@ jobs:
             build/ci/telemetry-*
             build/ci/CMakeCache.txt
             build/ci/own-program/
+      - name: What looks at the sources and at the build tree
+        run: python -B tests/run_all.py --offscreen --part build --build build/ci --output-dir "$RUNNER_TEMP/results"
       - name: Results
         if: always()
         uses: actions/upload-artifact@v4
@@ -68,7 +69,7 @@ jobs:
           path: |
             ${{ runner.temp }}/results/
             build/ci/peak.json
-            build/ci/.ninja_log
+            build/ci/ninja-log.txt
 
   checks:
     name: Checks ${{ matrix.part }}, ${{ matrix.system.name }}

@@ -25,8 +25,9 @@ runs:
         host: ${{ runner.os == 'Windows' && 'windows' || 'linux' }}
         target: desktop
         arch: ${{ runner.os == 'Windows' && 'win64_mingw' || 'linux_gcc_64' }}
-        # Qt Canvas Painter: the Plot's curves. Qt Serial Port: the connection over a cable.
-        modules: qtcanvaspainter qtserialport
+        # Qt Canvas Painter: the Plot's curves. Qt Serial Port: the connection over a cable. Qt Task Tree: Qt's own QML package asks
+        # for it, and CMake warns where it is not there.
+        modules: qtcanvaspainter qtserialport qttasktree
         tools: ${{ runner.os == 'Windows' && 'tools_mingw1510,qt.tools.win64_mingw1510' || '' }}
         # 3.3.0, the newest release, cannot read the folders that Qt 6.12 has for Windows; this commit can (its pull request 1048).
         aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
