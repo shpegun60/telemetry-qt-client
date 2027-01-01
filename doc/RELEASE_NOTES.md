@@ -2,9 +2,9 @@
 
 ## Not released yet
 
-- **Your own Qt program: what a new firmware changes for it** says before which member of a struct a new one stands, "f32, before hold", and warns where the others have moved: C++ that writes the struct in braces still compiles then, and its numbers go into other members.
+- **Your own Qt program: what a new firmware changes for it** says before which member of a struct a new one stands, "f32, before hold", and says what to do where C++ writes the struct in braces, which still compiles then and puts its numbers into other members: "add a number for it before that of "hold"".
 - **Two files whose names differ in capitals alone are two where the disk has two.** In a folder of Windows, or on a volume of macOS, that keeps capitals apart, opening `Settings.csv` showed the tab of `settings.csv`.
-- **A file whose name the device has twice is called by its path** where it could not be opened, written or downloaded: "/config/events.csv was not written: ...", in the window and in the Log, where such lines of two files counted as one.
+- **A file whose name the device has twice is called by its path** wherever something is said of it: "/cfg/plan.csv is part old, part new", in the questions, the Viewer, Transfers, Problems and the Log. It said "plan.csv" of both.
 
 ## 1.11.0 (January 2027)
 

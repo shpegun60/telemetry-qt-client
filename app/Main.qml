@@ -1803,7 +1803,7 @@ ApplicationWindow {
         // A way on that was pressed in Problems or in Transfers came to nothing. The tabs say it too, where they are on show.
         function onRefused(why, copy) {
             const other = window.otherProjectIn(why, copy)
-            window.sayNotBegun(qsTr("Files"), other.length === 0 ? "" : qsTr("%1 is of the project %2: open that first").arg(copy.substring(copy.lastIndexOf("/") + 1)).arg(other))
+            window.sayNotBegun(qsTr("Files"), other.length === 0 ? "" : qsTr("%1 is of the project %2: open that first").arg(window.tabOf(copy)?.content.called ?? copy.substring(copy.lastIndexOf("/") + 1)).arg(other))
         }
         // One more has begun: its row and how far it is.
         function onWritingChanged() {
@@ -1830,7 +1830,7 @@ ApplicationWindow {
             window.logEvent((window.files.factsOf(file).yours === true
                              ? qsTr("%1: the device has another one than you wrote to it. Yours is kept as %2")
                              : qsTr("%1: the version before is kept as %2"))
-                                .arg(path.substring(path.lastIndexOf("/") + 1)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
+                                .arg(window.files.called(path)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
         }
     }
     ReplaceCopyDialog {
@@ -2245,13 +2245,16 @@ ApplicationWindow {
         // The connection it was chosen on: the next one may be another device, with a file of the same path.
         property int connectionNumber: 0
         onVisibleChanged: if (visible) connectionNumber = window.files.connectionNumber
+        // What it is called among the files of that one.
+        property string called: ""
+        onPendingChanged: if (pending) called = window.files.called(pending.path)
         title: qsTr("Download a device file")
         fileMode: FileDialog.SaveFile
         onAccepted: {
             const file = pending, local = fileTransfers.localFileOf(selectedFile)
             const folder = local.substring(0, local.lastIndexOf("/"))
             pending = null
-            if (!file || !window.sameConnection(connectionNumber, file.path.substring(file.path.lastIndexOf("/") + 1))
+            if (!file || !window.sameConnection(connectionNumber, called)
                 || downloadQuestions.amongCopies([local], [file], folder))
                 return
             // The connection may have ended while the place was chosen.
