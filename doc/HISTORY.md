@@ -137,7 +137,14 @@ the axis switch and **Next change** / **Previous change**. It is the library's
   Follow; the presets end at its end, and **All** is the default.
 - **Gaps.** A break of the run is a band that says why; where only the
   Watchlist was changed there is none, unless nothing was read for longer than
-  about two readings, and a quarter of a second. A failed, unavailable or drained reading breaks the line. A U64 or
+  about two readings, and a quarter of a second. Where the connection stood and
+  nothing came for longer than five seconds and than three readings are apart, it
+  is a break too, *nothing came*: the computer slept, or this program stood still.
+  Only what is known makes one. How long the device takes for an answer is its own
+  pace, and is a straight line; of values that the device sends only when they
+  change nobody knows when the next one is due; and while the Watchlist is empty
+  nothing is asked for. The file has the reason (the new session's event says
+  `silence`); in the CSV the two rows lie that far apart, as at any break. A failed, unavailable or drained reading breaks the line. A U64 or
   S64 outside the plotting range of +-(2^53 - 1), a NaN, an infinity or an
   invalid bool is not drawn as a number.
 

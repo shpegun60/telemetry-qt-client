@@ -50,7 +50,7 @@ recorded: the same device goes on in the same run, another one does not, one wit
 answer; the file held just then; polling stopped past the recorder),
 `disk-stops` (a full disk, a file that may not be written and one held for good, each from a storage
 driver of the check, `FailingDisk.hpp`: the run is asked for again every so often and goes on, with the
-reason in the file), `breaks-without-a-value` (one hole where the device came back twice and no value did,
+reason in the file), `nothing-came` (the program stands still and the computer sleeps while the connection stands, and a late answer is neither), `nothing-asked` (the Watchlist is emptied for a while), `breaks-without-a-value` (one hole where the device came back twice and no value did,
 and never a time of year 1), `silent-line` (a request that runs out of its own time is no Stop),
 `trend-follows` (which run the Trend shows when another begins: the new one after the newest of the
 file, in a project opened again too, and never in place of an earlier one that was chosen),

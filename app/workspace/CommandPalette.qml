@@ -30,14 +30,33 @@ Popup {
     readonly property int rowHeight: Type.controlHeight
     readonly property int searchHeight: Type.controlHeight + 2 * Type.tight
     readonly property int outerMargin: 2 * Type.groupSpacing
-    readonly property var filteredEntries: {
+    // Found as placeOf() has it; at each place what can run stands before what can't, and the rest as the catalog has it.
+    readonly property var foundEntries: {
         const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(word => word.length > 0)
         const entries = commands.entries.concat(views.catalog)
-        return entries.filter(entry => {
-            const text = (labelFor(entry) + " " + entry.category + " " + (entry.reason || "")).toLocaleLowerCase()
-            return words.every(word => text.indexOf(word) >= 0)
-        })
+        if (words.length === 0)
+            return entries
+        const found = Array.from({ length: 14 }, () => [])
+        for (const entry of entries) {
+            const place = placeOf(entry, words)
+            if (place >= 0)
+                found[2 * place + (available(entry) ? 0 : 1)].push(entry)
+        }
+        return [].concat(...found)
     }
+    // Where nothing is found, the nearest by name, under a word that says so: "zmin" is Zoom in. None of them is
+    // marked by itself, so Enter runs nothing that nobody chose.
+    readonly property var nearEntries: {
+        if (foundEntries.length > 0)
+            return []
+        const entries = commands.entries.concat(views.catalog)
+        return PathFind.nearest(entries.map(entry => labelFor(entry).replace(/[\/.]/g, " ")), query.replace(/[\/.]/g, " ")).map(near => entries[near.at])
+    }
+    readonly property bool similar: nearEntries.length > 0
+    readonly property var filteredEntries: similar ? nearEntries : foundEntries
+    // With another text the first one is what is meant, not the one that was marked for the text before.
+    readonly property string sought: query.trim()
+    onSoughtChanged: selectedKey = ""
 
     parent: hostWindow.contentItem
     x: Math.max(outerMargin, Math.round((parent.width - width) / 2))
@@ -46,7 +65,7 @@ Popup {
     width: Math.min(Math.round(Type.bodyPixels * 48), Math.max(0, parent.width - 2 * outerMargin))
     height: Math.min(Math.max(0, parent.height - 2 * outerMargin),
                      2 * padding + searchHeight + 2 * Type.spacing + footer.implicitHeight
-                     + Math.max(2 * rowHeight, Math.min(10, resultCount) * rowHeight))
+                     + Math.max(2 * rowHeight, Math.min(10, resultCount + (similar ? 1 : 0)) * rowHeight))
     padding: Type.groupSpacing
     modal: true
     dim: false
@@ -60,6 +79,28 @@ Popup {
         // Keep a literal &&, remove only mnemonic marks and old menu hints.
         return String(text || "").replace(/&&/g, "\u0000").replace(/&/g, "")
             .replace(/\u0000/g, "&").replace(/\t.*$/, "")
+    }
+    // Where an entry that is looked for belongs, -1 for nowhere. By one or two letters its name begins with them, a panel's
+    // (0) before a command's (1). Else each word begins one of its name (2), or is in it (3), or in its category (4). One or
+    // two letters in the middle of a name say little (5), and last is the reason why it is off (6). The step that Undo and
+    // Redo name is not what they are called, and counts like the category. What cannot be taken back needs more
+    // letters before it stands where its name would put it.
+    function placeOf(entry, words) {
+        const step = entry.step || ""
+        const name = (step.length > 0 ? labelFor(entry).replace(step, "") : labelFor(entry)).toLocaleLowerCase()
+        const beside = (step + " " + entry.category).toLocaleLowerCase()
+        const typed = words.join("").length
+        const enough = typed >= (entry.needs || 0)
+        if (enough && typed < 3 && words.length === 1 && name.startsWith(words[0]))
+            return entry.viewKey ? 0 : 1
+        const parts = name.split(/[\s\/.:…()-]+/)
+        const begins = word => parts.some(part => part.startsWith(word))
+        const within = word => begins(word) || (word.length > 2 && name.indexOf(word) >= 0)
+        const near = word => within(word) || beside.indexOf(word) >= 0
+        const any = word => near(word) || name.indexOf(word) >= 0
+        const why = word => any(word) || (entry.reason || "").toLocaleLowerCase().indexOf(word) >= 0
+        const way = [begins, within, near, any, why].findIndex(how => words.every(how))
+        return way < 0 ? -1 : Math.max(way + 2, enough ? 0 : 5)
     }
     function available(entry) { return !entry.action || entry.action.enabled }
     function entryFor(key) { return filteredEntries.find(entry => entry.key === key) || null }
@@ -79,7 +120,7 @@ Popup {
     }
     function syncSelection() {
         let index = filteredEntries.findIndex(entry => entry.key === selectedKey)
-        if (index < 0) index = filteredEntries.findIndex(entry => available(entry))
+        if (index < 0 && !similar) index = filteredEntries.findIndex(entry => available(entry))
         selectIndex(index, true)
     }
     function moveSelection(step) {
@@ -121,7 +162,11 @@ Popup {
         activation.restart()
         return true
     }
-    function activateCurrent() { return choose(selectedKey) }
+    function activateCurrent() {
+        if (selectedKey.length === 0)
+            syncSelection() // Enter came before the turn in which the mark follows the text
+        return choose(selectedKey)
+    }
     function shortcutOverride(event) {
         // A modal locator owns its keys; do not read or change the workspace
         // behind it. The opener may refocus this same query without clearing it.
@@ -208,6 +253,14 @@ Popup {
                 Keys.onShortcutOverride: event => locator.shortcutOverride(event)
                 Keys.onPressed: event => locator.keyPressed(event)
                 ScrollBar.vertical: ScrollBar {}
+                headerPositioning: ListView.OverlayHeader
+                header: SimilarHeading {
+                    objectName: "commandPaletteSimilar"
+                    width: results.width
+                    height: locator.similar ? locator.rowHeight : 0
+                    visible: locator.similar
+                    text: qsTr("No commands match “%1”. Similar:").arg(locator.query.trim())
+                }
                 delegate: ItemDelegate {
                     id: row
                     required property var modelData
@@ -324,6 +377,7 @@ Popup {
             topPadding: Type.tight
             text: locator.resultCount === 0 ? qsTr("Esc Close")
                 : locator.hoveredReason.length > 0 ? locator.hoveredReason
+                : locator.similar && locator.selectedKey.length === 0 ? qsTr("↓ Pick one   Esc Close")
                 : !locator.currentAvailable ? (locator.currentReason.length > 0 ? locator.currentReason
                                                                                  : qsTr("Unavailable in the current state"))
                 : qsTr("↑↓ Navigate   Enter Run   Esc Close")

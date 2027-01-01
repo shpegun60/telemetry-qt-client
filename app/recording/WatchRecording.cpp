@@ -311,6 +311,9 @@ bool WatchRecording::prepare(RecordingContext& context, const Broken* goesOn)
     splitUtcMs_ = 0;
     sessionKeys_.clear();
     for (const auto& field : std::as_const(admission.fields)) sessionKeys_.insert(field.id);
+    sessionFields_ = admission.fields;
+    pace_.forget();
+    emptied_ = false;
     if (!current()) refusal_ = tr("The connection to the device changed.");
     return refusal_.isEmpty();
 }
@@ -387,16 +390,21 @@ void WatchRecording::follow()
     listedNs_ = ux::WatchTimestamp::now().monotonicNs;
     for (auto list = pending_.begin(); list != pending_.end();)
         list = list.key() == asked_ ? std::next(list) : pending_.erase(list);
-    // An empty list reads nothing, so it needs no session.
+    // An empty list reads nothing, so it needs no session, and that nothing comes then is no silence.
+    emptied_ = emptied_ || !watched->count();
     if (!watched->count()) return;
+    if (std::exchange(emptied_, false)) pace_.forget();
     QString why;
     auto described = describe(why);
     if (!described) {
         halt(why, End::ByItself);
         return;
     }
-    // Nor does one of which this device has nothing.
-    if (described->fields.isEmpty()) return;
+    // Nor does one of which this device has nothing: nothing is asked for then either.
+    if (described->fields.isEmpty()) {
+        emptied_ = true;
+        return;
+    }
     // Told now, before a read of the new list that no session can take.
     auto next = sessionNow(sessionKey_ + 1);
     next.reason = QStringLiteral("watchlist");
@@ -436,7 +444,7 @@ qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read,
     auto next = sessionNow(sessionKey_ + 1);
     const auto startsUtcMs = next.utcMs;
     next.reason = QStringLiteral("watchlist");
-    next.fields = std::move(described.fields);
+    next.fields = described.fields;
     // It was found good when the list changed: what it lacks now is room.
     if (!store_.beginSession(std::move(next))) {
         why = tr("The storage could not keep up with the reads.");
@@ -445,6 +453,8 @@ qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read,
     ++sessionKey_;
     splitUtcMs_ = startsUtcMs;
     sessionKeys_ = keys;
+    sessionFields_ = std::move(described.fields);
+    pace_.forget();
     for (auto type = described.types.cbegin(); type != described.types.cend(); ++type)
         fields_.insert(type.key(), type.value());
     sessionOf_.insert(membership, sessionKey_);
@@ -786,6 +796,18 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
             given.width == type->width && given.enumeration == type->enumeration;
     }
     QPointer<WatchRecording> alive(this);
+    // Nothing came for long though the connection stood: the time between is a break with that reason, and the same values go
+    // on in a session of their own. Without room for one they go on in this one.
+    if (pace_.silentBefore(out, store_.sleptNs(), frame.periodMs) && typed && out.session == sessionKey_) {
+        auto next = sessionNow(sessionKey_ + 1);
+        next.reason = QStringLiteral("silence");
+        next.fields = sessionFields_;
+        if (store_.beginSession(std::move(next))) {
+            for (auto& key : sessionOf_)
+                if (key == sessionKey_) key = sessionKey_ + 1;
+            out.session = ++sessionKey_;
+        }
+    }
     const auto accepted = typed ? store_.submit(out) : RecordingStore::Submission::Refused;
     if (!alive) return;
     if (accepted == RecordingStore::Submission::Refused) {

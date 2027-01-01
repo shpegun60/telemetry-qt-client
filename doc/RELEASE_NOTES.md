@@ -10,8 +10,23 @@ On the UX's next release; what changed for a host is in the UX's MIGRATION.md.
 - **Each of the ways on asks.** *Write anyway* and *Write again* on a row of Transfers, and *Try again* of a write in Problems, wrote at one press. In Problems the link says what it does now, *Write again…*, and a row has a second way where there is one.
 - **What is not settled stays where you look**: in Problems, on its row in Transfers and in a line over the file in the Viewer, with its ways on. A window with the reason came once, and was gone with the connection.
 - ***Earlier versions…*** in the menus of a file lists what is kept of it, as the device had it and as you wrote it; *Make it your copy* puts one back, as an edit that Undo takes away again. What your copy was until then is kept as well, where the device never had it.
-- **A program of your own that records with `TelemetryRecorder` left readings out, until UX 1.13.0:** the one after each that came late. How many depends on the computer and on what else has the line; most at 40 to 80 ms. Build it anew with the UX of this release. Recordings that are made already keep their gaps, and *Trend* shows them as they are.
-  What this program records itself was always whole.
+
+## 1.10.0 (January 2027)
+
+On SDK 1.5.0 (`419e4ce`) and UX 1.14.0 (`98ba8ff`); what changed for a host is in the UX's MIGRATION.md.
+
+- **The time under the Trend is a clock's on the wall, also over the day the clocks change.** In a recording from 24 to 26 October 2026 the days before the change stood an hour beside the cursor.
+- **A time in which nothing came is a break of a recording**, though the connection stood: the computer slept, or the program stood still. Longer than five seconds and than three readings are apart it has its band in the
+  Trend and its entry in the list, *nothing came*, where a straight line stood. An answer that takes long, up to 30 s, is none: that is the pace of your device. A standstill shorter than that is not seen either when it falls
+  while an answer is awaited.
+- **What you typed stays yours when something else changes the device.** A Batch took the arguments typed for a Command without a word, and an edit that was not applied stood in *Details* as if it
+  had been read. *Details* offers the arguments with *Put it in*, and an edit waits for the next *Read* and stands over what it brings; *Cancel* shows what the device holds. Beside it there is a way to say no, *Leave it out*: the Log has it then. So there is for what was typed before
+  the connection broke off.
+- ***+ Value* of the Trend finds as the Device tree does:** `metrology / harm.H3` finds `metrology/harmonics/phaseA/H3`.
+- **A name typed in haste finds the nearest one, where nothing is found:** `mtrspd` lists `motor/Speed` under the word *Similar*, in every "+ Add" row, in *+ Value* of the Trend and in the command palette, and the
+  Device tree offers it as a link. Enter takes none of them by itself.
+- **The command palette shows first what you mean:** one or two letters find the panel that begins with them, `w` the Watchlist; then the start of a word in the name, its middle, the category, and the reason why a command
+  is off. What cannot be taken back needs more letters. And typing on marks the first of what is found now.
 
 ## 1.9.0 (January 2027)
 

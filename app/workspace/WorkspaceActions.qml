@@ -59,25 +59,27 @@ QtObject {
 
     // A palette borrows these same Actions. Keep their enabled, checked and
     // translated text on the Action, rather than copying a command's state.
+    // step: what Undo or Redo would do, which is not what it is called. needs: how
+    // many letters find it first, for it cannot be taken back.
     readonly property var entries: [
         { key: "find", category: qsTr("Workspace"), action: findAction, reason: "" },
-        { key: "undo", category: qsTr("Edit"), action: undoAction, shortcut: "Ctrl+Z", reason: router.undoReason },
-        { key: "redo", category: qsTr("Edit"), action: redoAction, shortcut: "Ctrl+Y", reason: router.redoReason },
+        { key: "undo", category: qsTr("Edit"), action: undoAction, shortcut: "Ctrl+Z", step: router.undoText, reason: router.undoReason },
+        { key: "redo", category: qsTr("Edit"), action: redoAction, shortcut: "Ctrl+Y", step: router.redoText, reason: router.redoReason },
         { key: "openFile", category: qsTr("File"), action: openFileAction, reason: "" },
         { key: "newProject", category: qsTr("Project"), action: newProjectAction,
           reason: newProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "openProject", category: qsTr("Project"), action: openProjectAction,
           reason: openProjectAction.enabled ? "" : qsTr("Stop polling and wait for file transfers to finish.") },
-        { key: "saveProject", category: qsTr("Project"), action: saveProjectAction,
+        { key: "saveProject", category: qsTr("Project"), action: saveProjectAction, needs: 2,
           reason: saveProjectAction.enabled ? "" : projectReason },
         { key: "saveProjectAs", category: qsTr("Project"), action: saveProjectAsAction,
           reason: saveProjectAsAction.enabled ? "" : projectReason },
         { key: "projectSettings", category: qsTr("Project"), action: projectSettingsAction,
           reason: projectSettingsAction.enabled ? "" : projectReason },
-        { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction,
+        { key: "clearRecordings", category: qsTr("Project"), action: clearRecordingsAction, needs: 3,
           reason: clearRecordingsAction.enabled ? "" : !commands.project.active
                   ? qsTr("Create or open a project first.") : qsTr("Wait for the current project operation to finish.") },
-        { key: "closeProject", category: qsTr("Project"), action: closeProjectAction,
+        { key: "closeProject", category: qsTr("Project"), action: closeProjectAction, needs: 3,
           reason: closeProjectAction.enabled ? "" : !commands.project.active ? qsTr("No project is open.")
                   : qsTr("Stop polling and wait for file transfers to finish.") },
         { key: "ownProgram", category: qsTr("Device"), action: ownProgramAction, reason: "" },
@@ -85,7 +87,7 @@ QtObject {
         { key: "connect", category: qsTr("Device"), action: connectAction,
           reason: connectAction.enabled ? "" : controller.linkBusy
                   ? qsTr("A connection is already active or opening.") : controller.selectionProblem },
-        { key: "disconnect", category: qsTr("Device"), action: disconnectAction,
+        { key: "disconnect", category: qsTr("Device"), action: disconnectAction, needs: 3,
           reason: disconnectAction.enabled ? "" : controller.closing ? qsTr("The connection is closing.")
                   : qsTr("No device connection is open.") },
         { key: "readWatch", category: qsTr("Device"), action: readWatchAction,
@@ -93,10 +95,10 @@ QtObject {
                   ? qsTr("Telemetry is not available on the current connection.") : provider.watch.count === 0
                   ? qsTr("Add a field to Watchlist first.") : provider.watch.active
                   ? qsTr("Stop polling first.") : qsTr("Wait for the current read to finish.") },
-        { key: "pollWatch", category: qsTr("Device"), action: pollWatchAction,
+        { key: "pollWatch", category: qsTr("Device"), action: pollWatchAction, needs: 3,
           reason: pollWatchAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Add a field to Watchlist first.") },
-        { key: "resetLayout", category: qsTr("Perspective"), action: resetLayoutAction,
+        { key: "resetLayout", category: qsTr("Perspective"), action: resetLayoutAction, needs: 3,
           reason: resetLayoutAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
         { key: "measure", category: qsTr("Perspective"), action: measureAction,
           reason: measureAction.enabled ? "" : qsTr("The workspace layout is still being prepared.") },
@@ -114,7 +116,7 @@ QtObject {
         { key: "newPlot", category: qsTr("Workspace"), action: newPlotAction,
           reason: newPlotAction.enabled ? "" : !layoutReady ? qsTr("The workspace layout is still being prepared.")
                   : qsTr("Plot 2 to Plot 5 are open. Close one to open another.") },
-        { key: "allowChanges", category: qsTr("Device"), action: allowChangesAction,
+        { key: "allowChanges", category: qsTr("Device"), action: allowChangesAction, needs: 3,
           reason: allowChangesAction.enabled ? "" : !session.ready
                   ? qsTr("Telemetry is not available on the current connection.") : qsTr("Wait for the current operation to finish.") }
     ]
