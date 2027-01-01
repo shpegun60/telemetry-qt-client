@@ -1,5 +1,10 @@
 # Release notes
 
+## Not released yet
+
+- **Two files whose names differ in capitals alone are two where the disk has two.** In a folder of Windows, or on a volume of macOS, that keeps capitals apart, opening `Settings.csv` showed the tab of `settings.csv`.
+- **A file whose name the device has twice is called by its path** where it could not be opened, written or downloaded: "/config/events.csv was not written: ...", in the window and in the Log, where such lines of two files counted as one.
+
 ## 1.11.0 (January 2027)
 
 On SDK 1.6.0 (`31ab705`) and UX 1.15.0 (`67c434c`); what changed for a host is in the UX's MIGRATION.md.
