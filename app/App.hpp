@@ -189,7 +189,6 @@ private:
     std::unique_ptr<ProjectPresentation> projectPresentation_;
     ConnectionHistory history_;
     DeviceNaming deviceNaming_{&connection_, &history_};
-    std::unique_ptr<ConnectedModbusMap> connectedModbusMap_;
     Zoom zoom_;
     ProtocolTerms protocolTerms_;
     ColumnSettings columns_;

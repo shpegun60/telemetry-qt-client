@@ -2,7 +2,6 @@
 #include "DeviceModelCopy.hpp"
 #include "device/DeviceNaming.hpp"
 
-#include <Telemetry/UX/DeviceHere.hpp>
 #include <Telemetry/UX/SameDevice.hpp>
 
 #include <QtCore/QDir>
@@ -145,18 +144,6 @@ QString modbusFileName(const QString& whose, const QString& sign, const QDate& d
     name.replace(refused, QStringLiteral("-")).remove(edges);
     return QStringLiteral("%1-modbus-%2.%3").arg(name.isEmpty() ? QStringLiteral("device") : name.left(100), day.toString(Qt::ISODate),
                                                  format == QLatin1String("csv") ? QStringLiteral("csv") : QStringLiteral("xlsx"));
-}
-
-ConnectedModbusMap::ConnectedModbusMap(telemetry::ux::ModbusMap* map, telemetry::integration::qt::ConnectionSession* connection, DeviceNaming* naming)
-    : map_(map), connection_(connection), naming_(naming)
-{
-    connect(map, &telemetry::ux::ModbusMap::changed, this, &ConnectedModbusMap::changed);
-    connect(naming, &DeviceNaming::changed, this, &ConnectedModbusMap::changed);
-}
-
-QString ConnectedModbusMap::exportName(const QString& format) const
-{
-    return modbusFileName(telemetry::ux::deviceHere(*connection_).words(), naming_->sign(), QDate::currentDate(), format);
 }
 
 DeviceModelCopy::DeviceModelCopy(telemetry::integration::qt::ConnectionSession* connection, QObject* parent)
