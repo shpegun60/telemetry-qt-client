@@ -2,6 +2,7 @@
 // and Close project leave the right state behind, the Watchlist follows the project offline, the window
 // can always be closed (saying what could not be written) and waits for a write to the device. MIT.
 #include "ProjectDataCheck.hpp"
+#include "../files/AskedWrite.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
@@ -791,8 +792,9 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     };
     const auto starts = [&](const QString& devicePath) {
         const auto copy = transfers.localPathFor(deviceFolder, devicePath);
-        expression(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copy));
-        return transfers.uploading(copy);
+        // Asked and answered at once.
+        auto& library = app.files();
+        return library.write(devicePath, copy) && library.answer(library.question().value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Write) && transfers.uploading(copy);
     };
     const auto writes = [&](const QString& devicePath, bool changedOnDevice) { return prepares(devicePath, changedOnDevice) && starts(devicePath); };
     const auto choose = [&](const char* button) {
@@ -813,13 +815,12 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
         REQUIRE(await([&] { return dropped && transfers.activeCount() == 0; }), "the connection is lost part way");
     }
     settle(400);
-    auto* partial = root->findChild<QObject*>(QStringLiteral("writeToDevicePartial"));
     check(transfers.outcomeAt(transfers.rowCount() - 1) == int(ux::DeviceFileTransfers::Outcome::Partial) && window.isVisible() &&
           !root->property("quitting").toBool(), "a write that stopped part way does not close the window");
-    REQUIRE(window.isVisible() && partial && partial->property("visible").toBool() &&
-            partial->property("title").toString() == QStringLiteral("Writing capture.bin stopped part way"), "what happened is on the screen");
+    const auto trouble = app.files().troubleOf(transfers.localPathFor(deviceFolder, QStringLiteral("/data/capture.bin"))).value(QStringLiteral("words")).toString();
+    REQUIRE(window.isVisible() && trouble.startsWith(QStringLiteral("capture.bin: Writing stopped at ")) && KDDockWidgets::Core::DockWidget::byName(QStringLiteral("telemetry.transfers"))->isCurrentTab(),
+            "what happened is on the screen, in Transfers and over the file, for the device cannot be asked");
     check(!root->property("closingAfterWrite").toBool(), "and the wish to close is forgotten");
-    QMetaObject::invokeMethod(partial, "reject");
     REQUIRE(connects(), "connected again");
     // Every byte is written, and the connection ends before the device has kept them: nobody knows whether it did.
     REQUIRE(writes(QStringLiteral("/data/capture.bin"), false) && !window.close() && asked->property("visible").toBool() &&
@@ -851,15 +852,15 @@ bool runCloseDuringWriteCheck(telemetry_client::App& app, QQuickWindow& window, 
     check(window.isVisible() && !root->property("quitting").toBool(), "and does not close the window");
     // It ends otherwise while the question about closing still stands.
     REQUIRE(writes(path, true) && !window.close() && asked->property("visible").toBool(), "another write, and the window is closed again");
-    auto* conflict = root->findChild<QObject*>(QStringLiteral("writeToDeviceConflict"));
-    REQUIRE(await([&] { return transfers.activeCount() == 0; }) && await([&] { return conflict && conflict->property("visible").toBool(); }),
+    const AskedWrite conflict(app, root);
+    REQUIRE(await([&] { return transfers.activeCount() == 0; }) && conflict.comes("changed"),
             "the device's file had changed: nothing was written, and that is asked");
     settle();
     check(!asked->property("visible").toBool(), "nothing is being written any more, so the question about closing goes");
     if (auto* late = footerButton(asked, QStringLiteral("Wait for it to end"))) QMetaObject::invokeMethod(late, "clicked");
     settle(300);
-    REQUIRE(window.isVisible() && conflict->property("visible").toBool(), "the window stays open with that question");
-    QMetaObject::invokeMethod(conflict, "reject");
+    REQUIRE(window.isVisible() && conflict.comes("changed"), "the window stays open with that question");
+    (void)conflict.press("filesQuestionCancel");
     settle();
     root->setProperty("closingAfterWrite", false);
     // An unsaved editor, so a close that is approved to cut the write goes on to ask about it.

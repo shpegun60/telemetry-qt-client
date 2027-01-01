@@ -432,11 +432,12 @@ panels:
 - Connecting the panel's provider to the session, as for the other panels.
 - Where the copies are kept: `files().setFolder()` in `App.cpp`, the open project's `devices/`, and `""` without a project, so none is
   kept anywhere.
-- The questions on the screen (`ReplaceCopyDialog`, `DownloadQuestions`), which show what the library asks and give the answer; asking for
-  a project first; the words in the Log and the status bar.
+- The questions on the screen about a copy to be replaced and about files that are there (`ReplaceCopyDialog`, `DownloadQuestions`), which show what the library asks
+  and give the answer; asking for a project first; the words in the Log and the status bar.
 - The Viewer's dock is `TelemetryFilesTabs` of telemetry-ux with this window's own around it (`ViewerDock.qml`): no list as a first tab, no tools
-  on the file's line, no questions, and Ctrl+Tab only where the dock is a window of its own. Writing (`WriteToDevice.qml`) hears its one signal, and says why it
-  cannot be now. The keys that work from everywhere, Ctrl+W, Ctrl+Shift+W, Ctrl+Tab and Ctrl+S, are in `Main.qml`; those of the file are the tabs'.
+  on the file's line, no questions, and Ctrl+Tab only where the dock is a window of its own. The keys that work from everywhere, Ctrl+W, Ctrl+Shift+W, Ctrl+Tab and Ctrl+S, are in `Main.qml`; those of the file are the tabs'.
+- **Writing to the device is the library's** (not released yet: [what that changed](#writing-to-the-device-as-the-library-has-it)): the question is its `TelemetryFilesQuestion`, and a press on the toolbar
+  or in the menu File is `tabs.write()`. Here is why it cannot be now where this window knows the way out, *Read-only* (`files.writeBlocked`), and that Transfers comes forward.
 
 ## Progress, everywhere, without blocking
 
@@ -932,7 +933,7 @@ only, then decodes it again. A hex edit of the descriptor breaks its FNV-1a
 fingerprint, which the SDK's parser checks over every byte, so the saved copy
 no longer reads - the error the owner saw. The live session is unaffected: it
 keeps the bytes it read at connect. The descriptor is never written to the
-device (WriteToDevice, `DeviceFileTransfers::upload` and the SDK refuse it).
+device (`TelemetryFiles::write`, `DeviceFileTransfers::upload` and the SDK refuse it).
 
 - **The reason in words**, the same list as the files-only card's above
   (`DescriptorContent::check` and `phrase` in telemetry-ux): `it is empty`;
@@ -1018,14 +1019,14 @@ Replace your copy of settings.csv?
   not known, and one with edits that are not saved. A copy that is the same as the device's bytes is read again in its own tab.
 - **The device's file** lies in `device versions/latest/`; one that was another version is kept under the time it was read.
 - **What a person wrote to the device, which has another one now**, for it forgot it at its restart, lies in `your versions/<time>/`. It is a person's, so its
-  tab says *yours* and never *device*. Back to the copy it comes by hand yet (ROADMAP SH-4).
+  tab says *yours* and never *device*. *Make it your copy* in its line (not released yet) puts it back, as an edit that Undo takes away again.
 - **Which of the two is written:** the copy. *Write your copy to the device…*, and the question names it so; the tab of the
   device's own file has no *Write to the device…*, and its button says to open the copy. What a colleague changed on the
   device since the copy was read stops the write and is said, until *Write anyway*.
 - **A device that does not say which one it is** has its copies under its address, `devices/Serial COM6`: an address, and no
   device. Two boards that change places there share the folder. A folder for each connection would bury a person's copies, so
   it is said instead, by `files.factsOf(copy).unsure`: in the question before a write, in the line where the device's file
-  opens beside the copy, in the question after a write that was stopped ("changed there, or this is another device"), and in the
+  opens beside the copy, in the question after a write that was stopped, and in the
   Log, which does not take another description for another firmware of the same device. What is compared before a write is the
   device's file now with what the copy was read from, as ever; so a write between two boards whose files are the same is held up
   by the question alone.
@@ -1038,6 +1039,27 @@ Replace your copy of settings.csv?
 - Checked by telemetry-ux `device_files` (`copyState`) and `qml_files` (`panel-copies`, `panel-whose`, `not-written` and every
   order of two events around a changed copy), and here by `--file-lifecycle-check`, `--file-questions-check` and
   `--viewer-tabs-check`.
+
+### Writing to the device, as the library has it
+
+Until 1.9.0 this window had a machine of its own for it, `WriteToDevice.qml`. It stands on the library's now, as a program of one's own does: one way of writing in both. Each point that it had, and how it is today:
+
+| Until 1.9.0 | Now, not released yet |
+| --- | --- |
+| *Write to the device…* on the toolbar, in the menu File and of a tab, grey with its reason | the same. Where this window has a way out the reason says it, as before: *Connect to write*, *Read-only: press Read-only in the header…*, *use Device › Rename the device…*, *open your copy*, *connect to it*. The others are the library's words now |
+| it asks each time, Cancel has the keys | the same, and says what is different by its values where it can, "limit: 21.5 on the device, 23 in your copy" |
+| edits are saved first; *Edit* and Live stop; the first Ctrl+Z says that the device keeps what was written | the same, in every program now |
+| the device's file is another by now: *Open the device's version*, *Write anyway* | the same, as *Open the device's file* |
+| stopped part way: *Write again* | and *Put back what it had*: what the device had is kept in `device versions/<time>/` before the first byte goes |
+| questions come one at a time, each about its own file | the same |
+| a question whose connection or project is gone stays and offers nothing | it goes with the connection. What is not settled stays in Problems, on its row in Transfers and in a line over the file, with its ways on: when the same device is back, and from another project too, where the copy stays in its own and what the device had can go back |
+| one that was not written at all: a window with the reason | the reason in those three places; what could not even begin is said in the tabs, at the foot of the window and in the Log |
+| locked while it is asked: the button is grey and says the way; what is being written ends | the same |
+| *Write anyway*, *Write again* on a row of Transfers, *Try again* in Problems: at one press | each asks first (ROADMAP SH-3). In Problems the link says what it does, *Write again…* |
+| after a cut nobody knows what the device has | once the same device is there again, by its ID, its file is read and that is said: your copy, as it was before, part of each, or something else. After a break the file is read again by itself only when nothing is polled or recorded, the values beside the Device tree among it; otherwise press *Check it* |
+| the window waits for a write before it closes, or cuts it, as one chooses; Transfers comes forward with a write | the same, and still this window's |
+
+Checked by telemetry-ux `qml_files` (`write…`, `look…`, `panel-write`, `panel-asks-alone`), and here by `--write-questions-check`, `--close-during-write-check`, `--viewer-tabs-check`, `--files-check` and `--log-and-problems-check`.
 
 ### The state line, the marks and one document (FL-1e)
 
@@ -1172,7 +1194,7 @@ lines carry these numbers in `--viewer-tabs-check`.
 | 22 | Read again, Copy path, Copy local path, Show in folder, Open in another program | `viewer-tabs`, `project-data` |
 | 23 | The connection's own files are read-only and say why; one that cannot be read says why | `file-lifecycle` |
 | 24, 25 | Write to the device: why not now, the question, the ends that ask | `write-questions`, `close-during-write`, `viewer-tabs` |
-| 26 | Transfers: Cancel, Cancel all, Try again, Write anyway, Clear finished, Show in folder | ux, `viewer-tabs` |
+| 26 | Transfers: Cancel, Cancel all, Try again, Write anyway, which asks now, Clear finished, Show in folder | ux, `viewer-tabs` |
 | 27 | The status bar names the running one; a press shows Transfers | `viewer-tabs` |
 | 28 | Reading over a changed copy asks. **Since 1.7.0:** the device's file opens beside it and nothing is asked; *Replace your copy…* asks | ux, `file-lifecycle`, `file-questions`, `viewer-tabs` |
 | 29 | Edits not saved: Save, Discard, Cancel, at closing a tab, another project, the window's end | `viewer-tabs`, `project-close`, `close-together` |
@@ -1183,6 +1205,8 @@ lines carry these numbers in `--viewer-tabs-check`.
 | 34 | Device › Show downloaded files | `viewer-tabs` |
 | 35 | Problems and Log: a failed transfer, a refused download, the firmware | `log-and-problems`, `window-words`, `file-lifecycle` |
 | 36 | A device with files and no description | `files-only` |
+| 37 | **Not released yet:** *Earlier versions…* of a file, and *Make it your copy* | ux |
+| 38 | **Not released yet:** what a cut has left on the device, read again; *Put back what it had* | ux, `write-questions` |
 
 **Only in real windows**, for no check sees them: the desktop's own dialogs (5, 12, 19), what *Show in folder* and *Open in another program* open (22, 26, 34), the tips under the pointer, the keys of menus (4, 22) that open
 as windows of their own, a Viewer dragged out and back (15), and a screen reader.

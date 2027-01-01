@@ -23,7 +23,7 @@
 #include <QtQuickControls2/QQuickStyle>
 #include <Telemetry/UX/ColumnArrangement.hpp>
 
-// RenameDevice.qml and WriteToDevice.qml, DeviceFilesPanel.qml match these by number.
+// RenameDevice.qml, Main.qml and DeviceFilesPanel.qml match these by number.
 using RenameResult = telemetry::integration::qt::ConnectionSession::RenameResult;
 static_assert(int(RenameResult::Renamed) == 0 && int(RenameResult::RenamedUntilRestart) == 1 &&
               int(RenameResult::RenamedNotKept) == 2 && int(RenameResult::NotRenamed) == 3 &&

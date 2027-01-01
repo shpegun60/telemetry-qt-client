@@ -1,5 +1,18 @@
 # Release notes
 
+## Not released yet
+
+On the UX's next release; what changed for a host is in the UX's MIGRATION.md.
+
+- **Writing a file to the device is the library's now**, the same in this program and in one of your own. It asks each time, as before, and says what is different by its values where it can: "limit: 21.5 on the device, 23 in your copy". [Each point, before and now](DEVICE_FILES.md#writing-to-the-device-as-the-library-has-it).
+- **What the device had is kept first**, in `device versions` of its folder in the project. After a write that stopped part way there is *Put back what it had* beside *Write again*, also when the connection was lost, the device has another name by then, or another project is open.
+- **After a cut the program says what the device was left with.** Once the same device is there again, known by its ID, it reads that one file and says it: your copy, as it was before, part of each, or something else. After a break the file is read again by itself only when nothing is polled or recorded; otherwise press *Check it*. Nothing is written by that.
+- **Each of the ways on asks.** *Write anyway* and *Write again* on a row of Transfers, and *Try again* of a write in Problems, wrote at one press. In Problems the link says what it does now, *Write again…*, and a row has a second way where there is one.
+- **What is not settled stays where you look**: in Problems, on its row in Transfers and in a line over the file in the Viewer, with its ways on. A window with the reason came once, and was gone with the connection.
+- ***Earlier versions…*** in the menus of a file lists what is kept of it, as the device had it and as you wrote it; *Make it your copy* puts one back, as an edit that Undo takes away again. What your copy was until then is kept as well, where the device never had it.
+- **A program of your own that records with `TelemetryRecorder` left readings out, until UX 1.13.0:** the one after each that came late. How many depends on the computer and on what else has the line; most at 40 to 80 ms. Build it anew with the UX of this release. Recordings that are made already keep their gaps, and *Trend* shows them as they are.
+  What this program records itself was always whole.
+
 ## 1.9.0 (January 2027)
 
 On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`3c380b2`); what changed for a host is in the UX's MIGRATION.md.

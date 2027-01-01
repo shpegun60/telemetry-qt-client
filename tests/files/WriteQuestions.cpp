@@ -1,7 +1,7 @@
-// What a write to the device ends with, when it ends with a question: one
-// question at a time, each about its own file, answered for that file alone,
-// and never in silence when its connection or its project is gone. MIT.
+// A write to the device in this window: the question before it and after one that did not end well, one at a time, each about its own file; what becomes of it
+// when the connection ends, the changes are locked or another project is opened; and that nothing else begins a write. MIT.
 #include "WriteQuestions.hpp"
+#include "AskedWrite.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
 #include <Telemetry/UX/DeviceBytes.hpp>
@@ -14,15 +14,11 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QThread>
-#include <QtQml/QQmlComponent>
 #include <QtQml/QQmlContext>
 #include <QtQml/QQmlExpression>
-#include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
-#include <algorithm>
 #include <cstdio>
 #include <functional>
-#include <memory>
 
 namespace {
 namespace ux = telemetry::ux;
@@ -54,98 +50,7 @@ QByteArray read(const QString& path)
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
 }
 
-// The dialogs of one WriteToDevice, as a user reads them.
-class Questions {
-public:
-    explicit Questions(QObject* owner)
-    {
-        for (const char* name : {"writeToDeviceConflict", "writeToDevicePartial", "writeToDeviceNotWritten", "writeToDeviceQuestion"})
-            if (auto* dialog = owner->findChild<QObject*>(QString::fromLatin1(name)))
-                dialogs_ += dialog;
-    }
-    bool complete() const { return dialogs_.size() == 4; }
-    int open() const
-    {
-        return int(std::count_if(dialogs_.cbegin(), dialogs_.cend(), [](auto* dialog) { return dialog->property("visible").toBool(); }));
-    }
-    // The title, the words and the buttons of the one on the screen, a button
-    // that cannot be pressed in brackets; empty with none, "2 open" with two.
-    QString shown() const
-    {
-        if (open() > 1)
-            return QStringLiteral("%1 open").arg(open());
-        for (auto* dialog : dialogs_) {
-            if (!dialog->property("visible").toBool())
-                continue;
-            QStringList words{dialog->property("title").toString()};
-            texts(dialog->property("contentItem").value<QQuickItem*>(), words);
-            QStringList buttons;
-            for (auto* button : buttonsOf(dialog))
-                buttons += (button->isEnabled() ? QStringLiteral("%1") : QStringLiteral("(%1)")).arg(button->property("text").toString());
-            return words.join(QStringLiteral(" / ")) + QStringLiteral(" > ") + buttons.join(QStringLiteral(", "));
-        }
-        return {};
-    }
-    bool press(const QString& text) const
-    {
-        for (auto* dialog : dialogs_)
-            if (dialog->property("visible").toBool())
-                for (auto* button : buttonsOf(dialog))
-                    if (button->property("text").toString() == text && button->isEnabled())
-                        return QMetaObject::invokeMethod(button, "click");
-        return false;
-    }
-
-private:
-    static void texts(QQuickItem* item, QStringList& out)
-    {
-        if (!item || !item->isVisible())
-            return;
-        if (const auto text = item->property("text").toString(); !text.isEmpty())
-            out += text;
-        for (auto* child : item->childItems())
-            texts(child, out);
-    }
-    static QList<QQuickItem*> buttonsOf(QObject* dialog)
-    {
-        QList<QQuickItem*> found;
-        const std::function<void(QQuickItem*)> scan = [&](QQuickItem* item) {
-            if (!item || !item->isVisible())
-                return;
-            if (item->metaObject()->indexOfMethod("click()") >= 0)
-                found += item;
-            else
-                for (auto* child : item->childItems())
-                    scan(child);
-        };
-        scan(dialog->property("footer").value<QQuickItem*>());
-        // Left to right, as they are read.
-        std::sort(found.begin(), found.end(), [](auto* a, auto* b) { return a->x() < b->x(); });
-        return found;
-    }
-    QList<QObject*> dialogs_;
-};
-
-const auto endedWords = QStringLiteral("The connection it was started on has ended, so nothing more is written from here. "
-                                       "Once connected, write it to the device again from its tab.");
-const auto lockedWords = QStringLiteral("Changes to the device are locked now, so nothing is written from here. "
-                                        "Press Read-only in the header to allow them, then write it to the device again from its tab.");
-const auto projectWords = QStringLiteral("Its project is no longer open, so nothing more is written from here.");
-QString conflictWords(const char* name, const char* readAt)
-{
-    return QStringLiteral("The device's %1 has changed / /cfg/%1 is different now from the bytes read at %2. "
-                          "Writing replaces the device's version with this copy.")
-        .arg(QString::fromLatin1(name), QString::fromLatin1(readAt));
-}
-QString partialWords(const char* name, const char* said)
-{
-    return QStringLiteral("Writing %1 stopped part way / %2").arg(QString::fromLatin1(name), QString::fromLatin1(said));
-}
-const auto conflictButtons = QStringLiteral(" > Open the device's version, Write anyway, Cancel");
-const auto conflictLocked = QStringLiteral(" > Open the device's version, (Write anyway), Close");
-const auto conflictClosed = QStringLiteral(" > (Open the device's version), (Write anyway), Close");
-const auto partialButtons = QStringLiteral(" > Write again, Close");
-const auto partialClosed = QStringLiteral(" > (Write again), Close");
+const auto lockedWords = QStringLiteral("Not to be written now: changes to the device are locked, press Read-only in the header to allow them.");
 } // namespace
 
 bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder)
@@ -166,200 +71,6 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     };
     window.show();
     settle();
-
-    // Over stand-ins: ends in every order, at the moment the check chooses.
-    QQmlComponent component(&app.engine(), QUrl(QStringLiteral("qrc:/WriteToDeviceFixture.qml")));
-    const std::unique_ptr<QObject> scene(component.create());
-    auto* sceneItem = qobject_cast<QQuickItem*>(scene.get());
-    if (!check(sceneItem, "the stand-ins load", component.errorString()))
-        return finish();
-    sceneItem->setParentItem(window.contentItem());
-    auto* writer = scene->property("writer").value<QObject*>();
-    const Questions questions(scene.get());
-    if (!check(writer && questions.complete(), "every question of a write is there"))
-        return finish();
-    writer->setProperty("projectFolder", QStringLiteral("C:/bench/one"));
-    const auto run = [&](const QString& script) { evaluate(scene.get(), script); };
-    const auto asked = [&] {
-        const auto text = evaluate(scene.get(), QStringLiteral("asked.splice(0).join(', ')")).toString();
-        return text;
-    };
-    // The one on the screen once everything that follows has happened.
-    const auto shown = [&] {
-        settle(60);
-        return questions.shown();
-    };
-    const auto says = [&](const QString& wanted, const char* message) {
-        const auto seen = shown();
-        check(seen == wanted, message, seen.isEmpty() ? QStringLiteral("nothing") : seen);
-    };
-    const auto changed = int(Outcome::Changed), notKnown = int(Outcome::NotKnown), partial = int(Outcome::Partial),
-               failedOutcome = int(Outcome::Failed);
-    const auto end = [&](const char* name, int outcome, const char* words, State state = State::Failed) {
-        run(QStringLiteral("end('%1', %2, %3, '%4')").arg(QLatin1String(name)).arg(outcome).arg(int(state)).arg(QLatin1String(words)));
-    };
-
-    // The device's file changed under both copies: two questions, one by one.
-    run(QStringLiteral("open('a.bin', 'the bytes read at 10:00'); open('b.bin', 'the bytes read at 11:30');"
-                       "write('a.bin'); write('b.bin')"));
-    check(asked() == QStringLiteral("write a.bin, write b.bin"), "two files are being written");
-    end("a.bin", changed, "Not written: changed");
-    says(conflictWords("a.bin", "10:00") + conflictButtons, "the first that ends with a question asks it");
-    end("b.bin", changed, "Not written: changed");
-    says(conflictWords("a.bin", "10:00") + conflictButtons,
-         "the second end leaves the question on the screen as it is: its file, its path, its words");
-    check(questions.press(QStringLiteral("Write anyway")) && asked() == QStringLiteral("again a.bin"),
-          "Write anyway writes the file the question named, and no other");
-    says(conflictWords("b.bin", "11:30") + conflictButtons, "then the second question, with its own file and words");
-    end("a.bin", int(Outcome::Checked), "Written", State::Written);
-    says(conflictWords("b.bin", "11:30") + conflictButtons, "a write that ends well asks nothing and changes nothing");
-    check(questions.press(QStringLiteral("Cancel")) && shown().isEmpty() && asked().isEmpty(), "Cancel writes nothing, and none is left");
-
-    // Of a device that does not say which one it is, nobody knows whether it is the one of before.
-    run(QStringLiteral("names(''); write('a.bin')"));
-    (void)asked();
-    end("a.bin", changed, "Not written: changed");
-    says(QStringLiteral("The device's a.bin is not the one that was read / /cfg/a.bin is different now from the bytes read at 10:00. Writing replaces the device's version with this copy. / "
-                        "It was changed there, or this is another device: it does not say which one it is.") + conflictButtons,
-         "a device without an id: changed there, or another one");
-    check(questions.press(QStringLiteral("Cancel")) && shown().isEmpty() && asked().isEmpty(), "and Cancel writes nothing");
-    run(QStringLiteral("names('BENCH-1')"));
-
-    // Stopped part way, twice, and one that was not written at all.
-    run(QStringLiteral("open('c.bin', ''); write('a.bin'); write('b.bin'); write('c.bin')"));
-    (void)asked();
-    end("a.bin", partial, "Writing stopped at 4 of 9 KiB.");
-    end("b.bin", partial, "Writing stopped at 1 of 2 KiB.");
-    end("c.bin", failedOutcome, "Not written: the device is busy");
-    says(partialWords("a.bin", "Writing stopped at 4 of 9 KiB.") + partialButtons, "stopped part way: the first one's file and words");
-    (void)asked();
-    check(questions.press(QStringLiteral("Write again")) && asked() == QStringLiteral("again a.bin"), "Write again writes that file");
-    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + partialButtons, "then the second one's");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(QStringLiteral("c.bin was not written / The device is busy. The device's c.bin is unchanged. > Close"),
-         "and the one that was not written has its turn too");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "none is left, and nothing was written unasked");
-    end("a.bin", int(Outcome::Checked), "Written", State::Written);
-
-    // The words are of the moment the question is shown: a tab closed while it waited.
-    run(QStringLiteral("write('a.bin'); write('b.bin'); write('c.bin')"));
-    end("a.bin", changed, "Not written: changed");
-    end("b.bin", changed, "Not written: changed");
-    end("c.bin", notKnown, "Not written: nothing to compare with");
-    settle(60);
-    run(QStringLiteral("closeTab('b.bin')"));
-    (void)questions.press(QStringLiteral("Cancel"));
-    says(QStringLiteral("The device's b.bin has changed / /cfg/b.bin has changed on the device since it was read. "
-                        "Writing replaces the device's version with this copy.") + conflictButtons,
-         "a file whose tab was closed meanwhile is still said to have changed");
-    (void)questions.press(QStringLiteral("Cancel"));
-    says(QStringLiteral("The device's c.bin is not known / What /cfg/c.bin was is not known, so it "
-                        "cannot be compared. Writing replaces the device's version with this copy.") + conflictButtons,
-         "one the project knows nothing of says that");
-    (void)questions.press(QStringLiteral("Cancel"));
-    check(shown().isEmpty(), "none is left");
-    (void)asked();
-
-    // The connection ends with one question on the screen and two waiting.
-    run(QStringLiteral("open('b.bin', 'the bytes read at 11:30'); write('a.bin'); write('b.bin'); write('c.bin')"));
-    (void)asked();
-    end("a.bin", changed, "Not written: changed");
-    end("b.bin", partial, "Writing stopped at 1 of 2 KiB.");
-    end("c.bin", changed, "Not written: changed");
-    settle(60);
-    run(QStringLiteral("disconnect()"));
-    const auto lost = QStringLiteral("The device's a.bin has changed / /cfg/a.bin was different from the bytes read at 10:00, so nothing was "
-                                     "written. / ") + endedWords + conflictClosed;
-    says(lost, "the connection ended: the question says so, and offers nothing it cannot do");
-    run(QStringLiteral("connectAgain()"));
-    says(lost, "connected again, perhaps to another device: still nothing to press");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + QStringLiteral(" / ") + endedWords + partialClosed,
-         "a waiting one is not dropped: it says what happened and why it cannot go on");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(QStringLiteral("The device's c.bin has changed / /cfg/c.bin had changed on the device since it was read, so nothing was "
-                        "written. / ") + endedWords + conflictClosed, "and so does the last");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(),
-          "nothing was written to the device connected now");
-
-    // Changes were locked while the writes ran: the questions that follow begin none again.
-    run(QStringLiteral("write('a.bin'); write('b.bin')"));
-    (void)asked();
-    run(QStringLiteral("lock(true)"));
-    end("a.bin", changed, "Not written: changed");
-    end("b.bin", partial, "Writing stopped at 1 of 2 KiB.");
-    says(QStringLiteral("The device's a.bin has changed / /cfg/a.bin was different from the bytes read at 10:00, so nothing was written. / ") +
-             lockedWords + conflictLocked, "changes are locked: the question says so, and only reading the device's version is left");
-    run(QStringLiteral("answerAnyway('a.bin')"));
-    check(asked().isEmpty(), "asked all the same, nothing is written");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + QStringLiteral(" / ") + lockedWords + partialClosed,
-         "one that stopped part way says the same");
-    run(QStringLiteral("lock(false)"));
-    says(partialWords("b.bin", "Writing stopped at 1 of 2 KiB.") + partialButtons, "allowed again, it is offered again");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(QStringLiteral("a.bin was not written / It could not be started again. Write it to the device from its tab. > Close"), "and what was asked in vain says so");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "none is left, and nothing was written");
-
-    // Locked, or another connection, while the question before the write is on the screen: its button writes nothing.
-    const auto wants = QStringLiteral("Write a.bin to the device? / 3 bytes differ from the bytes read at 10:00. The whole file, 9, is sent to the device's /cfg/a.bin.");
-    const auto wantsButtons = QStringLiteral(" > Write to the device, Cancel"), wantsNot = QStringLiteral(" > (Write to the device), Cancel");
-    run(QStringLiteral("ask('a.bin')"));
-    says(wants + wantsButtons, "the question before a write");
-    run(QStringLiteral("lock(true)"));
-    says(wants + QStringLiteral(" / ") + lockedWords + wantsNot, "changes are locked: it says so, and its button is grey");
-    run(QStringLiteral("acceptAnyway()"));
-    says(QStringLiteral("a.bin was not written / ") + lockedWords + QStringLiteral(" > Close"), "pressed all the same it says why nothing was written");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing was");
-    run(QStringLiteral("write('a.bin')"));
-    says(QStringLiteral("a.bin was not written / Read-only: press Read-only in the header to allow changes. > Close"), "a write begun without a question says why it is not");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing is written");
-    run(QStringLiteral("lock(false); ask('a.bin')"));
-    settle(60);
-    run(QStringLiteral("disconnect(); connectAgain()"));
-    says(wants + QStringLiteral(" / ") + endedWords + wantsNot, "connected again, with changes allowed: it was asked of the connection before");
-    run(QStringLiteral("acceptAnyway()"));
-    says(QStringLiteral("a.bin was not written / ") + endedWords + QStringLiteral(" > Close"), "pressed all the same it says so");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing was written to the device connected now");
-
-    // Another project is opened with a question on the screen and one waiting.
-    run(QStringLiteral("write('a.bin'); write('b.bin')"));
-    (void)asked();
-    end("a.bin", partial, "Writing stopped at 4 of 9 KiB.");
-    end("b.bin", changed, "Not written: changed");
-    settle(60);
-    writer->setProperty("projectFolder", QStringLiteral("C:/bench/two"));
-    run(QStringLiteral("closeTab('a.bin'); closeTab('b.bin')"));
-    says(partialWords("a.bin", "Writing stopped at 4 of 9 KiB.") + QStringLiteral(" / ") + projectWords + partialClosed,
-         "another project is open: the question says so, and offers nothing it cannot do");
-    check(questions.press(QStringLiteral("Close")), "it closes");
-    says(QStringLiteral("The device's b.bin has changed / /cfg/b.bin had changed on the device since it was read, so nothing was "
-                        "written. / ") + projectWords + conflictClosed, "and so does the waiting one");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(),
-          "nothing of the other project was written");
-
-    // Tried again from its row in Transfers while its question waited.
-    run(QStringLiteral("open('a.bin', 'the bytes read at 10:00'); open('b.bin', 'the bytes read at 11:30'); write('a.bin'); write('b.bin')"));
-    end("a.bin", changed, "Not written: changed");
-    end("b.bin", changed, "Not written: changed");
-    settle(60);
-    run(QStringLiteral("retryRow('b.bin')"));
-    (void)asked();
-    check(questions.press(QStringLiteral("Cancel")) && shown().isEmpty() && asked().isEmpty(),
-          "a question already answered from its row in Transfers is not asked");
-    end("b.bin", int(Outcome::Checked), "Written", State::Written);
-
-    // Its row cleared under the question, as a Transfers window beside it can.
-    run(QStringLiteral("write('a.bin')"));
-    end("a.bin", changed, "Not written: changed");
-    settle(60);
-    run(QStringLiteral("clearRows()"));
-    (void)asked();
-    (void)questions.press(QStringLiteral("Write anyway"));
-    says(QStringLiteral("a.bin was not written / It could not be started again. Write it to the device from its tab. > Close"),
-         "a write that cannot be started again says so");
-    check(questions.press(QStringLiteral("Close")) && shown().isEmpty() && asked().isEmpty(), "and nothing was written");
-    sceneItem->setParentItem(nullptr);
 
     // With a device: both files changed on it, and only the one answered is written.
     auto* root = app.root();
@@ -419,30 +130,26 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                    settings.bytes != settings.device && capture.label != settings.label && !settings.label.isEmpty(),
                "two copies, each other than the device's file, which is other than their record", capture.label + settings.label))
         return finish();
-    const auto start = [&](const Copy& copy) {
-        evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copy.local));
-        return transfers.uploading(copy.local);
-    };
-    const Questions asks(root);
-    // Nothing is processed between the two, so both run before either ends.
-    const bool both = start(capture) && start(settings);
-    check(both && await([&] { return transfers.activeCount() == 0; }) && await([&] { return asks.open() > 0; }), "both were tried");
-    settle();
-    const auto firstWords = QStringLiteral("The device's capture.bin has changed / /data/capture.bin is different now from %1. Writing "
-                                           "replaces the device's version with this copy.").arg(capture.label) + conflictButtons;
-    check(asks.shown() == firstWords, "the first file's question is on the screen", asks.shown());
+    const AskedWrite asks(app, root);
+    // Asked about first, each, in the order they were ordered.
+    const auto orders = [&](const Copy& copy) { return app.files().write(copy.path, copy.local); };
+    check(orders(capture) && orders(settings) && asks.comes() && asks.title().startsWith(QStringLiteral("Write your copy of capture.bin to ")), "two writes are ordered: the first is asked about", asks.shown());
+    settle(300);
+    check(transfers.activeCount() == 0 && asks.open() == 1, "nothing goes before an answer, and there is one question");
+    check(asks.text("filesQuestionWords").contains(QStringLiteral("as it was read at 10:00")) && asks.text("filesQuestionWords").contains(QStringLiteral("as /data/capture.bin")), "by its own file, and its own reading", asks.shown());
+    // The device has another one than it was read from: nothing was written, and that is asked.
+    check(asks.press("filesQuestionWrite") && asks.comes() && asks.title().startsWith(QStringLiteral("Write your copy of settings.csv to ")) && asks.text("filesQuestionWords").contains(QStringLiteral("as it was read at 11:30")),
+          "then the second, while the device's file is read for the first", asks.shown());
+    check(asks.press("filesQuestionWrite") && asks.comes("changed"), "the device has another file by now: that is asked when the second has its answer", asks.shown());
+    check(asks.shown().startsWith(QStringLiteral("The device's capture.bin has changed / It is another one than your copy was read from at 10:00")) && asks.shown().endsWith(QStringLiteral(" > Open the device's file, Write anyway, Cancel")), "of the first one first", asks.shown());
     const auto outcomeOf = [&](const Copy& copy) {
         for (int row = transfers.rowCount() - 1; row >= 0; --row)
             if (transfers.localFileAt(row) == copy.local && transfers.outcomeAt(row) != 0)
                 return Outcome(transfers.outcomeAt(row));
         return Outcome::None;
     };
-    check(asks.press(QStringLiteral("Write anyway")) && await([&] { return outcomeOf(capture) == Outcome::Checked; }, 30000) &&
-              outcomeOf(settings) == Outcome::Changed, "Write anyway wrote it, and not the other");
-    settle();
-    const auto secondWords = QStringLiteral("The device's settings.csv has changed / /config/settings.csv is different now from %1. Writing "
-                                            "replaces the device's version with this copy.").arg(settings.label) + conflictButtons;
-    check(asks.shown() == secondWords, "the second file's question follows", asks.shown());
+    check(asks.press("filesQuestionWrite") && await([&] { return outcomeOf(capture) == Outcome::Checked; }, 30000) && outcomeOf(settings) == Outcome::Changed, "Write anyway wrote it, and not the other");
+    check(asks.comes("changed") && asks.shown().startsWith(QStringLiteral("The device's settings.csv has changed / It is another one than your copy was read from at 11:30")), "the second file's question follows", asks.shown());
     // What the device holds, read from it again.
     const auto held = [&](const Copy& copy) {
         const auto listed = files.fileAt(files.indexOfPath(copy.path));
@@ -455,19 +162,22 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     };
     check(held(capture) == capture.bytes && held(settings) == settings.device,
           "the device holds the first copy and its own version of the second");
-    // The device goes away with the question on the screen.
+    // The device goes away with the question on the screen: it goes with it, for nothing can be answered any more; what there is to say stays among the problems.
     connection.disconnect();
-    settle();
-    check(asks.shown() == QStringLiteral("The device's settings.csv has changed / /config/settings.csv was different from %1, so nothing "
-                                         "was written. / ").arg(settings.label) + endedWords + conflictClosed,
-          "the connection ended: the question says so", asks.shown());
-    check(asks.press(QStringLiteral("Close")), "it closes");
-    settle();
-    check(asks.shown().isEmpty(), "none is left", asks.shown());
+    settle(300);
+    auto& problems = app.problems();
+    const auto said = [&] {
+        QStringList out;
+        for (int row = 0; row < problems.rowCount(); ++row)
+            if (problems.index(row, 0).data(ux::ProblemsModel::KeyRole).toString().startsWith(QStringLiteral("transfer:")))
+                out += problems.index(row, 0).data(ux::ProblemsModel::TextRole).toString();
+        return out;
+    };
+    check(!asks.dialog() && app.files().question().isEmpty() && said().size() == 1 && said()[0].startsWith(QStringLiteral("settings.csv: Not written: the device's file changed after it was read at 11:30.")),
+          "the connection ended: no question is left, and the problem says what there is to know", said().join(QStringLiteral(" | ")));
 
     // Read-only, whatever way a write came: only what is being written already at that moment reaches the device.
     const auto lock = [&](bool on) { app.device().setAllowMutations(!on); };
-    const auto viewer = [&](const Copy& copy) { return QStringLiteral("viewerDock.tabs.viewerOf('%1')").arg(copy.local); };
     const auto role = [&](int row, int which) { return transfers.data(transfers.index(row), which); };
     const auto step = [&](int row) { return ux::DeviceFileTransfers::Step(role(row, ux::DeviceFileTransfers::StepRole).toInt()); };
     const auto words = [&](int row) { return role(row, ux::DeviceFileTransfers::ResultRole).toString(); };
@@ -493,8 +203,13 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     };
     auto big = capture, small = settings;
     check(connects() && edit(big, 'B') && edit(small, 'S'), "the device again, and two copies that differ from it");
+    // Ordered and answered at once: nothing is processed in between.
     const auto begins = [&](const Copy& copy) {
-        evaluate(root, QStringLiteral("deviceWriter.start(%1)").arg(viewer(copy)));
+        auto& library = app.files();
+        const bool went = library.write(copy.path, copy.local) && library.question().value(QStringLiteral("what")) == QStringLiteral("write") &&
+                          library.answer(library.question().value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Write);
+        if (!went)
+            std::printf("    not begun: %s\n", qPrintable(library.problem()));
         return transfers.rowCount() - 1;
     };
     lock(false);
@@ -524,14 +239,33 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(transfers.stateAt(row) == int(State::Written) && transfers.outcomeAt(row) == int(Outcome::Checked) && held(big) == big.bytes,
           "locked: it is written to its end, not left part old, part new", words(row));
 
-    // Asked for while it is locked: by the window, and past it.
+    // Asked for while it is locked: by the window, by a call, and past both.
     const int rows = transfers.rowCount();
-    (void)begins(small);
+    const auto inFront = [&](const Copy& copy) {
+        evaluate(root, QStringLiteral("viewerDock.showFile('%1')").arg(copy.local));
+        return await([&] { return evaluate(root, QStringLiteral("frontViewer ? frontViewer.content.localFile : ''")).toString() == copy.local; });
+    };
+    const auto why = [&] { return evaluate(root, QStringLiteral("whyNotWrite(frontViewer)")).toString(); };
+    check(inFront(small) && why() == QStringLiteral("Read-only: press Read-only in the header to allow changes"), "the window's own button is grey while changes are locked, and says the way", why());
+    evaluate(root, QStringLiteral("writeToDevice()"));
     settle();
-    check(transfers.rowCount() == rows && asks.shown() == QStringLiteral("settings.csv was not written / Read-only: press Read-only in the header to allow changes. > Close"),
-          "a write asked for while changes are locked", asks.shown());
-    (void)asks.press(QStringLiteral("Close"));
+    check(!app.files().write(small.path, small.local) && app.files().problem() == QStringLiteral("settings.csv was not written: changes to the device are locked, press Read-only in the header to allow them."),
+          "and so does the library to whoever asks it", app.files().problem());
+    check(transfers.rowCount() == rows && app.files().question().isEmpty(), "nothing is asked and nothing goes");
+    // Locked while it is asked: the button is grey and the way is said; unlocked, it is there again.
+    lock(false);
+    evaluate(root, QStringLiteral("writeToDevice()"));
+    check(asks.comes() && asks.shown().endsWith(QStringLiteral(" > Write to the device, Cancel")), "the window's button asks", asks.shown());
+    lock(true);
     settle();
+    check(asks.text("filesQuestionOver") == lockedWords && asks.shown().endsWith(QStringLiteral(" > (Write to the device), Cancel")), "locked while it is asked: nothing can be pressed but Cancel", asks.shown());
+    (void)app.files().answer(app.files().question().value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Write);
+    settle();
+    check(transfers.rowCount() == rows && held(small) == small.device, "answered past the window all the same, nothing goes");
+    lock(false);
+    evaluate(root, QStringLiteral("writeToDevice()"));
+    check(asks.comes() && asks.press("filesQuestionCancel") && transfers.rowCount() > rows - 1 && !asks.dialog(), "allowed again, it is asked again, and Cancel is no answer");
+    lock(true);
     const auto item = files.fileAt(files.indexOfPath(small.path));
     row = transfers.upload(small.path, item.value(QStringLiteral("fileIndex")).toInt(), small.local, deviceFolder, true);
     (void)idle();
@@ -558,6 +292,42 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     row = begins(small);
     (void)idle();
     check(transfers.stateAt(row) == int(State::Written) && held(small) == small.bytes, "allowed again, it is written", words(row));
+
+    // Stopped part way, and then another project is opened: the copy stays in its own, and what the device had can go back from there.
+    check(connects() && edit(big, 'D'), "the large file once more, and a copy that differs from it");
+    lock(false);
+    const auto before = big.device;
+    row = begins(big);
+    {
+        QObject context;
+        bool dropped = false;
+        QObject::connect(&connection, &telemetry::integration::qt::ConnectionSession::progressed, &context, [&] {
+            if (dropped || step(row) != ux::DeviceFileTransfers::Step::Write || role(row, ux::DeviceFileTransfers::ReceivedRole).toULongLong() == 0)
+                return;
+            dropped = true;
+            QMetaObject::invokeMethod(&connection, [&] { connection.disconnect(); }, Qt::QueuedConnection);
+        });
+        check(await([&] { return dropped && transfers.activeCount() == 0; }), "the connection ends in the middle of it");
+    }
+    settle();
+    check(!asks.dialog() && said().size() == 1 && said()[0].startsWith(QStringLiteral("capture.bin: Writing stopped at ")), "that stays among the problems", said().join(QStringLiteral(" | ")));
+    QMetaObject::invokeMethod(root, "activateProject", Q_RETURN_ARG(QVariant, opened), Q_ARG(QVariant, QDir(folder).filePath(QStringLiteral("Q2/Q2.tproj"))), Q_ARG(QVariant, true));
+    check(opened.toBool() && await([&] { return app.project().active() && !root->property("projectChanging").toBool() && app.files().folder().contains(QStringLiteral("Q2")); }) && connects(), "another project is open, and the device is there again");
+    const auto key = QStringLiteral("transfer:") + transfers.idAt(row);
+    // Nothing is polled here: by itself the file is read again, and the words say what the device has. Each connection begins Read-only: the way on is there, and says what is in its way.
+    check(await([&] { return said().value(0).startsWith(QStringLiteral("capture.bin is as it was before: nothing of your copy is there.")); }, 10000), "the device's file was read again, and it is said what it has", said().join(QStringLiteral(" | ")));
+    check(transfers.activeCount() == 0 && app.files().question().isEmpty() && app.problems().fixOf(key) == QStringLiteral("Write again\u2026"), "nothing is asked for it, and nothing went", app.problems().fixOf(key));
+    evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
+    settle();
+    check(app.files().question().isEmpty() && evaluate(root, QStringLiteral("files.problem")).toString() == QStringLiteral("capture.bin was not written: changes to the device are locked, press Read-only in the header to allow them."),
+          "pressed while the changes are locked it says so", app.files().problem());
+    lock(false);
+    evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
+    settle();
+    check(!asks.dialog() && app.files().problem().contains(QStringLiteral("your copy is in ")) && app.files().problem().contains(QStringLiteral("and this program keeps the files of its devices in ")) && transfers.activeCount() == 0 && held(big) == before,
+          "the copy is of another project and does not go, and it is said", app.files().problem());
+    app.problems().also(key);
+    check(await([&] { return said().isEmpty(); }), "and it is put away", said().join(QStringLiteral(" | ")));
     connection.disconnect();
     settle();
     return finish();

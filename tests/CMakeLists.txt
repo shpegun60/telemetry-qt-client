@@ -70,9 +70,6 @@ target_compile_definitions(telemetry-qt-client-checks PRIVATE
 set(history_content_fixture recording/HistoryContentFixture.qml)
 set(history_multi_fixture recording/MultiHistoryWindowFixture.qml)
 set(details_ui_fixture device/DetailsWindowFixture.qml)
-set(write_to_device_fixture files/WriteToDeviceFixture.qml)
-qt_add_resources(telemetry-qt-client-checks write-to-device-fixture
-    PREFIX "/" BASE files FILES ${write_to_device_fixture})
 
 # Storage checks have their own QtCore event loop and no window/device.
 qt_add_executable(telemetry-project-state-checks project/ProjectStateCheck.cpp

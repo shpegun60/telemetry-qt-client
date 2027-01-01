@@ -5,7 +5,6 @@
 class QString;
 class QQuickWindow;
 namespace telemetry_client { class App; }
-// First over stand-ins, every order of ends, then with the emulated device in
-// this process and a project made in `folder`.
+// With the emulated device in this process and a project made in `folder`. Every order of ends and each of the words is the library's own check.
 bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, const QString& folder);
 #endif

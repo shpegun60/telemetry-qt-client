@@ -177,15 +177,15 @@ the project opens: the project is open and nothing is connected. A click elsewhe
 row works at once, one at the place itself half a second later, and what the window says
 of a project that is gone or damaged stays on the screen.
 
-`--write-questions-check` ends several writes to the device together, with stand-ins
-for the transfers (`files/WriteToDeviceFixture.qml`) and then with the emulated device:
-one question at a time, each with its own file, path and words, and Write anyway writes
-that file. Once the connection ended or another project is open, a question that waited
-still comes, says so, and offers nothing that would write. So it is, too, while changes to
-the device are locked, except that the device's version can still be opened. The question
-before a write is held to the same. Then, with the device, Read-only at the moment a write
-waits, compares, is being written, is asked for by the window and past it: only the one that
-is being written reaches the device, and the other rows say why. Nor is the device renamed.
+`--write-questions-check` orders two writes to the emulated device at once, and the device has
+another file than either copy was read from: one question at a time, before each write and after
+it, each with its own file and words, and Write anyway writes that file. The questions are the
+library's (telemetry-ux, `tests/qml_files` holds every order of ends); `files/AskedWrite.hpp` reads and
+answers them as a person does. The connection ends with a question on the screen: it goes, and
+Problems says what there is to know. Then Read-only at the moment a write waits, compares, is being
+written, is asked about, is asked for by the window and past it: only the one that is being written
+reaches the device, and the others say why. Nor is the device renamed. At the end a write is cut
+and another project is opened: the program says what the device has, and the copy stays in the project it is of.
 
 `--file-questions-check -platform offscreen` holds that no file of the device takes the place of one here unasked: Enter on
 three files without a project opens all three once there is one; with two changed copies among them each is asked about in its

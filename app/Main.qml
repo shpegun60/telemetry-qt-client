@@ -301,9 +301,9 @@ ApplicationWindow {
                 UndoScope.history: window.frontViewer && window.frontViewer.content
                                    ? window.frontViewer.content.history : null
                 viewer: window.frontViewer
-                writeBlocked: deviceWriter.blocked(window.frontViewer)
+                writeBlocked: window.whyNotWrite(window.frontViewer)
                 writing: window.uploading(window.frontViewer)
-                onWriteRequested: deviceWriter.ask(window.frontViewer)
+                onWriteRequested: window.writeToDevice()
             }
             Item { Layout.fillWidth: true }
             HeaderButton {
@@ -327,10 +327,10 @@ ApplicationWindow {
         paletteAction: commandPaletteAction
         viewer: window.frontViewer
         fileCount: openFiles.count
-        writeBlocked: deviceWriter.blocked(window.frontViewer)
+        writeBlocked: window.whyNotWrite(window.frontViewer)
         writeWhose: window.frontViewer ? window.whoseIs(window.frontViewer.content.localFile) : ""
         writing: window.uploading(window.frontViewer)
-        onWriteRequested: deviceWriter.ask(window.frontViewer)
+        onWriteRequested: window.writeToDevice()
         onRenameRequested: renameDevice.open()
         onExportModbusRequested: modbusExport.exportTo("")
         onCloseOthersRequested: window.closeOtherViewerTabs()
@@ -421,22 +421,45 @@ ApplicationWindow {
         function onModbusMapChanged() { window.keepDeviceModel() }
     }
 
-    WriteToDevice {
-        id: deviceWriter
-        transfers: fileTransfers
-        files: deviceFiles
-        session: connection
-        provider: device
-        viewerFiles: openFiles
-        deviceName: connection.deviceName
-        place: connectionController.activeFolderName
-        projectFolder: project.rootPath
-        deviceFolder: function() { return window.deviceFolder() }
-        onDeviceVersionRequested: function(devicePath) { window.openDeviceVersion(devicePath) }
-        onWriteStarted: window.showPanelByName("transfers")
-        viewerFor: function(localFile) { return viewerDock.tabs.viewerOf(localFile) }
-        whoseIs: window.whoseIs
-        unsureOf: function(localFile) { return window.files.factsOf(localFile).unsure || "" }
+    // Before a copy goes to the device, each time, and after a write that did not end well: the library's own question, as a program of one's own has it.
+    // What is asked about a copy to be replaced and about files that are there has its windows here (ReplaceCopyDialog, DownloadQuestions).
+    TelemetryFilesQuestion {
+        files: window.files
+        kinds: ["write"]
+    }
+    // Every connection begins Read-only, and the person unlocks it: a question that is on the screen says the way, too.
+    Binding {
+        target: window.files
+        property: "writeBlocked"
+        value: (connection.ready || connection.filesOnly) && !device.details.allowMutations
+               ? qsTr("changes to the device are locked, press Read-only in the header to allow them") : ""
+    }
+    // Why the viewer's copy cannot go to the device now, for the toolbar and the menu File; "" when it can. First what this window has a way out of, then the library's reason.
+    function whyNotWrite(viewer) {
+        const content = viewer ? viewer.content : null
+        if (!content || content.devicePath.length === 0)
+            return ""
+        // Which one would be written nobody could tell: it is the copy that is a person's.
+        if (whoseIs(content.localFile) === "device")
+            return qsTr("This is the device's file: open your copy to write it")
+        // The identity changes through the rename.
+        if (content.devicePath === "/telemetry/identity.bin" && connection.renamable)
+            return qsTr("%1 holds the device's name: use Device › Rename the device…").arg(content.devicePath)
+        if (!connection.ready && !connection.filesOnly)
+            return qsTr("Connect to write")
+        // A copy opened from another device's folder is not this device's.
+        if (!viewer.deviceConnected)
+            return qsTr("This copy is another device's: connect to it to write")
+        if (!content.loaded)
+            return qsTr("The copy is not read yet")
+        if (!device.details.allowMutations)
+            return qsTr("Read-only: press Read-only in the header to allow changes")
+        const why = viewerDock.tabs.whyNotWrite
+        return why.charAt(0).toUpperCase() + why.substring(1)
+    }
+    function writeToDevice() {
+        if (whyNotWrite(frontViewer).length === 0)
+            viewerDock.tabs.write()
     }
 
     // What the docks in files of their own reach of the window (DS-2c).
@@ -462,7 +485,7 @@ ApplicationWindow {
         FilesDock { id: filesDock; host: window }
         ProblemsDock { id: problemsDock; host: window }
         TransfersDock { id: transfersDock; host: window }
-        ViewerDock { id: viewerDock; host: window; writer: deviceWriter }
+        ViewerDock { id: viewerDock; host: window }
         // Measure: one Explorer stack, a central Plot/Trend/Viewer, Details on
         // the right and one shared Watchlist/diagnostics strip below them.
         Component.onCompleted: {
@@ -783,7 +806,7 @@ ApplicationWindow {
             return connectionController.recoveryPending ? qsTr("Reconnect") : ""
         // The library offers it as long as a press can do something. What is asked has no notifier: "offers" follows it.
         return key.startsWith("transfer:") && window.problemsModel.offers && window.problemsModel.fixOf(key).length > 0
-            ? qsTr("Try again") : ""
+            ? window.problemsModel.fixOf(key) : ""
     }
     // Go to the thing a problem is about.
     function goToProblem(key) {
@@ -820,9 +843,9 @@ ApplicationWindow {
             connectionController.retry()
         } else if (key.startsWith("transfer:")) {
             window.problemsModel.fix(key)
-            // Begun again, or failed again at once: Transfers shows it. In vain, the problem itself says why.
+            // Begun again, or failed again at once: Transfers shows it. In vain, the problem itself says why. A write to the device is asked about first.
             const row = fileTransfers.rowOfId(key.substring(9))
-            if (row >= 0 && (fileTransfers.stateAt(row) !== 4 || window.problemsModel.fixOf(key).length > 0))
+            if (row >= 0 && fileTransfers.outcomeAt(row) === 0 && (fileTransfers.stateAt(row) !== 4 || window.problemsModel.fixOf(key).length > 0))
                 showDock(transfersDock)
         }
     }
@@ -1717,6 +1740,7 @@ ApplicationWindow {
     }
     // The library's word that a tab and its file on the disk are to be compared anew.
     property int copiesTold: 0
+    property int writesTold: 0
     function downloadFiles(selection) {
         if (!project.active) {
             const paths = selection.map(function(file) { return file.path })
@@ -1767,6 +1791,13 @@ ApplicationWindow {
         // Its tab is there, in the view that was asked for; beside a copy that was changed, the device's.
         function onOpening(path, file, view, beside) { viewerDock.showFile(file) }
         function onCopiesChanged() { ++window.copiesTold }
+        // One more has begun: its row and how far it is.
+        function onWritingChanged() {
+            const now = window.files.writing.length
+            if (now > window.writesTold)
+                window.showPanelByName("transfers")
+            window.writesTold = now
+        }
         // One that is opened past the window's own lists without a project: that is asked for, and the library opens the
         // file as soon as there is one. In front once the project's own layout is there.
         function onFolderWanted() {
@@ -1796,12 +1827,6 @@ ApplicationWindow {
     function uploading(viewer) {
         return fileTransfers.activeCount >= 0 && !!viewer && !!viewer.content
                && fileTransfers.uploading(viewer.content.localFile)
-    }
-    // The device's present version of a file, after a write found it changed:
-    // read into a tab of its own, apart from the copy and its edits.
-    function openDeviceVersion(devicePath) {
-        if (!files.openBeside(devicePath))
-            sayNotBegun(qsTr("Files"))
     }
     // The Viewer's tabs, for the menus, the keys and the checks: those with edits not saved are asked about first.
     function viewerFiles(which) {
@@ -1904,7 +1929,7 @@ ApplicationWindow {
             // Tried again from its row in Transfers, it has no question of its
             // own: the row says what happened.
             if (waited)
-                Qt.callLater(function() { if (!deviceWriter.asking) window.showDock(transfersDock) })
+                Qt.callLater(function() { if (window.files.question.what !== "write") window.showDock(transfersDock) })
         }
     }
     function closeAfterWrite() {

@@ -18,6 +18,7 @@
 #include "watch/ArraysTab.hpp"
 #include "watch/PlotDrops.hpp"
 #include "watch/Watchlist.hpp"
+#include "files/AskedWrite.hpp"
 #include "files/EndpointRequests.hpp"
 #include "files/WideValues.hpp"
 #include "files/FileLifecycle.hpp"
@@ -2439,25 +2440,14 @@ int main(int argc, char** argv)
                     }
                     QMetaObject::invokeMethod(button, "clicked");
                     wait(200);
-                    auto* question = root->findChild<QObject*>(QStringLiteral("writeToDeviceQuestion"));
-                    const bool asked = question && question->property("visible").toBool();
+                    const AskedWrite question(app, root);
+                    const bool asked = question.comes();
                     if (shots && asked)
                         shotWrite(QStringLiteral("-write-question.png"));
                     // The accepting button carries the accent; Cancel does not.
                     if (asked) {
-                        QQuickItem* accept = nullptr;
-                        QQuickItem* cancel = nullptr;
-                        const std::function<void(QQuickItem*)> scan = [&](QQuickItem* item) {
-                            const auto text = item->property("text").toString();
-                            if (item->property("accented").isValid() && text == QStringLiteral("Write to the device"))
-                                accept = item;
-                            if (item->property("accented").isValid() && text == QStringLiteral("Cancel"))
-                                cancel = item;
-                            for (auto* child : item->childItems())
-                                scan(child);
-                        };
-                        if (auto* footer = question->property("footer").value<QQuickItem*>())
-                            scan(footer);
+                        auto* accept = question.part(QStringLiteral("filesQuestionWrite"));
+                        auto* cancel = question.part(QStringLiteral("filesQuestionCancel"));
                         accentOnAccept = accentOnAccept && accept && cancel && accept->property("accented").toBool() &&
                                          !cancel->property("accented").toBool();
                     }
@@ -2489,33 +2479,25 @@ int main(int argc, char** argv)
                             transfers.clearFinished();
                             transfers.cancel(rowNow());
                         });
-                    QMetaObject::invokeMethod(question, "accept");
+                    (void)question.press("filesQuestionWrite");
                     timer.restart();
                     wait(150);
                     if (way == Way::CancelMidway) {
-                        auto* partial = root->findChild<QObject*>(QStringLiteral("writeToDevicePartial"));
-                        while (timer.elapsed() < 30000 && !(partial && partial->property("visible").toBool()))
-                            wait(20);
-                        stoppedPartWay = partial && partial->property("visible").toBool() &&
+                        stoppedPartWay = question.comes("partial", 30000) &&
                                          transfers.outcomeAt(rowNow()) == int(Transfers::Outcome::Partial) &&
                                          !content->property("hasReference").toBool();
                         std::printf("write: %s\n", qPrintable(transfers.data(transfers.index(rowNow()), Transfers::ResultRole).toString()));
                         if (stoppedPartWay)
                             shotWrite(QStringLiteral("-write-partial.png"));
-                        if (partial)
-                            QMetaObject::invokeMethod(partial, "accept");
+                        (void)question.press("filesQuestionWrite");
                         wait(150);
                     }
                     if (way == Way::Conflict) {
-                        auto* conflict = root->findChild<QObject*>(QStringLiteral("writeToDeviceConflict"));
-                        while (timer.elapsed() < 30000 && !(conflict && conflict->property("visible").toBool()))
-                            wait(20);
-                        conflicted = conflict && conflict->property("visible").toBool() &&
+                        conflicted = question.comes("changed", 30000) &&
                                      transfers.outcomeAt(rowNow()) == int(Transfers::Outcome::Changed);
                         if (conflicted)
                             shotWrite(QStringLiteral("-write-conflict.png"));
-                        if (conflict)
-                            QMetaObject::invokeMethod(conflict, "accept");
+                        (void)question.press("filesQuestionWrite");
                         wait(150);
                     }
                     while (transfers.activeCount() > 0 && timer.elapsed() < 60000)

@@ -709,7 +709,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     const auto offered2 = discardItem && discardItem->property("visible").toBool() ? discardItem->property("text").toString() : QString();
     if (auto* menu = root->findChild<QObject*>(QStringLiteral("fileTabMenu")))
         QMetaObject::invokeMethod(menu, "close");
-    CHECK(tabSays.contains(QStringLiteral("●")) && offered2 == QStringLiteral("Show the do&wnloaded file"), QStringLiteral("the tab is marked still, and its menu offers the other: \"%1\", \"%2\"").arg(tabSays, offered2));
+    CHECK(tabSays.contains(QStringLiteral("●")) && offered2 == QStringLiteral("S&how the downloaded file"), QStringLiteral("the tab is marked still, and its menu offers the other: \"%1\", \"%2\"").arg(tabSays, offered2));
     CHECK(under && under->history()->redo() && under->editedBytes() == was && under->modified(), QStringLiteral("and brought back with Redo: %1 of %2").arg(under ? under->editedBytes() : 0).arg(was));
     if (under)
         under->discard();

@@ -21,7 +21,7 @@ MenuBar {
     property var viewer: null
     // Write to the device: why not now (empty when it can), and whether it runs.
     property string writeBlocked: ""
-    // Whose the file in front is, where two of it are open: "device", "yours" (WriteToDevice).
+    // Whose the file in front is, where two of it are open: "device", "yours".
     property string writeWhose: ""
     readonly property bool writesCopy: writeWhose === "yours"
     property bool writing: false

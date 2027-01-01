@@ -2,6 +2,7 @@
 // that no other check pressed. The numbers are those of the list this was walked by (doc/DEVICE_FILES.md, "What a person can
 // do with files"). Drives the real window, a device in this process, and a project that the released 1.6.0 saved. MIT.
 #include "ViewerTabs.hpp"
+#include "AskedWrite.hpp"
 #include "../device/HeldLink.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
@@ -474,17 +475,17 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
         settle(80);
         return out;
     };
-    const auto why = [&] { return evaluate(root, QStringLiteral("deviceWriter.blocked(frontViewer)")).toString(); };
+    const auto why = [&] { return evaluate(root, QStringLiteral("whyNotWrite(frontViewer)")).toString(); };
+    const AskedWrite asks(app, root);
     CHECK(menuOn(tabs().value(1)).filter(QStringLiteral("Write")).isEmpty() && (QMetaObject::invokeMethod(find("fileTabMenu"), "close"), settle(80), true) && fileMenu("menuWriteToDevice") == QStringLiteral("not there") &&
               why() == QStringLiteral("This is the device's file: open your copy to write it"),
           QStringLiteral("24 from the device's own file nothing is written, by its tab, by the menu File or by the toolbar: %1").arg(why()));
     CHECK(menuOn(tabs().value(0)).contains(QStringLiteral("Write your copy to the device…")) && (QMetaObject::invokeMethod(find("fileTabMenu"), "close"), settle(80), true) &&
               fileMenu("menuWriteToDevice") == QStringLiteral("&Write your copy to the device…"),
           QStringLiteral("24 the other one says that it is your copy"));
-    evaluate(root, QStringLiteral("deviceWriter.ask(frontViewer)"));
-    CHECK(await([&] { return visible(part("writeToDeviceQuestion")); }, 1500) && part("writeToDeviceQuestion")->property("title").toString().startsWith(QStringLiteral("Write your copy of settings.csv to ")),
-          QStringLiteral("24 and so does the question: %1").arg(part("writeToDeviceQuestion")->property("title").toString()));
-    QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    evaluate(root, QStringLiteral("writeToDevice()"));
+    CHECK(asks.comes() && asks.title().startsWith(QStringLiteral("Write your copy of settings.csv to ")), QStringLiteral("24 and so does the question: %1").arg(asks.title()));
+    (void)asks.press("filesQuestionCancel");
     settle(100);
     // Another program is given the copy.
     evaluate(root, QStringLiteral("openDeviceFileAs({ path: '%1' }, 'external')").arg(settings));
@@ -532,12 +533,12 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     if (visible(dialogOf("saveOverDialog")))
         QMetaObject::invokeMethod(dialogOf("saveOverDialog"), "reject");
     settle(100);
-    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    CHECK(await([&] { return visible(part("writeToDeviceQuestion")); }, 1500) && !visible(dialogOf("saveOverDialog")) && read(copyOf(settings)) == theirs &&
-              part("writeToDeviceQuestion")->property("problem").toString().startsWith(QStringLiteral("Not written: the copy could not be saved: settings.csv was written here by another program")),
-          QStringLiteral("24 with edits over such a copy nothing is written: %1").arg(part("writeToDeviceQuestion")->property("problem").toString()));
-    if (visible(part("writeToDeviceQuestion")))
-        QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    evaluate(root, QStringLiteral("writeToDevice()"));
+    const auto notice = [&] { return item(window.contentItem(), QStringLiteral("fileTabsNotice")) ? item(window.contentItem(), QStringLiteral("fileTabsNotice"))->property("said").toString() : QString(); };
+    CHECK(asks.comes() && asks.text("filesQuestionWords").contains(QStringLiteral("Your edits are saved on this computer first.")) && asks.press("filesQuestionWrite") &&
+              await([&] { return notice().startsWith(QStringLiteral("settings.csv was not written: your copy could not be saved: settings.csv was written here by another program")); }, 1500) && !visible(dialogOf("saveOverDialog")) &&
+              read(copyOf(settings)) == theirs,
+          QStringLiteral("24 with edits over such a copy nothing is written, and the tabs say why: %1").arg(notice()));
     settle(100);
     key(Qt::Key_S, Qt::ControlModifier);
     if (await([&] { return visible(dialogOf("saveOverDialog")); }, 1500))
@@ -603,9 +604,9 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     (void)local(copyOf(settings));
     settle(100);
     offered = menuOn(tabs().value(0));
-    CHECK(offered.contains(QStringLiteral("Write to the device…")) && pick("fileTabMenuWrite") && await([&] { return visible(part("writeToDeviceQuestion")); }, 1500), QStringLiteral("24 Write to the device, from the tab, asks"));
+    CHECK(offered.contains(QStringLiteral("Write to the device…")) && pick("fileTabMenuWrite") && asks.comes(), QStringLiteral("24 Write to the device, from the tab, asks"));
     link.hold();
-    QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "accept");
+    (void)asks.press("filesQuestionWrite");
     CHECK(await([&] { return named() == QStringList{QStringLiteral("settings.csv ↑")}; }, 3000), QStringLiteral("14 a file on its way to the device: %1").arg(left()));
     offered = menuOn(tabs().value(0));
     QMetaObject::invokeMethod(find("fileTabMenu"), "close");
@@ -638,13 +639,15 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     content->setEditing(true);
     (void)content->overwrite(0, QByteArray("W"));
     (void)content->save();
-    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    CHECK(idle() && await([&] { return visible(part("writeToDeviceConflict")); }, 3000), QStringLiteral("25 the device's file is another by now, and that is asked about"));
-    QMetaObject::invokeMethod(part("writeToDeviceConflict"), "reject");
+    const auto orders = [&] { return app.files().write(settings, copyOf(settings)) && asks.comes() && asks.press("filesQuestionWrite"); };
+    CHECK(orders() && idle() && asks.comes("changed"), QStringLiteral("25 the device's file is another by now, and that is asked about"));
+    (void)asks.press("filesQuestionCancel");
     evaluate(root, QStringLiteral("showPanelByName('transfers')"));
     settle(300);
     const auto anyway = [&] { return item(window.contentItem(), QStringLiteral("deviceFileTransferWriteAnyway")); };
-    CHECK(anyway() && press(anyway()) && idle() && held(settings).startsWith('W'), QStringLiteral("26 Write anyway in Transfers writes it"));
+    const auto asItWas = held(settings);
+    CHECK(anyway() && press(anyway()) && asks.comes("changed") && idle() && held(settings) == asItWas, QStringLiteral("26 Write anyway in Transfers asks, and nothing goes before an answer: %1").arg(asks.shown()));
+    CHECK(asks.press("filesQuestionWrite") && idle() && held(settings).startsWith('W'), QStringLiteral("26 and then it is written"));
 
     // What must never happen, in the words of the person who uses this. A colleague has changed the file on the device since it was
     // read here: a copy is not written over that without a word, and to look at the device's file does not make it so.
@@ -663,9 +666,8 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     (void)ux::DeviceBytes::keepBytes(deviceFolder, copyOf(settings), settings, colleagues, QDateTime::currentDateTime().addSecs(-3600));
     content->refreshReference();
     CHECK(device(settings) && tabs().size() == 2, QStringLiteral("the device's file is looked at beside the copy"));
-    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    CHECK(idle() && await([&] { return visible(part("writeToDeviceConflict")); }, 3000), QStringLiteral("24 my copy is not written over what a colleague has changed there: that is said, and asked"));
-    QMetaObject::invokeMethod(part("writeToDeviceConflict"), "reject");
+    CHECK(orders() && idle() && asks.comes("changed"), QStringLiteral("24 my copy is not written over what a colleague has changed there: that is said, and asked"));
+    (void)asks.press("filesQuestionCancel");
     settle(200);
     CHECK(held(settings) == onDevice && read(copyOf(settings)) == mineNow, QStringLiteral("24 the device has what it had, and I have mine"));
     // Another board: the copy of the first is not written to it.
@@ -710,13 +712,12 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
         return label && label->property("visible").toBool() ? label->property("text").toString() : QString();
     };
     const auto doubt = QStringLiteral("This device does not say which one it is: your copy was read at ");
-    evaluate(root, QStringLiteral("deviceWriter.ask(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    CHECK(await([&] { return visible(part("writeToDeviceQuestion")); }, 1500) && said("writeToDeviceQuestion", "writeToDeviceUnsure").startsWith(doubt) &&
-              said("writeToDeviceQuestion", "writeToDeviceUnsure").endsWith(QStringLiteral(" from what was on Serial COM6 then.")),
-          QStringLiteral("24 the question before a write says so: %1").arg(said("writeToDeviceQuestion", "writeToDeviceUnsure")));
-    CHECK(part("writeToDeviceQuestion")->property("title").toString() == QStringLiteral("Write settings.csv to the device on Serial COM6?"), QStringLiteral("24 and its title names a place, no device: %1").arg(part("writeToDeviceQuestion")->property("title").toString()));
+    (void)app.files().write(settings, copyOf(settings));
+    CHECK(asks.comes() && asks.text("filesQuestionUnsure").startsWith(doubt) && asks.text("filesQuestionUnsure").endsWith(QStringLiteral(" from what was on Serial COM6 then.")),
+          QStringLiteral("24 the question before a write says so: %1").arg(asks.text("filesQuestionUnsure")));
+    CHECK(asks.title() == QStringLiteral("Write your copy of settings.csv to the device on Serial COM6?"), QStringLiteral("24 and its title names a place, no device: %1").arg(asks.title()));
     shot("-unsaid.png");
-    QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    (void)asks.press("filesQuestionCancel");
     settle(100);
     // The other one takes its place, with another file: as the record stands, what the first had was not this.
     CHECK(joins(silentToo), QStringLiteral("24 the other one, on the same port"));
@@ -729,13 +730,10 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     CHECK(await([&] { return visible(replace); }, 1500) && said("replaceCopyDialog", "replaceCopyUnsure").startsWith(doubt), QStringLiteral("28 before my copy goes for it too: %1").arg(said("replaceCopyDialog", "replaceCopyUnsure")));
     QMetaObject::invokeMethod(replace, "reject");
     settle(100);
-    evaluate(root, QStringLiteral("deviceWriter.start(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    CHECK(idle() && await([&] { return visible(part("writeToDeviceConflict")); }, 3000) &&
-              part("writeToDeviceConflict")->property("title").toString() == QStringLiteral("The device's settings.csv is not the one that was read") &&
-              said("writeToDeviceConflict", "writeToDeviceEither") == QStringLiteral("It was changed there, or this is another device: it does not say which one it is."),
-          QStringLiteral("24 nothing is written there, and the reason names both: %1").arg(said("writeToDeviceConflict", "writeToDeviceEither")));
+    CHECK(orders() && idle() && asks.comes("changed") && asks.title() == QStringLiteral("The device's settings.csv is not the one that was read") && asks.text("filesQuestionUnsure").startsWith(doubt),
+          QStringLiteral("24 nothing is written there, and it is said that it may be another device: %1").arg(asks.shown()));
     shot("-unsaid-conflict.png");
-    QMetaObject::invokeMethod(part("writeToDeviceConflict"), "reject");
+    (void)asks.press("filesQuestionCancel");
     settle(100);
     CHECK(held(settings) == onDevice && read(copyOf(settings)).startsWith('N'), QStringLiteral("24 it has its own, and I have mine"));
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
@@ -744,11 +742,14 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     CHECK(await([&] { return !connection.ready(); }) && connects(), QStringLiteral("the first board again"));
     app.device().setAllowMutations(true);
     CHECK(device(settings), QStringLiteral("and its settings.csv"));
-    evaluate(root, QStringLiteral("deviceWriter.ask(viewerDock.tabs.viewerOf('%1'))").arg(copyOf(settings)));
-    settle(200);
-    CHECK(said("writeToDeviceQuestion", "writeToDeviceUnsure").isEmpty(), QStringLiteral("24 of a board that says which one it is there is no doubt"));
-    if (visible(part("writeToDeviceQuestion")))
-        QMetaObject::invokeMethod(part("writeToDeviceQuestion"), "reject");
+    (void)local(copyOf(settings));
+    settle(100);
+    content = open.contentFor(copyOf(settings));
+    CHECK(content && await([&] { return content->loaded(); }) && (content->setEditing(true), content->overwrite(0, QByteArray("V"))) && app.files().write(settings, copyOf(settings)) && asks.comes() && asks.text("filesQuestionUnsure").isEmpty(),
+          QStringLiteral("24 of a board that says which one it is there is no doubt: %1").arg(asks.shown()));
+    (void)asks.press("filesQuestionCancel");
+    if (content)
+        content->discard();
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
 
     // 26, 27. One runs and the others wait: the status bar says it and leads there; Cancel all.
@@ -838,7 +839,7 @@ bool runViewerTabsCheck(telemetry_client::App& app, QQuickWindow& window, const 
     CHECK(opens(old + QLatin1Char('/') + oldFile, false) && await([&] { return open.count() == 6 && tabs().size() == 6; }, 5000), QStringLiteral("33 it opens with its six files: %1").arg(left()));
     settle(300);
     CHECK(modes() == ofOld, QStringLiteral("33 each as it was looked at: %1").arg(modes()));
-    CHECK(named().mid(4) == QStringList({QStringLiteral("notes.txt a"), QStringLiteral("notes.txt b")}) && named().value(0) == QStringLiteral("settings.csv your copy") && named().value(3).startsWith(QStringLiteral("settings.csv device")),
+    CHECK(named().mid(4) == QStringList({QStringLiteral("notes.txt a"), QStringLiteral("notes.txt b")}) && named().value(0) == QStringLiteral("settings.csv your copy") && named().value(3).startsWith(QStringLiteral("settings.csv before")),
           QStringLiteral("33 the two of one file are told apart: %1").arg(left()));
     CHECK(front() == QStringLiteral("settings.csv") && tabs().value(0)->property("front").toBool(), QStringLiteral("33 the first is in front, as in 1.6.0"));
     shot("-of-1.6.0.png");

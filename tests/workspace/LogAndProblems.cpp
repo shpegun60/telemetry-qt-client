@@ -954,41 +954,67 @@ bool runLogAndProblemsCheck(telemetry_client::App& app, QQuickWindow& window, co
     provider.setAllowMutations(true);
     const auto restored = offers();
     IS("42", restored == unlocked, QStringLiteral("allowed again, both are back: \"%1\"").arg(restored));
-    const auto stopped = [&](bool written) {
+    // Written from its copy in a project, and stopped: the device's file is part old, part new until it is written whole, whoever gives up. Each way on asks first.
+    transfers.clearFinished();
+    settle();
+    IS("42", !problems.has(mixedKey), QStringLiteral("cleared, that one goes: nothing of it was written"));
+    auto& library = app.files();
+    const auto inLoop = [&] {
+        // In the window's own loop: a check that waits in steps of its own holds up every piece of a megabyte.
+        QEventLoop loop;
+        const auto over = QObject::connect(&transfers, &ux::DeviceFileTransfers::summaryChanged, &loop, [&] { if (transfers.activeCount() == 0) loop.quit(); });
+        QTimer::singleShot(60000, &loop, &QEventLoop::quit);
+        if (transfers.activeCount() > 0)
+            loop.exec();
+        QObject::disconnect(over);
+        settle();
+    };
+    const auto capturePath = QStringLiteral("/data/capture.bin");
+    QVariant begunProject;
+    QMetaObject::invokeMethod(root, "activateProject", Q_RETURN_ARG(QVariant, begunProject), Q_ARG(QVariant, QDir(folder).filePath(QStringLiteral("Mixed/Mixed.tproj"))), Q_ARG(QVariant, true));
+    const bool inProject = await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }) && library.open(capturePath);
+    inLoop();
+    const auto local = library.deviceFolder() + capturePath;
+    auto* content = app.openFiles().contentFor(local);
+    IS("F2", inProject && content && await([&] { return content->loaded(); }) && (content->setEditing(true), content->overwrite(0, QByteArray("Z"))) && content->save().isEmpty(), QStringLiteral("a copy of it in a project, changed"));
+    // Ordered and answered at once.
+    const auto answers = [&] {
+        return library.question().value(QStringLiteral("what")) == QStringLiteral("write") && library.answer(library.question().value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Write);
+    };
+    const auto last = [&] { return transfers.rowCount() - 1; };
+    const auto stopped = [&](bool again, bool written) {
         bool asked = false;
         const auto stop = QObject::connect(&transfers, &QAbstractItemModel::dataChanged, &transfers, [&] {
-            const auto at = transfers.index(row, 0);
+            const auto at = transfers.index(last(), 0);
             using Role = ux::DeviceFileTransfers::Role;
             const bool writing = transfers.data(at, Role::StepRole).toInt() == int(ux::DeviceFileTransfers::Step::Write) && transfers.data(at, Role::ReceivedRole).toULongLong() > 0;
             if (!asked && transfers.data(at, Role::ActiveRole).toBool() && writing == written) {
                 asked = true;
-                transfers.cancel(row);
+                transfers.cancel(last());
             }
         });
-        const bool again = transfers.retry(row, true);
+        const auto rows = transfers.rowCount();
+        const bool waits = again ? transfers.retry(last(), true) && transfers.rowCount() == rows && transfers.activeCount() == 0 : library.write(capturePath, local);
+        const bool went = waits && answers();
         (void)await([&] { return transfers.activeCount() == 0; });
         QObject::disconnect(stop);
         settle();
-        return again && transfers.stateAt(row) == 3;
+        return went && transfers.stateAt(last()) == 3;
     };
-    const auto says = [&] { return problemRows().join(QStringLiteral(" / ")); };
-    IS("F2", stopped(true) && transfers.outcomeAt(row) == int(ux::DeviceFileTransfers::Outcome::Partial) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
+    const auto cancel = [&] { return library.question().isEmpty() || library.answer(library.question().value(QStringLiteral("number")).toInt(), ux::TelemetryFiles::Cancel); };
+    // Transfers came forward with the write.
+    const auto says = [&] { run(QStringLiteral("showProblems()")); settle(100); return problemRows().join(QStringLiteral(" / ")); };
+    IS("F2", stopped(false, true) && transfers.outcomeAt(last()) == int(ux::DeviceFileTransfers::Outcome::Partial) && cancel() && says().contains(QStringLiteral("part old, part new")),
        QStringLiteral("cancelled in the middle of writing, Problems says what the device has now: \"%1\"").arg(says()));
-    IS("F2", stopped(false) && problems.has(mixedKey) && says().contains(QStringLiteral("part old, part new")),
-       QStringLiteral("tried again and cancelled before it wrote, it still says so: outcome %1").arg(transfers.outcomeAt(row)));
-    // In the window's own loop: a check that waits in steps of its own holds up every piece of a megabyte.
+    IS("F2", text(one("problemFix")) == QStringLiteral("Write again\u2026"), QStringLiteral("with the way on, by its name"));
+    IS("F2", stopped(true, false) && cancel() && says().contains(QStringLiteral("part old, part new")),
+       QStringLiteral("tried again, which asks, and cancelled before it wrote, it still says so: outcome %1").arg(transfers.outcomeAt(last())));
     QElapsedTimer writing;
     writing.start();
-    const bool again = transfers.retry(row, true);
-    {
-        QEventLoop loop;
-        const auto over = QObject::connect(&transfers, &ux::DeviceFileTransfers::finished, &loop, &QEventLoop::quit);
-        QTimer::singleShot(60000, &loop, &QEventLoop::quit);
-        if (again && transfers.activeCount() > 0)
-            loop.exec();
-        QObject::disconnect(over);
-    }
-    IS("F2", again && await([&] { return !problems.has(mixedKey); }), QStringLiteral("written whole, it is gone: state %1, 1 MiB in %2 ms").arg(transfers.stateAt(row)).arg(writing.elapsed()));
+    press(one("problemFix"));
+    const bool again = await([&] { return !library.question().isEmpty(); }) && transfers.activeCount() == 0 && answers();
+    inLoop();
+    IS("F2", again && await([&] { return !says().contains(QStringLiteral("part old, part new")); }), QStringLiteral("its link asks too; written whole, it is gone: state %1, 1 MiB in %2 ms").arg(transfers.stateAt(last())).arg(writing.elapsed()));
     transfers.clearFinished();
     settle();
     // 32: whose log it is, after the connection ended and after another was tried in vain.
