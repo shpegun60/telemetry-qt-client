@@ -4,6 +4,7 @@
 #include "project/ProjectState.hpp"
 #include <Telemetry/Recording/RecordedValues.hpp>
 #include <Telemetry/UX/DeviceHere.hpp>
+#include <Telemetry/UX/DeviceNames.hpp>
 #include <Telemetry/UX/DynamicConfiguratorProvider.hpp>
 #include <Telemetry/UX/WatchlistModel.hpp>
 #include <integration/qt/ConnectionSession.hpp>
@@ -95,6 +96,10 @@ WatchRecording::WatchRecording(ProjectState* project, ux::DynamicConfiguratorPro
             (void)begin(polling); // refused by now, it says why
         });
         connect(session, &QObject::destroyed, this, [this] { halt(tr("Connection closed"), End::Asked); });
+        // The question at the foot of the window names the device that is there.
+        connect(&ux::DeviceNames::instance(), &ux::DeviceNames::changed, this, [this] {
+            if (asks_) say();
+        });
     }
     if (project) connect(project, &ProjectState::stateChanged, this, [this] {
         if (project_ && project_->rootPath() == projectRoot_) return;

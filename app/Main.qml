@@ -11,6 +11,7 @@ import Telemetry.Client 1.0 as Client
 import Telemetry.UX
 import TelemetryControls
 import com.kdab.dockwidgets 2.0 as KDDW
+import "connection/Format.js" as Format
 
 ApplicationWindow {
     id: window
@@ -71,9 +72,9 @@ ApplicationWindow {
     readonly property string deviceTitle: telemetrySession.shownName.length > 0 ? telemetrySession.shownName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
     // Two windows of two boards with one name are told apart by the sign.
-    readonly property string titleDevice: deviceNaming.sign.length > 0 ? qsTr("%1 %2").arg(deviceTitle).arg(deviceNaming.sign) : deviceTitle
-    title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(titleDevice.length > 0 ? titleDevice : qsTr("Device")).arg(applicationTitle)
-         : connection.ready && titleDevice.length > 0 ? qsTr("%1 — %2").arg(titleDevice).arg(applicationTitle) : applicationTitle
+    readonly property string titleDevice: deviceNaming.sign.length > 0 ? deviceTitle + " " + deviceNaming.sign : deviceTitle
+    title: connection.filesOnly ? Format.fill(qsTr("%1 (files only) — %2"), titleDevice.length > 0 ? titleDevice : qsTr("Device"), applicationTitle)
+         : connection.ready && titleDevice.length > 0 ? Format.fill(qsTr("%1 — %2"), titleDevice, applicationTitle) : applicationTitle
     color: Theme.surfaceWindow
     // The zoom (View > Zoom in, Zoom out, Reset zoom): the window's font, which
     // every control inherits, and the type scale's body, which every size follows.
@@ -105,6 +106,7 @@ ApplicationWindow {
         id: connectionController
         session: connection
         shownName: telemetrySession.shownName
+        naming: deviceNaming
         closer: connectionCloser
         searcher: connectionLook
         deviceWanted: watchRecording.deviceWanted
@@ -250,10 +252,13 @@ ApplicationWindow {
     }
 
     header: ToolBar {
+        // What the window has to leave it (App.cpp).
+        readonly property real leastWidth: headerRow.implicitWidth - connectionChip.implicitWidth + connectionChip.leastWidth + 2 * Type.groupSpacing
         topPadding: Type.tight
         bottomPadding: Type.tight
         background: Rectangle { color: Theme.surfaceBar }
         RowLayout {
+            id: headerRow
             anchors.fill: parent
             anchors.leftMargin: Type.groupSpacing
             anchors.rightMargin: Type.groupSpacing
@@ -277,15 +282,16 @@ ApplicationWindow {
                 ToolTip.text: connectionController.recoveryExplanation
             }
             ConnectionChip {
+                id: connectionChip
                 controller: connectionController
                 session: connection
                 deviceName: telemetrySession.shownName
                 deviceSign: deviceNaming.sign
                 panelOpen: selector.panelOpen
-                // A long failure gives way before the buttons after it do.
+                // A long failure or name gives way before the buttons after it do, and before the window.
                 Layout.fillWidth: true
                 Layout.maximumWidth: implicitWidth
-                Layout.minimumWidth: Math.min(implicitWidth, Type.bodyPixels * 12 + signWidth)
+                Layout.minimumWidth: Math.min(implicitWidth, leastWidth)
                 onDetailsRequested: workspaceActions.problemsAction.trigger()
             }
             PollingChip {
@@ -385,8 +391,8 @@ ApplicationWindow {
         naming: deviceNaming
         allowChanges: device.details.allowMutations
         onCalled: name => {
-            const device = connection.deviceName.length > 0 ? qsTr("%1 (%2)").arg(connection.deviceName).arg(connection.deviceId) : connection.deviceId
-            logEvent(name.length > 0 ? qsTr("%1 is called %2 on this computer").arg(device).arg(name)
+            const device = connection.deviceName.length > 0 ? Format.fill(qsTr("%1 (%2)"), connection.deviceName, connection.deviceId) : connection.deviceId
+            logEvent(name.length > 0 ? Format.fill(qsTr("%1 is called %2 on this computer"), device, name)
                                      : qsTr("%1 has no name of its own on this computer any more").arg(device), false, qsTr("Connection"))
         }
         history: workspaceHistory

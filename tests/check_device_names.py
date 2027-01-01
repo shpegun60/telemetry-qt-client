@@ -14,14 +14,15 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'third-party/telemetry-ux/tests/support'))
-from one_name import outside
+from one_name import chained, outside
 from own_names import unguarded
 
 SAYS = {
-    'app/Main.qml': [('connection.deviceName.length > 0 ? qsTr("%1 (%2)")', 'the Log says which device is called otherwise from now on')],
+    'app/Main.qml': [('connection.deviceName.length > 0 ? Format.fill(qsTr("%1 (%2)")', 'the Log says which device is called otherwise from now on')],
     'app/connection/ConnectionChip.qml': [('session.deviceName.length > 0 && session.deviceName !== deviceName', 'the tip says what it calls itself'),
                                             ('qsTr("Calls itself %1")', 'the same')],
-    'app/connection/ConnectionController.qml': [('session.deviceId, session.deviceName)', 'Recent keeps what the device says, beside its ID')],
+    'app/connection/ConnectionController.qml': [('session.deviceId, session.deviceName)', 'Recent keeps what the device says, beside its ID'),
+                                                ('own: session.deviceName', 'the same of the one that is looked for: it is called by both, as they are then')],
     'app/connection/emulated/EmulatedDeviceWindow.qml': [('settings.device.deviceName', "the emulated device's own settings")],
     'app/device/RenameDevice.qml': [('session.deviceName', "the device's own name is what is changed here")],
     'app/program/ProgramSource.cpp': [('connection->deviceName()', 'a program is called after what the device says')],
@@ -34,6 +35,8 @@ if __name__ == '__main__':
         print(line)
     if found:
         sys.exit("A device's name is taken past shownName and deviceHere()")
+    if lines := chained(ROOT, ['app']):
+        sys.exit('A name may have a %1 of its own, and the next .arg() goes there; Format.fill() puts all in at once:\n' + '\n'.join(lines))
     if scripts := unguarded(ROOT / 'tests', '*.py'):
         sys.exit('These start programs with the list of names of the person who runs them, and want `import own_names`: ' + ', '.join(scripts))
     print('device names: one place says what a device is called')

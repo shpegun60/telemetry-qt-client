@@ -9,6 +9,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Telemetry.UX
+import "../connection/Format.js" as Format
 
 Dialog {
     id: dialog
@@ -53,9 +54,10 @@ Dialog {
     readonly property bool takesAway: here && (typed.length === 0 || typed === session.deviceName)
     readonly property bool unchanged: !here ? typed === session.deviceName : takesAway ? naming.given.length === 0 : typed === naming.given
     readonly property int mostBytes: here ? 64 : session.maxNameBytes
-    function problemOf(name) { return here ? naming.problemOf(name) : session.nameProblem(name) }
-    readonly property string problem: here ? (naming.problem.length > 0 ? naming.problem : unchanged || takesAway ? "" : naming.problemOf(typed))
-        : !allowChanges && !running && !done ? qsTr("changes to the device are locked") : unchanged ? "" : session.nameProblem(typed)
+    // The device's own rule, and that something of it can be seen, which the device does not ask.
+    function problemOf(name) { return (here ? "" : session.nameProblem(name)) || naming.problemOf(name) }
+    readonly property string problem: here ? (naming.problem.length > 0 ? naming.problem : unchanged || takesAway ? "" : problemOf(typed))
+        : !allowChanges && !running && !done ? qsTr("changes to the device are locked") : unchanged ? "" : problemOf(typed)
     readonly property int bytes: {
         try {
             return encodeURIComponent(typed).replace(/%[0-9A-F]{2}/g, "x").length
@@ -142,7 +144,7 @@ Dialog {
                     .filter(part => part.length > 0).join(" ")
             } else if (result === dialog.resultNotKept) {
                 dialog.done = true
-                dialog.outcome = [qsTr("Renamed to %1, but %2.").arg(name).arg(problem), dialog.folderSentence()].filter(part => part.length > 0).join(" ")
+                dialog.outcome = [Format.fill(qsTr("Renamed to %1, but %2."), name, problem), dialog.folderSentence()].filter(part => part.length > 0).join(" ")
             } else if (result === dialog.resultUnconfirmed) {
                 dialog.failed = true
                 dialog.outcome = qsTr("Rename not confirmed: %1. Connect again to see the device's name.").arg(problem)
@@ -166,6 +168,8 @@ Dialog {
             // What it is called without a name from here.
             placeholderText: dialog.here ? dialog.session.deviceName : ""
             Accessible.name: qsTr("The device's name")
+            // Who only uses Tab hears it as well: where the name goes, and whose it is.
+            Accessible.description: placeLabel.text + " " + idLabel.text
             onAccepted: dialog.rename()
         }
         RowLayout {
@@ -188,6 +192,7 @@ Dialog {
         }
         // Where the name goes, before the press; and whose it is.
         Label {
+            id: placeLabel
             objectName: "renameDevicePlace"
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -196,6 +201,7 @@ Dialog {
                               : qsTr("Written into the device: every program sees it.")
         }
         Label {
+            id: idLabel
             objectName: "renameDeviceId"
             Layout.fillWidth: true
             wrapMode: Text.WrapAnywhere

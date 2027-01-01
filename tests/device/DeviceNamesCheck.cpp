@@ -17,6 +17,8 @@
 #include <QtCore/QFileInfo>
 #include <QtCore/QLockFile>
 #include <QtCore/QStandardPaths>
+#include <QtQml/QQmlContext>
+#include <QtQml/QQmlExpression>
 #include <QtQuick/QQuickItem>
 #include <QtQuick/QQuickWindow>
 #include <QtTest/QTest>
@@ -105,7 +107,9 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     auto* chip = root->findChild<QQuickItem*>(QStringLiteral("connectionChip"));
     if (!check([&] { return controller && item && dialog && chip; }, [&] { return QStringLiteral("the window has the menu, the dialog and the chip"); }))
         return false;
-    window.resize(1280, 720);
+    // Where all of the header has its place, also with the text at twice its size.
+    const int wide = 1280 * std::max(1, qRound(chip->implicitHeight() / 24));
+    window.resize(wide, 720);
     const auto inWindow = [&](const char* name) {
         auto* found = find(window.contentItem(), QString::fromLatin1(name));
         return found ? found : find(dialog->property("contentItem").value<QQuickItem*>(), QString::fromLatin1(name));
@@ -164,16 +168,57 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
         window.resize(width, 720);
         QTest::qWait(60);
         const auto* signLabel = inWindow("deviceSign");
-        const auto right = signLabel ? signLabel->mapToItem(chip, QPointF(signLabel->width(), 0)).x() : 1e9;
-        check([&] { return signLabel && signLabel->width() + 0.5 >= signLabel->implicitWidth() && right <= chip->width() + 0.5; }, [&] { return QStringLiteral("%1 px: the sign is whole and in the chip").arg(width); });
+        const auto right = signLabel ? signLabel->mapToItem(chip, QPointF(signLabel->width(), 0)).x() : 0;
+        check([&] { return (signLabel || wide > width) && (!signLabel || signLabel->width() + 0.5 >= signLabel->implicitWidth()) && right <= chip->width() + 0.5 && window.title().contains(sign); },
+              [&] { return QStringLiteral("%1 px: the sign is %2, and in the title").arg(width).arg(signLabel ? QStringLiteral("whole and in the chip") : QStringLiteral("gone whole")); });
         shot(width == 1000 ? "-firmware-1000.png" : "-firmware-1280.png");
     }
+    window.resize(wide, 720);
+    // Neither a name nor its sign makes the window wider, whatever else stands in the header: the name gives way first, and
+    // where it has no more to give the sign goes, whole. The title and the tip have both.
+    const auto least = [&] { QTest::qWait(60); return window.minimumWidth(); };
+    const auto longest = QString(64, u'W');
+    for (const bool busy : {false, true}) {
+        device.setAllowMutations(busy);
+        if (busy) {
+            (void)device.addWatchPaths({QStringLiteral("room/Gain")});
+            QTest::qWait(50);
+            check([&] { device.startWatch(); return await([&] { return device.watchActive(); }); }, [&] { return QStringLiteral("polled, and changes allowed"); });
+        }
+        const int plain = [&] { (void)names.setName(Nucleo, QStringLiteral("P")); return least(); }();
+        check([&] { return names.setName(Nucleo, longest).isEmpty() && least() == plain; }, [&] { return QStringLiteral("with a name of 64 letters the window needs %1 px, and with one of one letter %2").arg(window.minimumWidth()).arg(plain); });
+        check([&] { return names.setName(Nucleo, {}).isEmpty() && least() == plain; }, [&] { return QStringLiteral("with the sign %1 px").arg(window.minimumWidth()); });
+        for (const int width : {900, 1000, 1100, 1280}) {
+            window.resize(width, 720);
+            QTest::qWait(80);
+            const auto* state = inWindow("connectionState");
+            const auto* mark = inWindow("deviceSign");
+            const auto* lock = inWindow("allowChanges");
+            const auto end = lock->mapToItem(window.contentItem(), QPointF(lock->width(), 0)).x();
+            const auto over = mark ? state->mapToItem(chip, QPointF(state->width(), 0)).x() - mark->x() : 0;
+            check([&] { return window.width() == std::max(width, plain) && end <= window.width() + 0.5 && over <= 0.5 && state->width() > 40 && (!mark || mark->width() + 0.5 >= mark->implicitWidth()) &&
+                           (mark || state->width() + 1 < state->implicitWidth()); },
+                  [&] { return QStringLiteral("asked for %1 px it is %2: the state has %3 of %4, the sign %5, and the last button ends at %6").arg(width).arg(window.width()).arg(state->width()).arg(state->implicitWidth()).arg(mark ? QStringLiteral("whole") : QStringLiteral("gone")).arg(end); });
+            if (busy && width <= 1000)
+                shot(width == 900 ? "-busy-900.png" : "-busy-1000.png");
+        }
+        if (busy)
+            device.stopWatch();
+    }
+    device.setAllowMutations(false);
+    window.resize(wide, 720);
+    (void)QFile::remove(list);
+    names.reload();
+    QTest::qWait(60);
     // Every connection begins Read-only: a name that stays here changes nothing of the device.
     const auto folderBefore = app.fileTransfers().deviceFolderName();
     check([&] { return !device.allowMutations() && item->property("enabled").toBool() && item->property("text").toString() == QStringLiteral("Re&name the device\u2026"); },
           [&] { return QStringLiteral("it is offered, also Read-only"); });
     check([&] { return open() && text("renameDevicePlace") == QStringLiteral("This device keeps no name, so it stays on this computer.") && text("renameDeviceId") == QStringLiteral("ID ") + Nucleo; },
           [&] { return QStringLiteral("where the name goes is said first: \"%1\" \"%2\"").arg(text("renameDevicePlace"), text("renameDeviceId")); });
+    const auto spoken = [](QObject* item, const char* what) { return QQmlExpression(qmlContext(item), item, QStringLiteral("Accessible.") + QLatin1String(what)).evaluate().toString(); };
+    check([&] { return spoken(inWindow("renameDeviceName"), "description") == QStringLiteral("This device keeps no name, so it stays on this computer. ID ") + Nucleo; },
+          [&] { return QStringLiteral("and to who hears the field alone: \"%1\"").arg(spoken(inWindow("renameDeviceName"), "description")); });
     check([&] { return text("renameDeviceName") == QStringLiteral("NUCLEO-H7S3L8") && !pressable(); }, [&] { return QStringLiteral("it begins with the name it has, and there is nothing to do yet"); });
     type(QStringLiteral(" Pump"));
     check([&] { return !pressable() && text("renameDeviceProblem") == QStringLiteral("It starts or ends with a space."); }, [&] { return QStringLiteral("what is no name is said as it is typed: \"%1\"").arg(text("renameDeviceProblem")); });
@@ -201,13 +246,29 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
           [&] { return QStringLiteral("the device has heard nothing of it, and its folder is called as it was: %1").arg(folderBefore); });
     const auto line = app.eventLog().index(0, 0).data(ux::LogModel::LineRole).toString();
     check([&] { return line.contains(QStringLiteral("NUCLEO-H7S3L8 (%1) is called Pump 3 on this computer").arg(Nucleo)); }, [&] { return QStringLiteral("the Log has whose name that is: \"%1\"").arg(line); });
+    // A name with signs of a sentence in it, and one of which nothing can be seen.
+    const auto odd = QStringLiteral("&Pump %1 %2");
+    check([&] { return open(); }, [&] { return QStringLiteral("once more"); });
+    inWindow("renameDeviceName")->setProperty("text", QStringLiteral("\u200B\u2800"));
+    check([&] { return !pressable() && text("renameDeviceProblem") == QStringLiteral("Nothing of it can be seen."); }, [&] { return QStringLiteral("nothing to be seen: \"%1\"").arg(text("renameDeviceProblem")); });
+    type(odd);
+    QTest::keyClick(&window, Qt::Key_Return);
+    check([&] { return shut() && header() == QStringLiteral("Connected \u00b7 ") + odd && window.title() == odd + QStringLiteral(" \u2014 Telemetry Client"); }, [&] { return QStringLiteral("whatever signs are in it: \"%1\" \"%2\"").arg(header(), window.title()); });
+    const auto renamed = app.eventLog().index(0, 0).data(ux::LogModel::LineRole).toString();
+    check([&] { return renamed.contains(QStringLiteral("NUCLEO-H7S3L8 (%1) is called %2 on this computer").arg(Nucleo, odd)); }, [&] { return QStringLiteral("and in the Log: \"%1\"").arg(renamed); });
+    // While it is away it is called as it is called now.
+    const auto held = [&] { return controller->property("held").toMap().value(QStringLiteral("text")).toString(); };
+    check([&] { return held() == QStringLiteral("%1 on %2").arg(odd, place); }, [&] { return QStringLiteral("what is looked for: \"%1\"").arg(held()); });
+    board.listener.disconnectClient();
+    check([&] { return await([&] { return !connection.ready(); }) && names.setName(Nucleo, QStringLiteral("Pump 3")).isEmpty() && held() == QStringLiteral("Pump 3 on %1").arg(place); }, [&] { return QStringLiteral("called otherwise while it is away: \"%1\"").arg(held()); });
+    check([&] { return connectTo(board.port()); }, [&] { return QStringLiteral("there again"); });
     // Empty, it has its firmware's again.
     check([&] { return open() && text("renameDeviceName") == QStringLiteral("Pump 3"); }, [&] { return QStringLiteral("opened again, it has the name from here"); });
     type({});
     check([&] { return pressable() && text("renameDeviceProblem").isEmpty(); }, [&] { return QStringLiteral("an empty field is an answer"); });
     shot("-dialog-empty.png");
     QTest::keyClick(&window, Qt::Key_Return);
-    check([&] { return shut() && header() == QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign && names.name(Nucleo).isEmpty(); }, [&] { return QStringLiteral("and takes it away: \"%1\"").arg(header()); });
+    check([&] { return shut() && await([&] { return header() == QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign; }, 2000) && names.name(Nucleo).isEmpty(); }, [&] { return QStringLiteral("and takes it away: \"%1\"").arg(header()); });
     // A list that is not understood is left alone, and that is said before anything is typed.
     for (const auto& [bytes, why] : {std::pair<const char*, const char*>{"{", "is no list of names"}, {"{\"format\":2}", "was written by a newer version of the program"}}) {
         check([&] { return put(list, bytes) && open() && !pressable() && text("renameDeviceProblem").contains(QLatin1String(why)); }, [&] { return QStringLiteral("\"%1\"").arg(text("renameDeviceProblem")); });

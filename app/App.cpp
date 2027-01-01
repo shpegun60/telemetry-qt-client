@@ -98,9 +98,13 @@ public:
         for (const auto* name : {"header", "footer", "menuBar"}) {
             if (auto* item = qobject_cast<QQuickItem*>(window->property(name).value<QObject*>())) {
                 QObject::connect(item, &QQuickItem::implicitWidthChanged, this, [this] { schedule(); });
+                if (item->metaObject()->indexOfSignal("leastWidthChanged()") >= 0)
+                    QObject::connect(item, SIGNAL(leastWidthChanged()), &changed_, SLOT(start()));
                 QObject::connect(item, &QQuickItem::heightChanged, this, [this] { schedule(); });
             }
         }
+        changed_.setSingleShot(true);
+        QObject::connect(&changed_, &QTimer::timeout, this, [this] { schedule(); });
         schedule();
     }
 
@@ -118,8 +122,11 @@ private:
                                       qMax(0, qCeil(window_->height() - area_->QQuickItem::height())));
             auto required = baseline_.expandedTo(area_->minSize() + chrome);
             for (const auto* name : {"header", "footer", "menuBar"}) {
-                if (auto* item = qobject_cast<QQuickItem*>(window_->property(name).value<QObject*>()))
-                    required.setWidth(qMax(required.width(), qCeil(item->implicitWidth())));
+                auto* item = qobject_cast<QQuickItem*>(window_->property(name).value<QObject*>());
+                if (!item) continue;
+                // What it can do with less than it would like says so: a long name makes no window wider.
+                const auto least = item->property("leastWidth");
+                required.setWidth(qMax(required.width(), qCeil(least.isValid() ? least.toReal() : item->implicitWidth())));
             }
             window_->setMinimumSize(required);
             // Window managers constrain interactive resizing; QWindow::resize
@@ -131,6 +138,7 @@ private:
     QPointer<QQuickWindow> window_;
     QPointer<KDDockWidgets::QtQuick::View> area_;
     QSize baseline_;
+    QTimer changed_;
     bool pending_ = false;
 };
 

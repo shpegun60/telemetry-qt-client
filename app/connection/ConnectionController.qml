@@ -5,6 +5,7 @@
 // a particular one. Design: doc/CONNECTION_METHODS.md. MIT.
 import QtQuick
 import Telemetry.Client 1.0 as Client
+import "Format.js" as Format
 
 QtObject {
     id: controller
@@ -14,6 +15,8 @@ QtObject {
     required property QtObject session
     // What the connected device is called, "" where it has no name.
     property string shownName: ""
+    // The names that are given on this computer (DeviceNaming).
+    property QtObject naming: null
     onShownNameChanged: nameActive()
     // The operator's Disconnect: a close that lets the requests on the wire finish first.
     required property QtObject closer
@@ -300,7 +303,19 @@ QtObject {
         // "serial:COM6" is COM6 to a person.
         const target = session.target()
         const place = target.slice(target.indexOf(":") + 1)
-        held = { method: activeMethod.id, settings: activeSettings, text: name.length > 0 ? qsTr("%1 on %2").arg(name).arg(place) : place }
+        held = { method: activeMethod.id, settings: activeSettings, text: textOf(name, place), place: place,
+                 id: session.deviceId, own: session.deviceName, keeps: session.keepsName }
+    }
+    function textOf(name, place) { return name.length > 0 ? Format.fill(qsTr("%1 on %2"), name, place) : place }
+    // While it is away it may be called otherwise, and another one as it was.
+    readonly property Connections heldName: Connections {
+        target: controller.naming
+        enabled: (controller.held.id || "").length > 0
+        function onChanged() {
+            const text = controller.textOf(controller.naming.called(controller.held.id, controller.held.own, controller.held.keeps), controller.held.place)
+            if (text !== controller.held.text)
+                controller.held = Object.assign({}, controller.held, { text: text })
+        }
     }
     // A row of Recent: whose it is and where, or where alone.
     function placeOf(entry) { return textFor(methodById(entry.method), entry.settings) }

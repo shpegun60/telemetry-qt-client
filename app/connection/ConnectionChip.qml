@@ -19,8 +19,14 @@ Rectangle {
     required property string deviceName
     property string deviceSign: ""
     readonly property bool signed: session.ready && !controller.closing && deviceName.length > 0 && deviceSign.length > 0
-    // The room that the sign takes: it is never cut, the name gives way.
+    // The room that the sign takes. Where the window has less, the name gives way first. The sign is never cut: where
+    // the name has no more to give, it goes whole; the tip and the title have it. Neither makes a window wider.
     readonly property real signWidth: signed ? Math.ceil(deviceSignLabel.implicitWidth) + Type.padding : 0
+    // What it always has: "Connected · Pu…", or why there is no connection with Retry beside it. The same whatever the
+    // device is called.
+    readonly property real leastWidth: Type.bodyPixels * (session.ready ? 9 : 12)
+    readonly property real unsignedWidth: Math.ceil(chipRow.implicitWidth) + 20
+    readonly property bool signShown: signed && width + 0.5 >= leastWidth + signWidth
     readonly property string deviceId: chip.session.deviceId
     // Which one it is, whole, on hover and for screen readers: what it says itself where it is called
     // otherwise here, the unit's ID, which people paste, and where it is.
@@ -36,11 +42,11 @@ Rectangle {
         return lines.join("\n")
     }
     Accessible.role: Accessible.StaticText
-    Accessible.name: signed ? qsTr("%1 %2").arg(connectionStateLabel.text).arg(deviceSign) : connectionStateLabel.text
+    Accessible.name: signed ? connectionStateLabel.text + " " + deviceSign : connectionStateLabel.text
     Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
-    implicitWidth: Math.ceil(chipRow.implicitWidth) + 20
+    implicitWidth: unsignedWidth + signWidth
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
     // A dropped connection is an error, as the status bar's count says.
@@ -49,8 +55,10 @@ Rectangle {
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
         id: chipRow
-        anchors.centerIn: parent
-        width: parent.width - 20
+        anchors.left: parent.left
+        anchors.leftMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - 20 - (chip.signShown ? chip.signWidth : 0)
         spacing: Type.padding
         // Files only carries the warning sign; a dropped connection the error's.
         ToolIcon {
@@ -84,17 +92,6 @@ Rectangle {
             Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), 420)
             textFormat: Text.PlainText
         }
-        Label {
-            id: deviceSignLabel
-            objectName: "deviceSign"
-            visible: chip.signed
-            text: chip.deviceSign
-            font.family: Type.fixedFamily
-            color: connectionStateLabel.color
-            textFormat: Text.PlainText
-            Layout.minimumWidth: Math.ceil(implicitWidth)
-            Accessible.ignored: true
-        }
         LinkButton {
             objectName: "connectionDetails"
             visible: chip.session.filesOnly
@@ -112,11 +109,25 @@ Rectangle {
             ToolTip.text: chip.controller.failure
         }
     }
+    // Beside the row and not in it: whether it stands there changes nothing of what the chip would like to have.
+    Label {
+        id: deviceSignLabel
+        objectName: "deviceSign"
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        visible: chip.signShown
+        text: chip.deviceSign
+        font.family: Type.fixedFamily
+        color: connectionStateLabel.color
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+    }
     ToolTip.visible: chipArea.containsMouse && (chip.session.filesOnly || controller.failure.length > 0 || controller.recoveryPending
                                                 || (chip.session.ready && chip.idText.length > 0))
     ToolTip.text: chip.session.filesOnly ? chip.session.limitationText
                 : controller.recoveryPending ? (controller.failure.length > 0
-                                                ? qsTr("%1\n%2").arg(controller.failure).arg(controller.recoveryExplanation)
+                                                ? controller.failure + "\n" + controller.recoveryExplanation
                                                 : controller.recoveryExplanation)
                 : controller.failure.length > 0 ? controller.failure : chip.idText
     MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }
