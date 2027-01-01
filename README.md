@@ -414,6 +414,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | --- | --- |
 | Everything below, in one command | `python tests/run_all.py --build <build dir> --output-dir <dir>` |
 | Every visible string in QML and JavaScript goes through `qsTr` | `python tests/check_strings.py` |
+| One place says what a device is called; who takes the name from the connection himself stands in a list, with why | `python tests/check_device_names.py` |
 | "Your own Qt program": every state with its words and its buttons, the keys, and no word cut at three widths; `--pictures <dir>` keeps a picture of each | `telemetry-own-program-window-checks -platform offscreen` |
 | Dependency initialization, version pins and preservation of staged/unstaged library edits | `python tests/check_dependencies.py --output-dir <new dir outside the source checkout>` |
 | No object of the build is deeper than the Windows build-path guard records (`cmake/BuildPathLength.cmake`) | `python tests/check_build_paths.py --build <build dir>` |

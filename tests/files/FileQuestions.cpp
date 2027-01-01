@@ -4,6 +4,7 @@
 #include "FileQuestions.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
+#include "../../third-party/telemetry-ux/tests/support/Capitals.hpp"
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
 #include <Telemetry/UX/EventLog.hpp>
@@ -658,6 +659,23 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(await([&] { return textOf(lettered) == fresh; }, 1000), QStringLiteral("its tab shows the new bytes: \"%1\"").arg(QString::fromUtf8(textOf(lettered).left(24)).simplified()));
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
     CHECK(QFile::remove(lettered), QStringLiteral("it is taken away"));
+    // But in a folder that keeps capitals apart, where they are two.
+    if (const auto apart = app.project().documentsRoot() + QStringLiteral("/capitals apart"); capitals::makeApart(apart)) {
+        const auto edited = apart + QStringLiteral("/ReadMe.txt"), other = apart + QStringLiteral("/readme.txt");
+        CHECK(write(edited, mine) && !evaluate(root, QStringLiteral("openLocalFile('%1')").arg(edited)).isNull() && await([&] { return textOf(edited) == mine; }),
+              QStringLiteral("a ReadMe.txt is open in a folder that keeps capitals apart"));
+        if (auto* content = open.contentFor(edited)) {
+            content->setEditing(true);
+            (void)content->overwrite(0, QByteArray("W"));
+        }
+        CHECK(one(readme, other) && idle() && read(other) == device.value(readme) && read(edited) == mine, QStringLiteral("the device's readme.txt is downloaded beside it"));
+        settle(200);
+        CHECK(!visible(root->findChild<QObject*>(QStringLiteral("downloadedOverDialog"))) && open.contentFor(edited) && open.contentFor(edited)->modified(),
+              QStringLiteral("and nothing is asked about the edits in the other"));
+        evaluate(root, QStringLiteral("openFiles.discardAll(); closeAllViewerTabs()"));
+    } else {
+        std::printf("file questions: no folder here keeps capitals apart, so that is not checked\n");
+    }
 #endif
     // Over a file that is open with edits not saved, made before or while it is read: the edits stay, and the person says
     // which of the two is wanted. A Save would else put the file from before in the place of the download, unasked.

@@ -556,7 +556,7 @@ bool runProjectDataCheck(telemetry_client::App& app, QQuickWindow& window, const
     const auto models = [&] { return app.project().filePath(QStringLiteral(".telemetry/models")); };
     const auto newest = [&] {
         expression(root, QStringLiteral("deviceModelCopy.findLatest(project.rootPath)"));
-        return expression(root, QStringLiteral("deviceModelCopy.map.deviceName")).toString();
+        return QFileInfo(expression(root, QStringLiteral("deviceModelCopy.map.folder")).toString()).fileName();
     };
     const auto mine = newest();
     REQUIRE(!mine.isEmpty() && mine < QStringLiteral("Zeta"), "the connected device's Modbus map is kept in the project");

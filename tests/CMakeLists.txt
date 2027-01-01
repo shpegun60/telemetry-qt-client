@@ -10,11 +10,13 @@ qt_add_executable(telemetry-qt-client-checks
     connection/EmulatedInputs.cpp connection/EmulatedInputs.hpp
     connection/StartKeys.cpp connection/StartKeys.hpp
     connection/OneKind.cpp connection/OneKind.hpp
+    project/KeptMapCheck.cpp project/KeptMapCheck.hpp
     connection/LookAgain.cpp connection/LookAgain.hpp
     watch/PlotDrops.cpp watch/PlotDrops.hpp
     watch/ArraysTab.cpp watch/ArraysTab.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
+    device/DeviceNamesCheck.cpp device/DeviceNamesCheck.hpp
     device/CloseDuringCall.cpp device/CloseDuringCall.hpp
     device/CloseTogether.cpp device/CloseTogether.hpp device/HeldLink.hpp
     files/WideValues.cpp files/WideValues.hpp
@@ -331,5 +333,14 @@ foreach(target IN LISTS client_check_targets)
     endforeach()
     if(own_sources)
         source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${own_sources})
+    endif()
+endforeach()
+
+# Every one of them, and each to come: not the list of device names of whoever runs it.
+get_property(client_checks DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(client_check IN LISTS client_checks)
+    get_target_property(client_check_type ${client_check} TYPE)
+    if(client_check_type STREQUAL "EXECUTABLE")
+        target_sources(${client_check} PRIVATE OwnNames.cpp)
     endif()
 endforeach()

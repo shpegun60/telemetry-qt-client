@@ -20,6 +20,8 @@ import struct
 import subprocess
 import sys
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'third-party/telemetry-ux/tests/support'))
+import own_names
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--emulator', type=Path, required=True,

@@ -27,6 +27,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'third-party/telemetry-ux/tests/support'))
+import own_names
 
 HERE = Path(__file__).resolve().parent
 
@@ -253,6 +255,7 @@ def main() -> int:
     ]
     alone = [
         Check('Every visible string goes through qsTr', [python, HERE / 'check_strings.py'], of_build=True),
+        Check('One place says what a device is called', [python, HERE / 'check_device_names.py'], of_build=True),
         Check('Emulated device model validation', [device, '--self-test']),
         Check('Emulated device files: Basic lists its Modbus map, Rich and Large list no modbus.bin',
             [program(arguments.build, 'telemetry-demo-modbus-file-checks')]),
@@ -265,6 +268,10 @@ def main() -> int:
         Check('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
         Check('Two devices of one kind, one after the other by the form, Recent and a project: nothing typed for the first comes to the second',
             [checks, '--one-kind-check']),
+        Check('Device names: Rename the device of one that keeps its name and of one that keeps none, the sign beside a name that does not tell, and nothing over a broken list',
+            [checks, '--device-names-check', '--screenshot', output / 'device-names.png']),
+        Check('Kept map: whose Modbus map Device exports without a connection and from when, with an ID and without one, in a copied project and in one of an earlier version',
+            [checks, '--kept-map-check']),
         Check('A recorded device that goes: looked for by itself with pauses that grow, until it is back or somebody stops it; ten times, for good, another one, one without an ID',
             [checks, '--look-again-check']),
         Check('Start card and connection panel by keyboard, the failed device marked, a double click in Recent',

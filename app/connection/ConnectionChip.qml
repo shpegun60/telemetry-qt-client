@@ -14,16 +14,52 @@ Rectangle {
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
     signal detailsRequested()
-    readonly property string deviceName: chip.session.deviceName
+    // What the device is called (TelemetrySession.shownName), and its ID for the eye where
+    // that does not tell which one it is (DeviceNaming.sign).
+    required property string deviceName
+    property string deviceSign: ""
+    readonly property bool signed: session.ready && !controller.closing && deviceName.length > 0 && deviceSign.length > 0
+    // The state with the device's name in it, and how wide that is, whatever of it there is room for.
+    readonly property bool named: session.ready && !controller.closing && deviceName.length > 0
+    readonly property string words: controller.closing ? qsTr("Disconnecting…")
+        : session.filesOnly ? qsTr("Files only: %1").arg(controller.limitationLabel)
+        : session.ready ? (deviceName.length > 0 ? qsTr("Connected · %1").arg(deviceName) : qsTr("Connected"))
+        : controller.looking ? qsTr("Looking for %1…").arg(controller.lookingFor)
+        : session.connecting ? controller.connectingText
+        : controller.recoveryPending ? qsTr("Connection dropped")
+        : controller.failure.length > 0 ? qsTr("Not connected: %1").arg(Format.shortError(controller.failure))
+        : controller.selectionProblem.length > 0 && !panelOpen ? controller.selectionProblem
+        : qsTr("Not connected")
+    TextMetrics { id: whole; font: connectionStateLabel.font; text: chip.words }
+    // The room that the sign takes. Where the window has less, the word "Connected" gives way first, for the button beside
+    // it says Disconnect, and then the name. The sign is never cut: where the name has no more to give, it goes whole; the
+    // tip and the title have it. None of them makes a window wider.
+    readonly property real signWidth: signed ? Math.ceil(deviceSignLabel.implicitWidth) + Type.padding : 0
+    // What it always has: "Pump 3", or why there is no connection with Retry beside it. The same whatever the device is
+    // called.
+    readonly property real leastWidth: Type.bodyPixels * (session.ready ? 9.5 : 12)
+    readonly property real unsignedWidth: Math.ceil(chipRow.implicitWidth) + 20
+    readonly property bool signShown: signed && width + 0.5 >= Math.min(leastWidth, unsignedWidth) + signWidth
     readonly property string deviceId: chip.session.deviceId
-    // The unit's ID, which people paste: on hover and for screen readers.
-    readonly property string idText: chip.deviceId.length > 0 ? qsTr("ID %1").arg(chip.deviceId) : ""
+    // Which one it is, whole, on hover and for screen readers: what it says itself where it is called
+    // otherwise here, the unit's ID, which people paste, and where it is.
+    readonly property string idText: {
+        const lines = []
+        if (session.deviceName.length > 0 && session.deviceName !== deviceName)
+            lines.push(qsTr("Calls itself %1").arg(session.deviceName))
+        if (deviceId.length > 0)
+            lines.push(qsTr("ID %1").arg(deviceId))
+        const place = controller.activeMethod ? controller.activeMethod.label(controller.activeSettings) : ""
+        if (place.length > 0)
+            lines.push(place)
+        return lines.join("\n")
+    }
     Accessible.role: Accessible.StaticText
-    Accessible.name: connectionStateLabel.text
+    Accessible.name: signed ? words + " " + deviceSign : words
     Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
-    implicitWidth: Math.ceil(chipRow.implicitWidth) + 20
+    implicitWidth: unsignedWidth + signWidth
     implicitHeight: Type.controlHeight
     radius: Type.controlHeight / 2
     // A dropped connection is an error, as the status bar's count says.
@@ -32,8 +68,10 @@ Rectangle {
          : controller.failure.length > 0 ? Theme.errorContainer : Theme.neutralContainer
     RowLayout {
         id: chipRow
-        anchors.centerIn: parent
-        width: parent.width - 20
+        anchors.left: parent.left
+        anchors.leftMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width - 20 - (chip.signShown ? chip.signWidth : 0)
         spacing: Type.padding
         // Files only carries the warning sign; a dropped connection the error's.
         ToolIcon {
@@ -48,23 +86,15 @@ Rectangle {
         Label {
             id: connectionStateLabel
             objectName: "connectionState"
-            // The device's own name, from its identity file, once it has said it.
-            text: chip.controller.closing ? qsTr("Disconnecting…")
-                : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
-                : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
-                                                                   : qsTr("Connected"))
-                : chip.controller.looking ? qsTr("Looking for %1…").arg(chip.controller.lookingFor)
-                : chip.session.connecting ? chip.controller.connectingText
-                : chip.controller.recoveryPending ? qsTr("Connection dropped")
-                : chip.controller.failure.length > 0
-                    ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
-                : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem
-                : qsTr("Not connected")
+            // By the room there is and not by the text that stands there, which would change it.
+            readonly property real wanted: Math.min(Math.ceil(whole.advanceWidth) + 1, 420)
+            text: chip.named && width + 0.5 < wanted ? chip.deviceName : chip.words
             color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.dropped ? Theme.error
                  : chip.controller.failure.length > 0 ? Theme.error : Theme.textSecondary
             elide: Text.ElideRight
             Layout.fillWidth: true
-            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), 420)
+            Layout.preferredWidth: wanted
+            Layout.maximumWidth: wanted
             textFormat: Text.PlainText
         }
         LinkButton {
@@ -84,11 +114,25 @@ Rectangle {
             ToolTip.text: chip.controller.failure
         }
     }
+    // Beside the row and not in it: whether it stands there changes nothing of what the chip would like to have.
+    Label {
+        id: deviceSignLabel
+        objectName: "deviceSign"
+        anchors.right: parent.right
+        anchors.rightMargin: 10
+        anchors.verticalCenter: parent.verticalCenter
+        visible: chip.signShown
+        text: chip.deviceSign
+        font.family: Type.fixedFamily
+        color: connectionStateLabel.color
+        textFormat: Text.PlainText
+        Accessible.ignored: true
+    }
     ToolTip.visible: chipArea.containsMouse && (chip.session.filesOnly || controller.failure.length > 0 || controller.recoveryPending
                                                 || (chip.session.ready && chip.idText.length > 0))
     ToolTip.text: chip.session.filesOnly ? chip.session.limitationText
                 : controller.recoveryPending ? (controller.failure.length > 0
-                                                ? qsTr("%1\n%2").arg(controller.failure).arg(controller.recoveryExplanation)
+                                                ? controller.failure + "\n" + controller.recoveryExplanation
                                                 : controller.recoveryExplanation)
                 : controller.failure.length > 0 ? controller.failure : chip.idText
     MouseArea { id: chipArea; anchors.fill: parent; hoverEnabled: true; acceptedButtons: Qt.NoButton }

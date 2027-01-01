@@ -98,9 +98,13 @@ public:
         for (const auto* name : {"header", "footer", "menuBar"}) {
             if (auto* item = qobject_cast<QQuickItem*>(window->property(name).value<QObject*>())) {
                 QObject::connect(item, &QQuickItem::implicitWidthChanged, this, [this] { schedule(); });
+                if (item->metaObject()->indexOfSignal("leastWidthChanged()") >= 0)
+                    QObject::connect(item, SIGNAL(leastWidthChanged()), &changed_, SLOT(start()));
                 QObject::connect(item, &QQuickItem::heightChanged, this, [this] { schedule(); });
             }
         }
+        changed_.setSingleShot(true);
+        QObject::connect(&changed_, &QTimer::timeout, this, [this] { schedule(); });
         schedule();
     }
 
@@ -118,8 +122,11 @@ private:
                                       qMax(0, qCeil(window_->height() - area_->QQuickItem::height())));
             auto required = baseline_.expandedTo(area_->minSize() + chrome);
             for (const auto* name : {"header", "footer", "menuBar"}) {
-                if (auto* item = qobject_cast<QQuickItem*>(window_->property(name).value<QObject*>()))
-                    required.setWidth(qMax(required.width(), qCeil(item->implicitWidth())));
+                auto* item = qobject_cast<QQuickItem*>(window_->property(name).value<QObject*>());
+                if (!item) continue;
+                // What it can do with less than it would like says so: a long name makes no window wider.
+                const auto least = item->property("leastWidth");
+                required.setWidth(qMax(required.width(), qCeil(least.isValid() ? least.toReal() : item->implicitWidth())));
             }
             window_->setMinimumSize(required);
             // Window managers constrain interactive resizing; QWindow::resize
@@ -131,6 +138,7 @@ private:
     QPointer<QQuickWindow> window_;
     QPointer<KDDockWidgets::QtQuick::View> area_;
     QSize baseline_;
+    QTimer changed_;
     bool pending_ = false;
 };
 
@@ -249,8 +257,8 @@ App::App(const Options& options)
     telemetry::ux::ColumnStore::instance()->setHistory(&workspaceHistory_);
     // The "+" rows' words name the device ("Nothing on Bench R matches …")
     // instead of "this device", following a rename or another device.
-    const auto nameDevice = [this] { device_->setDeviceName(connection_.deviceName()); };
-    QObject::connect(&connection_, &telemetry::integration::qt::ConnectionSession::identityChanged, device_, nameDevice);
+    const auto nameDevice = [this] { device_->setDeviceName(telemetrySession_->shownName()); };
+    QObject::connect(telemetrySession_.get(), &telemetry::ux::TelemetrySession::deviceChanged, device_, nameDevice);
     nameDevice();
     programSource_.follow(&connection_);
     programMaker_.follow(device_);
@@ -320,6 +328,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connectionLook"), &connectionLook_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("telemetrySession"), telemetrySession_.get());
+    context->setContextProperty(QStringLiteral("deviceNaming"), &deviceNaming_);
+    deviceModelCopy_.kept().setNaming(&deviceNaming_);
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());
@@ -328,6 +338,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("deviceFiles"), &deviceFiles());
     context->setContextProperty(QStringLiteral("fileTransfers"), &fileTransfers());
     context->setContextProperty(QStringLiteral("deviceModelCopy"), &deviceModelCopy_);
+    connectedModbusMap_ = std::make_unique<ConnectedModbusMap>(device_->modbusMap(), &connection_, &deviceNaming_);
+    context->setContextProperty(QStringLiteral("connectedModbusMap"), connectedModbusMap_.get());
     // Read-only holds for the device's files as for its Fields, whichever way a write is asked for: it is the
     // person's word, for each connection, where the session has the program's, which is always yes here.
     const auto lockFiles = [this] { fileTransfers().setAllowChanges(device_->allowMutations()); };

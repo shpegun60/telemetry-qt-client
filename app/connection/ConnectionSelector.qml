@@ -161,7 +161,7 @@ Basic.Button {
                     required property int index
                     objectName: "panelRecent_" + index
                     // Whose it is, where the device has said its name, and where.
-                    readonly property string words: modelData.name ? qsTr("%1 · %2").arg(modelData.name).arg(modelData.label) : modelData.label
+                    readonly property string words: modelData.name ? Format.fill(qsTr("%1 · %2"), modelData.name, modelData.label) : modelData.label
                     text: qsTr("%1 %2").arg(selector.controller.methodById(modelData.method).title).arg(words)
                     Layout.fillWidth: true
                     contentItem: RowLayout {
