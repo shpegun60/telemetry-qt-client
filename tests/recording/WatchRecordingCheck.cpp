@@ -825,8 +825,27 @@ struct Cable {
         f.device.stop();
         CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }));
     }
+    // An answer that came in the moment the disk stopped is kept to be copied, and Start is refused until somebody has put it away.
+    void discards()
+    {
+        if (!f.recording->busy() && f.recording->hasUnsavedTerminal()) {
+            CHECK(f.recording->discardUnsavedTerminal());
+            ++discarded;
+        }
+    }
+    int discarded = 0;
+    // What there is to be seen where a wait came to nothing.
+    bool saw(bool good, const char* what)
+    {
+        if (!good)
+            QTextStream(stdout) << "  " << what << ": busy " << f.recording->busy() << ", saved " << f.recording->committed() << " of " << f.recording->accepted() << ", unsaved " << f.recording->hasUnsavedTerminal()
+                                << ", polled " << f.provider->watchActive() << ", connected " << f.session.ready() << ", identity " << int(f.session.identityState()) << ", to recover " << f.session.recoveryRequired()
+                                << ", \"" << f.session.lastError() << "\"; waits \"" << f.recording->awaiting() << "\", refused \"" << f.recording->refusal() << "\", error \"" << f.recording->error() << "\"" << Qt::endl;
+        return good;
+    }
     void records()
     {
+        discards();
         const auto before = f.recording->progress().committed;
         CHECK(f.recording->begin(true) || f.recording->busy());
         CHECK(await([&] { return f.recording->progress().committed != before && f.recording->progress().committed >= 5; }));
@@ -902,11 +921,11 @@ void goesOnWithItsDevice(const QString& root)
     for (cable.pull(true); f.session.recoveryRequired(); cable.pull(true)) {
         const auto saved = f.recording->committed().toLongLong();
         cable.back();
-        CHECK(++breaks < 20 && await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }));
+        CHECK(++breaks < 20 && cable.saw(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }), "back at its address"));
     }
     const auto third = f.recording->committed().toLongLong();
     cable.back(true);
-    CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= third + 5; }));
+    CHECK(cable.saw(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= third + 5; }), "at another address"));
     cable.ends();
     CHECK(cable.opened == QStringList(breaks + 2, run) && f.recording->accepted() == f.recording->committed());
     CHECK(reasonsOf(f.path) == QStringLiteral("admission") + QStringLiteral(",connection").repeated(breaks + 1) && cable.runs() == 1);
@@ -1260,11 +1279,13 @@ void diskStops(const QString& root)
         cable.told.clear();
         (void)await([] { return false; }, 280 + 3 * i);
         FailingDisk::code = 0;
+        cable.discards();
         CHECK(f.recording->begin(true) || !f.recording->refusal().isEmpty() || f.recording->runId() == before);
-        CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= 3 && f.provider->watchActive(); }));
+        CHECK(cable.saw(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= 3 && f.provider->watchActive(); }), "Start while the disk is asked"));
         f.recording->stop();
         CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty());
     }
+    QTextStream(stdout) << "  answers kept to be copied, and put away: " << cable.discarded << Qt::endl;
     CHECK(cable.still() && Database(f.path).scalar(QStringLiteral("SELECT count(*) FROM runs WHERE state='open'")).toInt() == 0);
 }
 // What the Log counts when no value came between two breaks: one hole, from the last reading on, as the list has it; and
