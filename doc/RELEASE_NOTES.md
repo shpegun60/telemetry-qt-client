@@ -5,6 +5,7 @@
 - **A break of a recording is as long as nothing came.** A device that stops answering is given up after half a minute, and the list said "1.9 s, no connection" for a hole of 34 s; after a night in which the computer slept
   and the connection was lost it said 0 s. It is counted from the last value now, in the Trend and its list, and in recordings that you have already.
 - **A cell in which you type stays open when something else changes the device.** It closed in the middle of a number. Now it takes every key, and "The device holds 2500 Hz" stands under it.
+- **A device of your own on this computer:** under the address of a TCP connection there is a line that says where it is, and a link to the page that says how to make one.
 
 ## 1.10.0 (January 2027)
 
