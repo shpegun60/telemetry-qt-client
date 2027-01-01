@@ -1725,14 +1725,11 @@ ApplicationWindow {
         chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
         showPanelByName("transfers")
     }
-    // The Viewer's tab for a local file; null without one. On Windows a file is
-    // one however its letters are written.
+    // The Viewer's tab for a local file; null without one. Whether a file is one
+    // however its letters are written the disk says, and the library asks it.
     function tabOf(localFile) {
-        const plain = function(path) {
-            const same = String(path).replace(/\\/g, "/")
-            return Qt.platform.os === "windows" ? same.toLowerCase() : same
-        }
-        return viewerDock.tabs.viewers().find(function(viewer) { return plain(viewer.content.localFile) === plain(localFile) }) || null
+        const row = openFiles.rowOf(String(localFile))
+        return row < 0 ? null : viewerDock.tabs.viewers().find(viewer => openFiles.rowOf(viewer.content.localFile) === row) ?? null
     }
     // Downloaded over a file that is open in the Viewer: its tab shows what is
     // there now; with edits not saved it is asked. A copy of the project's, read
@@ -1824,7 +1821,7 @@ ApplicationWindow {
         // A way on that was pressed in Problems or in Transfers came to nothing. The tabs say it too, where they are on show.
         function onRefused(why, copy) {
             const other = window.otherProjectIn(why, copy)
-            window.sayNotBegun(qsTr("Files"), other.length === 0 ? "" : qsTr("%1 is of the project %2: open that first").arg(copy.substring(copy.lastIndexOf("/") + 1)).arg(other))
+            window.sayNotBegun(qsTr("Files"), other.length === 0 ? "" : Format.fill(qsTr("%1 is of the project %2: open that first"), window.tabOf(copy)?.content.called ?? copy.substring(copy.lastIndexOf("/") + 1), other))
         }
         // One more has begun: its row and how far it is.
         function onWritingChanged() {
@@ -1848,10 +1845,10 @@ ApplicationWindow {
         function onOtherFirmware(facts) { window.sayOtherFirmware(facts) }
         // One that was changed by hand, perhaps, or written to a device that has forgotten it: where it is now.
         function onVersionKept(path, file) {
-            window.logEvent((window.files.factsOf(file).yours === true
-                             ? qsTr("%1: the device has another one than you wrote to it. Yours is kept as %2")
-                             : qsTr("%1: the version before is kept as %2"))
-                                .arg(path.substring(path.lastIndexOf("/") + 1)).arg(downloadQuestions.nativePath(file)), false, qsTr("Files"))
+            window.logEvent(Format.fill(window.files.factsOf(file).yours === true
+                                        ? qsTr("%1: the device has another one than you wrote to it. Yours is kept as %2")
+                                        : qsTr("%1: the version before is kept as %2"),
+                                        window.files.called(path), downloadQuestions.nativePath(file)), false, qsTr("Files"))
         }
     }
     ReplaceCopyDialog {
@@ -2266,13 +2263,16 @@ ApplicationWindow {
         // The connection it was chosen on: the next one may be another device, with a file of the same path.
         property int connectionNumber: 0
         onVisibleChanged: if (visible) connectionNumber = window.files.connectionNumber
+        // What it is called among the files of that one.
+        property string called: ""
+        onPendingChanged: if (pending) called = window.files.called(pending.path)
         title: qsTr("Download a device file")
         fileMode: FileDialog.SaveFile
         onAccepted: {
             const file = pending, local = fileTransfers.localFileOf(selectedFile)
             const folder = local.substring(0, local.lastIndexOf("/"))
             pending = null
-            if (!file || !window.sameConnection(connectionNumber, file.path.substring(file.path.lastIndexOf("/") + 1))
+            if (!file || !window.sameConnection(connectionNumber, called)
                 || downloadQuestions.amongCopies([local], [file], folder))
                 return
             // The connection may have ended while the place was chosen.
