@@ -18,19 +18,6 @@ namespace {
 constexpr qint64 recordingApplicationId = 0x544c5231; // TLR1, RecordingStore's
 // What SQLite keeps beside a database while it is open.
 const char* const sidecars[] = {"-wal", "-shm", "-journal"};
-// A source or file name the recorder writes: the reader's rule.
-bool token(const QString& text)
-{
-    if (text.isEmpty() || text.size() > 80) return false;
-    for (const auto c : text)
-        if (!(c >= u'a' && c <= u'z') && !(c >= u'A' && c <= u'Z') &&
-            !(c >= u'0' && c <= u'9') && c != u'_' && c != u'-') return false;
-    return true;
-}
-bool linked(const QFileInfo& file)
-{
-    return file.isSymbolicLink() || file.isJunction() || file.isShortcut() || file.isAlias();
-}
 // Whether a database is a recording, and how many runs it holds. Read through
 // a connection of its own, closed again before this returns.
 struct Inspection {
@@ -89,22 +76,7 @@ ProjectRecordings::ProjectRecordings(ProjectState* project, WatchRecording* reco
 
 QStringList ProjectRecordings::databases(const QString& projectRoot)
 {
-    QStringList found;
-    if (projectRoot.isEmpty()) return found;
-    const QDir devices(QDir(projectRoot).filePath(QStringLiteral("devices")));
-    const auto sources = devices.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name);
-    for (const auto& source : sources) {
-        if (!token(source.fileName()) || linked(source)) continue;
-        const QFileInfo folder(QDir(source.absoluteFilePath()).filePath(QStringLiteral("recordings")));
-        if (!folder.isDir() || linked(folder)) continue;
-        const auto files = QDir(folder.absoluteFilePath()).entryInfoList(QDir::Files | QDir::Hidden, QDir::Name);
-        for (const auto& file : files) {
-            const auto name = file.fileName();
-            if (!name.endsWith(u".sqlite") || !token(name.chopped(7)) || linked(file)) continue;
-            found.push_back(file.absoluteFilePath());
-        }
-    }
-    return found;
+    return ProjectTraces::databases(projectRoot);
 }
 
 QString ProjectRecordings::refusal() const

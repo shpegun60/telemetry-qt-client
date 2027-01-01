@@ -5,7 +5,9 @@
 #pragma once
 #include "Recording.hpp"
 #include <Telemetry/Recording/RecordedTraces.hpp>
+#include <QtCore/QHash>
 #include <QtCore/QPointer>
+#include <QtCore/QStringList>
 
 namespace telemetry_client {
 class ProjectState;
@@ -26,18 +28,41 @@ public:
     void begun(const QString& file, const QString& run);
     // The run that may go on after a break, or empty, and what the list says of it.
     void awaits(const QString& run, const QString& words) { setOpenRun(run, {}, words); }
+    // The devices that this program knows by name: a recording has only the ID of its own.
+    void knows(const QVariantList& devices) { setKnownDevices(devices); }
+    // Recordings were taken away, or have come.
+    void lookAround() { lookBeside(); }
+    // The recordings of a project: their databases' plain paths.
+    static QStringList databases(const QString& projectRoot);
 
 protected:
     bool accepts(const QString& file) const override;
     Words words() const override;
+    // Each device has a file of its own (devices/source_…): the newest run of each of the others, newest files
+    // first, read one after another by the reader and kept until the file is another one.
+    void lookBeside() override;
 
 private:
+    static constexpr int besideMost = 40;
+    struct Beside {
+        QString stamp; // the file's size and time as it was read
+        QVariantMap run; // empty: it is no recording, or has no run
+    };
+    void readBeside();
+    void sayBeside();
+    void besideAnother();
     void follow();
     // The same, once the runs of the file are listed.
     void lookAtNewest();
     QPointer<ProjectState> project_;
     QString newRun_; // begun, and not decided yet whether it is shown
     QString lastRun_; // begun last
+    HistoryReader* reader_ = nullptr;
+    QObject lane_; // these reads are nobody else's: one of the open file takes the place of none
+    QHash<QString, Beside> besides_; // by the file as open() takes it
+    QStringList wanted_;
+    QString shown_; // the file that is open, as the rows beside it were said
+    bool reading_ = false;
 };
 } // namespace telemetry_client
 #endif

@@ -1,13 +1,18 @@
 #include "ProjectTraces.hpp"
 #include "project/ProjectState.hpp"
+#include <QtCore/QDateTime>
+#include <QtCore/QDir>
 #include <QtCore/QFileInfo>
+#include <QtCore/QSet>
 #include <algorithm>
 
 namespace telemetry_client {
 ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObject* parent)
-    : RecordedTraces(reader, parent), project_(project)
+    : RecordedTraces(reader, parent), project_(project), reader_(reader)
 {
     setWholeRuns();
+    // Another file is shown: the one before it lies beside it now.
+    QObject::connect(this, &RecordedTraces::changed, this, &ProjectTraces::besideAnother);
     QObject::connect(this, &RecordedTraces::runsChanged, this, &ProjectTraces::lookAtNewest);
     if (!project) return;
     QObject::connect(project, &ProjectState::stateChanged, this, &ProjectTraces::follow);
@@ -17,7 +22,130 @@ ProjectTraces::ProjectTraces(ProjectState* project, HistoryReader* reader, QObje
 
 void ProjectTraces::follow()
 {
+    const auto before = folder();
     setFolder(project_ && project_->active() ? project_->rootPath() : QString());
+    if (folder() == before) return;
+    besides_.clear();
+    lookBeside();
+}
+
+namespace {
+// A source or file name the recorder writes: the reader's rule.
+bool token(const QString& text)
+{
+    if (text.isEmpty() || text.size() > 80) return false;
+    for (const auto c : text)
+        if (!(c >= u'a' && c <= u'z') && !(c >= u'A' && c <= u'Z') &&
+            !(c >= u'0' && c <= u'9') && c != u'_' && c != u'-') return false;
+    return true;
+}
+bool linked(const QFileInfo& file)
+{
+    return file.isSymbolicLink() || file.isJunction() || file.isShortcut() || file.isAlias();
+}
+QString stampOf(const QString& file)
+{
+    QString out;
+    for (const auto* suffix : {"", "-wal"})
+        if (const QFileInfo info(file + QLatin1String(suffix)); info.isFile())
+            out += QStringLiteral("%1:%2 ").arg(info.size()).arg(info.lastModified().toMSecsSinceEpoch());
+    return out;
+}
+} // namespace
+
+QStringList ProjectTraces::databases(const QString& projectRoot)
+{
+    QStringList found;
+    if (projectRoot.isEmpty()) return found;
+    const QDir devices(QDir(projectRoot).filePath(QStringLiteral("devices")));
+    const auto sources = devices.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::Hidden, QDir::Name);
+    for (const auto& source : sources) {
+        if (!token(source.fileName()) || linked(source)) continue;
+        const QFileInfo folder(QDir(source.absoluteFilePath()).filePath(QStringLiteral("recordings")));
+        if (!folder.isDir() || linked(folder)) continue;
+        const auto files = QDir(folder.absoluteFilePath()).entryInfoList(QDir::Files | QDir::Hidden, QDir::Name);
+        for (const auto& file : files) {
+            const auto name = file.fileName();
+            if (!name.endsWith(u".sqlite") || !token(name.chopped(7)) || linked(file)) continue;
+            found.push_back(file.absoluteFilePath());
+        }
+    }
+    return found;
+}
+
+void ProjectTraces::lookBeside()
+{
+    if (!reader_ || folder().isEmpty()) return setBeside({});
+    const QDir root(folder());
+    std::vector<std::pair<QDateTime, QString>> files;
+    for (const auto paths = databases(folder()); const auto& path : paths)
+        files.emplace_back(std::max(QFileInfo(path).lastModified(), QFileInfo(path + QStringLiteral("-wal")).lastModified()), root.relativeFilePath(path));
+    std::sort(files.begin(), files.end(), [](const auto& one, const auto& other) { return one.first > other.first; });
+    if (files.size() > besideMost) files.resize(besideMost);
+    QSet<QString> there;
+    wanted_.clear();
+    for (const auto& [time, file] : files) {
+        there.insert(file);
+        if (const auto known = besides_.constFind(file); known == besides_.cend() || known->stamp != stampOf(root.filePath(file)))
+            wanted_ << file;
+    }
+    besides_.removeIf([&there](const auto& each) { return !there.contains(each.key()); });
+    readBeside();
+}
+
+void ProjectTraces::readBeside()
+{
+    if (reading_) return;
+    if (wanted_.isEmpty()) return sayBeside();
+    HistoryRequest request;
+    request.mode = HistoryRequest::Mode::Catalog;
+    request.folder = folder();
+    request.file = wanted_.takeFirst();
+    request.maximumSeries = 1;
+    const auto stamp = stampOf(QDir(request.folder).filePath(request.file));
+    const auto took = [this, folder = request.folder, file = request.file, stamp](HistoryResult result) {
+        reading_ = false;
+        // Another project meanwhile, or its files are taken away.
+        if (folder != this->folder()) return lookBeside();
+        Beside beside{stamp, {}};
+        if (result.error.isEmpty() && !result.cancelled && !result.runs.isEmpty()) {
+            const auto& newest = result.runs.first();
+            QSet<QString> runs;
+            qint64 end = newest.utcMs;
+            for (const auto& run : std::as_const(result.runs)) {
+                runs.insert(run.runId);
+                if (run.runId == newest.runId && run.hasSamples)
+                    end = std::max(end, run.utcMs + (run.lastSampleNs - run.monotonicOriginNs) / 1'000'000);
+            }
+            beside.run = {{QStringLiteral("key"), file}, {QStringLiteral("device"), newest.sourceId}, {QStringLiteral("runs"), int(runs.size())},
+                          {QStringLiteral("startUtcMs"), newest.utcMs}, {QStringLiteral("endUtcMs"), end}};
+        }
+        besides_.insert(file, beside);
+        readBeside();
+    };
+    reading_ = reader_->submit(&lane_, request, took) != 0;
+    if (!reading_) wanted_.clear();
+}
+
+void ProjectTraces::besideAnother()
+{
+    if (shown_ != (hasDatabase() ? databasePath() : QString())) sayBeside();
+}
+
+void ProjectTraces::sayBeside()
+{
+    shown_ = hasDatabase() ? databasePath() : QString();
+    const auto open = shown_.isEmpty() ? QString() : QDir(folder()).relativeFilePath(shown_);
+    QVariantList rows;
+    for (auto each = besides_.cbegin(); each != besides_.cend(); ++each)
+        if (!each->run.isEmpty() && each.key() != open)
+            rows << each->run;
+    // In one order, whatever the table's is.
+    std::sort(rows.begin(), rows.end(), [](const QVariant& one, const QVariant& other) {
+        const auto at = [](const QVariant& row) { return std::pair(-row.toMap().value(QStringLiteral("startUtcMs")).toLongLong(), row.toMap().value(QStringLiteral("key")).toString()); };
+        return at(one) < at(other);
+    });
+    setBeside(rows);
 }
 
 void ProjectTraces::begun(const QString& file, const QString& run)
@@ -27,6 +155,7 @@ void ProjectTraces::begun(const QString& file, const QString& run)
     setLiveRunId(run);
     newRun_ = !follows && here && run != lastRun_ ? run : QString();
     lastRun_ = run;
+    lookBeside();
     if (follows)
         (void)open(file, run);
     else

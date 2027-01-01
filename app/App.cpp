@@ -266,7 +266,12 @@ App::App(const Options& options)
     endpointSelection_ = std::make_unique<EndpointSelection>(device_, &connection_);
     watchRecording_ = std::make_unique<WatchRecording>(&project_, device_, &connection_);
     recordedTraces_ = std::make_unique<ProjectTraces>(&project_, &historyReader_);
+    // Whose a run is the file says by its ID alone; Recent has the names.
+    const auto names = [this] { recordedTraces_->knows(deviceNaming_.met()); };
+    QObject::connect(&deviceNaming_, &DeviceNaming::changed, recordedTraces_.get(), names);
+    names();
     projectRecordings_ = std::make_unique<ProjectRecordings>(&project_, watchRecording_.get(), recordedTraces_.get(), &historyReader_);
+    QObject::connect(projectRecordings_.get(), &ProjectRecordings::cleared, recordedTraces_.get(), [this] { recordedTraces_->lookAround(); });
     QObject::connect(watchRecording_.get(), &WatchRecording::opened, recordedTraces_.get(),
         [this](const QString& path, const QString& run) { recordedTraces_->begun(path, run); });
     QObject::connect(watchRecording_.get(), &WatchRecording::finished, recordedTraces_.get(),
