@@ -1704,14 +1704,11 @@ ApplicationWindow {
         chosenDownloadFolder = fileTransfers.urlOfLocalFile(folder)
         showPanelByName("transfers")
     }
-    // The Viewer's tab for a local file; null without one. On Windows a file is
-    // one however its letters are written.
+    // The Viewer's tab for a local file; null without one. Whether a file is one
+    // however its letters are written the disk says, and the library asks it.
     function tabOf(localFile) {
-        const plain = function(path) {
-            const same = String(path).replace(/\\/g, "/")
-            return Qt.platform.os === "windows" ? same.toLowerCase() : same
-        }
-        return viewerDock.tabs.viewers().find(function(viewer) { return plain(viewer.content.localFile) === plain(localFile) }) || null
+        const row = openFiles.rowOf(String(localFile))
+        return row < 0 ? null : viewerDock.tabs.viewers().find(viewer => openFiles.rowOf(viewer.content.localFile) === row) ?? null
     }
     // Downloaded over a file that is open in the Viewer: its tab shows what is
     // there now; with edits not saved it is asked. A copy of the project's, read
