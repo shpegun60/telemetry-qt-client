@@ -5,6 +5,8 @@
 
 #include <QtCore/QObject>
 #include <QtCore/QString>
+#include <QtCore/QStringList>
+#include <QtCore/QVariantList>
 
 namespace telemetry::integration::qt { class ConnectionSession; }
 namespace telemetry::ux { struct DeviceSaid; }
@@ -27,6 +29,8 @@ class DeviceNaming final : public QObject {
     Q_PROPERTY(QString sign READ sign NOTIFY changed)
     // Why no name can be given now, as a clause: the list is broken, or a newer version's; "" when it can.
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
+    // Another number each time a name or a sign may be another one: for a binding that asks told() or calledAll().
+    Q_PROPERTY(int turn READ turn NOTIFY changed)
 public:
     DeviceNaming(telemetry::integration::qt::ConnectionSession* connection, ConnectionHistory* history, QObject* parent = nullptr);
     bool here() const;
@@ -35,6 +39,7 @@ public:
     // The same of any device, also of one that is away.
     QString signOf(const telemetry::ux::DeviceSaid& device) const;
     QString problem() const;
+    int turn() const { return turn_; }
     // Another program may have given a name since.
     Q_INVOKABLE void look();
     // The connected device is called so from now on, and with "" by its own name again. "" when that is
@@ -44,11 +49,18 @@ public:
     Q_INVOKABLE QString problemOf(const QString& name) const;
     // What a device is called now that said this ID and this name: one that is away may be called otherwise since.
     Q_INVOKABLE QString called(const QString& id, const QString& own, bool keeps) const;
+    // The same with the sign beside it where the name does not tell which one it is; "" without a name.
+    Q_INVOKABLE QString told(const QString& id, const QString& own, bool keeps) const;
+    // And of each entry of Recent, {device, name, keeps}: two of a list with one name have their signs.
+    Q_INVOKABLE QStringList calledAll(const QVariantList& recent) const;
+    // Those of Recent as the library asks for them, {id, name, keeps}.
+    QVariantList met() const;
 Q_SIGNALS:
     void changed();
 private:
     telemetry::integration::qt::ConnectionSession* connection_;
     ConnectionHistory* history_;
+    int turn_ = 0;
 };
 } // namespace telemetry_client
 #endif

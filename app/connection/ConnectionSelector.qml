@@ -118,6 +118,14 @@ Basic.Button {
         }
         function onPanelRequested(focusTarget) { selector.open(focusTarget) }
     }
+    // What a form can say of the places it offers: who was there last.
+    Binding {
+        target: methodForm.item
+        when: methodForm.status === Loader.Ready && methodForm.item !== null && methodForm.item.recent !== undefined
+        property: "recent"
+        value: selector.controller.recentShown.filter(entry => entry.method === selector.controller.selectedId)
+        restoreMode: Binding.RestoreNone
+    }
     Connections {
         target: methodForm.item
         ignoreUnknownSignals: true
@@ -134,7 +142,8 @@ Basic.Button {
         id: connectionPanel
         objectName: "connectionPanel"
         y: selector.height + 4
-        width: 480
+        // Room for a board's name, its sign and where it was, in one row of Recent.
+        width: Math.max(480, Math.min(Type.bodyPixels * 40, (Overlay.overlay ? Overlay.overlay.width : 1000) - 2 * Type.groupSpacing))
         padding: Type.groupSpacing
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
@@ -161,7 +170,7 @@ Basic.Button {
                     required property int index
                     objectName: "panelRecent_" + index
                     // Whose it is, where the device has said its name, and where.
-                    readonly property string words: modelData.name ? Format.fill(qsTr("%1 · %2"), modelData.name, modelData.label) : modelData.label
+                    readonly property string words: modelData.called ? Format.fill(qsTr("%1 · %2"), modelData.called, modelData.label) : modelData.label
                     text: qsTr("%1 %2").arg(selector.controller.methodById(modelData.method).title).arg(words)
                     Layout.fillWidth: true
                     contentItem: RowLayout {
@@ -170,7 +179,7 @@ Basic.Button {
                             text: selector.controller.methodById(recentRow.modelData.method).title
                             color: recentRow.enabled ? Theme.textMuted : Theme.textDisabled
                             elide: Text.ElideRight
-                            Layout.preferredWidth: 96
+                            Layout.preferredWidth: Type.bodyPixels * 4
                         }
                         Label {
                             text: recentRow.words

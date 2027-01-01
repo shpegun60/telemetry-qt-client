@@ -141,7 +141,23 @@ void ConnectionHistory::store()
     store_->setValue(recentKey, compact(QJsonDocument(stored)));
 }
 
-void ConnectionHistory::setDevice(const QString& method, const QString& label, const QString& id, const QString& name)
+void ConnectionHistory::left(const QString& method, const QString& label)
+{
+    const auto key = identity(method, label);
+    for (auto& each : recent_) {
+        auto entry = each.toMap();
+        if (identity(methodOf(each), entry.value(QStringLiteral("label")).toString()) != key)
+            continue;
+        entry.insert(QStringLiteral("time"), QDateTime::currentDateTime().toString(Qt::ISODate));
+        each = entry;
+        store();
+        if (store_) store_->sync();
+        Q_EMIT changed();
+        return;
+    }
+}
+
+void ConnectionHistory::setDevice(const QString& method, const QString& label, const QString& id, const QString& name, const QVariant& keeps)
 {
     const auto key = identity(method, label);
     auto recent = recent_;
@@ -153,6 +169,8 @@ void ConnectionHistory::setDevice(const QString& method, const QString& label, c
     auto entry = place->toMap();
     entry.insert(QStringLiteral("device"), id);
     entry.insert(QStringLiteral("name"), name);
+    if (keeps.isValid())
+        entry.insert(QStringLiteral("keeps"), keeps.toBool());
     *place = entry;
     recent.removeIf([&](const QVariant& each) {
         return !id.isEmpty() && methodOf(each) == method && each.toMap().value(QStringLiteral("device")).toString() == id &&

@@ -24,6 +24,9 @@ namespace telemetry_client {
 //   signal edited(var settings)    the complete settings after each change
 //   signal submitted()             Enter: connect with the current settings
 //   function focusFirst()          put the focus in its first field
+//   property var recent            the connections of this method that succeeded, newest
+//                                  first, as Recent has them, each with what its device
+//                                  is called now, `called`; optional
 //   property Component below       what stands under the form, after the words of
 //                                  what is wrong with it; optional
 //

@@ -13,6 +13,8 @@ using Session = telemetry::integration::qt::ConnectionSession;
 DeviceNaming::DeviceNaming(Session* connection, ConnectionHistory* history, QObject* parent)
     : QObject(parent), connection_(connection), history_(history)
 {
+    // Before whoever hears of it asks.
+    connect(this, &DeviceNaming::changed, this, [this] { ++turn_; });
     connect(connection, &Session::identityChanged, this, &DeviceNaming::changed);
     connect(connection, &Session::stateChanged, this, &DeviceNaming::changed);
     connect(history, &ConnectionHistory::changed, this, &DeviceNaming::changed);
@@ -44,7 +46,8 @@ QString DeviceNaming::signOf(const telemetry::ux::DeviceSaid& now) const
     bool twin = false;
     for (const auto entries = history_->recent(); const auto& each : entries) {
         const auto entry = each.toMap();
-        const telemetry::ux::DeviceSaid other{.id = entry.value(QStringLiteral("device")).toString(), .name = entry.value(QStringLiteral("name")).toString()};
+        const telemetry::ux::DeviceSaid other{.id = entry.value(QStringLiteral("device")).toString(), .name = entry.value(QStringLiteral("name")).toString(),
+                                            .keeps = entry.value(QStringLiteral("keeps")).toBool()};
         if (other.id.isEmpty() || other.id == now.id)
             continue;
         others << other.id;
@@ -74,6 +77,38 @@ QString DeviceNaming::give(const QString& name)
 QString DeviceNaming::called(const QString& id, const QString& own, bool keeps) const
 {
     return telemetry::ux::DeviceSaid{.id = id, .name = own, .keeps = keeps}.shown();
+}
+
+QString DeviceNaming::told(const QString& id, const QString& own, bool keeps) const
+{
+    const telemetry::ux::DeviceSaid device{.id = id, .name = own, .keeps = keeps};
+    const auto mark = signOf(device);
+    return mark.isEmpty() ? device.shown() : device.shown() + QLatin1Char(' ') + mark;
+}
+
+namespace {
+QVariantList devicesOf(const QVariantList& recent)
+{
+    QVariantList devices;
+    for (const auto& each : recent) {
+        const auto entry = each.toMap();
+        QVariantMap device{{QStringLiteral("id"), entry.value(QStringLiteral("device"))}, {QStringLiteral("name"), entry.value(QStringLiteral("name"))}};
+        if (const auto keeps = entry.value(QStringLiteral("keeps")); keeps.isValid())
+            device.insert(QStringLiteral("keeps"), keeps);
+        devices << device;
+    }
+    return devices;
+}
+} // namespace
+
+QStringList DeviceNaming::calledAll(const QVariantList& recent) const
+{
+    return DeviceNames::instance().calledAll(devicesOf(recent));
+}
+
+QVariantList DeviceNaming::met() const
+{
+    return devicesOf(history_->recent());
 }
 
 QString DeviceNaming::problemOf(const QString& name) const

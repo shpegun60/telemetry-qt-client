@@ -98,9 +98,13 @@ QtObject {
     readonly property bool methodWindowOffered: linkEstablished && activeMethod !== null &&
                                                 activeMethod.deviceWindow.toString().length > 0
     // Recent entries this build can use; the others stay stored, unseen.
-    readonly property var recentShown: history.recent.filter(function(entry) {
-        return methodById(entry.method) !== null
-    })
+    // Each with what its device is called now, `called`: "" where it has said neither a name nor an ID.
+    readonly property var recentShown: {
+        const shown = history.recent.filter(function(entry) { return methodById(entry.method) !== null })
+        void (naming ? naming.turn : 0)
+        const called = naming ? naming.calledAll(shown) : shown.map(entry => entry.name || "")
+        return shown.map((entry, at) => Object.assign({}, entry, { called: called[at] }))
+    }
     // The last attempt {method, settings}: what Retry repeats.
     property var lastAttempt: ({})
     // The active method asked to be connected again (reopenRequested): from
@@ -296,8 +300,8 @@ QtObject {
         if (!activeMethod || !linkEstablished)
             return
         const place = activeMethod.label(activeSettings)
-        history.setDevice(activeMethod.id, place, session.deviceId, session.deviceName)
-        hold(shownName)
+        history.setDevice(activeMethod.id, place, session.deviceId, session.deviceName, session.keepsName)
+        hold(naming ? naming.told(session.deviceId, session.deviceName, session.keepsName) : shownName)
     }
     function hold(name) {
         // "serial:COM6" is COM6 to a person.
@@ -312,7 +316,7 @@ QtObject {
         target: controller.naming
         enabled: (controller.held.id || "").length > 0
         function onChanged() {
-            const text = controller.textOf(controller.naming.called(controller.held.id, controller.held.own, controller.held.keeps), controller.held.place)
+            const text = controller.textOf(controller.naming.told(controller.held.id, controller.held.own, controller.held.keeps), controller.held.place)
             if (text !== controller.held.text)
                 controller.held = Object.assign({}, controller.held, { text: text })
         }
@@ -335,10 +339,14 @@ QtObject {
                         : controller.session.lastError.length > 0 ? "failed" : "idle"
             if (state === controller.lastLinkState)
                 return
+            const was = controller.lastLinkState
             const wasBusy = controller.lastLinkState === "ready" || controller.lastLinkState === "files-only"
                          || controller.lastLinkState === "connecting"
             controller.lastLinkState = state
             if (wasBusy && (state === "idle" || state === "failed")) {
+                // A device was there until now: that is when it was there last.
+                if (was !== "connecting" && controller.activeMethod)
+                    controller.history.left(controller.activeMethod.id, controller.activeMethod.label(controller.activeSettings))
                 controller.release()
                 if (controller.reopening) {
                     controller.reopening = false

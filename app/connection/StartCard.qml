@@ -253,11 +253,11 @@ Rectangle {
                     required property int index
                     objectName: "startRecent_" + index
                     attempted: card.controller.isLastAttempt(modelData.method, modelData.settings)
-                    // By the device's own name, where it has said one.
+                    // By the device's name, where it has one.
                     readonly property string place: card.controller.placeOf(modelData)
                     readonly property string when: Format.whenText(modelData.time)
-                    caption: modelData.name || place
-                    detail: !modelData.name ? when : when.length > 0 ? qsTr("%1, %2").arg(place).arg(when) : place
+                    caption: modelData.called || place
+                    detail: !modelData.called ? when : when.length > 0 ? qsTr("%1, %2").arg(place).arg(when) : place
                     onClicked: activated()
                     onActivated: if (card.controller.select(modelData.method, modelData.settings))
                         card.controller.connectSelected()

@@ -4,11 +4,13 @@ import QtQuick
 import Telemetry.UX
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../Format.js" as Format
 
 GridLayout {
     id: form
     property var settings: ({})
     property QtObject method: null
+    property var recent: []
     signal edited(var settings)
     signal submitted()
     function focusFirst() { port.forceActiveFocus() }
@@ -23,6 +25,12 @@ GridLayout {
     readonly property string typedPort: form.method ? form.method.portName(port.text) : port.text.trim()
     readonly property var chosenPort: form.ports.find(entry => entry.name === form.typedPort) ?? null
 
+    // "Pump 3 was here, 14:20": never that it is, for nobody knows that before a connection; and nothing of a device that
+    // did not say who it is.
+    function guestAt(name) {
+        const last = form.recent.find(entry => typeof entry.settings?.port === "string" && form.method && form.method.portName(entry.settings.port) === name)
+        return last && last.device && last.called ? Format.fill(qsTr("%1 was here, %2"), last.called, Format.whenText(last.time)) : ""
+    }
     // A field tells of an edit before what is bound to its text follows, so
     // both are read from the fields. A port nobody has given yet is left out,
     // so the form opened again still knows that it may offer one.
@@ -78,11 +86,11 @@ GridLayout {
         Layout.fillWidth: true
         placeholderText: form.onWindows ? qsTr("COM3") : qsTr("/dev/ttyACM0")
         listName: qsTr("Ports on this computer")
-        listWidth: Math.max(width, Type.bodyPixels * 25) // room for a description
+        listWidth: Math.max(width, Type.bodyPixels * 32) // room for a description, and for who was there
         noChoices: qsTr("No serial port on this computer")
         // "com6" is COM6 to the list, "ttyACM0" /dev/ttyACM0.
         same: (one, other) => one === (form.method ? form.method.portName(other) : other)
-        choices: form.ports.map(entry => ({ value: entry.name, detail: entry.description }))
+        choices: form.ports.map(entry => ({ value: entry.name, detail: entry.description, note: form.guestAt(entry.name) }))
         onListOpening: if (form.method) form.method.findPorts()
         onTextEdited: form.portEdited()
         onPicked: form.portEdited()
@@ -101,7 +109,7 @@ GridLayout {
         Layout.minimumHeight: portNoteMetrics.height
         Layout.topMargin: -4
         text: !form.portsKnown ? qsTr("Looking for ports…")
-            : form.chosenPort ? form.chosenPort.description
+            : form.chosenPort ? [form.guestAt(form.chosenPort.name), form.chosenPort.description].filter(each => each.length > 0).join(" · ")
             : form.typedPort.length > 0 ? qsTr("Not on this computer now. Plug the device in, or choose another port.")
             : form.ports.length === 0 ? qsTr("No serial port on this computer. Plug the device in, or type the port's name.")
             : ""

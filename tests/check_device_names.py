@@ -21,7 +21,7 @@ SAYS = {
     'app/Main.qml': [('connection.deviceName.length > 0 ? Format.fill(qsTr("%1 (%2)")', 'the Log says which device is called otherwise from now on')],
     'app/connection/ConnectionChip.qml': [('session.deviceName.length > 0 && session.deviceName !== deviceName', 'the tip says what it calls itself'),
                                             ('qsTr("Calls itself %1")', 'the same')],
-    'app/connection/ConnectionController.qml': [('session.deviceId, session.deviceName)', 'Recent keeps what the device says, beside its ID'),
+    'app/connection/ConnectionController.qml': [('session.deviceId, session.deviceName, session.keepsName)', 'Recent keeps what the device says, beside its ID'),
                                                 ('own: session.deviceName', 'the same of the one that is looked for: it is called by both, as they are then')],
     'app/connection/emulated/EmulatedDeviceWindow.qml': [('settings.device.deviceName', "the emulated device's own settings")],
     'app/device/RenameDevice.qml': [('session.deviceName', "the device's own name is what is changed here")],
