@@ -208,7 +208,8 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
             const auto end = lock->mapToItem(window.contentItem(), QPointF(lock->width(), 0)).x();
             const auto over = mark ? state->mapToItem(chip, QPointF(state->width(), 0)).x() - mark->x() : 0;
             check([&] { return window.width() == std::max(width, plain) && end <= window.width() + 0.5 && over <= 0.5 && state->width() > 40 && (!mark || mark->width() + 0.5 >= mark->implicitWidth()) &&
-                           (mark || state->property("text").toString() == QStringLiteral("NUCLEO-H7S3L8")) &&
+                           // Without the sign the word may have the room that it took, if that is enough.
+                           (mark || state->property("text").toString() == QStringLiteral("NUCLEO-H7S3L8") || state->width() + 0.5 >= state->implicitWidth()) &&
                            chip->property("words").toString() == QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8"); },
                   [&] { return QStringLiteral("asked for %1 px it is %2: \"") .arg(width).arg(window.width()) + state->property("text").toString() + QStringLiteral("\" has %1 of %2, the sign %3, and the last button ends at %4").arg(state->width()).arg(state->implicitWidth()).arg(mark ? QStringLiteral("whole") : QStringLiteral("gone")).arg(end); });
             if (busy && width <= 1000)

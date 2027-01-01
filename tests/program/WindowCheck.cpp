@@ -516,7 +516,7 @@ void whatStandsInTheWay(Bench& bench)
     bench.picture(S("state-there"));
     bench.calls();
     bench.press(S("folderProblem_add"));
-    check(bench.calls().contains(S("add C:/Projects/MotorDrive")) && bench.item(S("programTabs"))->property("currentIndex").toInt() == 1, S("Add it to your programs adds it, and shows the list"));
+    check(bench.calls().contains(S("add ") + QUrl(S("file:///C:/Projects/MotorDrive")).toLocalFile()) && bench.item(S("programTabs"))->property("currentIndex").toInt() == 1, S("Add it to your programs adds it, and shows the list"));
     bench.key(Qt::Key_PageUp, Qt::ControlModifier);
     one(V{{state, S("folder-there")}, {about, folder}, {folder, S("C:/Notes")}, {S("count"), 1}, {S("program"), false}, {propose, S("Notes2")}}, "folderProblem",
         "C:\\Notes is there already, with 1 file in it|They stay as they are. Choose another name or another folder.");
