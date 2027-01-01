@@ -135,8 +135,8 @@ the axis switch and **Next change** / **Previous change**. It is the library's
 - **Follow.** While this program writes the run shown, **Follow** is offered
   and the newest readings are read twice a second. A finished run has no
   Follow; the presets end at its end, and **All** is the default.
-- **Gaps.** A break of the run is a band that says why, from the last value to
-  the next one, and not from a request that came back without one; where only the
+- **Gaps.** A break of the run is a band that says why, from the last answer
+  to the next one, and not from a request that came back without one; where only the
   Watchlist was changed there is none, unless nothing was read for longer than
   about two readings, and a quarter of a second. Where the connection stood and
   nothing came for longer than five seconds and than three readings are apart, it
