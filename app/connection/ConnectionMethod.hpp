@@ -24,6 +24,8 @@ namespace telemetry_client {
 //   signal edited(var settings)    the complete settings after each change
 //   signal submitted()             Enter: connect with the current settings
 //   function focusFirst()          put the focus in its first field
+//   property Component below       what stands under the form, after the words of
+//                                  what is wrong with it; optional
 //
 // The method window (`deviceWindow`) is a QML Window created with `method` set
 // to this object, offered in the Device menu while connected with this method.

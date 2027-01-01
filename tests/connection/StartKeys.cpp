@@ -441,6 +441,21 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         const auto inUx = QStringLiteral("https://github.com/shpegun60/telemetry-ux/blob/main/");
         CHECK(pages.opened.size() == 1 && page.startsWith(inUx) && QFileInfo::exists(QStringLiteral(CLIENT_UX_SOURCE "/") + page.mid(inUx.size())) && panelOpen(),
               QStringLiteral("its link opens a page that is there, and the panel stays: %1").arg(page));
+        // What is wrong with the address is said right under it, and not under that link.
+        auto* host = find(content, QStringLiteral("tcpHost"));
+        auto* port = find(content, QStringLiteral("tcpPort"));
+        if (host)
+            host->forceActiveFocus();
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        key(Qt::Key_Delete);
+        auto* problem = find(content, QStringLiteral("selectionProblem"));
+        const bool said = problem && await([&] { return problem->isVisible() && problem->property("text") == QStringLiteral("Enter a host"); }, 1000);
+        const auto under = [&](QQuickItem* item) { return item ? item->mapToItem(content, QPointF(0, item->height())).y() : -1e9; };
+        const auto top = [&](QQuickItem* item) { return item ? item->mapToItem(content, QPointF(0, 0)).y() : -1e9; };
+        const auto gap = top(problem) - under(port);
+        shot("-wrong-address.png");
+        CHECK(said && gap >= 0 && gap < port->height() / 2 && top(find(content, QStringLiteral("tcpOwnDevice"))) >= under(problem),
+              QStringLiteral("\"Enter a host\" stands %1 px under the port, and the line of a device of one's own after it").arg(gap));
     }
     key(Qt::Key_Escape);
     CHECK(await([&] { return !panelOpen(); }, 3000) && focused() == QStringLiteral("connectionSelector"),
