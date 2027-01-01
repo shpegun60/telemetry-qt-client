@@ -21,6 +21,7 @@
 #include "connection/Methods.hpp"
 #include "workspace/ViewSettings.hpp"
 #include "workspace/WorkspaceState.hpp"
+#include "device/DeviceNaming.hpp"
 #include "project/DeviceModelCopy.hpp"
 #include "project/ProjectState.hpp"
 #include "files/ProjectFilesModel.hpp"
@@ -187,6 +188,7 @@ private:
     DeviceModelCopy deviceModelCopy_{&connection_};
     std::unique_ptr<ProjectPresentation> projectPresentation_;
     ConnectionHistory history_;
+    DeviceNaming deviceNaming_{&connection_, &history_};
     Zoom zoom_;
     ProtocolTerms protocolTerms_;
     ColumnSettings columns_;

@@ -70,8 +70,10 @@ ApplicationWindow {
     }
     readonly property string deviceTitle: telemetrySession.shownName.length > 0 ? telemetrySession.shownName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
-    title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(deviceTitle.length > 0 ? deviceTitle : qsTr("Device")).arg(applicationTitle)
-         : connection.ready && deviceTitle.length > 0 ? qsTr("%1 — %2").arg(deviceTitle).arg(applicationTitle) : applicationTitle
+    // Two windows of two boards with one name are told apart by the sign.
+    readonly property string titleDevice: deviceNaming.sign.length > 0 ? qsTr("%1 %2").arg(deviceTitle).arg(deviceNaming.sign) : deviceTitle
+    title: connection.filesOnly ? qsTr("%1 (files only) — %2").arg(titleDevice.length > 0 ? titleDevice : qsTr("Device")).arg(applicationTitle)
+         : connection.ready && titleDevice.length > 0 ? qsTr("%1 — %2").arg(titleDevice).arg(applicationTitle) : applicationTitle
     color: Theme.surfaceWindow
     // The zoom (View > Zoom in, Zoom out, Reset zoom): the window's font, which
     // every control inherits, and the type scale's body, which every size follows.
@@ -278,11 +280,12 @@ ApplicationWindow {
                 controller: connectionController
                 session: connection
                 deviceName: telemetrySession.shownName
+                deviceSign: deviceNaming.sign
                 panelOpen: selector.panelOpen
                 // A long failure gives way before the buttons after it do.
                 Layout.fillWidth: true
                 Layout.maximumWidth: implicitWidth
-                Layout.minimumWidth: Math.min(implicitWidth, Type.bodyPixels * 12)
+                Layout.minimumWidth: Math.min(implicitWidth, Type.bodyPixels * 12 + signWidth)
                 onDetailsRequested: workspaceActions.problemsAction.trigger()
             }
             PollingChip {
@@ -326,6 +329,7 @@ ApplicationWindow {
         session: connection
         provider: device
         commands: workspaceActions
+        naming: deviceNaming
         paletteAction: commandPaletteAction
         viewer: window.frontViewer
         fileCount: openFiles.count
@@ -378,7 +382,13 @@ ApplicationWindow {
     RenameDevice {
         id: renameDevice
         session: connection
+        naming: deviceNaming
         allowChanges: device.details.allowMutations
+        onCalled: name => {
+            const device = connection.deviceName.length > 0 ? qsTr("%1 (%2)").arg(connection.deviceName).arg(connection.deviceId) : connection.deviceId
+            logEvent(name.length > 0 ? qsTr("%1 is called %2 on this computer").arg(device).arg(name)
+                                     : qsTr("%1 has no name of its own on this computer any more").arg(device), false, qsTr("Connection"))
+        }
         history: workspaceHistory
         folderAfter: function() {
             const folder = window.deviceFolder()

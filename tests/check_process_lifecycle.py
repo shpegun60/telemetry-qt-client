@@ -18,6 +18,8 @@ import struct
 import subprocess
 import sys
 import time
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'third-party/telemetry-ux/tests/support'))
+import own_names
 
 
 MAX_FRAME = 65568

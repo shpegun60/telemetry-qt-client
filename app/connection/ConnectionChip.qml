@@ -14,13 +14,29 @@ Rectangle {
     // While the connection panel is open it names the problem itself.
     property bool panelOpen: false
     signal detailsRequested()
-    // What the device is called (TelemetrySession.shownName).
+    // What the device is called (TelemetrySession.shownName), and its ID for the eye where
+    // that does not tell which one it is (DeviceNaming.sign).
     required property string deviceName
+    property string deviceSign: ""
+    readonly property bool signed: session.ready && !controller.closing && deviceName.length > 0 && deviceSign.length > 0
+    // The room that the sign takes: it is never cut, the name gives way.
+    readonly property real signWidth: signed ? Math.ceil(deviceSignLabel.implicitWidth) + Type.padding : 0
     readonly property string deviceId: chip.session.deviceId
-    // The unit's ID, which people paste: on hover and for screen readers.
-    readonly property string idText: chip.deviceId.length > 0 ? qsTr("ID %1").arg(chip.deviceId) : ""
+    // Which one it is, whole, on hover and for screen readers: what it says itself where it is called
+    // otherwise here, the unit's ID, which people paste, and where it is.
+    readonly property string idText: {
+        const lines = []
+        if (session.deviceName.length > 0 && session.deviceName !== deviceName)
+            lines.push(qsTr("Calls itself %1").arg(session.deviceName))
+        if (deviceId.length > 0)
+            lines.push(qsTr("ID %1").arg(deviceId))
+        const place = controller.activeMethod ? controller.activeMethod.label(controller.activeSettings) : ""
+        if (place.length > 0)
+            lines.push(place)
+        return lines.join("\n")
+    }
     Accessible.role: Accessible.StaticText
-    Accessible.name: connectionStateLabel.text
+    Accessible.name: signed ? qsTr("%1 %2").arg(connectionStateLabel.text).arg(deviceSign) : connectionStateLabel.text
     Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
@@ -67,6 +83,17 @@ Rectangle {
             Layout.fillWidth: true
             Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), 420)
             textFormat: Text.PlainText
+        }
+        Label {
+            id: deviceSignLabel
+            objectName: "deviceSign"
+            visible: chip.signed
+            text: chip.deviceSign
+            font.family: Type.fixedFamily
+            color: connectionStateLabel.color
+            textFormat: Text.PlainText
+            Layout.minimumWidth: Math.ceil(implicitWidth)
+            Accessible.ignored: true
         }
         LinkButton {
             objectName: "connectionDetails"

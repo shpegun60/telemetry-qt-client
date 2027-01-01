@@ -6,6 +6,7 @@
 import QtQuick
 import QtQuick.Controls
 import Telemetry.UX
+import Telemetry.Client 1.0 as Client
 
 MenuBar {
     id: bar
@@ -13,6 +14,8 @@ MenuBar {
     required property QtObject session
     required property QtObject provider
     required property QtObject commands
+    // The names given to devices on this computer (DeviceNaming).
+    required property QtObject naming
     required property Action paletteAction
     // The window's UndoRouter (UR-1): Undo and Redo name the step they take,
     // of the history the keys were last in - the workspace's or a file's.
@@ -378,12 +381,15 @@ MenuBar {
             objectName: "menuAllowChanges"
             action: bar.commands.allowChangesAction
         }
-        // The name in the device's identity file; the device must let itself
-        // be renamed, and changes be allowed.
+        // A device that keeps its name must let itself be renamed, and changes be
+        // allowed; a name for one that keeps none stays here and changes nothing
+        // of it. A name belongs to an ID: without one there is none.
         MenuItem {
             objectName: "renameDeviceItem"
-            text: qsTr("Re&name the device…")
-            enabled: bar.session.renamable && bar.provider.details.allowMutations
+            readonly property bool there: bar.session.ready || bar.session.filesOnly
+            text: there && bar.session.identityState !== Client.ConnectionSession.Reading && bar.session.deviceId.length === 0
+                  ? qsTr("Re&name the device… (it does not say which one it is)") : qsTr("Re&name the device…")
+            enabled: bar.naming.here || (bar.session.renamable && bar.session.keepsName && bar.provider.details.allowMutations)
             onTriggered: bar.renameRequested()
         }
         // The device's Modbus map, saved for whoever configures the SCADA

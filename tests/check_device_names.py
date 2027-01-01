@@ -3,6 +3,8 @@
 
     python tests/check_device_names.py
 
+And no check has the list of names of whoever runs it: each script that starts a program imports own_names first.
+
 Finds who takes the name from the connection himself. That one is what the device says, and is right in a
 few places only, each in the list below with why. Standard library only; the search itself is the library's
 (telemetry-ux, tests/support/one_name.py), which holds its own sources to it too.
@@ -13,8 +15,12 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'third-party/telemetry-ux/tests/support'))
 from one_name import outside
+from own_names import unguarded
 
 SAYS = {
+    'app/Main.qml': [('connection.deviceName.length > 0 ? qsTr("%1 (%2)")', 'the Log says which device is called otherwise from now on')],
+    'app/connection/ConnectionChip.qml': [('session.deviceName.length > 0 && session.deviceName !== deviceName', 'the tip says what it calls itself'),
+                                            ('qsTr("Calls itself %1")', 'the same')],
     'app/connection/ConnectionController.qml': [('session.deviceId, session.deviceName)', 'Recent keeps what the device says, beside its ID')],
     'app/connection/emulated/EmulatedDeviceWindow.qml': [('settings.device.deviceName', "the emulated device's own settings")],
     'app/device/RenameDevice.qml': [('session.deviceName', "the device's own name is what is changed here")],
@@ -28,4 +34,6 @@ if __name__ == '__main__':
         print(line)
     if found:
         sys.exit("A device's name is taken past shownName and deviceHere()")
+    if scripts := unguarded(ROOT / 'tests', '*.py'):
+        sys.exit('These start programs with the list of names of the person who runs them, and want `import own_names`: ' + ', '.join(scripts))
     print('device names: one place says what a device is called')

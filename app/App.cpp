@@ -320,6 +320,7 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("connectionLook"), &connectionLook_);
     context->setContextProperty(QStringLiteral("device"), device_);
     context->setContextProperty(QStringLiteral("telemetrySession"), telemetrySession_.get());
+    context->setContextProperty(QStringLiteral("deviceNaming"), &deviceNaming_);
     context->setContextProperty(QStringLiteral("workspaceHistory"), &workspaceHistory_);
     context->setContextProperty(QStringLiteral("endpointSelection"), endpointSelection_.get());
     context->setContextProperty(QStringLiteral("watchRecording"), watchRecording_.get());

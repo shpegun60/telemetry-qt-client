@@ -19,6 +19,8 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'third-party/telemetry-ux/tests/support'))
+import own_names
 
 HERE = Path(__file__).resolve().parent
 
@@ -169,6 +171,8 @@ def main() -> int:
         run('Emulated device: start card, connect, its window, 23.5 and 23,5 in its inputs, close on disconnect', [checks, '--demo-device-check']),
         run('Two devices of one kind, one after the other by the form, Recent and a project: nothing typed for the first comes to the second',
             [checks, '--one-kind-check']),
+        run('Device names: Rename the device of one that keeps its name and of one that keeps none, the sign beside a name that does not tell, and nothing over a broken list',
+            [checks, '--device-names-check', '--screenshot', output / 'device-names.png']),
         run('Kept map: whose Modbus map Device exports without a connection and from when, with an ID and without one, in a copied project and in one of an earlier version',
             [checks, '--kept-map-check']),
         run('A recorded device that goes: looked for by itself with pauses that grow, until it is back or somebody stops it; ten times, for good, another one, one without an ID',

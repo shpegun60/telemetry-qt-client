@@ -1,0 +1,73 @@
+// Asks the library what the device is called, and Recent who else is called so. MIT.
+#include "DeviceNaming.hpp"
+#include "connection/ConnectionHistory.hpp"
+
+#include <Telemetry/UX/DeviceHere.hpp>
+#include <Telemetry/UX/DeviceNames.hpp>
+#include <integration/qt/ConnectionSession.hpp>
+
+namespace telemetry_client {
+using telemetry::ux::DeviceNames;
+using Session = telemetry::integration::qt::ConnectionSession;
+
+DeviceNaming::DeviceNaming(Session* connection, ConnectionHistory* history, QObject* parent)
+    : QObject(parent), connection_(connection), history_(history)
+{
+    connect(connection, &Session::identityChanged, this, &DeviceNaming::changed);
+    connect(connection, &Session::stateChanged, this, &DeviceNaming::changed);
+    connect(history, &ConnectionHistory::changed, this, &DeviceNaming::changed);
+    connect(&DeviceNames::instance(), &DeviceNames::changed, this, &DeviceNaming::changed);
+}
+
+bool DeviceNaming::here() const
+{
+    return (connection_->ready() || connection_->filesOnly()) && connection_->identityState() == Session::IdentityState::Known &&
+           !connection_->deviceId().isEmpty() && !connection_->keepsName();
+}
+
+QString DeviceNaming::given() const
+{
+    return DeviceNames::instance().name(connection_->deviceId());
+}
+
+QString DeviceNaming::sign() const
+{
+    const auto now = telemetry::ux::deviceHere(*connection_);
+    if (now.id.isEmpty() || now.shown().isEmpty())
+        return {};
+    QStringList others;
+    bool twin = false;
+    for (const auto entries = history_->recent(); const auto& each : entries) {
+        const auto entry = each.toMap();
+        const telemetry::ux::DeviceSaid other{.id = entry.value(QStringLiteral("device")).toString(), .name = entry.value(QStringLiteral("name")).toString()};
+        if (other.id.isEmpty() || other.id == now.id)
+            continue;
+        others << other.id;
+        twin = twin || other.shown() == now.shown();
+    }
+    return twin || !now.sign().isEmpty() ? DeviceNames::instance().signOf(now.id, others) : QString();
+}
+
+QString DeviceNaming::problem() const
+{
+    return DeviceNames::instance().problem();
+}
+
+void DeviceNaming::look()
+{
+    DeviceNames::instance().reload();
+    Q_EMIT changed();
+}
+
+QString DeviceNaming::give(const QString& name)
+{
+    const auto why = DeviceNames::instance().setName(connection_->deviceId(), name);
+    Q_EMIT changed();
+    return why;
+}
+
+QString DeviceNaming::problemOf(const QString& name) const
+{
+    return DeviceNames::problemOf(name);
+}
+} // namespace telemetry_client
