@@ -22,6 +22,7 @@
 #include <QtSql/QSqlDatabase>
 #include <QtSql/QSqlQuery>
 #include <QtTest/QTest>
+#include <algorithm>
 #include <cstdio>
 #include <functional>
 
@@ -405,7 +406,8 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         !recording.busy() && !provider.watchActive(), "the status line asks whether it is the same one");
     // All of it is in sight, in a small window too.
     const auto size = window.size();
-    for (const int width : {size.width(), 900}) {
+    const int least = std::max(900, window.minimumWidth()); // the docks that are open may want more than the window alone
+    for (const int width : {size.width(), least}) {
         window.resize(width, size.height());
         REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
         QTest::qWait(100);
@@ -425,7 +427,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
     options.withoutId = false;
     options.deviceName = QStringLiteral("Feed pump 3, north hall, line B");
     REQUIRE(await([&] { return !recording.busy() && !app.connection().ready(); }) && isBack(Identity::Known) && await([&] { return link("statusRecordingGoOn"); }), "one with a name is back");
-    for (const int width : {size.width(), 900}) {
+    for (const int width : {size.width(), least}) {
         window.resize(width, size.height());
         REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
         QTest::qWait(100);
@@ -458,7 +460,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
         footSays().endsWith(QStringLiteral(": the disk is full. Tried again every 10 s.")) && link("statusRecordingLetGo") && !link("statusRecordingGoOn") &&
         problem().contains(QStringLiteral(" Make room on ")) && tagSays("text") == QStringLiteral("Recording stopped"), "the disk is full, and it is said where one looks");
     std::printf("Recording UI says: %s\nRecording UI says: %s\n", qPrintable(footSays()), qPrintable(problem()));
-    for (const int width : {size.width(), 900}) {
+    for (const int width : {size.width(), least}) {
         window.resize(width, size.height());
         REQUIRE(await([&] { return window.width() == width; }), "the window has its width");
         QTest::qWait(100);
