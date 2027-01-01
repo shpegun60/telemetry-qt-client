@@ -22,9 +22,33 @@ by the topics of `app/`: `connection/`, `device/`, `files/`, `program/`, `projec
 - **Display:** the full suite checks floating-window activation, focus and
   rendered frames. Use the native Windows platform without forcing
   `QT_QPA_PLATFORM` or `QT_QUICK_BACKEND`. On headless Linux, use an Xvfb
-  desktop. The `offscreen` platform is suitable only
-  for component checks that do not need those windowing or rendering features;
-  it is not a replacement for the desktop in this full suite.
+  desktop. The `offscreen` platform is no replacement for the desktop in this
+  full suite: with it `--offscreen` runs what is true there, and says what it
+  leaves out.
+- **What each has said** is kept whole, a file for each, in `said/` of the output
+  directory.
+
+## On GitHub
+
+Each pull request is built whole on a clean computer, on Windows with the kit that Qt's installer
+gives (MinGW) and on Linux with GCC, and its checks run there without a desktop
+([client.yml](../.github/workflows/client.yml)). The same by hand:
+
+```powershell
+python tests/run_all.py --offscreen --build <build dir> --output-dir <dir>
+```
+
+- **It does not take the place of the whole suite on a desktop,** which is run before each release. What only a desktop can judge stands in
+  one list, `NEEDS_DESKTOP` in [run_all.py](run_all.py), with the reason, and the end of a run names each: the menus of rows, Problems and the
+  Log, the project's window, and the tooltip of a button that is off. So does *Your own Qt program* from end to end, which needs the installed libraries.
+  A check that fails offscreen for such a reason belongs into that list, and one that is only slow does not.
+- **The parts:** `--part build` looks at the sources and the build tree, `--part 1/2` and `2/2` share the others. On GitHub the
+  build is one job and each part another; the programs go from one to the other. A part that nears two thirds of its time limit is to be split
+  again, not given more time.
+- **Nothing runs twice:** a merge moves `main` to the commit that was checked, and
+  [main.yml](../.github/workflows/main.yml) sees that it was. One that was not is checked then.
+- **The kit** is in [setup-kit](../.github/actions/setup-kit/action.yml) and is kept between runs by its versions. The jobs use no secret, so a
+  pull request from a fork is checked like any other.
 
 The README's table lists what each check covers. This page gives the detail of the
 device's own checks.
