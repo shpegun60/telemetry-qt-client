@@ -7,6 +7,7 @@
 #include <QtCore/QString>
 
 namespace telemetry::integration::qt { class ConnectionSession; }
+namespace telemetry::ux { struct DeviceSaid; }
 
 namespace telemetry_client {
 class ConnectionHistory;
@@ -31,6 +32,8 @@ public:
     bool here() const;
     QString given() const;
     QString sign() const;
+    // The same of any device, also of one that is away.
+    QString signOf(const telemetry::ux::DeviceSaid& device) const;
     QString problem() const;
     // Another program may have given a name since.
     Q_INVOKABLE void look();
@@ -39,6 +42,8 @@ public:
     Q_INVOKABLE QString give(const QString& name);
     // Why a name cannot be given here, as a clause; "" when it can.
     Q_INVOKABLE QString problemOf(const QString& name) const;
+    // What a device is called now that said this ID and this name: one that is away may be called otherwise since.
+    Q_INVOKABLE QString called(const QString& id, const QString& own, bool keeps) const;
 Q_SIGNALS:
     void changed();
 private:

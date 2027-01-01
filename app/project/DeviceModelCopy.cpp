@@ -1,5 +1,8 @@
 // Writes the copy under the project's .telemetry/models and finds the newest one there. MIT.
 #include "DeviceModelCopy.hpp"
+#include "device/DeviceNaming.hpp"
+
+#include <Telemetry/UX/SameDevice.hpp>
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -19,7 +22,8 @@ QString noteOf(const QString& folder) { return QDir(folder).filePath(QStringLite
 QString write(const KeptMapNote& note, const QString& path)
 {
     const QJsonObject said{{QStringLiteral("format"), 1}, {QStringLiteral("id"), note.id}, {QStringLiteral("name"), note.name},
-                           {QStringLiteral("place"), note.place}, {QStringLiteral("when"), note.when.toUTC().toString(Qt::ISODate)}};
+                           {QStringLiteral("keepsName"), note.keeps}, {QStringLiteral("place"), note.place},
+                           {QStringLiteral("when"), note.when.toUTC().toString(Qt::ISODate)}};
     const auto bytes = QJsonDocument(said).toJson();
     QSaveFile file(path);
     if (file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit())
@@ -35,7 +39,8 @@ KeptMapNote KeptMapNote::of(const QString& folder)
         const auto said = QJsonDocument::fromJson(file.readAll()).object();
         note = {said.value(QStringLiteral("id")).toString(), said.value(QStringLiteral("name")).toString(),
                 said.value(QStringLiteral("place")).toString(),
-                QDateTime::fromString(said.value(QStringLiteral("when")).toString(), Qt::ISODate).toLocalTime()};
+                QDateTime::fromString(said.value(QStringLiteral("when")).toString(), Qt::ISODate).toLocalTime(),
+                said.value(QStringLiteral("keepsName")).toBool()};
         if (note.when.isValid() && !(note.id.isEmpty() && note.place.isEmpty()))
             return note;
     }
@@ -58,13 +63,18 @@ KeptMapNote KeptMapNote::of(const QString& folder)
     return note;
 }
 
-QString KeptMapNote::words(const QDateTime& now) const
+QString KeptMapNote::called() const
+{
+    return telemetry::ux::DeviceSaid{.id = id, .name = name, .keeps = keeps}.words();
+}
+
+QString KeptMapNote::words(const QString& sign, const QDateTime& now) const
 {
     const auto day = when.date();
     const auto at = day == now.date() ? DeviceModelCopy::tr("at %1").arg(when.toString(QStringLiteral("HH:mm")))
                                       : DeviceModelCopy::tr("on %1").arg(QLocale::c().toString(day, day.year() == now.date().year()
                                             ? QStringLiteral("d MMMM") : QStringLiteral("d MMMM yyyy")));
-    const auto whose = name.isEmpty() ? id : name;
+    const auto whose = sign.isEmpty() ? called() : called() + QLatin1Char(' ') + sign;
     return place.isEmpty() || !id.isEmpty() ? DeviceModelCopy::tr("%1, as it was %2").arg(whose, at)
                                             : DeviceModelCopy::tr("what was on %1 %2").arg(place, at);
 }
@@ -74,10 +84,30 @@ KeptModbusMap::KeptModbusMap()
     connect(&file_, &telemetry::ux::ModbusMapFile::changed, this, &KeptModbusMap::changed);
 }
 
+void KeptModbusMap::setNaming(DeviceNaming* naming)
+{
+    naming_ = naming;
+    connect(naming, &DeviceNaming::changed, this, [this] {
+        name();
+        Q_EMIT changed();
+    });
+    name();
+}
+
+QString KeptModbusMap::sign() const
+{
+    return naming_ ? naming_->signOf({.id = note_.id, .name = note_.name, .keeps = note_.keeps}) : QString();
+}
+
+void KeptModbusMap::name()
+{
+    file_.setDeviceName(folder().isEmpty() ? QString() : note_.words(sign()));
+}
+
 void KeptModbusMap::note()
 {
     note_ = folder().isEmpty() ? KeptMapNote{} : KeptMapNote::of(folder());
-    file_.setDeviceName(folder().isEmpty() ? QString() : note_.words());
+    name();
 }
 
 void KeptModbusMap::setFolder(const QString& folder)
@@ -99,13 +129,14 @@ void KeptModbusMap::reload()
 
 QString KeptModbusMap::words() const
 {
-    return folder().isEmpty() ? QString() : note_.words(QDateTime::currentDateTime());
+    return folder().isEmpty() ? QString() : note_.words(sign(), QDateTime::currentDateTime());
 }
 
 QString KeptModbusMap::exportName(const QString& format) const
 {
-    // As the connected device's is called, with the day of this one.
-    auto name = (note_.id.isEmpty() && !note_.place.isEmpty() ? note_.place : note_.name.isEmpty() ? note_.id : note_.name).toLower();
+    // As the connected device's is called, with the day of this one; and two of one kind are two files.
+    const auto mark = sign();
+    auto name = (note_.id.isEmpty() && !note_.place.isEmpty() ? note_.place : mark.isEmpty() ? note_.called() : note_.called() + QLatin1Char('-') + mark).toLower();
     static const QRegularExpression refused(QStringLiteral("[^a-z0-9._-]+")), edges(QStringLiteral("^[-.]+|[-.]+$"));
     name.replace(refused, QStringLiteral("-")).remove(edges);
     return QStringLiteral("%1-modbus-%2.%3").arg(name.isEmpty() ? QStringLiteral("device") : name.left(64), note_.when.date().toString(Qt::ISODate),
@@ -173,7 +204,7 @@ QString DeviceModelCopy::keep(const QString& projectRoot, const QString& deviceN
     } else if (state == State::Known) {
         const auto target = connection_->target();
         error = write({connection_->deviceId(), connection_->deviceName(), target.mid(target.indexOf(QLatin1Char(':')) + 1),
-                       QDateTime::currentDateTime()}, noteOf(folder));
+                       QDateTime::currentDateTime(), connection_->keepsName()}, noteOf(folder));
     }
     if (map_.folder() == folder)
         map_.reload();

@@ -11,6 +11,8 @@
 #include <QtCore/QString>
 
 namespace telemetry_client {
+class DeviceNaming;
+
 // Whose map a kept copy is, where that was and when it was read: kept.json beside
 // it (ID-3). An address never stands for a device: without an ID the copy is of
 // what was there on that day, and of two such boards on one port the last one's is
@@ -19,12 +21,17 @@ struct KeptMapNote {
     QString id, name; // as the device said them; no ID: it does not say which one it is
     QString place;    // "COM6", "192.168.1.10:5577"
     QDateTime when;
+    bool keeps = false; // the name is its own (ConnectionSession::keepsName()), and no other counts
+    // What it is called now, as everywhere: by the name that was given to it on this computer, where
+    // it keeps none. The note has what the device said, for the project may be opened elsewhere.
+    QString called() const;
     // What is said of a folder; of one that an earlier version wrote, which has no
     // note, by its name and the map's own time.
     static KeptMapNote of(const QString& folder);
     // "Pump 3, as it was on 27 December", "what was on COM6 on 27 December", and "at
-    // 14:20" on the same day. Without `now` the day stands with its year.
-    QString words(const QDateTime& now = {}) const;
+    // 14:20" on the same day. Without `now` the day stands with its year. The sign stands
+    // beside a name that does not tell which one it is (DeviceNaming::signOf).
+    QString words(const QString& sign, const QDateTime& now = {}) const;
 };
 
 // The newest kept map, answering as the provider's does for ModbusExportDialog. What
@@ -36,6 +43,8 @@ class KeptModbusMap final : public telemetry::ux::ModbusMap {
     Q_PROPERTY(QString folder READ folder NOTIFY changed)
 public:
     KeptModbusMap();
+    // Who knows the signs of devices; and the words follow what it says anew.
+    void setNaming(DeviceNaming* naming);
     // The copy's folder; empty for none.
     QString folder() const { return file_.folder(); }
     void setFolder(const QString& folder);
@@ -54,8 +63,11 @@ public:
     }
 private:
     void note();
+    void name();
+    QString sign() const;
     telemetry::ux::ModbusMapFile file_;
     KeptMapNote note_;
+    DeviceNaming* naming_ = nullptr;
 };
 
 // The project's copy of what a connection read about the device (MB-1c): its

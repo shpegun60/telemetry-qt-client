@@ -17,6 +17,7 @@ DeviceNaming::DeviceNaming(Session* connection, ConnectionHistory* history, QObj
     connect(connection, &Session::stateChanged, this, &DeviceNaming::changed);
     connect(history, &ConnectionHistory::changed, this, &DeviceNaming::changed);
     connect(&DeviceNames::instance(), &DeviceNames::changed, this, &DeviceNaming::changed);
+    connect(&DeviceNames::instance(), &DeviceNames::problemChanged, this, &DeviceNaming::changed);
 }
 
 bool DeviceNaming::here() const
@@ -32,7 +33,11 @@ QString DeviceNaming::given() const
 
 QString DeviceNaming::sign() const
 {
-    const auto now = telemetry::ux::deviceHere(*connection_);
+    return signOf(telemetry::ux::deviceHere(*connection_));
+}
+
+QString DeviceNaming::signOf(const telemetry::ux::DeviceSaid& now) const
+{
     if (now.id.isEmpty() || now.shown().isEmpty())
         return {};
     QStringList others;
@@ -64,6 +69,11 @@ QString DeviceNaming::give(const QString& name)
     const auto why = DeviceNames::instance().setName(connection_->deviceId(), name);
     Q_EMIT changed();
     return why;
+}
+
+QString DeviceNaming::called(const QString& id, const QString& own, bool keeps) const
+{
+    return telemetry::ux::DeviceSaid{.id = id, .name = own, .keeps = keeps}.shown();
 }
 
 QString DeviceNaming::problemOf(const QString& name) const

@@ -5,6 +5,7 @@
 #include "KeptMapCheck.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
+#include <Telemetry/UX/DeviceNames.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
@@ -132,13 +133,15 @@ bool runKeptMapCheck(telemetry_client::App& app, QQuickWindow& window, const QSt
     // Days ago: the day, and its year when that is another one. The note's day counts, and not the file's, which is new in a copied project.
     // The day is enough within its year.
     const telemetry_client::KeptMapNote note3{{}, {}, QStringLiteral("COM6"), QDateTime(QDate(2026, 12, 27), QTime(14, 20))};
-    const auto words = note3.words(QDateTime(QDate(2026, 12, 31), QTime(9, 0)));
+    const auto words = note3.words({}, QDateTime(QDate(2026, 12, 31), QTime(9, 0)));
     check(words == QStringLiteral("what was on COM6 on 27 December"), QStringLiteral("within the year: \"%1\"").arg(words));
     const QDateTime winter(QDate(QDate::currentDate().year() - 1, 12, 27), QTime(14, 20)), earlier = winter.addDays(-3);
     const auto year = QString::number(winter.date().year());
     check(noted(where, winter, QStringLiteral("COM6")) && noted(own, earlier) && aged(map(own), QDateTime::currentDateTime()), QStringLiteral("both read long ago, and copied since"));
     said = offered();
     check(said == QStringLiteral("Export &Modbus Map of what was on COM6 on 27 December %1\u2026").arg(year), QStringLiteral("the newest by its day: \"%1\"").arg(said));
+    // The name that a device keeps itself is the one that counts, and the note has that it is its own.
+    check(QJsonDocument::fromJson(read(note(own))).object().value(QStringLiteral("keepsName")) == QJsonValue(true), QStringLiteral("noted that Pump 3 keeps its name"));
     // What is saved says it too, and its name has the day.
     QMetaObject::invokeMethod(dialog, "exportTo", Q_ARG(QVariant, QString()));
     QTest::qWait(100);
@@ -157,10 +160,52 @@ bool runKeptMapCheck(telemetry_client::App& app, QQuickWindow& window, const QSt
     QMetaObject::invokeMethod(dialog, "save", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QUrl::fromLocalFile(book)));
     QMetaObject::invokeMethod(dialog, "close");
     check(!read(saved).isEmpty() && read(book).contains(QStringLiteral("what was on COM6 on 27 December %1").arg(year).toUtf8()), QStringLiteral("the workbook says of what it is"));
+    // Two boards whose name is their firmware's, the same in both: each has its sign. One that was given a name on this
+    // computer is called by it here too, also while nothing is connected; of one that keeps its own no other counts.
+    {
+        auto& names = telemetry::ux::DeviceNames::instance();
+        names.setFile(QDir(folder).filePath(QStringLiteral("names/device-names.json")));
+        const auto was = read(note(own));
+        const auto first = QStringLiteral("1D003F001251333239353333"), second = QStringLiteral("2A004B001251333239353333");
+        const auto of = [&](const QString& id, const QString& name, bool keeps) {
+            return put(note(own), QJsonDocument(QJsonObject{{QStringLiteral("format"), 1}, {QStringLiteral("id"), id}, {QStringLiteral("name"), name}, {QStringLiteral("keepsName"), keeps},
+                                                            {QStringLiteral("place"), QStringLiteral("COM6")}, {QStringLiteral("when"), winter.addDays(1).toUTC().toString(Qt::ISODate)}}).toJson());
+        };
+        const auto offers = [&] {
+            QString name;
+            QMetaObject::invokeMethod(dialog->property("modbusMap").value<QObject*>(), "exportName", Q_RETURN_ARG(QString, name), Q_ARG(QString, QStringLiteral("csv")));
+            return name;
+        };
+        const auto line = [&](const QString& whose) { return QStringLiteral("Export &Modbus Map of %1, as it was on 28 December %2\u2026").arg(whose, year); };
+        const auto board = QStringLiteral("NUCLEO-H7S3L8");
+        for (const auto& [id, sign] : {std::pair{first, QStringLiteral("1D003F0012\u20263333")}, {second, QStringLiteral("2A004B0012\u20263333")}})
+        {
+            const bool noteThere = of(id, board, false);
+            check(noteThere && offered() == line(board + QLatin1Char(' ') + sign), QStringLiteral("one of two alike: \"%1\"").arg(offered()));
+        }
+        check(offers() == QStringLiteral("nucleo-h7s3l8-2a004b0012-3333-modbus-%1-12-28.csv").arg(year), QStringLiteral("and the file offered: %1").arg(offers()));
+        const bool given = names.setName(second, QStringLiteral("Mixer 3")).isEmpty();
+        check(given && item->property("text").toString() == line(QStringLiteral("Mixer 3")), QStringLiteral("called so on this computer: \"%1\"").arg(item->property("text").toString()));
+        check(offers() == QStringLiteral("mixer-3-modbus-%1-12-28.csv").arg(year), QStringLiteral("and its file: %1").arg(offers()));
+        QMetaObject::invokeMethod(dialog, "exportTo", Q_ARG(QVariant, QString()));
+        QTest::qWait(50);
+        const auto its = QDir(folder).filePath(QStringLiteral("its.xlsx"));
+        QMetaObject::invokeMethod(dialog, "save", Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, QUrl::fromLocalFile(its)));
+        QMetaObject::invokeMethod(dialog, "close");
+        check(read(its).contains(QStringLiteral("Mixer 3, as it was on 28 December %1").arg(year).toUtf8()), QStringLiteral("the workbook says it too"));
+        const bool both = names.setName(first, QStringLiteral("Mixer 3")).isEmpty();
+        check(both && offered() == line(QStringLiteral("Mixer 3 2A004B0012\u20263333")), QStringLiteral("two that were called the same: \"%1\"").arg(offered()));
+        const bool itsOwn = of(second, QStringLiteral("Inverter 2"), true);
+        check(itsOwn && offered() == line(QStringLiteral("Inverter 2")), QStringLiteral("its own name: \"%1\"").arg(offered()));
+        check(names.setName(first, {}).isEmpty() && names.setName(second, {}).isEmpty() && put(note(own), was), QStringLiteral("as it was"));
+        names.setFile({});
+        (void)offered();
+    }
     // Written by an earlier version: no note beside it. The folder says whose it was, the file's time when.
     check(QFile::remove(note(own)) && QFile::remove(note(where)) && aged(map(own), winter) && aged(map(where), earlier), QStringLiteral("as 1.11.0 wrote them"));
     said = offered();
-    check(said == QStringLiteral("Export &Modbus Map of Pump 3, as it was on 27 December %1\u2026").arg(year), QStringLiteral("one with an ID: \"%1\"").arg(said));
+    // Whether that name was its own it did not write down.
+    check(said == QStringLiteral("Export &Modbus Map of Pump 3 1D003F0012\u20263333, as it was on 27 December %1\u2026").arg(year), QStringLiteral("one with an ID: \"%1\"").arg(said));
     check(aged(map(own), earlier) && aged(map(where), winter), QStringLiteral("and the other one newer"));
     said = offered();
     check(said == QStringLiteral("Export &Modbus Map of what was on %1 on 27 December %2\u2026").arg(place, year), QStringLiteral("one without: \"%1\"").arg(said));
