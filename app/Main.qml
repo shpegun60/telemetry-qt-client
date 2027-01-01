@@ -1781,10 +1781,19 @@ ApplicationWindow {
         if (requireProject(go) && !files.open(file.path, view))
             sayNotBegun(qsTr("Files"))
     }
-    // What the library could not begin, in its words.
-    function sayNotBegun(source) {
-        statusBar.say(files.problem)
-        window.logEvent(files.problem, true, source)
+    // What the library could not begin, in its words; at the foot in a few of the window's own where those are too long for it. Again and again it is one line of the Log that counts.
+    function sayNotBegun(source, few) {
+        statusBar.say(few || files.problem)
+        eventLog.lines.record({ severity: Telemetry.Error, source: source, text: files.problem, join: true })
+    }
+    // The project, by its name, whose folder the reason names as the place of the copy; "" where that is not the reason.
+    function otherProjectIn(why, copy) {
+        const at = copy.indexOf("/devices/")
+        const folder = at > 0 ? copy.substring(0, at) : ""
+        if (folder.length === 0 || folder === project.rootPath || why.split("\\").join("/").indexOf(folder) < 0)
+            return ""
+        const known = recentProjects.entries.find(each => each.path.substring(0, each.path.lastIndexOf("/")) === folder)
+        return known ? known.name : folder.substring(folder.lastIndexOf("/") + 1)
     }
     Connections {
         target: window.files
@@ -1792,7 +1801,10 @@ ApplicationWindow {
         function onOpening(path, file, view, beside) { viewerDock.showFile(file) }
         function onCopiesChanged() { ++window.copiesTold }
         // A way on that was pressed in Problems or in Transfers came to nothing. The tabs say it too, where they are on show.
-        function onRefused(why) { window.sayNotBegun(qsTr("Files")) }
+        function onRefused(why, copy) {
+            const other = window.otherProjectIn(why, copy)
+            window.sayNotBegun(qsTr("Files"), other.length === 0 ? "" : qsTr("%1 is of the project %2: open that first").arg(copy.substring(copy.lastIndexOf("/") + 1)).arg(other))
+        }
         // One more has begun: its row and how far it is.
         function onWritingChanged() {
             const now = window.files.writing.length

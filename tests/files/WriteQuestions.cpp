@@ -327,7 +327,8 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
         auto* passing = root->findChild<QQuickItem*>(QStringLiteral("statusPassing"));
         return passing && passing->isVisible() ? passing->property("text").toString() : QString();
     };
-    const auto refused = [&](const char* state, const QString& reason) {
+    // At the foot in a few words, where the reason is too long for it.
+    const auto refused = [&](const char* state, const QString& reason, const QString& few = {}) {
         for (const auto* link : {"its link in Problems", "its second one", "the link of its row in Transfers"}) {
             const bool second = QLatin1String(link) == QLatin1String("its second one"), its = QLatin1String(link).startsWith(QLatin1String("the link"));
             // Nobody puts it away here.
@@ -347,7 +348,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                 evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
             settle();
             const auto seen = foot();
-            check(app.files().question().isEmpty() && transfers.activeCount() == 0 && seen.contains(reason) && app.eventLog().text().contains(reason),
+            check(app.files().question().isEmpty() && transfers.activeCount() == 0 && (few.isEmpty() ? seen.contains(reason) : seen == few) && app.eventLog().text().contains(reason),
                   qPrintable(QStringLiteral("%1, %2: it does nothing, and says why at the foot and in the Log").arg(QLatin1String(state), QLatin1String(link))), seen + QStringLiteral(" | ") + app.eventLog().text());
         }
     };
@@ -376,13 +377,39 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(app.files().question().isEmpty() && evaluate(root, QStringLiteral("files.problem")).toString() == QStringLiteral("capture.bin was not written: changes to the device are locked, press Read-only in the header to allow them."),
           "pressed while the changes are locked it says so", app.files().problem());
     lock(false);
-    refused("another project", QStringLiteral("capture.bin was not written: your copy is in "));
+    refused("another project", QStringLiteral("capture.bin was not written: your copy is in "), QStringLiteral("capture.bin is of the project Q: open that first"));
+    // Pressed again and again it is one line of the Log, which counts.
+    app.eventLog().clear();
+    for (int press = 0; press < 10; ++press)
+        evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
+    settle();
+    check(app.eventLog().count() == 1 && app.eventLog().text().contains(QStringLiteral(" 10 times, last at ")), "ten presses are one line of the Log, which counts them", app.eventLog().text());
     evaluate(root, QStringLiteral("fixProblem('%1')").arg(key));
     settle();
     check(!asks.dialog() && app.files().problem().contains(QStringLiteral("your copy is in ")) && app.files().problem().contains(QStringLiteral("and this program keeps the files of its devices in ")) && transfers.activeCount() == 0 && held(big) == before,
           "the copy is of another project and does not go, and it is said", app.files().problem());
     app.problems().also(key);
     check(await([&] { return said().isEmpty(); }), "and it is put away", said().join(QStringLiteral(" | ")));
+    // A recording that waits for its device has the foot: what was just said goes before it and is gone in a while. A question stays.
+    const auto waits = QStringLiteral("The recording goes on once you connect to the device again.");
+    const auto recordingSays = [&] {
+        auto* line = root->findChild<QQuickItem*>(QStringLiteral("statusRecordingText"));
+        return line && line->isVisible() ? line->property("text").toString() : QString();
+    };
+    evaluate(root, QStringLiteral("statusBar.say('')"));
+    evaluate(root, QStringLiteral("statusBar.recording = ({ awaiting: '%1', asks: false })").arg(waits));
+    settle();
+    const bool had = recordingSays() == waits && foot().isEmpty();
+    evaluate(root, QStringLiteral("statusBar.say('It was not written.')"));
+    settle();
+    check(had && foot() == QStringLiteral("It was not written.") && recordingSays().isEmpty(), "while a recording waits for its device the foot says why a press came to nothing", foot() + QStringLiteral(" | ") + recordingSays());
+    evaluate(root, QStringLiteral("statusBar.said = ''"));
+    settle();
+    check(recordingSays() == waits && foot().isEmpty(), "and the recording's words are back after it", foot() + QStringLiteral(" | ") + recordingSays());
+    evaluate(root, QStringLiteral("statusBar.recording = ({ awaiting: 'Is it the same device?', asks: true })"));
+    evaluate(root, QStringLiteral("statusBar.say('It was not written.')"));
+    settle();
+    check(recordingSays() == QStringLiteral("Is it the same device?") && foot().isEmpty(), "but its question stays", foot() + QStringLiteral(" | ") + recordingSays());
     connection.disconnect();
     settle();
     return finish();

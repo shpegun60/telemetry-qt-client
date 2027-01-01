@@ -34,7 +34,8 @@ Rectangle {
     property string lasting: ""
     // WatchRecording: what a run that broke off waits for (awaiting, asks).
     property var recording: null
-    readonly property string awaiting: recording && recording.awaiting ? recording.awaiting : ""
+    // What was just said goes before it and is gone in a while; a question stays.
+    readonly property string awaiting: recording && recording.awaiting && (recording.asks || said.length === 0) ? recording.awaiting : ""
     Timer {
         id: saidFor
         interval: 8000
