@@ -17,6 +17,7 @@ qt_add_executable(telemetry-qt-client-checks
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
     device/DeviceNamesCheck.cpp device/DeviceNamesCheck.hpp
+    device/DevicePlacesCheck.cpp device/DevicePlacesCheck.hpp
     device/CloseDuringCall.cpp device/CloseDuringCall.hpp
     device/CloseTogether.cpp device/CloseTogether.hpp device/HeldLink.hpp
     files/WideValues.cpp files/WideValues.hpp

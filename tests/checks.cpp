@@ -12,6 +12,7 @@
 #include "connection/OneKind.hpp"
 #include "project/KeptMapCheck.hpp"
 #include "device/DeviceNamesCheck.hpp"
+#include "device/DevicePlacesCheck.hpp"
 #include "connection/StartKeys.hpp"
 #ifdef TELEMETRY_CLIENT_SERIAL
 #include <integration/qt/SerialPort.hpp>
@@ -1147,6 +1148,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("look-again-check"), QStringLiteral("A recorded device that goes for seconds, ten times, for good, and comes back as another one: it is looked for by itself, until somebody stops it")});
     arguments.addOption({QStringLiteral("kept-map-check"), QStringLiteral("Whose Modbus map Device exports without a connection, and from when it is")});
     arguments.addOption({QStringLiteral("device-names-check"), QStringLiteral("Rename the device, one that keeps its name and one that is called so here, and what the header says")});
+    arguments.addOption({QStringLiteral("device-places-check"), QStringLiteral("Which device it was: the ports, Recent, the Trend's runs and what is looked for, with two boards of one kind")});
     arguments.addOption({QStringLiteral("one-kind-check"), QStringLiteral("Two devices of one kind one after the other, by every way there is: nothing typed for the first comes to the second")});
     arguments.addOption({QStringLiteral("start-keys-check"), QStringLiteral("The start card and the connection panel with the keyboard alone; which device the card marks as failed; a double click in Recent")});
     arguments.addOption({QStringLiteral("window-words-check"), QStringLiteral("The Log's filter, names with an &, why a command is off, where a problem leads, a download refused after its dialog")});
@@ -1228,7 +1230,7 @@ int main(int argc, char** argv)
                       int(!expected.isEmpty()) + int(titleBarCheck) + int(demoCheck) + int(connectionCheck) +
                       int(filesCheck) + int(bottomCheck) + int(filesOnlyCheck) + int(logLinesCheck) + int(workspaceCheck) +
                       int(perspectivesCheck) + int(!expectedPerspective.isEmpty()) + int(!fallbackPerspective.isEmpty()) +
-                      int(arguments.isSet(QStringLiteral("kept-map-check"))) + int(arguments.isSet(QStringLiteral("device-names-check"))) + int(arguments.isSet(QStringLiteral("look-again-check"))) + int(arguments.isSet(QStringLiteral("one-kind-check"))) + int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
+                      int(arguments.isSet(QStringLiteral("kept-map-check"))) + int(arguments.isSet(QStringLiteral("device-names-check"))) + int(arguments.isSet(QStringLiteral("device-places-check"))) + int(arguments.isSet(QStringLiteral("look-again-check"))) + int(arguments.isSet(QStringLiteral("one-kind-check"))) + int(arguments.isSet(QStringLiteral("start-keys-check"))) + int(arguments.isSet(QStringLiteral("window-words-check"))) +
                       int(arguments.isSet(QStringLiteral("log-and-problems-check"))) +
                       int(arguments.isSet(QStringLiteral("endpoint-requests-check"))) +
                       int(arguments.isSet(QStringLiteral("own-program-check"))) + int(arguments.isSet(QStringLiteral("own-program-close-check"))) + int(arguments.isSet(QStringLiteral("own-program-build-check"))) +
@@ -1373,6 +1375,8 @@ int main(int argc, char** argv)
             return bottomPanelCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("device-names-check")))
             return runDeviceNamesCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
+        if (arguments.isSet(QStringLiteral("device-places-check")))
+            return runDevicePlacesCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("kept-map-check")))
             return runKeptMapCheck(app, window, temporary.path(), arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("one-kind-check")))
