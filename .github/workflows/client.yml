@@ -1,5 +1,5 @@
-# The client built whole on a clean computer, and its checks that need no desktop. Those that do stay with
-# tests/run_all.py on a person's computer; it knows which they are (NEEDS_DESKTOP). MIT.
+# The client built whole on a clean computer, and its checks that need no desktop, on Windows and on Linux. Those that do
+# need one stay with tests/run_all.py on a person's computer; it knows which they are (NEEDS_DESKTOP). MIT.
 name: Client
 
 on:
@@ -16,96 +16,33 @@ concurrency:
 permissions:
   contents: read
 
-env:
-  CLIENT_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-  PYTHONDONTWRITEBYTECODE: '1'
-  PYTHONUTF8: '1'
-
 jobs:
-  build:
-    name: Build, ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {name: 'Windows, MinGW', system: windows, runner: windows-2022}
-          - {name: 'Linux, GCC', system: linux, runner: ubuntu-24.04}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.CLIENT_REVISION }}
-          submodules: true
-          persist-credentials: false
-      - uses: ./.github/actions/setup-kit
-      - name: Configure
-        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DTELEMETRY_CLIENT_BUILD_CHECKS=ON
-      - name: Build
-        run: |
-          python -B .github/peak.py build/ci/peak.json -- cmake --build build/ci
-          cp build/ci/.ninja_log build/ci/ninja-log.txt
-      - name: The programs, for the jobs that run them
-        uses: actions/upload-artifact@v4
-        with:
-          name: programs-${{ matrix.system }}
-          if-no-files-found: error
-          retention-days: 3
-          path: |
-            build/ci/telemetry-*
-            build/ci/CMakeCache.txt
-            build/ci/own-program/
-      - name: What looks at the sources and at the build tree
-        run: python -B tests/run_all.py --offscreen --part build --build build/ci --output-dir "$RUNNER_TEMP/results"
-      - name: Results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: results-${{ matrix.system }}-build
-          if-no-files-found: warn
-          path: |
-            ${{ runner.temp }}/results/
-            build/ci/peak.json
-            build/ci/ninja-log.txt
+  # What people get: the kit that Qt's installer gives.
+  windows:
+    name: Windows, MinGW
+    uses: ./.github/workflows/client-on.yml
+    with:
+      runner: windows-2022
+      system: windows
+  linux:
+    name: Linux, GCC
+    uses: ./.github/workflows/client-on.yml
+    with:
+      runner: ubuntu-24.04
+      system: linux
 
-  checks:
-    name: Checks ${{ matrix.part }}, ${{ matrix.system.name }}
-    needs: build
-    if: ${{ !cancelled() }}
-    strategy:
-      fail-fast: false
-      matrix:
-        system:
-          - {name: 'Windows, MinGW', id: windows, runner: windows-2022}
-          - {name: 'Linux, GCC', id: linux, runner: ubuntu-24.04}
-        part: ['1/2', '2/2']
-    runs-on: ${{ matrix.system.runner }}
-    timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
+  # The one that may be asked for before a merge. It always runs, for a check that was skipped would count as passed.
+  whole:
+    name: The client, built and checked
+    if: always()
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.CLIENT_REVISION }}
-          submodules: true
-          persist-credentials: false
-      - uses: ./.github/actions/setup-kit
-      - uses: actions/download-artifact@v4
-        with:
-          name: programs-${{ matrix.system.id }}
-          path: build/ci
-      - name: Checks
+      - name: Every job has passed
+        env:
+          WINDOWS: ${{ needs.windows.result }}
+          LINUX: ${{ needs.linux.result }}
         run: |
-          chmod +x build/ci/telemetry-*
-          python -B tests/run_all.py --offscreen --part ${{ matrix.part }} --build build/ci --output-dir "$RUNNER_TEMP/results"
-      - name: Results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: results-${{ matrix.system.id }}-${{ strategy.job-index }}
-          if-no-files-found: warn
-          path: ${{ runner.temp }}/results/
+          echo "Windows: $WINDOWS, Linux: $LINUX"
+          test "$WINDOWS $LINUX" = 'success success'

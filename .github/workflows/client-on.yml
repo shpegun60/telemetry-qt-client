@@ -1,0 +1,94 @@
+# One system of client.yml: the build, and then its checks on several computers at once. MIT.
+name: The client on one system
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        required: true
+        type: string
+      system:
+        description: '"windows" or "linux", for the names of what is kept'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CLIENT_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUTF8: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CLIENT_REVISION }}
+          submodules: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kit
+      - name: Configure
+        run: cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release -DTELEMETRY_CLIENT_BUILD_CHECKS=ON
+      - name: Build
+        run: python -B .github/peak.py build/ci/peak.json -- cmake --build build/ci
+      - name: The programs, for the jobs that run them
+        uses: actions/upload-artifact@v4
+        with:
+          name: programs-${{ inputs.system }}
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            build/ci/telemetry-*
+            build/ci/CMakeCache.txt
+            build/ci/own-program/
+      - name: What looks at the sources and at the build tree
+        run: python -B tests/run_all.py --offscreen --part build --build build/ci --output-dir "$RUNNER_TEMP/results"
+      - name: Results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ inputs.system }}-build
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/results/
+
+  checks:
+    name: Checks ${{ matrix.part }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/2', '2/2']
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CLIENT_REVISION }}
+          submodules: true
+          persist-credentials: false
+      - uses: ./.github/actions/setup-kit
+      - uses: actions/download-artifact@v4
+        with:
+          name: programs-${{ inputs.system }}
+          path: build/ci
+      - name: Checks
+        run: |
+          # Git's own bash puts its libraries before the kit's, and they are of another compiler.
+          if [ "$RUNNER_OS" = Windows ]; then export PATH="$(cygpath -u "$(dirname "$CXX")"):$(cygpath -u "$QT_ROOT_DIR")/bin:$PATH"; else chmod +x build/ci/telemetry-*; fi
+          python -B tests/run_all.py --offscreen --part ${{ matrix.part }} --build build/ci --output-dir "$RUNNER_TEMP/results"
+      - name: Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ inputs.system }}-${{ strategy.job-index }}
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/results/
