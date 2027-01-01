@@ -23,8 +23,8 @@ The same code builds into three targets:
   model at `127.0.0.1:5577` for a client you write, and the checks start it the
   same way. `--help` lists its options.
 - `telemetry_demo_load_profile`, 8192 values for the Watchlist's checks
-  (`--watch-load`). It takes minutes to compile, so `telemetry-demo-device` has it
-  only when the checks are built (`TELEMETRY_CLIENT_BUILD_CHECKS`).
+  (`--watch-load`). `telemetry-demo-device` has it only when the checks are built
+  (`TELEMETRY_CLIENT_BUILD_CHECKS`).
 
 In the program the device runs on a thread of its own (`DemoEngine`: simulation clock, server, files), so a busy window - a project opening, Plots repainting under a drag - does not stop it producing and pushing values (rows a client polls still wait for the window, and a very long stall makes the device skip pushes by design). The window reaches it only through `DemoDevice`, by queued calls it waits for; nothing the device owns is touched from the window's thread, and `DeviceStats` (atomics) is what a check reads. Disconnect and exit stop the device, hand the engine back, then quit and wait for the thread. `Options::ownThread = false` keeps it on the calling thread, as the windowless executable and the one check that steps between a request and its reply do. It listens on localhost only and accepts one client. It keeps its configuration
 across reconnects.

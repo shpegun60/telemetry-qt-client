@@ -1388,7 +1388,8 @@ void nothingAsked(const QString& root)
     }
 }
 // A line that falls silent: the request runs out of its own time, polling ends with it, and only then the connection is
-// given up. Nobody stopped anything, so it goes on when the device is back. It takes half a minute, for the time is real.
+// given up. Nobody stopped anything, so it goes on when the device is back. It takes half a minute, for the time is real, and
+// the break in the list has all of it: it is counted from the last value, not from the request that came back without one (TR-6).
 void silentLine(const QString& root)
 {
     Fixture f(root);
@@ -1397,6 +1398,8 @@ void silentLine(const QString& root)
     const auto run = f.recording->runId();
     CHECK(await([&] { return f.provider->watchPending(); }));
     cable.link.hold();
+    QElapsedTimer silent;
+    silent.start();
     CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }, 60000));
     QTextStream(stdout) << "  " << f.recording->error() << Qt::endl;
     CHECK(f.recording->awaiting() == waitsAtTheFoot && f.recording->deviceWanted());
@@ -1405,6 +1408,14 @@ void silentLine(const QString& root)
     const auto saved = f.recording->committed().toLongLong();
     cable.back();
     CHECK(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }) && f.recording->runId() == run);
+    const double most = double(silent.elapsed()) / 1000;
+    cable.ends();
+    CHECK(await([&] { return !cable.trend.busy() && !cable.entry().value(QStringLiteral("breaks")).toList().isEmpty(); }));
+    const auto breaks = cable.entry().value(QStringLiteral("breaks")).toList();
+    const auto hole = breaks.value(0).toMap();
+    const double seconds = (hole.value(QStringLiteral("toUtcMs")).toDouble() - hole.value(QStringLiteral("fromUtcMs")).toDouble()) / 1000;
+    QTextStream(stdout) << "  a break of " << seconds << " s: " << hole.value(QStringLiteral("why")).toString() << Qt::endl;
+    CHECK(breaks.size() == 1 && seconds > 29 && seconds <= most + 1);
 }
 // Stopped at the provider itself, past the recorder, with a request on its way; and the connection goes before the answer:
 // it was stopped, so nothing goes on.

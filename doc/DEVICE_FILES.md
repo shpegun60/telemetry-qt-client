@@ -436,7 +436,7 @@ panels:
   and give the answer; asking for a project first; the words in the Log and the status bar.
 - The Viewer's dock is `TelemetryFilesTabs` of telemetry-ux with this window's own around it (`ViewerDock.qml`): no list as a first tab, no tools
   on the file's line, no questions, and Ctrl+Tab only where the dock is a window of its own. The keys that work from everywhere, Ctrl+W, Ctrl+Shift+W, Ctrl+Tab and Ctrl+S, are in `Main.qml`; those of the file are the tabs'.
-- **Writing to the device is the library's** (not released yet: [what that changed](#writing-to-the-device-as-the-library-has-it)): the question is its `TelemetryFilesQuestion`, and a press on the toolbar
+- **Writing to the device is the library's** (since 1.11.0: [what that changed](#writing-to-the-device-as-the-library-has-it)): the question is its `TelemetryFilesQuestion`, and a press on the toolbar
   or in the menu File is `tabs.write()`. Here is why it cannot be now where this window knows the way out, *Read-only* (`files.writeBlocked`), and that Transfers comes forward.
 
 ## Progress, everywhere, without blocking
@@ -1019,7 +1019,7 @@ Replace your copy of settings.csv?
   not known, and one with edits that are not saved. A copy that is the same as the device's bytes is read again in its own tab.
 - **The device's file** lies in `device versions/latest/`; one that was another version is kept under the time it was read.
 - **What a person wrote to the device, which has another one now**, for it forgot it at its restart, lies in `your versions/<time>/`. It is a person's, so its
-  tab says *yours* and never *device*. *Make it your copy* in its line (not released yet) puts it back, as an edit that Undo takes away again.
+  tab says *yours* and never *device*. *Make it your copy* in its line (since 1.11.0) puts it back, as an edit that Undo takes away again.
 - **Which of the two is written:** the copy. *Write your copy to the device…*, and the question names it so; the tab of the
   device's own file has no *Write to the device…*, and its button says to open the copy. What a colleague changed on the
   device since the copy was read stops the write and is said, until *Write anyway*.
@@ -1044,7 +1044,7 @@ Replace your copy of settings.csv?
 
 Until 1.10.0 this window had a machine of its own for it, `WriteToDevice.qml`. It stands on the library's now, as a program of one's own does: one way of writing in both. Each point that it had, and how it is today:
 
-| Until 1.10.0 | Now, not released yet |
+| Until 1.10.0 | Since 1.11.0 |
 | --- | --- |
 | *Write to the device…* on the toolbar, in the menu File and of a tab, grey with its reason | the same. Where this window has a way out the reason says it, as before: *Connect to write*, *Read-only: press Read-only in the header…*, *use Device › Rename the device…*, *open your copy*, *connect to it*. The others are the library's words now |
 | it asks each time, Cancel has the keys | the same, and says what is different by its values where it can, "limit: 21.5 on the device, 23 in your copy" |

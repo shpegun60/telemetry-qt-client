@@ -18,6 +18,7 @@
 #include <QtCore/QJsonObject>
 #include <QtCore/QSettings>
 #include <QtCore/QThread>
+#include <QtGui/QDesktopServices>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QKeyEvent>
 #include <QtGui/QStyleHints>
@@ -65,6 +66,16 @@ QVariantMap host(quint16 port)
 {
     return {{QStringLiteral("host"), QStringLiteral("127.0.0.1")}, {QStringLiteral("port"), int(port)}};
 }
+// Stands in the place of the browser.
+class Pages : public QObject {
+    Q_OBJECT
+public:
+    Pages() { QDesktopServices::setUrlHandler(QStringLiteral("https"), this, "open"); }
+    ~Pages() override { QDesktopServices::unsetUrlHandler(QStringLiteral("https")); }
+    QStringList opened;
+public Q_SLOTS:
+    void open(const QUrl& url) { opened << url.toString(); }
+};
 // A port of this computer that nothing listens on.
 quint16 closedPort()
 {
@@ -405,7 +416,7 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
     unseen.clear();
     stops = walk(content, unseen);
     stops.prepend(stops.isEmpty() ? QString() : stops.takeLast());
-    inPanel << QStringLiteral("tcpHost") << QStringLiteral("tcpPort");
+    inPanel << QStringLiteral("tcpHost") << QStringLiteral("tcpPort") << QStringLiteral("tcpOwnDevicePage");
     CHECK(stops == inPanel,
           QStringLiteral("Tab goes through the devices, the methods and the form: %1").arg(stops.join(QStringLiteral(", "))));
     CHECK(unseen.isEmpty(), QStringLiteral("each with a frame: %1").arg(unseen.join(QStringLiteral(", "))));
@@ -414,6 +425,38 @@ bool runStartKeysCheck(telemetry_client::App& app, QQuickWindow& window, const Q
         key(Qt::Key_Tab);
     key(Qt::Key_Return);
     CHECK(focused() == QStringLiteral("tcpHost") && panelOpen(), QStringLiteral("Enter on TCP goes to its first field: %1").arg(focused()));
+    // Under the address: where a device of one's own on this computer is, and the page that says how to make one.
+    {
+        auto* words = find(content, QStringLiteral("tcpOwnDevice"));
+        const auto text = words ? words->property("text").toString() : QString();
+        const auto right = words ? words->mapToItem(content, QPointF(words->width(), 0)).x() : 1e9;
+        CHECK(text.contains(QStringLiteral("127.0.0.1")) && text.contains(QStringLiteral("a port each")) && !words->property("truncated").toBool() && right <= content->width() + 0.5,
+              QStringLiteral("the line of a device of one's own stands whole: %1").arg(text));
+        shot("-own-device.png");
+        for (int i = 0; i < 3 && focused() != QStringLiteral("tcpOwnDevicePage"); ++i)
+            key(Qt::Key_Tab);
+        Pages pages;
+        key(Qt::Key_Space);
+        const auto page = pages.opened.value(0);
+        const auto inUx = QStringLiteral("https://github.com/shpegun60/telemetry-ux/blob/main/");
+        CHECK(pages.opened.size() == 1 && page.startsWith(inUx) && QFileInfo::exists(QStringLiteral(CLIENT_UX_SOURCE "/") + page.mid(inUx.size())) && panelOpen(),
+              QStringLiteral("its link opens a page that is there, and the panel stays: %1").arg(page));
+        // What is wrong with the address is said right under it, and not under that link.
+        auto* host = find(content, QStringLiteral("tcpHost"));
+        auto* port = find(content, QStringLiteral("tcpPort"));
+        if (host)
+            host->forceActiveFocus();
+        QTest::keyClick(&window, Qt::Key_A, Qt::ControlModifier);
+        key(Qt::Key_Delete);
+        auto* problem = find(content, QStringLiteral("selectionProblem"));
+        const bool said = problem && await([&] { return problem->isVisible() && problem->property("text") == QStringLiteral("Enter a host"); }, 1000);
+        const auto under = [&](QQuickItem* item) { return item ? item->mapToItem(content, QPointF(0, item->height())).y() : -1e9; };
+        const auto top = [&](QQuickItem* item) { return item ? item->mapToItem(content, QPointF(0, 0)).y() : -1e9; };
+        const auto gap = top(problem) - under(port);
+        shot("-wrong-address.png");
+        CHECK(said && gap >= 0 && gap < port->height() / 2 && top(find(content, QStringLiteral("tcpOwnDevice"))) >= under(problem),
+              QStringLiteral("\"Enter a host\" stands %1 px under the port, and the line of a device of one's own after it").arg(gap));
+    }
     key(Qt::Key_Escape);
     CHECK(await([&] { return !panelOpen(); }, 3000) && focused() == QStringLiteral("connectionSelector"),
           QStringLiteral("Escape closes the panel, the keyboard back in the header: %1").arg(focused()));
@@ -505,3 +548,4 @@ MouseArea {
     return failed == 0;
 }
 #undef CHECK
+#include "StartKeys.moc"

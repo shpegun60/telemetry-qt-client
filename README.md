@@ -318,8 +318,7 @@ Options:
   kit's Qt Serial Port module; without that module configuring stops and says so.
   OFF leaves the method and the module out, and the device list has no entry for it.
 - `TELEMETRY_CLIENT_BUILD_CHECKS` (OFF) — the checks, and the load profile of
-  `telemetry-demo-device` they use, minutes to compile; enable it in a separate
-  verification build.
+  `telemetry-demo-device` they use; enable it in a separate verification build.
 - `FETCHCONTENT_SOURCE_DIR_TELEMETRYSDK`, `FETCHCONTENT_SOURCE_DIR_TELEMETRYUX` —
   use different explicit local checkouts instead of the submodules.
 - `FETCHCONTENT_SOURCE_DIR_KDDOCKWIDGETS` — a local KDDockWidgets source.

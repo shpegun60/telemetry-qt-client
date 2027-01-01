@@ -29,7 +29,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(telemetry_demo_device_lib PRIVATE -Wall -Wextra -Wpedantic)
     # The compiler works these models out, and there is nothing in them to step through. With
     # debug information the Large one took it more than 15 GB of memory. (The load profile below
-    # takes 13 GB in any build; only the checks have it.)
+    # takes 3 GB in any build; only the checks have it.)
     set_source_files_properties(RichProfile.cpp LargeProfile.cpp LoadProfile.cpp PROPERTIES COMPILE_OPTIONS -g0)
 endif()
 
@@ -37,7 +37,7 @@ qt_add_executable(telemetry-demo-device main.cpp)
 target_link_libraries(telemetry-demo-device PRIVATE telemetry_demo_device_lib)
 target_compile_definitions(telemetry-demo-device PRIVATE QT_NO_KEYWORDS)
 
-# The load profile of the checks (WL-6), minutes to compile: only they link it,
+# The load profile of the checks (WL-6), 20 s and 3 GB to compile: only they link it,
 # and the default build leaves it out. A target in every build all the same, or
 # Qt Creator would show its files grey, as part of no project.
 add_library(telemetry_demo_load_profile STATIC EXCLUDE_FROM_ALL LoadProfile.cpp LoadProfile.hpp)

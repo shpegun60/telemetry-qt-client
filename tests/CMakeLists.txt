@@ -64,7 +64,8 @@ target_include_directories(telemetry-qt-client-checks PRIVATE "${telemetrysdk_SO
 qt_import_qml_plugins(telemetry-qt-client-checks)
 # A project as the released 1.6.0 saved it, for --viewer-tabs-check.
 target_compile_definitions(telemetry-qt-client-checks PRIVATE
-    CLIENT_SAVED_1_6_0="${CMAKE_CURRENT_SOURCE_DIR}/files/saved-by-1.6.0")
+    CLIENT_SAVED_1_6_0="${CMAKE_CURRENT_SOURCE_DIR}/files/saved-by-1.6.0"
+    CLIENT_UX_SOURCE="${telemetryux_SOURCE_DIR}")
 
 # The checks' QML scenes, each a resource of the programs that load it.
 set(history_content_fixture recording/HistoryContentFixture.qml)

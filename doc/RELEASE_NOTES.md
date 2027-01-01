@@ -1,8 +1,8 @@
 # Release notes
 
-## Not released yet
+## 1.11.0 (January 2027)
 
-On SDK 1.6.0 (`31ab705`) and the UX's next release; what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.6.0 (`31ab705`) and UX 1.15.0 (`350a822`); what changed for a host is in the UX's MIGRATION.md.
 
 - **Writing a file to the device is the library's now**, the same in this program and in one of your own. It asks each time, as before, and says what is different by its values where it can: "limit: 21.5 on the device, 23 in your copy". [Each point, before and now](DEVICE_FILES.md#writing-to-the-device-as-the-library-has-it).
 - **What the device had is kept first**, in `device versions` of its folder in the project. After a write that stopped part way there is *Put back what it had* beside *Write again*, also when the connection was lost, the device has another name by then, or another project is open.
@@ -11,6 +11,10 @@ On SDK 1.6.0 (`31ab705`) and the UX's next release; what changed for a host is i
 - **What is not settled stays where you look**: in Problems, on its row in Transfers and in a line over the file in the Viewer, with its ways on. A window with the reason came once, and was gone with the connection.
 - ***Earlier versions…*** in the menus of a file lists what is kept of it, as the device had it and as you wrote it; *Make it your copy* puts one back, as an edit that Undo takes away again. What your copy was until then is kept as well, where the device never had it.
 - **Tried on a board:** a NUCLEO over its serial port, a write cut, the board started anew in the middle of it, no room on it, and a recording beside a write, which left no answer out. A real memory card was not tried.
+- **A cell in which you type stays open when something else changes the device.** It closed in the middle of a number. Now it takes every key, and "The device holds 2500 Hz" stands under it. What you typed stands also where the device's value comes to it and goes on, and Enter leaves the cell whatever others do.
+- **A break of a recording is as long as nothing came.** A device that stops answering is given up after half a minute, and the list said "1.9 s, no connection" for a hole of 34 s; after a night in which the computer slept
+  and the connection was lost it said 0 s. It is counted from the last answer now, in the Trend and its list, and in recordings that you have already.
+- **A device of your own on this computer:** under the address of a TCP connection there is a line that says where it is, and a link to the page that says how to make one.
 
 ## 1.10.0 (January 2027)
 

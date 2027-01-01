@@ -269,6 +269,12 @@ Basic.Button {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                     }
+                    Loader {
+                        readonly property Component below: methodForm.status === Loader.Ready && methodForm.item.below ? methodForm.item.below : null
+                        visible: below !== null
+                        sourceComponent: below
+                        Layout.fillWidth: true
+                    }
                 }
             }
         }
