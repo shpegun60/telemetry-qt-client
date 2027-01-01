@@ -30,20 +30,15 @@ Popup {
     readonly property int rowHeight: Type.controlHeight
     readonly property int searchHeight: Type.controlHeight + 2 * Type.tight
     readonly property int outerMargin: 2 * Type.groupSpacing
-    // Found by the name first, then with the category, then with the reason why an entry is off; in each of the three
-    // what can run stands before what can't, and the rest as the catalog has it.
+    // Found as placeOf() has it; at each place what can run stands before what can't, and the rest as the catalog has it.
     readonly property var foundEntries: {
         const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(word => word.length > 0)
         const entries = commands.entries.concat(views.catalog)
         if (words.length === 0)
             return entries
-        const found = [[], [], [], [], [], []]
+        const found = Array.from({ length: 14 }, () => [])
         for (const entry of entries) {
-            let text = ""
-            const place = [labelFor(entry), entry.category, entry.reason || ""].findIndex(part => {
-                text += " " + part.toLocaleLowerCase()
-                return words.every(word => text.indexOf(word) >= 0)
-            })
+            const place = placeOf(entry, words)
             if (place >= 0)
                 found[2 * place + (available(entry) ? 0 : 1)].push(entry)
         }
@@ -84,6 +79,28 @@ Popup {
         // Keep a literal &&, remove only mnemonic marks and old menu hints.
         return String(text || "").replace(/&&/g, "\u0000").replace(/&/g, "")
             .replace(/\u0000/g, "&").replace(/\t.*$/, "")
+    }
+    // Where an entry that is looked for belongs, -1 for nowhere. By one or two letters its name begins with them, a panel's
+    // (0) before a command's (1). Else each word begins one of its name (2), or is in it (3), or in its category (4). One or
+    // two letters in the middle of a name say little (5), and last is the reason why it is off (6). The step that Undo and
+    // Redo name is not what they are called, and counts like the category. What acts at once and cannot be taken back
+    // needs more letters before it stands where its name would put it.
+    function placeOf(entry, words) {
+        const step = entry.step || ""
+        const name = (step.length > 0 ? labelFor(entry).replace(step, "") : labelFor(entry)).toLocaleLowerCase()
+        const beside = (step + " " + entry.category).toLocaleLowerCase()
+        const typed = words.join("").length
+        const enough = typed >= (entry.needs || 0)
+        if (enough && typed < 3 && words.length === 1 && name.startsWith(words[0]))
+            return entry.viewKey ? 0 : 1
+        const parts = name.split(/[\s\/.:…()-]+/)
+        const begins = word => parts.some(part => part.startsWith(word))
+        const within = word => begins(word) || (word.length > 2 && name.indexOf(word) >= 0)
+        const near = word => within(word) || beside.indexOf(word) >= 0
+        const any = word => near(word) || name.indexOf(word) >= 0
+        const why = word => any(word) || (entry.reason || "").toLocaleLowerCase().indexOf(word) >= 0
+        const way = [begins, within, near, any, why].findIndex(how => words.every(how))
+        return way < 0 ? -1 : Math.max(way + 2, enough ? 0 : 5)
     }
     function available(entry) { return !entry.action || entry.action.enabled }
     function entryFor(key) { return filteredEntries.find(entry => entry.key === key) || null }

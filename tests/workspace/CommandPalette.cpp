@@ -212,13 +212,11 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
                 qPrintable(palette->property("currentKey").toString()));
         check(found, "Clear recordings is a Project command of the open project");
     }
-    // By the name first, then with the category, then with the reason why an entry is off; what can run before what can't.
+    // Each at its place, the nearest to the name first; what can run before what can't.
     {
         const auto order = [&] {
             return expression(palette, QStringLiteral(
-                "filteredEntries.map(e => { const words = query.trim().toLocaleLowerCase().split(/\\s+/);"
-                " const has = text => words.every(w => text.toLocaleLowerCase().indexOf(w) >= 0);"
-                " return 2 * (has(labelFor(e)) ? 0 : has(labelFor(e) + ' ' + e.category) ? 1 : 2) + (available(e) ? 0 : 1) })")).toList();
+                "filteredEntries.map(e => 2 * placeOf(e, query.trim().toLocaleLowerCase().split(/\\s+/)) + (available(e) ? 0 : 1))")).toList();
         };
         bool sorted = true;
         int places = 0;
@@ -237,6 +235,27 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
                 qPrintable(expression(palette, QStringLiteral("filteredEntries.length ? labelFor(filteredEntries[0]) : ''")).toString()));
         }
         check(sorted && places >= 7, "a match in the name stands before one in the category, and that before one in the reason; what can run first in each");
+        // What Enter takes. One or two letters show the panel that begins with them; what acts at once and cannot be taken back needs more.
+        QStringList other;
+        for (const auto& [typed, key] : {std::pair{"w", "panel.watch"}, {"p", "panel.plot"}, {"a", "panel.arrays"}, {"sp", "find"}, {"or", "find"}, {"an", "panel.tree"}, {"s", "saveProjectAs"},
+                 {"sa", "saveProject"}, {"res", "resetLayout"}, {"watchlist", "panel.watch"}, {"connect", "connect"}}) {
+            query(QLatin1String(typed));
+            const auto first = expression(palette, QStringLiteral("(filteredEntries.find(e => available(e)) || {}).key || ''")).toString();
+            if (first != QLatin1String(key)) other << QStringLiteral("%1: %2").arg(QLatin1String(typed), first);
+        }
+        std::printf("palette: other first ones than wanted: %s\n", qPrintable(other.isEmpty() ? QStringLiteral("none") : other.join(QStringLiteral(", "))));
+        check(other.isEmpty(), "one letter shows its panel, and sp resets nothing");
+        // Beside the rule of 1.9.0, which looked through all the words in the order of the catalog.
+        const auto beside = expression(palette, QStringLiteral(
+            "(() => { const all = commands.entries.concat(views.catalog), letters = 'abcdefghijklmnopqrstuvwxyz'.split(''), said = [], texts = letters.concat(...letters.map(a => letters.map(b => a + b)));"
+            " for (const e of all) for (const part of [labelFor(e)].concat(labelFor(e).split(' '))) for (const n of [3, 4]) if (part.trim().length >= n) texts.push(part.slice(0, n).trim().toLocaleLowerCase());"
+            " for (const t of texts) { const words = t.split(/\\s+/);"
+            "  const was = all.find(e => available(e) && words.every(w => (labelFor(e) + ' ' + e.category + ' ' + (e.reason || '')).toLocaleLowerCase().indexOf(w) >= 0));"
+            "  let now; for (let i = 0; i < 7 && !now; ++i) now = all.find(e => available(e) && placeOf(e, words) === i);"
+            "  if (was !== now && (t.length > 2 || (now.needs || 0) > t.length)) said.push(t + ': ' + was.key + ' -> ' + now.key) }"
+            " return said })()")).toStringList();
+        std::printf("palette: against 1.9.0: %s\n", qPrintable(beside.isEmpty() ? QStringLiteral("nothing") : beside.join(QStringLiteral(", "))));
+        check(beside.isEmpty(), "from three letters on it is what 1.9.0 had, and nothing that cannot be taken back came first for fewer");
         query(QStringLiteral("connect"));
         check(expression(palette, QStringLiteral("filteredEntries[0].key")).toString() == QStringLiteral("connect") &&
               palette->property("currentKey").toString() == QStringLiteral("connect"), "connect finds Connect first, not what says that it needs a connection");
@@ -453,6 +472,9 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     dismiss();
     provider.addWatchMany({QVariant::fromValue(endpoint(provider.endpoints(), QStringLiteral("Counter")))});
     provider.setWatchIntervalMs(60000);
+    check(open(window) && query(QStringLiteral("watchlist")) && label(QStringLiteral("undo")).contains(QStringLiteral("Watchlist")) &&
+          palette->property("currentKey").toString() == QStringLiteral("panel.watch"), "watchlist shows the Watchlist, though a step to undo names it");
+    dismiss();
     check(open(window) && query(QStringLiteral("polling")) && resultCount() == 1 &&
           label(QStringLiteral("pollWatch")).contains(QStringLiteral("Start")), "polling initially exposes the live Start action text");
     provider.startWatch();
