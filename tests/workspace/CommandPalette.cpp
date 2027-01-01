@@ -212,6 +212,43 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
                 qPrintable(palette->property("currentKey").toString()));
         check(found, "Clear recordings is a Project command of the open project");
     }
+    // By the name first, then with the category, then with the reason why an entry is off; what can run before what can't.
+    {
+        const auto order = [&] {
+            return expression(palette, QStringLiteral(
+                "filteredEntries.map(e => { const words = query.trim().toLocaleLowerCase().split(/\\s+/);"
+                " const has = text => words.every(w => text.toLocaleLowerCase().indexOf(w) >= 0);"
+                " return 2 * (has(labelFor(e)) ? 0 : has(labelFor(e) + ' ' + e.category) ? 1 : 2) + (available(e) ? 0 : 1) })")).toList();
+        };
+        bool sorted = true;
+        int places = 0;
+        for (const auto* typed : {"connect", "project", "watch", "device", "file", "polling", "e"}) {
+            query(QLatin1String(typed));
+            const auto found = order();
+            QStringList said;
+            int last = 0;
+            for (const auto& each : found) {
+                sorted = sorted && each.toInt() >= last;
+                places += each.toInt() > last;
+                last = each.toInt();
+                said << each.toString();
+            }
+            std::printf("palette: \"%s\" finds %lld: %s, \"%s\" first\n", typed, static_cast<long long>(found.size()), qPrintable(said.join(QLatin1Char(' '))),
+                qPrintable(expression(palette, QStringLiteral("filteredEntries.length ? labelFor(filteredEntries[0]) : ''")).toString()));
+        }
+        check(sorted && places >= 7, "a match in the name stands before one in the category, and that before one in the reason; what can run first in each");
+        query(QStringLiteral("connect"));
+        check(expression(palette, QStringLiteral("filteredEntries[0].key")).toString() == QStringLiteral("connect") &&
+              palette->property("currentKey").toString() == QStringLiteral("connect"), "connect finds Connect first, not what says that it needs a connection");
+        // Another text means its own first entry, whatever was marked for the one before.
+        query(QStringLiteral("pro"));
+        send(Qt::Key_Down);
+        const auto marked = palette->property("currentKey").toString();
+        for (const auto character : QStringLiteral("ject")) key(*search()->window(), 0, Qt::NoModifier, QString(character));
+        await([&] { return palette->property("query").toString() == QStringLiteral("project") && !palette->property("currentKey").toString().isEmpty(); });
+        check(!marked.isEmpty() && palette->property("currentKey").toString() == expression(palette, QStringLiteral("filteredEntries.find(e => available(e)).key")).toString() &&
+              marked != palette->property("currentKey").toString(), "typing on marks the first of what is found now");
+    }
     query(QStringLiteral("open file"));
     // The row's delegate is made a turn after the filter; wait for it.
     await([&] { return item(QStringLiteral("commandPaletteShortcut_openFile")) != nullptr; });

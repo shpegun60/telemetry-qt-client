@@ -30,14 +30,27 @@ Popup {
     readonly property int rowHeight: Type.controlHeight
     readonly property int searchHeight: Type.controlHeight + 2 * Type.tight
     readonly property int outerMargin: 2 * Type.groupSpacing
+    // Found by the name first, then with the category, then with the reason why an entry is off; in each of the three
+    // what can run stands before what can't, and the rest as the catalog has it.
     readonly property var filteredEntries: {
         const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(word => word.length > 0)
         const entries = commands.entries.concat(views.catalog)
-        return entries.filter(entry => {
-            const text = (labelFor(entry) + " " + entry.category + " " + (entry.reason || "")).toLocaleLowerCase()
-            return words.every(word => text.indexOf(word) >= 0)
-        })
+        if (words.length === 0)
+            return entries
+        const found = [[], [], [], [], [], []]
+        for (const entry of entries) {
+            let text = ""
+            const place = [labelFor(entry), entry.category, entry.reason || ""].findIndex(part => {
+                text += " " + part.toLocaleLowerCase()
+                return words.every(word => text.indexOf(word) >= 0)
+            })
+            if (place >= 0)
+                found[2 * place + (available(entry) ? 0 : 1)].push(entry)
+        }
+        return [].concat(...found)
     }
+    // With another text the first one is what is meant, not the one that was marked for the text before.
+    onQueryChanged: selectedKey = ""
 
     parent: hostWindow.contentItem
     x: Math.max(outerMargin, Math.round((parent.width - width) / 2))
@@ -121,7 +134,11 @@ Popup {
         activation.restart()
         return true
     }
-    function activateCurrent() { return choose(selectedKey) }
+    function activateCurrent() {
+        if (selectedKey.length === 0)
+            syncSelection() // Enter came before the turn in which the mark follows the text
+        return choose(selectedKey)
+    }
     function shortcutOverride(event) {
         // A modal locator owns its keys; do not read or change the workspace
         // behind it. The opener may refocus this same query without clearing it.

@@ -1,5 +1,15 @@
 # Release notes
 
+## Not released yet
+
+- **The time under the Trend is a clock's on the wall, also over the day the clocks change.** In a recording from 24 to 26 October 2026 the days before the change stood an hour beside the cursor.
+- **What you typed stays yours when something else changes the device.** A Batch took the arguments typed for a Command without a word, and an edit that was not applied stood in *Details* as if it
+  had been read. *Details* offers the arguments with *Put it in*, and an edit waits for the next *Read*. Beside it there is a way to say no, *Leave it out*: the Log has it then. So there is for what was typed before
+  the connection broke off.
+- ***+ Value* of the Trend finds as the Device tree does:** `metrology / harm.H3` finds `metrology/harmonics/phaseA/H3`.
+- **The command palette shows first what you mean:** a match in the name before one in the category, and that before one in the reason why a command is off; what can run before what can't. And typing on marks the first
+  of what is found now.
+
 ## 1.9.0 (January 2027)
 
 On SDK 1.5.0 (`419e4ce`) and UX 1.13.0 (`3c380b2`); what changed for a host is in the UX's MIGRATION.md.
