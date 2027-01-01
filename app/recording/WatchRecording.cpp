@@ -43,7 +43,7 @@ QString moment(qint64 utcMs)
 // What a device is called where it is meant alone, one that says an ID.
 QString called(const ux::DeviceSaid& device)
 {
-    return device.shown().isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.shown();
+    return device.shown().isEmpty() ? WatchRecording::tr("the device with the ID %1").arg(device.id) : device.told();
 }
 // Why a run does not go on that nobody ended: Start was pressed.
 QString another() { return WatchRecording::tr("another one was started."); }

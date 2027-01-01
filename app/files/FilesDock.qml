@@ -21,7 +21,7 @@ KDDW.DockWidget {
         deviceFiles: dock.host.remoteFiles
         transfers: dock.host.transfersModel
         importer: projectImport
-        deviceName: dock.host.deviceTitle
+        deviceName: dock.host.titleDevice
         newProjectAction: dock.host.actions.newProjectAction
         openProjectAction: dock.host.actions.openProjectAction
         settingsProjectAction: dock.host.actions.projectSettingsAction
