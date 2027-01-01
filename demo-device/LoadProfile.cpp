@@ -22,8 +22,6 @@ struct State {
     mutable std::uint64_t reads = 0;
     // Each value moves a little with every read, so a recording sees change.
     float step() const noexcept { return float(++reads % 1000) * 0.001f; }
-    template<std::size_t Group, std::size_t Index>
-    float value() const noexcept { return float(Group * 64 + Index) + step(); }
     template<std::size_t Index>
     Block block() const noexcept
     {
@@ -52,6 +50,12 @@ struct State {
     }
 };
 constinit State state;
+// A value of its place. All have one getter, so all Fields are of one type: with a getter's type for each of the 8192
+// the compiler took 13 GB.
+struct Value {
+    std::uint32_t place = 0;
+    float get() const noexcept { return float(place) + state.step(); }
+};
 
 template<std::size_t Width, std::size_t Count>
 constexpr auto numbered(char first)
@@ -83,6 +87,12 @@ constexpr auto groupNames = [] {
     }
     return names;
 }();
+constinit const auto places = [] {
+    std::array<Value, groupCount * 64> all{};
+    for (std::size_t i = 0; i < all.size(); ++i)
+        all[i].place = std::uint32_t(i);
+    return all;
+}();
 
 // One group of the tree per 64 values, then structs and arrays: a group's
 // number is its place, so loadNN's values are (NN << 16) | index.
@@ -91,7 +101,7 @@ constexpr auto makeGroup(std::index_sequence<Index...>)
 {
     return telemetry::group(
         groupNames[Group].data(),
-        telemetry::field<&State::template value<Group, Index>>(valueNames[Index].data(), state)...);
+        telemetry::field<&Value::get>(valueNames[Index].data(), places[Group * 64 + Index])...);
 }
 template<std::size_t Group>
 constexpr auto group = makeGroup<Group>(std::make_index_sequence<64>{});
@@ -154,7 +164,7 @@ bool selfTest()
         for (std::uint32_t e = 0; e < 70; ++e)
             found += view.fieldTypeId((g << 16) | e).has_value() ? 1 : 0;
     const auto before = state.reads;
-    const bool readable = state.value<groupCount - 1, 63>() >= 8191.0f && state.block<15>().values[15] >= 255.0f &&
+    const bool readable = places.back().get() >= 8191.0f && state.block<15>().values[15] >= 255.0f &&
                           state.row<7>()[63] >= 511.0f && state.large()[1535] >= 1535.0f;
     return found == groupCount * 64 + 16 + 9 && readable && state.reads - before == 4 && !descriptorBytes.empty();
 }
