@@ -19,14 +19,27 @@ Rectangle {
     required property string deviceName
     property string deviceSign: ""
     readonly property bool signed: session.ready && !controller.closing && deviceName.length > 0 && deviceSign.length > 0
-    // The room that the sign takes. Where the window has less, the name gives way first. The sign is never cut: where
-    // the name has no more to give, it goes whole; the tip and the title have it. Neither makes a window wider.
+    // The state with the device's name in it, and how wide that is, whatever of it there is room for.
+    readonly property bool named: session.ready && !controller.closing && deviceName.length > 0
+    readonly property string words: controller.closing ? qsTr("Disconnecting…")
+        : session.filesOnly ? qsTr("Files only: %1").arg(controller.limitationLabel)
+        : session.ready ? (deviceName.length > 0 ? qsTr("Connected · %1").arg(deviceName) : qsTr("Connected"))
+        : controller.looking ? qsTr("Looking for %1…").arg(controller.lookingFor)
+        : session.connecting ? controller.connectingText
+        : controller.recoveryPending ? qsTr("Connection dropped")
+        : controller.failure.length > 0 ? qsTr("Not connected: %1").arg(Format.shortError(controller.failure))
+        : controller.selectionProblem.length > 0 && !panelOpen ? controller.selectionProblem
+        : qsTr("Not connected")
+    TextMetrics { id: whole; font: connectionStateLabel.font; text: chip.words }
+    // The room that the sign takes. Where the window has less, the word "Connected" gives way first, for the button beside
+    // it says Disconnect, and then the name. The sign is never cut: where the name has no more to give, it goes whole; the
+    // tip and the title have it. None of them makes a window wider.
     readonly property real signWidth: signed ? Math.ceil(deviceSignLabel.implicitWidth) + Type.padding : 0
-    // What it always has: "Connected · Pu…", or why there is no connection with Retry beside it. The same whatever the
-    // device is called.
-    readonly property real leastWidth: Type.bodyPixels * (session.ready ? 9 : 12)
+    // What it always has: "Pump 3", or why there is no connection with Retry beside it. The same whatever the device is
+    // called.
+    readonly property real leastWidth: Type.bodyPixels * (session.ready ? 9.5 : 12)
     readonly property real unsignedWidth: Math.ceil(chipRow.implicitWidth) + 20
-    readonly property bool signShown: signed && width + 0.5 >= leastWidth + signWidth
+    readonly property bool signShown: signed && width + 0.5 >= Math.min(leastWidth, unsignedWidth) + signWidth
     readonly property string deviceId: chip.session.deviceId
     // Which one it is, whole, on hover and for screen readers: what it says itself where it is called
     // otherwise here, the unit's ID, which people paste, and where it is.
@@ -42,7 +55,7 @@ Rectangle {
         return lines.join("\n")
     }
     Accessible.role: Accessible.StaticText
-    Accessible.name: signed ? connectionStateLabel.text + " " + deviceSign : connectionStateLabel.text
+    Accessible.name: signed ? words + " " + deviceSign : words
     Accessible.description: chip.controller.linkEstablished ? chip.idText : ""
 
     objectName: "connectionChip"
@@ -73,23 +86,15 @@ Rectangle {
         Label {
             id: connectionStateLabel
             objectName: "connectionState"
-            // The device's name, once it has said who it is.
-            text: chip.controller.closing ? qsTr("Disconnecting…")
-                : chip.session.filesOnly ? qsTr("Files only: %1").arg(chip.controller.limitationLabel)
-                : chip.session.ready ? (chip.deviceName.length > 0 ? qsTr("Connected · %1").arg(chip.deviceName)
-                                                                   : qsTr("Connected"))
-                : chip.controller.looking ? qsTr("Looking for %1…").arg(chip.controller.lookingFor)
-                : chip.session.connecting ? chip.controller.connectingText
-                : chip.controller.recoveryPending ? qsTr("Connection dropped")
-                : chip.controller.failure.length > 0
-                    ? qsTr("Not connected: %1").arg(Format.shortError(chip.controller.failure))
-                : chip.controller.selectionProblem.length > 0 && !chip.panelOpen ? chip.controller.selectionProblem
-                : qsTr("Not connected")
+            // By the room there is and not by the text that stands there, which would change it.
+            readonly property real wanted: Math.min(Math.ceil(whole.advanceWidth) + 1, 420)
+            text: chip.named && width + 0.5 < wanted ? chip.deviceName : chip.words
             color: chip.session.filesOnly ? Theme.warning : chip.session.ready ? Theme.success : chip.dropped ? Theme.error
                  : chip.controller.failure.length > 0 ? Theme.error : Theme.textSecondary
             elide: Text.ElideRight
             Layout.fillWidth: true
-            Layout.maximumWidth: Math.min(Math.ceil(implicitWidth), 420)
+            Layout.preferredWidth: wanted
+            Layout.maximumWidth: wanted
             textFormat: Text.PlainText
         }
         LinkButton {
