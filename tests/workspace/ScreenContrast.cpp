@@ -159,7 +159,10 @@ void ScreenContrast::measure(QQuickWindow& window, const QString& state, QQuickI
             const QRectF box = shownBox(item);
             const double alpha = colour.alphaF() * opacityOf(item);
             if (!text.isEmpty() && alpha > 0.05 && box.width() >= 2 && box.height() >= 2) {
-                const QColor background = backgroundOf(image, box, pixelRatio, colour, inPopup ? QList<QRectF>{} : covers);
+                // A lone symbol stands in a small box of its own, a tick in a check box: in another font it reaches over the frame of that,
+                // which is no ground of the symbol's. So its ground is looked for in its middle.
+                const double in = text.size() == 1 ? 0.25 : 0;
+                const QColor background = backgroundOf(image, box.adjusted(in * box.width(), in * box.height(), -in * box.width(), -in * box.height()), pixelRatio, colour, inPopup ? QList<QRectF>{} : covers);
                 if (background.isValid()) {
                     if (!item->isEnabled()) {
                         ++exempt_;
