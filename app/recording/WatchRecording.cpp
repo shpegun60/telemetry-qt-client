@@ -313,6 +313,7 @@ bool WatchRecording::prepare(RecordingContext& context, const Broken* goesOn)
     for (const auto& field : std::as_const(admission.fields)) sessionKeys_.insert(field.id);
     sessionFields_ = admission.fields;
     pace_.forget();
+    emptied_ = false;
     if (!current()) refusal_ = tr("The connection to the device changed.");
     return refusal_.isEmpty();
 }
@@ -389,8 +390,10 @@ void WatchRecording::follow()
     listedNs_ = ux::WatchTimestamp::now().monotonicNs;
     for (auto list = pending_.begin(); list != pending_.end();)
         list = list.key() == asked_ ? std::next(list) : pending_.erase(list);
-    // An empty list reads nothing, so it needs no session.
+    // An empty list reads nothing, so it needs no session, and that nothing comes then is no silence.
+    emptied_ = emptied_ || !watched->count();
     if (!watched->count()) return;
+    if (std::exchange(emptied_, false)) pace_.forget();
     QString why;
     auto described = describe(why);
     if (!described) {
@@ -448,6 +451,7 @@ qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read,
     splitUtcMs_ = startsUtcMs;
     sessionKeys_ = keys;
     sessionFields_ = std::move(described.fields);
+    pace_.forget();
     for (auto type = described.types.cbegin(); type != described.types.cend(); ++type)
         fields_.insert(type.key(), type.value());
     sessionOf_.insert(membership, sessionKey_);
@@ -791,7 +795,7 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     QPointer<WatchRecording> alive(this);
     // Nothing came for long though the connection stood: the time between is a break with that reason, and the same values go
     // on in a session of their own. Without room for one they go on in this one.
-    if (pace_.silentBefore(out.completedNs + store_.sleptNs(), provider_ ? provider_->watchIntervalMs() : 0, polling_ && !frame.changedOnly) && typed && out.session == sessionKey_) {
+    if (pace_.silentBefore(out, store_.sleptNs(), frame.periodMs) && typed && out.session == sessionKey_) {
         auto next = sessionNow(sessionKey_ + 1);
         next.reason = QStringLiteral("silence");
         next.fields = sessionFields_;

@@ -1315,32 +1315,73 @@ void breaksWithoutAValue(const QString& root)
     QTextStream(stdout) << "  the list has " << all << " s" << Qt::endl;
     CHECK(times == 4 && std::abs(seconds - all) < 0.7);
 }
-// Nothing comes for a while though the connection stands: the device had something else to do, or this computer slept. The
-// same run goes on, with a break and its reason where a straight line stood; a shorter wait is none. The values that were
-// chosen stay recorded, and another choice after it is one more session as ever.
+// Nothing comes for a while though the connection stands: this program stood still, or the computer slept, also where the steady
+// clock stood still with it (Linux). The same run goes on, with a break and its reason where a straight line stood; a shorter wait
+// is none, and neither is an answer that takes long, for that is the device's own pace.
 void nothingCame(const QString& root)
 {
+    qint64 slept = 5'000'000'000;
+    telemetry::recording::detail::setSleptClock([&slept] { return slept; });
+    const struct Awake {
+        ~Awake() { telemetry::recording::detail::setSleptClock({}); }
+    } awake;
     Fixture f(root);
     Cable cable(f);
     cable.records();
     const auto run = f.recording->runId();
-    const auto waits = [&](int milliseconds) {
-        cable.link.hold();
-        (void)await([] { return false; }, milliseconds);
-        cable.link.letGo();
+    const auto goesOn = [&] {
         const auto saved = f.recording->committed().toLongLong();
         return await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; });
     };
-    CHECK(waits(2000) && waits(6500));
+    const auto between = [&] { return await([&] { return !f.session.busy() && !f.provider->watchPending(); }); };
+    cable.link.hold();
+    (void)await([] { return false; }, 6500);
+    cable.link.letGo();
+    CHECK(goesOn() && between());
+    QThread::msleep(2000);
+    CHECK(goesOn() && between());
+    QThread::msleep(6500);
+    CHECK(goesOn() && between());
+    slept += 3600ll * 1'000'000'000;
+    CHECK(goesOn());
     CHECK(f.recording->busy() && f.recording->runId() == run && f.recording->error().isEmpty() && f.recording->unrecorded() == QStringLiteral("0") && cable.told.isEmpty());
     f.recording->stop();
     CHECK(await([&] { return !f.recording->busy(); }));
-    CHECK(reasonsOf(f.path) == QStringLiteral("admission,silence") && cable.runs() == 1);
-    CHECK(await([&] { return !cable.trend.busy() && cable.entry().value(QStringLiteral("breaks")).toList().size() == 1; }));
-    const auto hole = cable.entry().value(QStringLiteral("breaks")).toList().value(0).toMap();
-    const double seconds = (hole.value(QStringLiteral("toUtcMs")).toDouble() - hole.value(QStringLiteral("fromUtcMs")).toDouble()) / 1000;
-    QTextStream(stdout) << "  a break of " << seconds << " s: " << hole.value(QStringLiteral("why")).toString() << Qt::endl;
-    CHECK(seconds > 6.3 && seconds < 9 && hole.value(QStringLiteral("why")) == QStringLiteral("nothing came") && !hole.value(QStringLiteral("wrong")).toBool());
+    CHECK(await([&] { return !cable.trend.busy() && !cable.entry().value(QStringLiteral("breaks")).toList().isEmpty(); }));
+    const auto holes = cable.entry().value(QStringLiteral("breaks")).toList();
+    QList<double> lasted;
+    for (const auto& each : holes) {
+        const auto hole = each.toMap();
+        lasted << (hole.value(QStringLiteral("toUtcMs")).toDouble() - hole.value(QStringLiteral("fromUtcMs")).toDouble()) / 1000;
+        QTextStream(stdout) << "  a break of " << lasted.back() << " s: " << hole.value(QStringLiteral("why")).toString() << Qt::endl;
+        CHECK(hole.value(QStringLiteral("why")) == QStringLiteral("nothing came") && !hole.value(QStringLiteral("wrong")).toBool());
+    }
+    CHECK(reasonsOf(f.path) == QStringLiteral("admission,silence,silence") && cable.runs() == 1);
+    CHECK(lasted.size() == 2 && lasted[0] > 6.3 && lasted[0] < 9 && lasted[1] >= 3600 && lasted[1] < 3603);
+}
+// The Watchlist is emptied while it is recorded, and nothing is asked for: that is no silence of the device. With the same values
+// again the run goes on as it was; with other ones there is one session more, with its readings and its own reason.
+void nothingAsked(const QString& root)
+{
+    for (const bool same : {true, false}) {
+        const auto folder = root + (same ? QStringLiteral("/same") : QStringLiteral("/other"));
+        CHECK(QDir().mkpath(folder));
+        Fixture f(folder);
+        f.provider->setWatchIntervalMs(50);
+        // With a request on its way, whose answer comes when the list is empty already.
+        CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed >= 5; }) && await([&] { return f.provider->watchPending(); }));
+        f.provider->clearWatch();
+        (void)await([] { return false; }, 6500);
+        CHECK(f.provider->watchCount() == 0 && f.provider->watchActive() && f.recording->busy());
+        const auto before = f.recording->progress().committed;
+        const auto paths = same ? QVariantList{pathOf("measure", "Voltage"), pathOf("measure", "Counter")} : QVariantList{pathOf("device", "Config", "Gain")};
+        CHECK(f.provider->addWatchBindings(paths).value(QStringLiteral("added")).toInt() == paths.size());
+        CHECK(await([&] { return f.recording->progress().committed >= before + 5; }));
+        f.recording->stop();
+        CHECK(await([&] { return !f.recording->busy(); }));
+        QTextStream(stdout) << "  " << (same ? "the same values" : "another value") << ": " << reasonsOf(f.path) << Qt::endl;
+        CHECK(reasonsOf(f.path) == (same ? QStringLiteral("admission") : QStringLiteral("admission,watchlist")));
+    }
 }
 // A line that falls silent: the request runs out of its own time, polling ends with it, and only then the connection is
 // given up. Nobody stopped anything, so it goes on when the device is back. It takes half a minute, for the time is real.
@@ -1947,6 +1988,7 @@ int main(int argc, char** argv)
         {"file-held-at-return", fileHeldAtReturn},
         {"disk-stops", diskStops},
         {"nothing-came", nothingCame},
+        {"nothing-asked", nothingAsked},
         {"breaks-without-a-value", breaksWithoutAValue},
         {"silent-line", silentLine},
         {"stopped-past-it", stoppedPastIt},

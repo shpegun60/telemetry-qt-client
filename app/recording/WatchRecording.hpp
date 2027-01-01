@@ -251,6 +251,7 @@ private:
     QSet<quint64> sessionKeys_;
     QVector<RecordedField> sessionFields_;
     telemetry::recording::RecordingPace pace_; // of its readings, for a time in which nothing came
+    bool emptied_ = false; // the list was, since then: nothing was asked for
     // How long the file has been held, as last told, and until when it is tried again.
     qint64 heldMs_ = 0, heldUntilUtcMs_ = 0;
     qint64 splitUtcMs_ = 0;
