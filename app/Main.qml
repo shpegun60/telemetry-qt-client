@@ -441,6 +441,9 @@ ApplicationWindow {
         target: connection
         function onModbusMapChanged() { window.keepDeviceModel() }
     }
+    // A project that is opened while the device is there has its map as well, and not only from its next connection on.
+    readonly property string rootOfProject: project.active ? project.rootPath : ""
+    onRootOfProjectChanged: Qt.callLater(window.keepDeviceModel)
 
     // Before a copy goes to the device, each time, and after a write that did not end well: the library's own question, as a program of one's own has it.
     // What is asked about a copy to be replaced and about files that are there has its windows here (ReplaceCopyDialog, DownloadQuestions).

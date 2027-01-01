@@ -226,6 +226,17 @@ bool runKeptMapCheck(telemetry_client::App& app, QQuickWindow& window, const QSt
     check(another.start(nameless) && connectTo(another) && close() && copies().size() == 2, QStringLiteral("another board without an ID at the same place"));
     said = offered();
     check(isToday(said, QStringLiteral("Export &Modbus Map of what was on %1").arg(place), from), QStringLiteral("the last one that was there: \"%1\"").arg(said));
+    // A project that is opened while the device is there has its map too, and not only from the next connection on.
+    const bool connected = connectTo(pump);
+    from = QDateTime::currentDateTime();
+    QMetaObject::invokeMethod(root, "activateProject", Q_RETURN_ARG(QVariant, done), Q_ARG(QVariant, QDir(folder).filePath(QStringLiteral("Other/Other.tproj"))), Q_ARG(QVariant, true));
+    const bool other = await([&] { return app.project().active() && app.project().rootPath().endsWith(QStringLiteral("Other")); });
+    check(connected && other && connection.ready(), QStringLiteral("another project is opened over the connection"));
+    const bool keptThere = await([&] { return copies().size() == 1; }, 2000);
+    check(keptThere, QStringLiteral("and keeps the map of the device that is there: \"%1\"").arg(copies().join(QStringLiteral(", "))));
+    const bool closed = close();
+    said = offered();
+    check(closed && isToday(said, QStringLiteral("Export &Modbus Map of Pump 3, as it was"), from), QStringLiteral("offered once it is away: \"%1\"").arg(said));
     std::printf("kept map: %u checks, %u failed\n", checks, failed);
     return failed == 0;
 }
