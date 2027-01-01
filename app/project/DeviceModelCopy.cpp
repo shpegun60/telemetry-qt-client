@@ -2,6 +2,7 @@
 #include "DeviceModelCopy.hpp"
 #include "device/DeviceNaming.hpp"
 
+#include <Telemetry/UX/DeviceHere.hpp>
 #include <Telemetry/UX/SameDevice.hpp>
 
 #include <QtCore/QDir>
@@ -134,13 +135,28 @@ QString KeptModbusMap::words() const
 
 QString KeptModbusMap::exportName(const QString& format) const
 {
-    // As the connected device's is called, with the day of this one; and two of one kind are two files.
-    const auto mark = sign();
-    auto name = (note_.id.isEmpty() && !note_.place.isEmpty() ? note_.place : mark.isEmpty() ? note_.called() : note_.called() + QLatin1Char('-') + mark).toLower();
-    static const QRegularExpression refused(QStringLiteral("[^a-z0-9._-]+")), edges(QStringLiteral("^[-.]+|[-.]+$"));
+    return modbusFileName(note_.id.isEmpty() && !note_.place.isEmpty() ? note_.place : note_.called(), sign(), note_.when.date(), format);
+}
+
+QString modbusFileName(const QString& whose, const QString& sign, const QDate& day, const QString& format)
+{
+    static const QRegularExpression refused(QStringLiteral("[^\\p{L}\\p{M}\\p{N}._-]+")), edges(QStringLiteral("^[-.]+|[-.]+$"));
+    auto name = (sign.isEmpty() ? whose : whose + QLatin1Char('-') + sign).toLower();
     name.replace(refused, QStringLiteral("-")).remove(edges);
-    return QStringLiteral("%1-modbus-%2.%3").arg(name.isEmpty() ? QStringLiteral("device") : name.left(64), note_.when.date().toString(Qt::ISODate),
+    return QStringLiteral("%1-modbus-%2.%3").arg(name.isEmpty() ? QStringLiteral("device") : name.left(100), day.toString(Qt::ISODate),
                                                  format == QLatin1String("csv") ? QStringLiteral("csv") : QStringLiteral("xlsx"));
+}
+
+ConnectedModbusMap::ConnectedModbusMap(telemetry::ux::ModbusMap* map, telemetry::integration::qt::ConnectionSession* connection, DeviceNaming* naming)
+    : map_(map), connection_(connection), naming_(naming)
+{
+    connect(map, &telemetry::ux::ModbusMap::changed, this, &ConnectedModbusMap::changed);
+    connect(naming, &DeviceNaming::changed, this, &ConnectedModbusMap::changed);
+}
+
+QString ConnectedModbusMap::exportName(const QString& format) const
+{
+    return modbusFileName(telemetry::ux::deviceHere(*connection_).words(), naming_->sign(), QDate::currentDate(), format);
 }
 
 DeviceModelCopy::DeviceModelCopy(telemetry::integration::qt::ConnectionSession* connection, QObject* parent)

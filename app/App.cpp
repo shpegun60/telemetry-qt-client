@@ -338,6 +338,8 @@ App::App(const Options& options)
     context->setContextProperty(QStringLiteral("deviceFiles"), &deviceFiles());
     context->setContextProperty(QStringLiteral("fileTransfers"), &fileTransfers());
     context->setContextProperty(QStringLiteral("deviceModelCopy"), &deviceModelCopy_);
+    connectedModbusMap_ = std::make_unique<ConnectedModbusMap>(device_->modbusMap(), &connection_, &deviceNaming_);
+    context->setContextProperty(QStringLiteral("connectedModbusMap"), connectedModbusMap_.get());
     // Read-only holds for the device's files as for its Fields, whichever way a write is asked for: it is the
     // person's word, for each connection, where the session has the program's, which is always yes here.
     const auto lockFiles = [this] { fileTransfers().setAllowChanges(device_->allowMutations()); };

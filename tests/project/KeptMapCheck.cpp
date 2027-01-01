@@ -187,6 +187,9 @@ bool runKeptMapCheck(telemetry_client::App& app, QQuickWindow& window, const QSt
         const bool given = names.setName(second, QStringLiteral("Mixer 3")).isEmpty();
         check(given && item->property("text").toString() == line(QStringLiteral("Mixer 3")), QStringLiteral("called so on this computer: \"%1\"").arg(item->property("text").toString()));
         check(offers() == QStringLiteral("mixer-3-modbus-%1-12-28.csv").arg(year), QStringLiteral("and its file: %1").arg(offers()));
+        const bool inUkrainian = names.setName(second, QStringLiteral("\u041D\u0430\u0441\u043E\u0441 3")).isEmpty();
+        check(inUkrainian && offers() == QStringLiteral("\u043D\u0430\u0441\u043E\u0441-3-modbus-%1-12-28.csv").arg(year), QStringLiteral("whatever letters it has: %1").arg(offers()));
+        (void)names.setName(second, QStringLiteral("Mixer 3"));
         QMetaObject::invokeMethod(dialog, "exportTo", Q_ARG(QVariant, QString()));
         QTest::qWait(50);
         const auto its = QDir(folder).filePath(QStringLiteral("its.xlsx"));

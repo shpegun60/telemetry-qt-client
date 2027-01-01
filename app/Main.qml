@@ -409,7 +409,7 @@ ApplicationWindow {
     ModbusExportDialog {
         id: modbusExport
         objectName: "deviceModbusExport"
-        modbusMap: connection.ready ? device.modbusMap : deviceModelCopy.map
+        modbusMap: connection.ready ? connectedModbusMap : deviceModelCopy.map
         folder: project.active ? fileTransfers.urlOfLocalFile(project.rootPath)
                                : StandardPaths.writableLocation(StandardPaths.DocumentsLocation)
     }

@@ -34,6 +34,34 @@ struct KeptMapNote {
     QString words(const QString& sign, const QDateTime& now = {}) const;
 };
 
+// "насос-3-modbus-2026-12-27.xlsx": a file's name of whose map it is, of which day. Letters and digits of every script
+// stay; what a file system refuses, or an address would take for its own, and the spaces are a "-". The sign stands in it
+// beside a name that does not tell which one it is, so two boards of one kind are two files.
+QString modbusFileName(const QString& whose, const QString& sign, const QDate& day, const QString& format);
+
+// The connected device's map, which is the library's in all but that name: its own rule leaves the Latin letters alone
+// (telemetry-ux, modbus_export::fileName()). Goes with the next UX (ID-5 in doc/ROADMAP.md).
+class ConnectedModbusMap final : public telemetry::ux::ModbusMap {
+    Q_OBJECT
+public:
+    ConnectedModbusMap(telemetry::ux::ModbusMap* map, telemetry::integration::qt::ConnectionSession* connection, DeviceNaming* naming);
+    QString state() const override { return map_->state(); }
+    QString problem() const override { return map_->problem(); }
+    QString summary() const override { return map_->summary(); }
+    QString line(const QString& path) const override { return map_->line(path); }
+    QStringList facts(const QString& path) const override { return map_->facts(path); }
+    int values(const QString& scope) const override { return map_->values(scope); }
+    QString exportName(const QString& format) const override;
+    QVariantMap exportTo(const QString& scope, const QUrl& file, const QString& format) const override
+    {
+        return map_->exportTo(scope, file, format);
+    }
+private:
+    telemetry::ux::ModbusMap* map_;
+    telemetry::integration::qt::ConnectionSession* connection_;
+    DeviceNaming* naming_;
+};
+
 // The newest kept map, answering as the provider's does for ModbusExportDialog. What
 // it is a map of goes into the file that is saved, and the day into that one's name.
 class KeptModbusMap final : public telemetry::ux::ModbusMap {
