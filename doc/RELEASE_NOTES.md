@@ -2,7 +2,7 @@
 
 ## 1.11.0 (January 2027)
 
-On SDK 1.6.0 (`31ab705`) and UX 1.15.0 (`350a822`); what changed for a host is in the UX's MIGRATION.md.
+On SDK 1.6.0 (`31ab705`) and UX 1.15.0 (`67c434c`); what changed for a host is in the UX's MIGRATION.md.
 
 - **Writing a file to the device is the library's now**, the same in this program and in one of your own. It asks each time, as before, and says what is different by its values where it can: "limit: 21.5 on the device, 23 in your copy". [Each point, before and now](DEVICE_FILES.md#writing-to-the-device-as-the-library-has-it).
 - **What the device had is kept first**, in `device versions` of its folder in the project. After a write that stopped part way there is *Put back what it had* beside *Write again*, also when the connection was lost, the device has another name by then, or another project is open.
