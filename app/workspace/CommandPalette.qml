@@ -32,7 +32,7 @@ Popup {
     readonly property int outerMargin: 2 * Type.groupSpacing
     // Found by the name first, then with the category, then with the reason why an entry is off; in each of the three
     // what can run stands before what can't, and the rest as the catalog has it.
-    readonly property var filteredEntries: {
+    readonly property var foundEntries: {
         const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(word => word.length > 0)
         const entries = commands.entries.concat(views.catalog)
         if (words.length === 0)
@@ -49,6 +49,16 @@ Popup {
         }
         return [].concat(...found)
     }
+    // Where nothing is found, the nearest by name, under a word that says so: "rstlay" is Reset layout. None of them is
+    // marked by itself, so Enter runs nothing that nobody chose.
+    readonly property var nearEntries: {
+        if (foundEntries.length > 0)
+            return []
+        const entries = commands.entries.concat(views.catalog)
+        return PathFind.nearest(entries.map(entry => labelFor(entry).replace(/[\/.]/g, " ")), query.replace(/[\/.]/g, " ")).map(near => entries[near.at])
+    }
+    readonly property bool similar: nearEntries.length > 0
+    readonly property var filteredEntries: similar ? nearEntries : foundEntries
     // With another text the first one is what is meant, not the one that was marked for the text before.
     onQueryChanged: selectedKey = ""
 
@@ -59,7 +69,7 @@ Popup {
     width: Math.min(Math.round(Type.bodyPixels * 48), Math.max(0, parent.width - 2 * outerMargin))
     height: Math.min(Math.max(0, parent.height - 2 * outerMargin),
                      2 * padding + searchHeight + 2 * Type.spacing + footer.implicitHeight
-                     + Math.max(2 * rowHeight, Math.min(10, resultCount) * rowHeight))
+                     + Math.max(2 * rowHeight, Math.min(10, resultCount + (similar ? 1 : 0)) * rowHeight))
     padding: Type.groupSpacing
     modal: true
     dim: false
@@ -92,7 +102,7 @@ Popup {
     }
     function syncSelection() {
         let index = filteredEntries.findIndex(entry => entry.key === selectedKey)
-        if (index < 0) index = filteredEntries.findIndex(entry => available(entry))
+        if (index < 0 && !similar) index = filteredEntries.findIndex(entry => available(entry))
         selectIndex(index, true)
     }
     function moveSelection(step) {
@@ -225,6 +235,14 @@ Popup {
                 Keys.onShortcutOverride: event => locator.shortcutOverride(event)
                 Keys.onPressed: event => locator.keyPressed(event)
                 ScrollBar.vertical: ScrollBar {}
+                headerPositioning: ListView.OverlayHeader
+                header: SimilarHeading {
+                    objectName: "commandPaletteSimilar"
+                    width: results.width
+                    height: locator.similar ? locator.rowHeight : 0
+                    visible: locator.similar
+                    text: qsTr("No commands match “%1”. Similar:").arg(locator.query.trim())
+                }
                 delegate: ItemDelegate {
                     id: row
                     required property var modelData
@@ -341,6 +359,7 @@ Popup {
             topPadding: Type.tight
             text: locator.resultCount === 0 ? qsTr("Esc Close")
                 : locator.hoveredReason.length > 0 ? locator.hoveredReason
+                : locator.similar && locator.selectedKey.length === 0 ? qsTr("↓ Pick one   Esc Close")
                 : !locator.currentAvailable ? (locator.currentReason.length > 0 ? locator.currentReason
                                                                                  : qsTr("Unavailable in the current state"))
                 : qsTr("↑↓ Navigate   Enter Run   Esc Close")

@@ -7,6 +7,8 @@
   had been read. *Details* offers the arguments with *Put it in*, and an edit waits for the next *Read*. Beside it there is a way to say no, *Leave it out*: the Log has it then. So there is for what was typed before
   the connection broke off.
 - ***+ Value* of the Trend finds as the Device tree does:** `metrology / harm.H3` finds `metrology/harmonics/phaseA/H3`.
+- **A name typed in haste finds the nearest one, where nothing is found:** `mtrspd` lists `motor/Speed` under the word *Similar*, in every "+ Add" row, in *+ Value* of the Trend and in the command palette, and the
+  Device tree offers it as a link. Enter takes none of them by itself.
 - **The command palette shows first what you mean:** a match in the name before one in the category, and that before one in the reason why a command is off; what can run before what can't. And typing on marks the first
   of what is found now.
 

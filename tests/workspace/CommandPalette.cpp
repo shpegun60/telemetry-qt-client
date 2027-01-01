@@ -175,7 +175,7 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
                await([&] {
                    return expression(palette, QStringLiteral(
                        "currentIndex === (currentKey === '' ? -1 : filteredEntries.findIndex(e => e.key === currentKey))"
-                       " && (currentKey !== '' || !filteredEntries.some(e => e.action ? e.action.enabled : true))"))
+                       " && (currentKey !== '' || similar || !filteredEntries.some(e => e.action ? e.action.enabled : true))"))
                        .toBool();
                });
     };
@@ -272,6 +272,23 @@ bool runCommandPaletteCheck(telemetry_client::App& app, QQuickWindow& window, co
     check(opened() && resultCount() == 0 && !app.connection().ready() && !app.connection().connecting(),
           "Enter with no result performs no connection or command");
     check(shot(QStringLiteral("-palette-empty")), "capture the actual empty result when requested");
+    // Typed in haste: the nearest by name under a word that says so. Enter runs none of them until one is chosen.
+    {
+        const bool typed = query(QStringLiteral("zmin"));
+        auto* heading = item(QStringLiteral("commandPaletteSimilar"));
+        const auto first = expression(palette, QStringLiteral("filteredEntries.length ? filteredEntries[0].key : ''")).toString();
+        std::printf("palette: \"zmin\" is near to %s\n", qPrintable(expression(palette, QStringLiteral("filteredEntries.map(e => labelFor(e)).join(' | ')")).toString()));
+        check(typed && palette->property("similar").toBool() && first == QStringLiteral("zoomIn") && heading && heading->property("text").toString() == QStringLiteral("No commands match “zmin”. Similar:") &&
+              palette->property("currentKey").toString().isEmpty(), "zmin finds nothing, and Zoom in stands under Similar, marked by nobody");
+        const auto zoom = app.zoom().percent();
+        send(Qt::Key_Return);
+        check(opened() && app.zoom().percent() == zoom, "Enter runs none of the similar ones");
+        check(shot(QStringLiteral("-palette-similar")), "capture the similar ones when requested");
+        send(Qt::Key_Down);
+        check(await([&] { return palette->property("currentKey").toString() == QStringLiteral("zoomIn"); }), "Down chooses the nearest");
+        query(QStringLiteral("zoom in"));
+        check(!palette->property("similar").toBool() && resultCount() == 1 && !item(QStringLiteral("commandPaletteSimilar")), "what is found stands alone");
+    }
     query(QStringLiteral("perspective"));
     // The selection follows the filter a turn after the query (Qt.callLater):
     // wait for it before reading where it is, and for each arrow's effect.
