@@ -31,7 +31,7 @@ public:
     // The devices that this program knows by name: a recording has only the ID of its own.
     void knows(const QVariantList& devices) { setKnownDevices(devices); }
     // Recordings were taken away, or have come.
-    void lookAround() { lookBeside(); }
+    void lookAround() { if (looked_) lookBeside(); }
     // The recordings of a project: their databases' plain paths.
     static QStringList databases(const QString& projectRoot);
 
@@ -39,14 +39,15 @@ protected:
     bool accepts(const QString& file) const override;
     Words words() const override;
     // Each device has a file of its own (devices/source_…): the newest run of each of the others, newest files
-    // first, read one after another by the reader and kept until the file is another one.
+    // first, read one after another by the reader, each let go before the next, and kept until the file is another
+    // one. Not before somebody opens the list: a project is opened without a look at any of them.
     void lookBeside() override;
 
 private:
     static constexpr int besideMost = 40;
     struct Beside {
         QString stamp; // the file's size and time as it was read
-        QVariantMap run; // empty: it is no recording, or has no run
+        QVariantMap run; // empty: it has no run
     };
     void readBeside();
     void sayBeside();
@@ -62,7 +63,8 @@ private:
     QHash<QString, Beside> besides_; // by the file as open() takes it
     QStringList wanted_;
     QString shown_; // the file that is open, as the rows beside it were said
-    bool reading_ = false;
+    qsizetype all_ = 0; // how many recordings the project has
+    bool reading_ = false, looked_ = false;
 };
 } // namespace telemetry_client
 #endif

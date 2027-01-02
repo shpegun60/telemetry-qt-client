@@ -107,7 +107,9 @@ the axis switch and **Next change** / **Previous change**. It is the library's
   ever recorded. Each device has a recording of its own: once the project has those
   of more than one, the runs stand under their devices' names, the newest run of each
   other recording is a row there, which opens it, and the button says whose the run is
-  ("Today 14:20 · Pump 3"). Its foot has the
+  ("Today 14:20 · Pump 3"). Those of boards that said no ID stand under "Without an ID". The
+  others are looked for when the list is opened, not before, forty at the most, and the list
+  says so where there are more. Its foot has the
   file's path, how large it is and what a day of recording adds, **Copy path**
   and **Show in folder**. An existing recording can
   also be opened from **Files > Project**. A run that begins is shown when the

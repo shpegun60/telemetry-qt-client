@@ -241,6 +241,9 @@ bool runDevicePlacesCheck(telemetry_client::App& app, QQuickWindow& window, cons
 
     // ---- The Trend: the second board's file is open, and the first one's newest run lies beside it
     auto& traces = app.recordedTraces();
+    (void)await([&] { return !traces.busy(); }, 5000);
+    check(!traces.ofSeveral() && traces.beside().isEmpty(), QStringLiteral("nobody has looked at the other recordings of the project yet"));
+    traces.refresh(); // as the list does when it opens
     (void)await([&] { return !traces.busy() && traces.ofSeveral(); }, 5000);
     const auto current = traces.run();
     check(traces.ofSeveral() && current.value(QStringLiteral("device")) == second && current.value(QStringLiteral("whose")) == board + QLatin1Char(' ') + signTwo,

@@ -12,10 +12,15 @@
 #include <Telemetry/UX/WatchTraces.hpp>
 #include <QtCore/QCoreApplication>
 #include <QtCore/QDateTime>
+#include <QtCore/QDir>
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QFile>
+#include <QtCore/QFileInfo>
 #include <QtCore/QTemporaryDir>
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -714,6 +719,110 @@ int main(int argc, char** argv)
         broken.insert(QStringLiteral("allRuns"), QStringLiteral("yes"));
         ProjectTraces refused(&project, &reader);
         CHECK(!refused.restore(broken) && !refused.problem().isEmpty());
+    }
+
+    // Many recordings in one project, each of a board of its own. A project is opened without a look at any of them; the list
+    // of runs is what looks, one after another, and leaves each as it lay there.
+    {
+        const auto place = folder.path() + QStringLiteral("/many");
+        ProjectState project;
+        CHECK(project.create(place + QStringLiteral("/many.tproj")) && project.rootPath().size() > 0);
+        QDir there(project.rootPath());
+        constexpr int all = 43;
+        QStringList files;
+        const auto write = [&](const QString& file, const QString& id, qint64 utcMs, RecordingStore& store) {
+            RecordingContext context;
+            context.folder = QFileInfo(project.rootPath()).canonicalFilePath();
+            context.file = file;
+            context.runId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            context.sourceId = id;
+            context.sourceConfidence = QStringLiteral("device");
+            context.startedUtcMs = utcMs;
+            context.monotonicOriginNs = 1'000'000'000;
+            context.initialSession.key = 1;
+            context.initialSession.nativeSession = QStringLiteral("native");
+            context.initialSession.admission = QStringLiteral("admission");
+            context.initialSession.utcMs = utcMs;
+            context.initialSession.monotonicNs = context.monotonicOriginNs;
+            context.initialSession.fingerprint = QByteArray(8, '\1');
+            context.initialSession.fields = {{1, QStringLiteral("room/Gain"), RecordedScalar::F32, false}};
+            const auto run = context.runId;
+            CHECK(store.start(std::move(context)) && waitFor([&] { return store.progress().state == RecordingStore::State::Recording; }));
+            for (int i = 1; i <= 2; ++i) {
+                RecordedFrame frame;
+                frame.sequence = frame.cycle = i;
+                frame.session = 1;
+                frame.startedNs = frame.completedNs = 1'000'000'000 + i * 1'000'000'000LL;
+                frame.utcMs = utcMs + i * 1000;
+                frame.count = 1;
+                frame.rows[0].field = 1;
+                frame.rows[0].width = 4;
+                CHECK(store.submit(frame) == RecordingStore::Submission::Queued);
+            }
+            CHECK(waitFor([&] { return store.progress().committed == 2; }));
+            return run;
+        };
+        const auto ends = [&](RecordingStore& store) { CHECK(store.stop() && waitFor([&] { return store.progress().state == RecordingStore::State::Finished; })); };
+        const auto utc = QDateTime(QDate(2026, 12, 20), QTime(10, 0)).toMSecsSinceEpoch();
+        for (int i = 0; i < all; ++i) {
+            files << QStringLiteral("devices/source_%1/recordings/history.sqlite").arg(i, 24, 16, QLatin1Char('0'));
+            RecordingStore store;
+            (void)write(files.back(), QStringLiteral("BOARD-%1").arg(i, 4, 10, QLatin1Char('0')), utc + i * 60'000, store);
+            ends(store);
+            for (const auto* suffix : {"-wal", "-shm"})
+                (void)QFile::remove(there.filePath(files.back()) + QLatin1String(suffix));
+            QFile file(there.filePath(files.back()));
+            CHECK(file.open(QIODevice::ReadWrite) && file.setFileTime(QDateTime::fromMSecsSinceEpoch(utc + i * 60'000), QFileDevice::FileModificationTime));
+        }
+        const auto beside = [&] {
+            int count = 0;
+            for (const auto& file : std::as_const(files))
+                for (const auto* suffix : {"-wal", "-shm"})
+                    count += QFileInfo::exists(there.filePath(file) + QLatin1String(suffix));
+            return count;
+        };
+        HistoryReader own;
+        ProjectTraces traces(&project, &own);
+        (void)waitFor([] { return false; }, 200);
+        CHECK(traces.beside().isEmpty() && own.statistics().queries == 0 && own.statistics().connections == 0 && beside() == 0);
+        // The list is opened. One of them is held by another program in that moment, and is there the next time.
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto other = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+            other.setDatabaseName(there.filePath(files.back()));
+            CHECK(other.open() && QSqlQuery(other).exec(QStringLiteral("PRAGMA locking_mode=EXCLUSIVE")) && QSqlQuery(other).exec(QStringLiteral("BEGIN EXCLUSIVE")));
+            traces.refresh();
+            CHECK(waitFor([&] { return traces.beside().size() == 39 && own.statistics().open == 0; }));
+            CHECK(traces.ofSeveral() && traces.besideNote() == QStringLiteral("The 40 newest of 43 recordings"));
+            (void)QSqlQuery(other).exec(QStringLiteral("ROLLBACK"));
+            other.close();
+        }
+        QSqlDatabase::removeDatabase(name);
+        (void)QFile::remove(there.filePath(files.back()) + QStringLiteral("-wal"));
+        (void)QFile::remove(there.filePath(files.back()) + QStringLiteral("-shm"));
+        const auto before = own.statistics().queries;
+        traces.refresh();
+        CHECK(waitFor([&] { return traces.beside().size() == 40 && own.statistics().open == 0; }));
+        CHECK(own.statistics().queries == before + 1 && beside() == 0);
+        CHECK(traces.beside().first().toMap().value(QStringLiteral("whose")) == QStringLiteral("BOARD-0042"));
+        // Each of them can be renamed at once: nobody holds it.
+        CHECK(there.rename(files[5], files[5] + QStringLiteral(".aside")) && there.rename(files[5] + QStringLiteral(".aside"), files[5]));
+        // One that is being written says so, and not how long it took until now.
+        RecordingStore store;
+        const auto run = write(files[7], QStringLiteral("BOARD-0007"), utc + 3'600'000, store);
+        traces.begun(files[1], QStringLiteral("somebody")); // the host: a recording has begun
+        traces.setLiveRunId(run);
+        const auto row = [&] {
+            for (const auto all = traces.beside(); const auto& each : all)
+                if (each.toMap().value(QStringLiteral("device")) == QStringLiteral("BOARD-0007"))
+                    return each.toMap().value(QStringLiteral("title")).toString() + QStringLiteral(" | ") + each.toMap().value(QStringLiteral("detail")).toString();
+            return QString();
+        };
+        traces.refresh();
+        const bool says = waitFor([&] { return row().contains(QStringLiteral(" to now | Recording. The newest of 2 runs")); }, 5000);
+        std::printf("  %s\n", qPrintable(row()));
+        CHECK(says);
+        ends(store);
     }
 
     CHECK(waitFor([&] { return reader.statistics().queries > 0; }));

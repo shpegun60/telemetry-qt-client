@@ -26,7 +26,9 @@ void ProjectTraces::follow()
     setFolder(project_ && project_->active() ? project_->rootPath() : QString());
     if (folder() == before) return;
     besides_.clear();
-    lookBeside();
+    wanted_.clear();
+    looked_ = false;
+    setBeside({});
 }
 
 namespace {
@@ -75,12 +77,14 @@ QStringList ProjectTraces::databases(const QString& projectRoot)
 
 void ProjectTraces::lookBeside()
 {
+    looked_ = true;
     if (!reader_ || folder().isEmpty()) return setBeside({});
     const QDir root(folder());
     std::vector<std::pair<QDateTime, QString>> files;
     for (const auto paths = databases(folder()); const auto& path : paths)
         files.emplace_back(std::max(QFileInfo(path).lastModified(), QFileInfo(path + QStringLiteral("-wal")).lastModified()), root.relativeFilePath(path));
     std::sort(files.begin(), files.end(), [](const auto& one, const auto& other) { return one.first > other.first; });
+    all_ = qsizetype(files.size());
     if (files.size() > besideMost) files.resize(besideMost);
     QSet<QString> there;
     wanted_.clear();
@@ -102,13 +106,19 @@ void ProjectTraces::readBeside()
     request.folder = folder();
     request.file = wanted_.takeFirst();
     request.maximumSeries = 1;
+    request.once = true;
     const auto stamp = stampOf(QDir(request.folder).filePath(request.file));
     const auto took = [this, folder = request.folder, file = request.file, stamp](HistoryResult result) {
         reading_ = false;
         // Another project meanwhile, or its files are taken away.
         if (folder != this->folder()) return lookBeside();
+        // Another program held it for a moment, or it is damaged: it is looked at again when the list opens the next time.
+        if (result.cancelled || !result.error.isEmpty()) {
+            besides_.remove(file);
+            return readBeside();
+        }
         Beside beside{stamp, {}};
-        if (result.error.isEmpty() && !result.cancelled && !result.runs.isEmpty()) {
+        if (!result.runs.isEmpty()) {
             const auto& newest = result.runs.first();
             QSet<QString> runs;
             qint64 end = newest.utcMs;
@@ -118,6 +128,8 @@ void ProjectTraces::readBeside()
                     end = std::max(end, run.utcMs + (run.lastSampleNs - run.monotonicOriginNs) / 1'000'000);
             }
             beside.run = {{QStringLiteral("key"), file}, {QStringLiteral("device"), newest.sourceId}, {QStringLiteral("runs"), int(runs.size())},
+                          {QStringLiteral("runId"), newest.runId}, {QStringLiteral("open"), newest.state == QStringLiteral("open")},
+                          {QStringLiteral("elsewhere"), newest.state == QStringLiteral("open") && result.writer == telemetry::recording::HistoryWriter::Another},
                           {QStringLiteral("startUtcMs"), newest.utcMs}, {QStringLiteral("endUtcMs"), end}};
         }
         besides_.insert(file, beside);
@@ -145,7 +157,7 @@ void ProjectTraces::sayBeside()
         const auto at = [](const QVariant& row) { return std::pair(-row.toMap().value(QStringLiteral("startUtcMs")).toLongLong(), row.toMap().value(QStringLiteral("key")).toString()); };
         return at(one) < at(other);
     });
-    setBeside(rows);
+    setBeside(rows, all_ > besideMost ? tr("The %L1 newest of %L2 recordings").arg(besideMost).arg(all_) : QString());
 }
 
 void ProjectTraces::begun(const QString& file, const QString& run)
@@ -155,7 +167,7 @@ void ProjectTraces::begun(const QString& file, const QString& run)
     setLiveRunId(run);
     newRun_ = !follows && here && run != lastRun_ ? run : QString();
     lastRun_ = run;
-    lookBeside();
+    lookAround();
     if (follows)
         (void)open(file, run);
     else
