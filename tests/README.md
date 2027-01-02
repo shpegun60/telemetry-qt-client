@@ -87,7 +87,8 @@ so, and goes on in the same run).
 holds the recording's file: the status line and the question say so and until when, Cancel keeps
 the window, the project's refusal names it, and the window closes by itself with every read
 saved once the file is free, or at once on *Close now*; when the file is not given back in time it
-stays open and says which reads were lost.
+stays open and says which reads were lost. `kept` closes it over an answer that a full disk did not take (`FailingDisk`), while
+the recording has gone on by itself: what it is, when and why stands there, and *Discard and close* does both.
 `--look-again-check` has the whole of it in the real window, with a device that goes for three seconds, ten times one after the other, for good, and
 comes back as another one or without an ID: which one is looked for and where stands in the header and at the foot, with pauses that grow, until it is
 back or somebody stops it, between two tries and in the middle of one; what a person types into the panel meanwhile is his, a press on *Connect* goes
