@@ -102,6 +102,10 @@ that is gone reads "Not found · C:\…" and, chosen, asks:
 >
 > **Find it…** · **Remove from the list** · **Cancel**
 
+Beside that list, in `cache\descriptions`, lie the descriptions of the devices that the program has seen, so that the next start does not read them
+again ([what is kept](../third-party/telemetry-ux/doc/QmlElements.md#a-device-that-was-here-before)). They belong to no project. It is a cache: it may be emptied at any time,
+and that costs one reading.
+
 Renaming a project moves its entry with it.
 
 ## Where to start

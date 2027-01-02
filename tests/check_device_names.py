@@ -3,7 +3,8 @@
 
     python tests/check_device_names.py
 
-And no check has the list of names of whoever runs it: each script that starts a program imports own_names first.
+And no check has the list of names of whoever runs it, nor the descriptions that a program of his has read: each script that starts a
+program imports own_names first.
 
 Finds who takes the name from the connection himself. That one is what the device says, and is right in a
 few places only, each in the list below with why. Standard library only; the search itself is the library's
@@ -39,5 +40,5 @@ if __name__ == '__main__':
     if lines := chained(ROOT, ['app']):
         sys.exit('A name may have a %1 of its own, and the next .arg() goes there; Format.fill() puts all in at once:\n' + '\n'.join(lines))
     if scripts := unguarded(ROOT / 'tests', '*.py'):
-        sys.exit('These start programs with the list of names of the person who runs them, and want `import own_names`: ' + ', '.join(scripts))
+        sys.exit('These start programs with the list of names and the descriptions of the person who runs them, and want `import own_names`: ' + ', '.join(scripts))
     print('device names: one place says what a device is called')

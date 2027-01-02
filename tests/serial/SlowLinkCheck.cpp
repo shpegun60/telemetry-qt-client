@@ -195,6 +195,20 @@ bool checkSlowLink(Tally& check, const QString& pictures)
         transfers.cancel(row);
         check(await([&] { return transfers.activeCount() == 0; }, 10000) && connection.ready()).says(QStringLiteral("cancelled at once"));
     }
+
+    // The same device once more, as after a cable out and in: its description is known by the first piece, and nobody waits for the rest of it.
+    device.stopWatch();
+    const auto whole = connection.descriptorTotal();
+    check(await([&] { return !device.watchPending() && !connection.busy(); }, 20000) && click(QStringLiteral("connectButton")) &&
+              await([&] { return !connection.ready() && !connection.connecting(); }, 10000))
+        .says(QStringLiteral("Disconnect"));
+    const auto sent = bench.bytesToClient(port);
+    clock.restart();
+    check(click(QStringLiteral("connectButton")) && await([&] { return connection.ready(); }, 30000)).says(QStringLiteral("Connect again"));
+    const auto took = clock.elapsed();
+    const auto came = bench.bytesToClient(port) - sent;
+    check(whole > 30000 && quint64(came) < whole / 4 && connection.descriptorReceived() == whole && device.endpoints()->rowCount() > 1)
+        .says(QStringLiteral("connected again in %1 s over %2 bytes, its description is %3").arg(double(took) / 1000, 0, 'f', 2).arg(came).arg(whole));
     check(app.warnings() == 0).says(QStringLiteral("no QML warning: %1").arg(app.errors().join(QLatin1Char('\n'))));
     return true;
 }

@@ -96,6 +96,11 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     if (!check([&] { return !names.file().isEmpty() && QFileInfo(names.file()).absoluteFilePath() != QFileInfo(mine).absoluteFilePath() && qEnvironmentVariableIsSet("TELEMETRY_DEVICE_NAMES"); },
                [&] { return QStringLiteral("the list of names is this check's own: %1").arg(names.file()); }))
         return false;
+    // Nor are the descriptions that his client has read, and ours are kept nowhere.
+    const auto cache = QDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation)).absolutePath();
+    if (!check([&] { const QFileInfo kept(app.connection().descriptionFolder()); return !kept.filePath().isEmpty() && !kept.filePath().startsWith(cache) && !kept.isDir() && qEnvironmentVariableIsSet("TELEMETRY_DESCRIPTIONS"); },
+               [&] { return QStringLiteral("no description is kept by it: %1").arg(app.connection().descriptionFolder()); }))
+        return false;
     const auto list = QDir(folder).filePath(QStringLiteral("names/device-names.json"));
     names.setFile(list);
 
