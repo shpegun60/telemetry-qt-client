@@ -1,5 +1,13 @@
 # Release notes
 
+## Not released yet
+
+- **Start waits for what Details is reading.** Pressed right after a Field was picked it was refused, "Details is reading from the device. Try again when it has finished". Now it begins as soon as the device has answered, and the Trend says "Waiting" meanwhile; *Read all now* does the same. A Batch that runs, or a
+  write that is on its way, is named and refused as before.
+- **Where a Modbus master calls a Command or a Service** stands in Details as two facts: *Modbus writes*, the registers with the call number, and *Modbus reads*, the ones with the answer and the status. It was one column of eight lines.
+- ***Discard* is grey from the moment Stop is pressed** until the recording has ended, which it has to wait for. Pressed in between it did nothing.
+- **The values in the Device tree are not asked for any more once it is hidden**, also in the middle of them, so what you press meanwhile has its turn sooner.
+
 ## 1.13.0 (January 2027)
 
 On SDK 1.7.0 (`a6e7ff1`) and UX 1.17.0 (`267d4a4`); what changed for a host is in the UX's MIGRATION.md.

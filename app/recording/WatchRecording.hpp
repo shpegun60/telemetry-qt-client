@@ -44,7 +44,7 @@ class WatchRecording final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool starting READ starting NOTIFY changed)
-    // Start waits for the device's name: busy, and nothing is recorded yet.
+    // Start waits for the device's name, or for what Details is reading: busy, and nothing is recorded yet.
     Q_PROPERTY(bool waiting READ waiting NOTIFY changed)
     Q_PROPERTY(QString status READ status NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
@@ -82,7 +82,7 @@ public:
     // Not while a disk that failed is asked again: nothing is recorded before it says yes, and every ten seconds the
     // window would say otherwise for a moment.
     bool busy() const { return (busy_ && !retries()) || awaited_; }
-    bool waiting() const { return awaited_.has_value(); }
+    bool waiting() const { return awaited_.has_value() || (waits_ && !retries()); }
     bool starting() const { return awaited_ || (busy_ && !started_ && !stopping_ && !retries()); }
     QString status() const;
     // Why begin() was refused, or what a run that did not end as asked says
@@ -235,6 +235,9 @@ private:
     void halt(const QString& reason, End end);
     // Why the first read cannot be sent now; empty when it can.
     QString notReady() const;
+    // What was asked before has its turn first, and ready() comes again after it (waits_): of a run that goes on all of it,
+    // for Details reads its Field again when the device is back; of one that Start begins the Field Details reads, just picked.
+    bool first();
 
     QPointer<ProjectState> project_;
     QPointer<telemetry::ux::DynamicConfiguratorProvider> provider_;
@@ -297,8 +300,9 @@ private:
     // The connection whose device was said to be the same one, by its number.
     quint32 agreed_ = 0;
     bool asks_ = false;
-    // It goes on as soon as the provider has finished what it asked the device meanwhile.
+    // It begins, or goes on, as soon as the provider has finished what it asked the device before (first()).
     bool waits_ = false;
+    bool opened_ = false; // opened() is told once, however often it waits
     QString lookingFor_;
     // The breaks that are told in one line: how many, since when, how long nothing was recorded in all, and when the last ended.
     static constexpr qint64 togetherMs = 600'000;

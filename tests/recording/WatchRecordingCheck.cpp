@@ -1338,7 +1338,11 @@ void keptAnswers(const QString& root)
     CHECK(!f.recording->hasUnsavedTerminal() && f.recording->unsavedWords().isEmpty() && f.recording->unsavedTerminalJson().isEmpty());
     stops();
     CHECK(f.recording->hasUnsavedTerminal() && goesOn());
+    // That it has to wait is told with Stop itself: Discard would be lit for a moment, and do nothing.
+    int waits = 0;
+    const auto telling = QObject::connect(f.recording.get(), &WatchRecording::changed, f.recording.get(), [&] { waits += !f.recording->unsavedDiscardable(); });
     f.recording->stop();
+    CHECK(waits > 0 && QObject::disconnect(telling));
     CHECK(f.recording->busy() && !f.recording->unsavedDiscardable() && !f.recording->discardUnsavedTerminal() && f.recording->hasUnsavedTerminal());
     CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty() && f.recording->unsavedDiscardable() && f.recording->discardUnsavedTerminal());
     CHECK(f.recording->accepted() == f.recording->committed() && cable.runs() == 1 && cable.still());
@@ -1649,6 +1653,46 @@ void projectClosed(const QString& root)
     CHECK(f.project.close());
     endedAsAsked(f);
 }
+// Start while Details reads the Field that was just picked: it has its turn after that, and says so meanwhile.
+void afterDetails(const QString& root)
+{
+    Fixture f(root);
+    f.provider->setWatchIntervalMs(20);
+    HeldLink link;
+    CHECK(link.listen(f.device.port()));
+    f.session.disconnect();
+    CHECK(await([&] { return !f.session.ready() && !f.session.busy(); }));
+    CHECK(f.session.connectTcpReference(QStringLiteral("127.0.0.1"), link.port()));
+    CHECK(await([&] { return f.session.ready() && f.provider->connected() && f.session.identityState() == host::ConnectionSession::IdentityState::Known; }));
+    CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))) && await([&] { return !f.provider->busy(); }));
+    const auto picked = [&] {
+        link.hold();
+        CHECK(f.provider->refresh() && f.provider->reading());
+    };
+    const auto waits = [&] { return !await([&] { return !f.recording->starting(); }, 300) && f.provider->reading() && f.recording->accepted() == QStringLiteral("0"); };
+    for (const bool polling : {true, false}) {
+        picked();
+        CHECK(f.recording->begin(polling) && f.recording->busy() && waits() && f.recording->waiting() && f.recording->error().isEmpty());
+        QTextStream(stdout) << "  " << f.recording->status() << Qt::endl;
+        CHECK(f.recording->status() == QStringLiteral("Begins as soon as the device has answered what was asked before…"));
+        link.letGo();
+        CHECK(await([&] { return f.recording->progress().committed >= (polling ? 3 : 1); }));
+        CHECK(!f.recording->waiting());
+        if (polling) f.recording->stop();
+        endedAsAsked(f);
+    }
+    // Stop meanwhile, and the connection lost: nothing begins later.
+    picked();
+    CHECK(f.recording->begin(true) && waits());
+    f.recording->stop();
+    CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty());
+    link.letGo();
+    CHECK(await([&] { return !f.provider->busy(); }) && !await([&] { return f.recording->busy() || f.provider->watchActive(); }, 300));
+    picked();
+    CHECK(f.recording->begin(true) && waits());
+    f.device.stop();
+    CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }) && f.recording->accepted() == QStringLiteral("0"));
+}
 // The run is prepared and then there is nothing to read, or something else reads.
 void notStarted(const QString& root)
 {
@@ -1662,19 +1706,18 @@ void notStarted(const QString& root)
     CHECK(f.provider->addWatchBindings({pathOf("measure", "Voltage")}).value(QStringLiteral("added")).toInt() == 1);
     CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))));
     CHECK(await([&] { return !f.provider->busy(); }));
-    opened = [&] { CHECK(f.provider->refresh() && f.provider->busy()); };
+    // Details reads just as the file is there: that is waited for, and its being there is told once.
+    int told = 0;
+    opened = [&] { CHECK(++told == 1 && f.provider->refresh() && f.provider->reading()); };
+    CHECK(f.recording->begin(true) && await([&] { return f.recording->progress().committed >= 3; }) && told == 1);
+    f.recording->stop();
+    endedAsAsked(f);
+    // A Batch is the program's own work, and is not waited for.
+    CHECK(f.provider->addBatchPaths({QStringLiteral("measure/Voltage")}).value(QStringLiteral("added")).toInt() == 1);
+    opened = [&] { CHECK(f.provider->executeBatch() && f.provider->batchPending()); };
     CHECK(f.recording->begin(true));
-    endedByItself(f, "Details was reading from the device. No values were saved.");
-    // The same when it runs already as the file becomes ready.
+    endedByItself(f, "A Batch was running. No values were saved.");
     opened = [] {};
-    CHECK(await([&] { return !f.provider->busy(); }));
-    const auto again = QObject::connect(f.provider, &ux::DynamicConfiguratorProvider::stateChanged, &callbacks,
-        [&] { if (f.recording->starting() && !f.provider->busy()) (void)f.provider->refresh(); });
-    CHECK(f.recording->begin(true));
-    (void)f.provider->refresh();
-    CHECK(f.recording->starting() && f.provider->busy());
-    endedByItself(f, "Details was reading from the device. No values were saved.");
-    QObject::disconnect(again);
     CHECK(await([&] { return !f.provider->busy(); }));
     f.once();
 }
@@ -1698,10 +1741,6 @@ void whatIsMissing(const QString& root)
     CHECK(f.project.close());
     refused("project");
     CHECK(f.project.open(root + QStringLiteral("/project.tproj")));
-    CHECK(f.provider->selectEndpoint(endpoint(f.provider->endpoints(), QStringLiteral("Voltage"))) && free());
-    CHECK(f.provider->refresh() && f.provider->reading());
-    refused("Details is reading");
-    CHECK(free());
     CHECK(f.provider->addBatchPaths({QStringLiteral("measure/Voltage")}).value(QStringLiteral("added")).toInt() == 1);
     CHECK(f.provider->executeBatch() && f.provider->batchPending());
     refused("Batch");
@@ -1718,7 +1757,7 @@ void whatIsMissing(const QString& root)
     f.session.disconnect();
     CHECK(await([&] { return !f.session.busy() && !f.session.ready(); }));
     refused("Connect");
-    CHECK(said.size() == 7);
+    CHECK(said.size() == 6);
 }
 // The device has no way to do what the Watchlist asks: its own words are kept.
 void readingRefused(const QString& root)
@@ -2088,6 +2127,7 @@ int main(int argc, char** argv)
         {"trend-follows", trendFollows},
         {"asked-first", askedFirst},
         {"project-closed", projectClosed},
+        {"after-details", afterDetails},
         {"not-started", notStarted},
         {"what-is-missing", whatIsMissing},
         {"reading-refused", readingRefused},

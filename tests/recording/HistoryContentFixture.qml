@@ -12,6 +12,21 @@ ApplicationWindow {
     visible: true
     title: qsTr("Recorded history fixture")
     color: Theme.surfaceWindow
+    // The program's own (Main.qml).
+    palette.window: Theme.surfaceWindow
+    palette.windowText: Theme.textPrimary
+    palette.base: Theme.surface
+    palette.text: Theme.textPrimary
+    palette.button: Theme.buttonFill
+    palette.buttonText: Theme.textPrimary
+    palette.highlight: Theme.stateSelected
+    palette.highlightedText: Theme.selectedForeground
+    palette.placeholderText: Theme.textMuted
+    palette.mid: Theme.outline
+    palette.midlight: Theme.buttonFill
+    palette.light: Theme.buttonFillPressed
+    palette.dark: Theme.surfaceBar
+    palette.shadow: Theme.shadow
     QtObject {
         id: recordingFixture
         objectName: "recordingFixture"
