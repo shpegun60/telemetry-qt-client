@@ -1,5 +1,19 @@
 # Release notes
 
+## Not released yet
+
+- **A Batch of more than one transfer no longer ends the program.** It was there in earlier versions too. What one had to do: put more items into the Batch than one transfer of your device takes, 32 as a rule; drag one of them from one
+  transfer into another; clear the Batch and fill it again, and that two or three times. Then the program was gone, without a word, and what had not been saved with it. It was seen with the library of 1.13.0; the same lines are in every version since 1.0.0, and whether each of
+  them ends by it nobody has tried.
+- **A Command that the device wants confirmed is asked about first**, in the device's own words: "Run SetSpeed on Pump 3? The drive changes its speed at once." So in Details, by the button and by Ctrl+Enter, and once for a whole Batch, before it starts. **Cancel** has the keys. What
+  goes at **Run** is exactly what was asked about, on the device that was named; where the Batch, the values or the device are others by then, nothing is sent, and the line says why. The firmware has to say it, with an SDK after 1.7.0; any other asks as it did, where the same may have run already. That button
+  says *Run* now, where it said *Send again*.
+- **The second press of a double click answers no question** about a Command or about a file. The question opens under the pointer, and nobody has read it yet.
+- **Numbers with as many digits after the point as the device says**: 230.1 V where 230.1234 stood, in the Watchlist, the Device tree, Details, the Batch and the Plot. The tooltip, an editor, *Copy*, a recording, the Trend and every export have the whole number ([where which](../README.md#the-window)). Of a
+  firmware that says nothing of it all digits stand as before.
+- ***Min*, *Max* and *Mean* of the Watchlist stand under their titles.** They stood aside of them by the width of *Value*.
+- **Without a board:** the emulated device shows both. `actions/SetSpeed` and `actions/Reset` ask, one with values and one without, and `power/metrology` has a voltage, a current, a power and, new, an energy with digits of their own. What you had plotted or watched of it stays.
+
 ## 1.13.0 (January 2027)
 
 On SDK 1.7.0 (`a6e7ff1`) and UX 1.17.0 (`267d4a4`); what changed for a host is in the UX's MIGRATION.md.

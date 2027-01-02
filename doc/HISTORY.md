@@ -134,6 +134,9 @@ the axis switch and **Next change** / **Previous change**. It is the library's
   the lines, the cursor, **Measure** and the copied values come from the
   readings as recorded. Measured over a longer view, the statistics are those
   of the buckets.
+- **Every digit.** A recording keeps a number whole, and not how many digits after the point its device wants
+  shown. So the list of values, the cursor, **Measure**, copied values and the CSV have every digit, also where the live
+  Plot shows 230.1.
 - **Time.** The axis counts from the run's start by default; its switch at the
   bottom right gives the time of day. Times of day come from the run's start
   on this PC's clock and the steady clock since, never from per-reading UTC.
