@@ -218,6 +218,8 @@ QString WatchRecording::status() const
 QString WatchRecording::running() const
 {
     if (awaited_) return tr("Waiting for the device to say its name…");
+    if (waits_) return wentOnUtcMs_ ? tr("Goes on as soon as the device has answered what was asked before…")
+                                    : tr("Begins as soon as the device has answered what was asked before…");
     if (starting()) return tr("Preparing project recording…");
     if (interrupted()) {
         const auto reason = !interruption_.isEmpty() ? interruption_ : !loss_.isEmpty() ? loss_ : failure();
@@ -267,7 +269,8 @@ QString WatchRecording::missing() const
     const auto* watched = qobject_cast<ux::WatchlistModel*>(provider_->watchlist());
     if (!watched || !watched->count()) return tr("The Watchlist is empty. Add the values to record.");
     if (provider_->watchActive()) return tr("Polling is running already. Stop it first.");
-    return occupied(true);
+    // The Field that Details reads was just picked, and is read in a moment: waited for (first()).
+    return provider_->reading() ? QString() : occupied(true);
 }
 bool WatchRecording::prepare(RecordingContext& context, const Broken* goesOn)
 {
@@ -496,6 +499,7 @@ bool WatchRecording::begin(bool polling)
     }
     if (broken_ && !polling) {
         refusal_ = missing();
+        if (refusal_.isEmpty()) refusal_ = occupied(true);
         QPointer<WatchRecording> alive(this);
         const bool reads = refusal_.isEmpty();
         if (reads) {
@@ -538,7 +542,7 @@ bool WatchRecording::start(RecordingContext&& context, bool polling, const Broke
     unsettled_.clear();
     busy_ = true;
     polling_ = polling;
-    started_ = stopping_ = waits_ = refused_ = false;
+    started_ = stopping_ = waits_ = refused_ = opened_ = false;
     binding_ = 0;
     stopReason_ = QStringLiteral("watch completed");
     runId_ = context.runId;
@@ -574,30 +578,33 @@ QString WatchRecording::notReady() const
     if (!store_.hasCapacity()) return tr("The storage was not ready.");
     return {};
 }
+bool WatchRecording::first()
+{
+    const bool waits = current() && (wentOnUtcMs_ ? !occupied(false).isEmpty() : provider_->reading());
+    if (std::exchange(waits_, waits) != waits) say();
+    return waits;
+}
 void WatchRecording::ready()
 {
-    if (!busy_ || stopping_ || started_) return;
-    // Details reads its Field again when the device is back: a run that goes on has its turn after that.
-    waits_ = wentOnUtcMs_ && current() && !occupied(false).isEmpty();
-    if (waits_) return;
-    if (const auto reason = notReady(); !reason.isEmpty()) {
-        halt(reason, End::ByItself);
-        return;
-    }
     QPointer<WatchRecording> alive(this);
-    Q_EMIT opened(databasePath(), runId_);
-    if (!alive) return;
-    written_ = true;
-    for (auto& each : unsaved_)
-        if (wentOnUtcMs_ && each.run == runId_ && !each.wentOnUtcMs) each.wentOnUtcMs = wentOnUtcMs_;
-    if (wentOnUtcMs_) tellReturn();
-    if (!alive) return;
-    // Opening the history is a public notification. Its receiver can Stop or
-    // retire the session before any device read has been submitted.
-    if (stopping_) return;
-    if (const auto reason = notReady(); !reason.isEmpty()) {
-        halt(reason, End::ByItself);
-        return;
+    // False, and it has ended or waits: it cannot read now.
+    const auto reads = [&] {
+        if (!alive || !busy_ || stopping_ || started_ || first() || !alive) return false;
+        const auto reason = notReady();
+        if (!reason.isEmpty()) halt(reason, End::ByItself);
+        return reason.isEmpty();
+    };
+    if (!reads()) return;
+    if (!std::exchange(opened_, true)) {
+        Q_EMIT opened(databasePath(), runId_);
+        if (!alive) return;
+        written_ = true;
+        for (auto& each : unsaved_)
+            if (wentOnUtcMs_ && each.run == runId_ && !each.wentOnUtcMs) each.wentOnUtcMs = wentOnUtcMs_;
+        if (wentOnUtcMs_) tellReturn();
+        // Opening the history is a public notification. Its receiver can Stop, have Details read, or
+        // retire the session before any device read has been submitted.
+        if (!reads()) return;
     }
     started_ = true;
     current_.stop = {};
@@ -767,6 +774,7 @@ void WatchRecording::halt(const QString& reason, End end)
         if (end == End::ByItself) interruption_ = reason;
     }
     stopping_ = true;
+    waits_ = false;
     QPointer<WatchRecording> alive(this);
     if (provider_) provider_->stopWatch();
     // What is kept is not put away while the run ends (unsavedDiscardable): told now, and not a turn later.
