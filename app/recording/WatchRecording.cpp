@@ -54,6 +54,7 @@ QString sentence(QString text)
     if (!text.isEmpty() && !QStringLiteral(".!?…").contains(text.back())) text += u'.';
     return text;
 }
+int readingsOf(const ux::WatchFrame& frame) { return std::clamp(frame.count, 0, int(frame.rows.size())); }
 // How long a changed list stands still before it is recorded as a session of its own although
 // every value it reads is in the session there is. Each session describes the whole list, up to
 // 8,192 values: values taken out one after another make one, not one for each.
@@ -470,7 +471,7 @@ qint64 WatchRecording::sessionFor(quint64 membership, const RecordedFrame& read,
 bool WatchRecording::begin(bool polling)
 {
     if (busy() || updating_) return false;
-    if (unsaved_) {
+    if (!unsaved_.empty()) {
         refusal_ = tr("Copy the unsaved response, then explicitly discard it before starting another recording.");
         say();
         return false;
@@ -537,7 +538,7 @@ bool WatchRecording::start(RecordingContext&& context, bool polling, const Broke
     unsettled_.clear();
     busy_ = true;
     polling_ = polling;
-    started_ = stopping_ = waits_ = false;
+    started_ = stopping_ = waits_ = refused_ = false;
     binding_ = 0;
     stopReason_ = QStringLiteral("watch completed");
     runId_ = context.runId;
@@ -587,6 +588,8 @@ void WatchRecording::ready()
     Q_EMIT opened(databasePath(), runId_);
     if (!alive) return;
     written_ = true;
+    for (auto& each : unsaved_)
+        if (wentOnUtcMs_ && each.run == runId_ && !each.wentOnUtcMs) each.wentOnUtcMs = wentOnUtcMs_;
     if (wentOnUtcMs_) tellReturn();
     if (!alive) return;
     // Opening the history is a public notification. Its receiver can Stop or
@@ -715,6 +718,8 @@ void WatchRecording::failed(const RecordingStore::Progress& progress)
 {
     // One that did not keep up may have written all it took in the end: it has stopped all the same.
     if (progress.state != RecordingStore::State::Failed && !slow_) return;
+    for (auto& each : unsaved_)
+        if (each.run == runId_ && each.why.isEmpty()) each.why = stopped();
     if (!polling_ || onPurpose_ || !written_) return broken_.reset();
     if (!broken_) {
         broken_ = current_;
@@ -776,9 +781,8 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
         frame.source.fingerprint == source_.fingerprint && frame.source.schemaGeneration == source_.schemaGeneration &&
         frame.sourceBinding > 0 && (!binding_ || binding_ == frame.sourceBinding);
     if (!origin || frame.count < 1 || frame.count > 32) {
-        if (!unsaved_) unsaved_ = frame;
         loss_ = tr("A completed Watch request could not be assigned to this recording.");
-        ++unrecorded_;
+        keep(frame, loss_);
         halt(loss_, End::ByItself);
         return;
     }
@@ -788,9 +792,8 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     QString why;
     out.session = sessionFor(frame.membership, out, why);
     if (!out.session) {
-        if (!unsaved_) unsaved_ = frame;
         loss_ = why;
-        ++unrecorded_;
+        keep(frame, loss_);
         halt(loss_, End::ByItself);
         return;
     }
@@ -818,8 +821,7 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     const auto accepted = typed ? store_.submit(out) : RecordingStore::Submission::Refused;
     if (!alive) return;
     if (accepted == RecordingStore::Submission::Refused) {
-        if (!unsaved_) unsaved_ = frame;
-        ++unrecorded_;
+        keep(frame, typed ? QString() : tr("Its values have other types than the ones that are recorded."));
         loss_ = tr("Completed request %1 was not saved; its response remains available to copy.").arg(out.sequence);
         halt(loss_, End::ByItself);
     } else {
@@ -833,10 +835,57 @@ void WatchRecording::capture(const ux::WatchFrame& frame)
     }
     if (alive) queueUpdate(); // never finalize/drain from inside watchCompleted
 }
+void WatchRecording::keep(const ux::WatchFrame& frame, const QString& why)
+{
+    ++unrecorded_;
+    refused_ = true;
+    if (qsizetype(unsaved_.size()) < keptMost_)
+        return unsaved_.push_back({frame, runId_, why, current_.run.startedUtcMs});
+    ++droppedAnswers_;
+    droppedReadings_ += readingsOf(frame);
+}
+QString WatchRecording::stopped() const
+{
+    const auto progress = store_.progress();
+    const auto stop = slow_ ? ux::RecordingStop::slow() : ux::RecordingStop::of(progress, progress.databasePath, false);
+    return stop.kind.isEmpty() ? sentence(progress.error) : sentence(stop.words.left(1).toUpper() + stop.words.mid(1));
+}
+QString WatchRecording::unsavedWords() const
+{
+    const auto readings = [](qint64 count) { return count == 1 ? tr("1 reading") : tr("%L1 readings").arg(count); };
+    QStringList said;
+    for (auto from = unsaved_.cbegin(); from != unsaved_.cend();) {
+        // Those of one stop are told together.
+        const auto to = std::find_if(from, unsaved_.cend(), [&from](const Kept& each) {
+            return each.run != from->run || each.why != from->why || each.wentOnUtcMs != from->wentOnUtcMs;
+        });
+        qint64 count = 0;
+        for (auto each = from; each != to; ++each) count += readingsOf(each->frame);
+        const auto first = moment(from->frame.completed.utcMs), run = moment(from->runUtcMs);
+        QStringList line{std::distance(from, to) == 1
+            ? tr("The answer of %1, with %2, is not in the recording that began at %3.").arg(first, readings(count), run)
+            : tr("%L1 answers from %2 on, with %3, are not in the recording that began at %4.").arg(qint64(std::distance(from, to))).arg(first, readings(count), run)};
+        line.push_back(from->why.isEmpty() ? tr("It came when nothing more was taken into the file.") : from->why);
+        if (from->wentOnUtcMs) line.push_back(tr("The recording went on at %1.").arg(moment(from->wentOnUtcMs)));
+        said.push_back(line.join(u' '));
+        from = to;
+    }
+    if (droppedAnswers_)
+        said.push_back(droppedAnswers_ == 1 ? tr("1 more answer, with %1, came after that and could not be kept.").arg(readings(droppedReadings_))
+                                            : tr("%L1 more answers, with %2, came after that and could not be kept.").arg(droppedAnswers_).arg(readings(droppedReadings_)));
+    return said.join(u'\n');
+}
 QString WatchRecording::unsavedTerminalJson() const
 {
-    if (!unsaved_) return {};
-    const auto& frame = *unsaved_;
+    if (unsaved_.empty()) return {};
+    if (unsaved_.size() == 1) return QString::fromUtf8(QJsonDocument(json(unsaved_.front())).toJson(QJsonDocument::Indented));
+    QJsonArray all;
+    for (const auto& each : unsaved_) all.push_back(json(each));
+    return QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Indented));
+}
+QJsonObject WatchRecording::json(const Kept& kept)
+{
+    const auto& frame = kept.frame;
     QJsonArray rows;
     for (int i = 0; i < std::clamp(frame.count, 0, 32); ++i) {
         const auto& row = frame.rows[size_t(i)];
@@ -848,8 +897,8 @@ QString WatchRecording::unsavedTerminalJson() const
             {QStringLiteral("enumeration"), row.value.type.enumeration},
             {QStringLiteral("rawLittleEndianHex"), QString::fromLatin1(bytes.toHex())}});
     }
-    const QJsonObject object{{QStringLiteral("format"), QStringLiteral("telemetry-unsaved-watch-v1")},
-        {QStringLiteral("run"), runId_}, {QStringLiteral("sequence"), QString::number(frame.sequence)},
+    return {{QStringLiteral("format"), QStringLiteral("telemetry-unsaved-watch-v1")},
+        {QStringLiteral("run"), kept.run}, {QStringLiteral("sequence"), QString::number(frame.sequence)},
         {QStringLiteral("cycle"), QString::number(frame.cycle)}, {QStringLiteral("portion"), QString::number(frame.portion)},
         {QStringLiteral("sourceBinding"), QString::number(frame.sourceBinding)},
         {QStringLiteral("nativeSession"), QString::number(frame.source.nativeSession)},
@@ -864,7 +913,6 @@ QString WatchRecording::unsavedTerminalJson() const
         {QStringLiteral("operation"), int(frame.operation)}, {QStringLiteral("phase"), int(frame.phase)},
         {QStringLiteral("correlated"), frame.correlated}, {QStringLiteral("exact"), frame.exact},
         {QStringLiteral("rows"), rows}};
-    return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Indented));
 }
 bool WatchRecording::forgetFinished()
 {
@@ -877,7 +925,7 @@ bool WatchRecording::forgetFinished()
     unrecorded_ = 0;
     before_ = {};
     refusal_.clear();
-    if (!unsaved_) {
+    if (unsaved_.empty()) {
         interruption_.clear();
         loss_.clear();
     }
@@ -886,9 +934,9 @@ bool WatchRecording::forgetFinished()
 }
 bool WatchRecording::discardUnsavedTerminal()
 {
-    // While the disk is only being asked again nothing of it is on its way there, so a press counts in that moment too.
-    if (busy() || !unsaved_) return false;
-    unsaved_.reset();
+    if (!unsavedDiscardable()) return false;
+    unsaved_.clear();
+    droppedAnswers_ = droppedReadings_ = 0;
     say();
     return true;
 }
@@ -947,8 +995,8 @@ void WatchRecording::update()
         }
     }
     // A response that could not be assigned or saved is said, and nothing goes on over it; but for what the disk did not
-    // take, which stays to be copied while the run goes on.
-    if (broken_ && !busy_ && unsaved_ && broken_->stop.kind.isEmpty()) broken_.reset();
+    // take, which stays to be copied while the run goes on. One that is kept since before that run went on has had its say.
+    if (broken_ && !busy_ && refused_ && broken_->stop.kind.isEmpty()) broken_.reset();
     updating_ = false;
     // Start was pressed while the disk was asked.
     if (!busy_ && awaited_ && session_ && session_->identityState() != Session::IdentityState::Reading) {

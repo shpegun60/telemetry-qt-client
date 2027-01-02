@@ -1990,6 +1990,7 @@ ApplicationWindow {
         }
         if (projectChanging || closeDecisionPending || closingAfterImport || closingAfterCopy || closingAfterWrite) return false
         if (watchRecording.hasUnsavedTerminal) {
+            unsavedRecording.next = window.close
             unsavedRecording.open()
             return false
         }
@@ -2155,27 +2156,50 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(window.width - 2 * Type.groupSpacing, 560)
         modal: true
-        title: qsTr("History could not be saved")
+        title: qsTr("Readings that are not in the recording")
         standardButtons: Dialog.Cancel
-        onRejected: window.stayOpen()
+        onRejected: {
+            next = null
+            window.stayOpen()
+        }
+        // What was asked for and goes on once they are put away: closing the window.
+        property var next: null
         ColumnLayout {
             width: parent.width
             spacing: Type.spacing
             Label {
+                objectName: "unsavedRecordingWords"
                 Layout.fillWidth: true
-                text: watchRecording.error
+                text: watchRecording.unsavedWords
                 wrapMode: Text.Wrap
+                textFormat: Text.PlainText
                 color: Theme.textPrimary
             }
+            Label {
+                Layout.fillWidth: true
+                visible: watchRecording.hasUnsavedTerminal && !watchRecording.unsavedDiscardable
+                text: qsTr("The recording is just ending. They can be put away in a moment.")
+                wrapMode: Text.Wrap
+                color: Theme.textSecondary
+            }
             Button {
-                text: qsTr("Copy unsaved response")
+                text: qsTr("Copy")
                 enabled: watchRecording.hasUnsavedTerminal
                 onClicked: Clipboard.setText(watchRecording.unsavedTerminalJson())
             }
             Button {
-                text: qsTr("Discard unsaved response")
-                enabled: watchRecording.hasUnsavedTerminal && !watchRecording.busy
-                onClicked: if (watchRecording.discardUnsavedTerminal()) unsavedRecording.close()
+                // What goes on then is said before the press.
+                text: unsavedRecording.next ? qsTr("Discard and close") : qsTr("Discard")
+                enabled: watchRecording.unsavedDiscardable
+                onClicked: {
+                    const next = unsavedRecording.next
+                    if (!watchRecording.discardUnsavedTerminal())
+                        return
+                    unsavedRecording.next = null
+                    unsavedRecording.close()
+                    if (next)
+                        Qt.callLater(next)
+                }
             }
         }
     }

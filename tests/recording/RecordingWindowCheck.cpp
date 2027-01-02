@@ -4,6 +4,7 @@
 #include "DemoDevice.hpp"
 #include "DeviceServer.hpp"
 #include "FailingDisk.hpp"
+#include "KeptAnswer.hpp"
 #include "device/HeldLink.hpp"
 #include <Telemetry/UX/DynamicModels.hpp>
 #include <QtCore/QCoreApplication>
@@ -11,6 +12,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFileInfo>
 #include <QtCore/QLocale>
+#include <QtCore/QScopeGuard>
 #include <QtCore/QThread>
 #include <QtCore/QUuid>
 #include <QtGui/QFontMetricsF>
@@ -508,6 +510,72 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
 #undef REQUIRE
 }
 
+// The disk stops a recording in the moment in which an answer comes: that one is kept, and the run goes on by itself. The
+// run is well then, and what is kept still has its words: closing the window says what is not in the file, when and why, and
+// Discard puts it away while the run goes on, and closes the window, as was asked.
+bool runKeptAnswerCheck(telemetry_client::App& app, QQuickWindow& window, const QString& artifactRoot, const QString& screenshot)
+{
+    unsigned checks = 0;
+    const auto check = [&](bool good, const QString& text) {
+        std::printf("Kept answer %s %u: %s\n", good ? "PASS" : "FAIL", ++checks, qPrintable(text));
+        std::fflush(stdout);
+        return good;
+    };
+#define REQUIRE(condition, text) do { if (!check(bool(condition), text)) return false; } while (false)
+    REQUIRE(FailingDisk::install(), QStringLiteral("a disk that can be full"));
+    const auto well = qScopeGuard([] { FailingDisk::code = 0; });
+    auto* root = app.root();
+    auto& provider = app.device();
+    auto& recording = app.watchRecording();
+    provider.setWatchPushAllowed(false);
+    demo::DemoDevice peer;
+    demo::DemoDevice::Options options;
+    options.paused = true;
+    options.deviceId = QStringLiteral("KEPT-ANSWER");
+    REQUIRE(root && peer.start(options) && app.connection().connectTcpReference(QStringLiteral("127.0.0.1"), peer.port()) &&
+        await([&] { return app.connection().ready() && provider.connected() && !app.connection().busy() &&
+            app.deviceFiles().available() && !app.deviceFiles().loading() &&
+            app.connection().identityState() == telemetry::integration::qt::ConnectionSession::IdentityState::Known; }), QStringLiteral("a device is connected"));
+    REQUIRE(call(root, "activateProject", QDir(artifactRoot).filePath(QStringLiteral("Kept/Kept.tproj")), true).toBool() &&
+        await([&] { return app.project().active() && !root->property("projectChanging").toBool(); }), QStringLiteral("a project is open"));
+    const auto voltage = endpoint(provider.endpoints(), QStringLiteral("Voltage")), current = endpoint(provider.endpoints(), QStringLiteral("Current"));
+    REQUIRE(voltage.isValid() && current.isValid() && provider.addWatchMany({QVariant::fromValue(voltage), QVariant::fromValue(current)}).value("added").toInt() == 2,
+        QStringLiteral("two values are watched"));
+    // A request for each: while the one's answer is still to be written, the other one is on its way.
+    provider.setWatchIndividual(true);
+    provider.setWatchIntervalMs(20);
+    recording.setRetryMs(300);
+    (void)call(root, "startRecordedWatch", true);
+    REQUIRE(await([&] { return recording.progress().committed > 0; }), QStringLiteral("they are recorded"));
+    const auto run = recording.runId();
+    stopWithAnAnswer(provider, recording, await);
+    REQUIRE(recording.hasUnsavedTerminal() && !recording.busy(), QStringLiteral("the disk is full, and an answer came in that moment"));
+    FailingDisk::code = 0;
+    const auto before = recording.committed().toLongLong();
+    REQUIRE(await([&] { return recording.busy() && provider.watchActive() && recording.committed().toLongLong() > before; }) && recording.runId() == run &&
+        recording.error().isEmpty() && recording.hasUnsavedTerminal(), QStringLiteral("the run goes on by itself, and the answer is still there"));
+    auto* asked = root->findChild<QObject*>(QStringLiteral("unsavedRecordingDialog"));
+    REQUIRE(asked && !window.close() && window.isVisible() && await([&] { return asked->property("opened").toBool(); }), QStringLiteral("closing the window asks about it"));
+    auto* words = asked->findChild<QObject*>(QStringLiteral("unsavedRecordingWords"));
+    const auto said = words ? words->property("text").toString() : QString();
+    std::printf("The window says: %s: %s\n", qPrintable(asked->property("title").toString()), qPrintable(said));
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(250);
+        REQUIRE(window.grabWindow().save(screenshot), QStringLiteral("the screenshot is saved"));
+    }
+    REQUIRE(said.contains(QStringLiteral("with 1 reading,")) && said.contains(QStringLiteral("The disk is full.")) && said.contains(QStringLiteral("The recording went on at ")),
+        QStringLiteral("what is not in the file, and why, and that the recording has gone on"));
+    auto* discard = popupButton(asked, QStringLiteral("Discard and close"));
+    REQUIRE(popupButton(asked, QStringLiteral("Copy")) && discard && recording.busy(), QStringLiteral("it can be copied, and put away while the recording goes on"));
+    REQUIRE(QMetaObject::invokeMethod(discard, "clicked") && await([&] { return !window.isVisible(); }), QStringLiteral("put away, and the window closes, as was asked"));
+    REQUIRE(!recording.hasUnsavedTerminal() && !recording.busy() && recording.error().isEmpty() && recording.progress().accepted == recording.progress().committed &&
+        closedRuns(recording.databasePath(), 1), QStringLiteral("with every other answer in the file, in one run"));
+    REQUIRE(app.warnings() == 0, QStringLiteral("no QML warnings"));
+    std::printf("Kept answer: %u checks\n", checks);
+    return true;
+#undef REQUIRE
+}
+
 // The window is closed while another program holds the recording's file. It does not go dead: it says
 // what is being saved, that the file is held and until when it is tried again, and it can be left at
 // once. ending: "now", that way out; "lost", the file is not given back in time, which is said before the
@@ -515,6 +583,7 @@ bool runRecordingWindowCheck(telemetry_client::App& app, QQuickWindow& window,
 bool runCloseWhileSavingCheck(telemetry_client::App& app, QQuickWindow& window, const QString& artifactRoot,
     const QString& screenshot, const QString& ending)
 {
+    if (ending == QStringLiteral("kept")) return runKeptAnswerCheck(app, window, artifactRoot, screenshot);
     const bool now = ending == QStringLiteral("now"), lost = ending == QStringLiteral("lost");
     unsigned checks = 0;
     const auto check = [&](bool good, const char* text) {

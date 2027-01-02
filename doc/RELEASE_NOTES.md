@@ -8,7 +8,8 @@
 - **The Trend's list of runs says whose each is.** With the recordings of more than one device in the project the runs stand under their devices, and the newest run of each other recording is a row there: a press opens it. The button says "Today 14:20 · Pump 3".
 - **Which of two boards is being looked for after a break**, whose recording it is that waits, and to which one a file goes: "Looking for NUCLEO-H7S3L8 1D003F0012…3333 on COM6…". Their names alone are the same in each.
 - **A project that is opened while a device is connected keeps its Modbus map at once.** It had none until the next connection, and *Device › Export Modbus Map* was grey when the device had gone.
-- **An answer that the disk did not take can be put away at any moment.** While the disk was being asked again *Discard* was offered and did nothing, and *Start* asked for just that.
+- **An answer that the disk did not take says what it is.** When the recording had gone on by itself, closing the window showed "History could not be saved" with no word below it, *Discard* was grey, and the program did not close. Now it says of when the answer
+  is, what was wrong with the disk and when the recording went on, and *Discard and close* does that. A second one is kept beside it, where it was dropped without a word, and a kept one no longer ends the recording at the next break of the connection.
 - **A name that turns the text after it round is refused**, for the ID beside it read backwards (U+202E and its like). Of a device's own name such a mark is left out.
 - **The window does not wait for the list of names** when another program holds its file. It stood for 45 ms once a second, for 40 s at most.
 

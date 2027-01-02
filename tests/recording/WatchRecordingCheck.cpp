@@ -7,6 +7,7 @@
 #include "DemoDevice.hpp"
 #include "Device.hpp"
 #include "DeviceServer.hpp"
+#include "recording/KeptAnswer.hpp"
 #include "LoadProfile.hpp"
 #include "device/HeldLink.hpp"
 #include "recording/FailingDisk.hpp"
@@ -20,6 +21,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtCore/QJsonArray>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 #include <QtCore/QLocale>
@@ -1291,6 +1293,55 @@ void diskStops(const QString& root)
     QTextStream(stdout) << "  answers kept to be copied, and put away: " << cable.discarded << Qt::endl;
     CHECK(cable.still() && Database(f.path).scalar(QStringLiteral("SELECT count(*) FROM runs WHERE state='open'")).toInt() == 0);
 }
+// An answer that the disk did not take is kept with its own words while the run goes on: a second one beside it, what has no
+// room any more counted, and none of them ends the run at the next break. Discard is refused only while a run is ending.
+void keptAnswers(const QString& root)
+{
+    CHECK(FailingDisk::install());
+    Fixture f(root);
+    Cable cable(f);
+    f.recording->setRetryMs(300);
+    CHECK(f.provider->watchCount() >= 2);
+    f.provider->setWatchIndividual(true);
+    const auto ready = [](const std::function<bool()>& done) { return await(done); };
+    const auto array = [&] { return QJsonDocument::fromJson(f.recording->unsavedTerminalJson().toUtf8()).array().size(); };
+    const auto stops = [&] { stopWithAnAnswer(*f.provider, *f.recording, ready); };
+    const auto goesOn = [&] {
+        FailingDisk::code = 0;
+        const auto saved = f.recording->committed().toLongLong();
+        return cable.saw(await([&] { return f.recording->busy() && f.recording->committed().toLongLong() >= saved + 5; }), "goes on over a kept answer");
+    };
+    CHECK(f.recording->unsavedWords().isEmpty() && !f.recording->unsavedDiscardable() && !f.recording->discardUnsavedTerminal());
+    cable.records();
+    const auto run = f.recording->runId();
+    stops();
+    QTextStream(stdout) << "  " << f.recording->unsavedWords() << Qt::endl;
+    CHECK(f.recording->hasUnsavedTerminal() && f.recording->unsavedWords().contains(QStringLiteral(", with 1 reading, is not in the recording that began at ")) &&
+          f.recording->unsavedWords().endsWith(QStringLiteral(" The disk is full.")));
+    CHECK(goesOn() && f.recording->error().isEmpty() && f.recording->unsavedWords().contains(QStringLiteral(" The recording went on at ")));
+    // The device goes and comes: what is kept of before has had its say, and the run goes on.
+    cable.pull();
+    cable.back();
+    CHECK(goesOn() && f.recording->runId() == run && f.recording->hasUnsavedTerminal());
+    // A second one beside it, each with its own sentence, and both to be copied; then there is no room for more.
+    stops();
+    QTextStream(stdout) << "  " << f.recording->unsavedWords() << Qt::endl;
+    CHECK(array() == 2 && f.recording->unsavedWords().count(QStringLiteral("The answer of ")) == 2 && f.recording->unsavedWords().count(QStringLiteral("The recording went on at ")) == 1);
+    CHECK(goesOn() && f.recording->unsavedWords().count(QStringLiteral("The recording went on at ")) == 2);
+    f.recording->setKeptMost(2);
+    stops();
+    QTextStream(stdout) << "  " << f.recording->unsavedWords() << Qt::endl;
+    CHECK(array() == 2 && f.recording->unsavedWords().endsWith(QStringLiteral("\n1 more answer, with 1 reading, came after that and could not be kept.")));
+    // Put away while the recording goes on, and nothing of it is missing. While it ends it has to wait.
+    CHECK(goesOn() && f.recording->busy() && f.recording->unsavedDiscardable() && f.recording->discardUnsavedTerminal() && f.recording->busy());
+    CHECK(!f.recording->hasUnsavedTerminal() && f.recording->unsavedWords().isEmpty() && f.recording->unsavedTerminalJson().isEmpty());
+    stops();
+    CHECK(f.recording->hasUnsavedTerminal() && goesOn());
+    f.recording->stop();
+    CHECK(f.recording->busy() && !f.recording->unsavedDiscardable() && !f.recording->discardUnsavedTerminal() && f.recording->hasUnsavedTerminal());
+    CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty() && f.recording->unsavedDiscardable() && f.recording->discardUnsavedTerminal());
+    CHECK(f.recording->accepted() == f.recording->committed() && cable.runs() == 1 && cable.still());
+}
 // What the Log counts when no value came between two breaks: one hole, from the last reading on, as the list has it; and
 // where none ever came, from the first break on.
 void breaksWithoutAValue(const QString& root)
@@ -2026,6 +2077,7 @@ int main(int argc, char** argv)
         {"read-while-asked", readWhileAsked},
         {"file-held-at-return", fileHeldAtReturn},
         {"disk-stops", diskStops},
+        {"kept-answers", keptAnswers},
         {"nothing-came", nothingCame},
         {"nothing-asked", nothingAsked},
         {"breaks-without-a-value", breaksWithoutAValue},

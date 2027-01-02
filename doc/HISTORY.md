@@ -178,9 +178,12 @@ stand in the list that the row of Problems opens. Stop,
 Disconnect, another project and closing the window are asked for and stay a
 good end, unless a read was lost.
 
-A refused terminal response
-is kept for **Copy unsaved response**; a new recording requires an explicit
-**Discard unsaved response** acknowledgement. Copy it first if it is needed.
+An answer that the disk did not take is kept with its own words: of when it is, with how many
+readings, in which recording it is missing and why, and when that went on without it. *Start* and
+closing the window show them in "Readings that are not in the recording", with **Copy** and
+**Discard**; a new recording has to wait for that. Several are kept beside each other, 32 at the
+most, and of more it says how many there were. They can be put away while the recording goes on,
+only not in the moment in which it ends, and a kept answer does not end the run at the next break.
 
 A fatal SQL transaction can also fail already accepted frames. Its failed
 sequence range and the saved/accepted counters are distinct from the refused

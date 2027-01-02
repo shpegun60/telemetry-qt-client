@@ -9,12 +9,14 @@
 #include <Telemetry/UX/SameDevice.hpp>
 #include <Telemetry/UX/WatchFrame.hpp>
 #include <QtCore/QHash>
+#include <QtCore/QJsonObject>
 #include <QtCore/QSet>
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <deque>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace telemetry::integration::qt { class ConnectionSession; }
 namespace telemetry::ux { class DynamicConfiguratorProvider; }
@@ -71,6 +73,8 @@ class WatchRecording final : public QObject {
     Q_PROPERTY(QString committed READ committed NOTIFY changed)
     Q_PROPERTY(QString unrecorded READ unrecorded NOTIFY changed)
     Q_PROPERTY(bool hasUnsavedTerminal READ hasUnsavedTerminal NOTIFY changed)
+    Q_PROPERTY(QString unsavedWords READ unsavedWords NOTIFY changed)
+    Q_PROPERTY(bool unsavedDiscardable READ unsavedDiscardable NOTIFY changed)
 public:
     WatchRecording(ProjectState* project, telemetry::ux::DynamicConfiguratorProvider* provider,
                    telemetry::integration::qt::ConnectionSession* session, QObject* parent = nullptr);
@@ -107,10 +111,16 @@ public:
     QString accepted() const { return QString::number(before_.first + store_.progress().accepted); }
     QString committed() const { return QString::number(before_.second + store_.progress().committed); }
     QString unrecorded() const { return QString::number(unrecorded_); }
-    bool hasUnsavedTerminal() const { return unsaved_.has_value(); }
+    // Answers that did not come into the file: they are kept to be copied, until somebody puts them away, whatever the
+    // recording does meanwhile. A new run cannot silently take their place.
+    bool hasUnsavedTerminal() const { return !unsaved_.empty(); }
+    // What they are, of when and of which run, why they are not in the file, and whether the recording went on without them.
+    // error() speaks of the run, which may be well again by then; these are the words of what is kept. Never empty while there is one.
+    QString unsavedWords() const;
+    // An object for one answer, an array of them for more.
     Q_INVOKABLE QString unsavedTerminalJson() const;
-    // Explicit acknowledgement only after polling/storage have stopped. A new
-    // run cannot silently replace an unsaved terminal result from a failed run.
+    // Not while a run is ending, which still looks at them, nor while it waits for the device's name.
+    bool unsavedDiscardable() const { return hasUnsavedTerminal() && !awaited_ && !(busy_ && stopping_); }
     Q_INVOKABLE bool discardUnsavedTerminal();
     // False means no start was accepted. True first commits schema/metadata,
     // then explicitly starts the provider, if the frozen admission still holds.
@@ -131,6 +141,8 @@ public:
     void setLimits(const RecordingLimits& limits) { limits_ = limits; }
     // The checks do not wait ten seconds each time either.
     void setRetryMs(int milliseconds) { retry_.setInterval(milliseconds); }
+    // Nor do they fill this.
+    void setKeptMost(int answers) { keptMost_ = answers; }
     // What to say of a list that a recording does not take whole, with how many of these values
     // it takes; empty for one it takes. A full Watchlist is taken: only names so long that their
     // description finds no room are too many.
@@ -166,6 +178,8 @@ private:
     void failed(const RecordingStore::Progress& progress);
     // What the store says when it failed, for a person.
     QString failure() const;
+    // The same as a sentence, without what to do about it.
+    QString stopped() const;
     // Since when nothing is recorded.
     qint64 stoppedUtcMs() const { return savedUtcMs_ ? savedUtcMs_ : runStartedUtcMs(); }
     qint64 runStartedUtcMs() const { return broken_ ? broken_->run.startedUtcMs : current_.run.startedUtcMs; }
@@ -207,6 +221,8 @@ private:
     qint64 sessionFor(quint64 membership, const RecordedFrame& read, QString& why);
     void ready();
     void capture(const telemetry::ux::WatchFrame& frame);
+    // An answer that does not come into the file, and why, a sentence; "" where the disk says it in a moment.
+    void keep(const telemetry::ux::WatchFrame& frame, const QString& why);
     // What a run under way says of itself.
     QString running() const;
     void queueUpdate();
@@ -256,7 +272,17 @@ private:
     qint64 heldMs_ = 0, heldUntilUtcMs_ = 0;
     qint64 splitUtcMs_ = 0;
     qint64 binding_ = 0, unrecorded_ = 0;
-    std::optional<telemetry::ux::WatchFrame> unsaved_;
+    // See unsavedWords(). Of so many more only the number is known, and of how many readings.
+    struct Kept {
+        telemetry::ux::WatchFrame frame;
+        QString run, why;
+        qint64 runUtcMs = 0, wentOnUtcMs = 0; // the run began, and went on without it
+    };
+    std::vector<Kept> unsaved_;
+    int keptMost_ = 32;
+    qint64 droppedAnswers_ = 0, droppedReadings_ = 0;
+    static QJsonObject json(const Kept& kept);
+    bool refused_ = false; // there was one since the run began, or went on last
     // Start was pressed while the device's name was being read, and with it whether to poll: a
     // recording is filed under the device, so it begins once that is known. Nothing is begun yet.
     std::optional<bool> awaited_;
