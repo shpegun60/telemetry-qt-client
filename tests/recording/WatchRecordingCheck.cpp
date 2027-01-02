@@ -592,7 +592,7 @@ void fatalRefusal(const QString& root)
     (void)db.query(QStringLiteral("DROP TRIGGER reject_sample"));
     f.once(); // explicit acknowledgement permits a new run; no automatic resume
 }
-// Another program holds the file for a moment, under the second the recording waits for it: the queue fills,
+// Another program holds the file for a moment, and not for the thirty seconds the recording waits for it: the queue fills,
 // polling stops, and the reads taken are written out after all. That is no good end: it says so once they are,
 // with the time of the last one in the file, and goes on after a while.
 void storageBehind(const QString& root)
@@ -610,8 +610,10 @@ void storageBehind(const QString& root)
     {
         Database other(f.path);
         (void)other.query(QStringLiteral("BEGIN IMMEDIATE"));
+        // For as long as 128 reads take here: the file is held until they have come, and the recording waits for it longer
+        // than this does. By turns alone, without a pause between them.
         QElapsedTimer clock; clock.start();
-        while (f.provider->watchActive() && clock.elapsed() < 900) QCoreApplication::processEvents();
+        while (f.provider->watchActive() && clock.elapsed() < 20000) QCoreApplication::processEvents();
         CHECK(!f.provider->watchActive() && f.recording->busy());
         // Not settled while the reads wait: what is shown says that it stopped, and no time yet.
         CHECK(f.recording->error().isEmpty() && f.recording->property("interrupted").toBool());
@@ -767,7 +769,7 @@ void nameBeingRead(const QString& root)
     hold = false;
     CHECK(f.recording->begin(true));
     f.device.stop();
-    CHECK(await([&] { return !f.session.ready(); }) && !f.recording->busy() && runs() == 1);
+    CHECK(await([&] { return !f.session.ready() && !f.recording->busy(); }) && runs() == 1);
     QTextStream(stdout) << "  " << f.recording->error() << Qt::endl;
     CHECK(f.recording->error() == QStringLiteral("Recording did not start: The connection to the device was lost."));
 }
@@ -1259,7 +1261,8 @@ void diskStops(const QString& root)
     stops(5, "another program holds the file", __LINE__);
     // The device goes, too: it is what is waited for first, and what it broke off for stays the disk's.
     f.device.stop();
-    CHECK(await([&] { return !f.session.ready(); }) && f.recording->awaiting() == waitsAtTheFoot && f.recording->deviceWanted());
+    // An attempt of the disk may be under way in that moment: until it has come back nothing is waited for.
+    CHECK(await([&] { return !f.session.ready() && f.recording->awaiting() == waitsAtTheFoot && f.recording->deviceWanted(); }));
     FailingDisk::code = 0;
     CHECK(!await([&] { return f.recording->busy(); }, 1000));
     cable.back();
