@@ -886,7 +886,8 @@ bool WatchRecording::forgetFinished()
 }
 bool WatchRecording::discardUnsavedTerminal()
 {
-    if (busy_ || !unsaved_) return false;
+    // While the disk is only being asked again nothing of it is on its way there, so a press counts in that moment too.
+    if (busy() || !unsaved_) return false;
     unsaved_.reset();
     say();
     return true;
