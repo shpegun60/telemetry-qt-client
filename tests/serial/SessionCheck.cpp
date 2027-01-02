@@ -163,9 +163,12 @@ bool checkSession(Tally& check, const QString& pictures, bool pushes)
               }) && connection.recoveryRequired())
               .says(QStringLiteral("the cable out before the answer: the write is not said to be done: \"%1\"").arg(connection.lastError()));
         bench.plug(stlink, behind);
+        // Whether the write has come to the device nobody can say: it answers one request at a time, and since SDK 1.7.0 the one
+        // before may still be the question after an answer that took a second. So what the device holds is asked of the device.
+        const auto holds = [] { return double(emulator::device().config.Gain); };
         check(click(QStringLiteral("connectButton")) && await([&] { return connection.ready(); }, 30000) && window.quiet() &&
-              window.read(QStringLiteral("Config")) && window.value(QStringLiteral("Gain")) == gain)
-              .says(QStringLiteral("connected again, Details has what the device holds: Gain %1").arg(window.value(QStringLiteral("Gain"))));
+              window.read(QStringLiteral("Config")) && window.value(QStringLiteral("Gain")).toDouble() == holds() && (holds() == gain.toDouble() || holds() == 2.5))
+              .says(QStringLiteral("connected again, Details has what the device holds: Gain %1, and it holds %2").arg(window.value(QStringLiteral("Gain"))).arg(holds()));
 
         // The Watchlist: four numbers every 100 ms.
         const QStringList paths{QStringLiteral("measure/Voltage"), QStringLiteral("measure/Current"),
