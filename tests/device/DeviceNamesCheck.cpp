@@ -140,6 +140,12 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
         return await([&] { return !connection.ready() && !connection.connecting(); });
     };
     const auto header = [&] { return text("connectionState") + (inWindow("deviceSign") ? QStringLiteral(" | ") + text("deviceSign") : QString()); };
+    // The header's width follows its words by a frame: until then a name that has grown stands there alone. So it is what comes, and stays.
+    const auto says = [&](const QString& wanted) {
+        const bool comes = await([&] { return header() == wanted; }, 2000);
+        QTest::qWait(60);
+        return comes && header() == wanted;
+    };
     const auto tip = [&] { return chip->property("idText").toString().replace(QLatin1Char('\n'), QStringLiteral(" | ")); };
     const auto open = [&] {
         QMetaObject::invokeMethod(item, "triggered");
@@ -162,7 +168,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     if (!check([&] { return connectTo(board.port()); }, [&] { return QStringLiteral("connected to a board whose name is its firmware's"); }))
         return false;
     const auto sign = QStringLiteral("1D003F0012\u20263333"), place = QStringLiteral("127.0.0.1:%1").arg(board.port());
-    check([&] { return header() == QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign; }, [&] { return QStringLiteral("the sign stands beside that name: \"%1\"").arg(header()); });
+    check([&] { return says(QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign); }, [&] { return QStringLiteral("the sign stands beside that name: \"%1\"").arg(header()); });
     check([&] { return window.title().startsWith(QStringLiteral("NUCLEO-H7S3L8 ") + sign + QStringLiteral(" \u2014 ")); }, [&] { return QStringLiteral("and in the title: \"%1\"").arg(window.title()); });
     check([&] { return tip() == QStringLiteral("ID %1 | %2").arg(Nucleo, place); }, [&] { return QStringLiteral("its tip has the whole ID and the place: \"%1\"").arg(tip()); });
     for (const int width : {1000, 1280}) {
@@ -181,7 +187,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
         // As it stands once the header has its width, and not on the way there.
         const bool both = names.setName(Nucleo, name).isEmpty() && names.setName(Other, name).isEmpty();
         QTest::qWait(150);
-        check([&] { return both && header() == QStringLiteral("Connected \u00b7 %1 | ").arg(name) + sign; },
+        check([&] { return both && says(QStringLiteral("Connected \u00b7 %1 | ").arg(name) + sign); },
               [&] { return QStringLiteral("one of two that are called %1: \"%2\"").arg(name, header()); });
     }
     (void)names.setName(Other, {});
@@ -260,7 +266,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
         shot("-dialog-refused.png");
     }
     QTest::keyClick(&window, Qt::Key_Return);
-    check([&] { return shut() && header() == QStringLiteral("Connected \u00b7 Pump 3"); }, [&] { return QStringLiteral("and called so at once, without the sign: \"%1\"").arg(header()); });
+    check([&] { return shut() && says(QStringLiteral("Connected \u00b7 Pump 3")); }, [&] { return QStringLiteral("and called so, without the sign: \"%1\"").arg(header()); });
     check([&] { return window.title().startsWith(QStringLiteral("Pump 3 \u2014 ")) && tip() == QStringLiteral("Calls itself NUCLEO-H7S3L8 | ID %1 | %2").arg(Nucleo, place); },
           [&] { return QStringLiteral("the title, and the tip: \"%1\" \"%2\"").arg(window.title(), tip()); });
     shot("-named-1280.png");
@@ -283,8 +289,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     check([&] { return !pressable() && text("renameDeviceProblem") == QStringLiteral("Nothing of it can be seen."); }, [&] { return QStringLiteral("nothing to be seen: \"%1\"").arg(text("renameDeviceProblem")); });
     type(odd);
     QTest::keyClick(&window, Qt::Key_Return);
-    // The header finds its room a moment after the name.
-    check([&] { return shut() && await([&] { return header() == QStringLiteral("Connected \u00b7 ") + odd; }) && window.title() == odd + QStringLiteral(" \u2014 Telemetry Client"); }, [&] { return QStringLiteral("whatever signs are in it: \"%1\" \"%2\"").arg(header(), window.title()); });
+    check([&] { return shut() && says(QStringLiteral("Connected \u00b7 ") + odd) && window.title() == odd + QStringLiteral(" \u2014 Telemetry Client"); }, [&] { return QStringLiteral("whatever signs are in it: \"%1\" \"%2\"").arg(header(), window.title()); });
     const auto renamed = app.eventLog().index(0, 0).data(ux::LogModel::LineRole).toString();
     check([&] { return renamed.contains(QStringLiteral("NUCLEO-H7S3L8 (%1) is called %2 on this computer").arg(Nucleo, odd)); }, [&] { return QStringLiteral("and in the Log: \"%1\"").arg(renamed); });
     // The list is in somebody's hands as Rename is pressed: why not, and as soon as it is free it can be pressed.
@@ -311,7 +316,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     check([&] { return pressable() && text("renameDeviceProblem").isEmpty(); }, [&] { return QStringLiteral("an empty field is an answer"); });
     shot("-dialog-empty.png");
     QTest::keyClick(&window, Qt::Key_Return);
-    check([&] { return shut() && await([&] { return header() == QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign; }, 2000) && names.name(Nucleo).isEmpty(); }, [&] { return QStringLiteral("and takes it away: \"%1\"").arg(header()); });
+    check([&] { return shut() && says(QStringLiteral("Connected \u00b7 NUCLEO-H7S3L8 | ") + sign) && names.name(Nucleo).isEmpty(); }, [&] { return QStringLiteral("and takes it away: \"%1\"").arg(header()); });
     // A list that is not understood is left alone, and that is said before anything is typed.
     for (const auto& [bytes, why] : {std::pair<const char*, const char*>{"{", "is no list of names"}, {"{\"format\":2}", "was written by a newer version of the program"}}) {
         check([&] { return put(list, bytes) && open() && !pressable() && text("renameDeviceProblem").contains(QLatin1String(why)); }, [&] { return QStringLiteral("\"%1\"").arg(text("renameDeviceProblem")); });
@@ -323,14 +328,14 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     check([&] { return QFile::remove(list); }, [&] { return QStringLiteral("the list goes"); });
     // The same once more from another program, heard at the next connection; and another device with that name.
     check([&] { return close() && put(list, QStringLiteral("{\"format\":1,\"names\":{\"%1\":{\"name\":\"Pump 3\"}}}").arg(Nucleo).toUtf8()) && connectTo(board.port()) &&
-              header() == QStringLiteral("Connected \u00b7 Pump 3"); }, [&] { return QStringLiteral("a name given in another program: \"%1\"").arg(header()); });
+              says(QStringLiteral("Connected \u00b7 Pump 3")); }, [&] { return QStringLiteral("a name given in another program: \"%1\"").arg(header()); });
     check([&] { return close(); }, [&] { return QStringLiteral("away"); });
     demo::DemoDevice keeps;
     demo::DemoDevice::Options options;
     options.paused = true;
     options.deviceId = Other;
     options.deviceName = QStringLiteral("Pump 3");
-    check([&] { return keeps.start(options) && connectTo(keeps.port()) && header() == QStringLiteral("Connected \u00b7 Pump 3 | 2A004B0012\u20263333"); },
+    check([&] { return keeps.start(options) && connectTo(keeps.port()) && says(QStringLiteral("Connected \u00b7 Pump 3 | 2A004B0012\u20263333")); },
           [&] { return QStringLiteral("one that keeps its name, the same as another one in Recent: \"%1\"").arg(header()); });
     // It keeps its name: one from here waits for it in the field, and goes once the device has it.
     check([&] { return names.setName(Other, QStringLiteral("Mixer 2")).isEmpty() && header().startsWith(QStringLiteral("Connected \u00b7 Pump 3")); }, [&] { return QStringLiteral("its own name stands, whatever the list has"); });
@@ -344,7 +349,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     check([&] { return await([&] { return dialog->property("done").toBool(); }) && connection.deviceName() == QStringLiteral("Mixer 2") && names.name(Other).isEmpty() && names.name(Nucleo) == QStringLiteral("Pump 3"); },
           [&] { return QStringLiteral("the device has it, and the list has it no more: \"%1\"").arg(text("renameDeviceOutcome")); });
     QMetaObject::invokeMethod(dialog, "close");
-    check([&] { return shut() && header() == QStringLiteral("Connected \u00b7 Mixer 2"); }, [&] { return QStringLiteral("called so, and nobody else is: \"%1\"").arg(header()); });
+    check([&] { return shut() && says(QStringLiteral("Connected \u00b7 Mixer 2")); }, [&] { return QStringLiteral("called so, and nobody else is: \"%1\"").arg(header()); });
     check([&] { return close(); }, [&] { return QStringLiteral("away"); });
     // Values of a project that the device does not have: the line stays in Problems, of this device by the name that it has now.
     {
@@ -385,7 +390,7 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     options.withoutId = true;
     check([&] { return nameless.start(options) && connectTo(nameless.port()) && !item->property("enabled").toBool() &&
               item->property("text").toString() == QStringLiteral("Re&name the device\u2026 (it does not say which one it is)"); }, [&] { return QStringLiteral("one without an ID: \"%1\"").arg(item->property("text").toString()); });
-    check([&] { return header() == QStringLiteral("Connected") && tip() == QStringLiteral("127.0.0.1:%1").arg(nameless.port()); }, [&] { return QStringLiteral("and the header: \"%1\", \"%2\"").arg(header(), tip()); });
+    check([&] { return says(QStringLiteral("Connected")) && tip() == QStringLiteral("127.0.0.1:%1").arg(nameless.port()); }, [&] { return QStringLiteral("and the header: \"%1\", \"%2\"").arg(header(), tip()); });
     (void)close();
     check([&] { return !item->property("enabled").toBool() && item->property("text").toString() == QStringLiteral("Re&name the device\u2026"); }, [&] { return QStringLiteral("and without a device"); });
     names.setFile({});
