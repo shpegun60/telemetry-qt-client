@@ -24,7 +24,7 @@ through properties:
 | --- | --- |
 | `id` | Stable identifier, stored with a recent connection; never renamed |
 | `title`, `description` | The method's row in the device list and on the start card ("TCP", "Network address and port") |
-| `settingsForm` | The URL of the method's own QML form; empty for a method with no settings. The form gets the method itself as `method`, for what it offers beside its settings (the serial ports present) |
+| `settingsForm` | The URL of the method's own QML form; empty for a method with no settings. The form gets the method itself as `method`, for what it offers beside its settings (the serial ports present), and, where it has a property `recent`, the connections of this method there were, for the word at a port who was there last |
 | `defaults()` | The settings a new connection starts from; stored settings are laid over them |
 | `problem(settings)` | Empty when the settings can connect, else what is missing, in words; depends on the settings alone |
 | `label(settings)` | The target in the header and in Recent ("192.168.1.10:5577"), compared without regard to case; empty when the title names it, and then not repeated in Recent |
@@ -193,7 +193,8 @@ method appears everywhere by itself.
   what is missing.
 - **The selector opens a panel under the header**, not a dialog, so reconnecting
   stays one click. **Recent**: up to 8 successful connections of any method,
-  newest first, with the method, the target and when; a click selects and
+  newest first, with the method, what its device is called now (two boards of
+  one kind with the signs of their IDs), the target and when it ended; a click selects and
   closes the panel, a second one at the same place, as of a double click, connects.
   **New connection**: the methods on the left, the chosen
   method's own form on the right; edits apply at once; Enter connects; Esc closes.

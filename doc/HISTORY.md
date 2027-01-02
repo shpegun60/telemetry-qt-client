@@ -104,7 +104,10 @@ the axis switch and **Next change** / **Previous change**. It is the library's
   back, the breaks it had with their reasons, and "Cut short" for one whose
   writer did not stop cleanly. A Watchlist changed while it records is no
   break: the run goes on with the other values, and **+ Value** has all that it
-  ever recorded. Its foot has the
+  ever recorded. Each device has a recording of its own: once the project has those
+  of more than one, the runs stand under their devices' names, the newest run of each
+  other recording is a row there, which opens it, and the button says whose the run is
+  ("Today 14:20 · Pump 3"). Its foot has the
   file's path, how large it is and what a day of recording adds, **Copy path**
   and **Show in folder**. An existing recording can
   also be opened from **Files > Project**. A run that begins is shown when the

@@ -269,7 +269,9 @@ Graphs dependency are gone.
   Plot's header row and the recording's tag at its end (`TracePlot.leading`, `trailing`). The run picker's list
   has a row for each run, whatever breaks it had and however often the Watchlist was changed, newest first (of up to 4,096 runs and
   sessions of the file): "Today 22:26 to now" and "Recording" while written, its breaks with their reasons, "Cut short" for a run whose
-  writer did not stop cleanly, and the file's path with Copy path and Show in folder at its foot. + Value filters the
+  writer did not stop cleanly, and the file's path with Copy path and Show in folder at its foot. `ProjectTraces` looks for the other recordings of the
+  project when the list opens (forty at the most, the newest first, one after another, each read again only when its file is
+  another one) and gives the newest run of each to the library (`setBeside`), which lists them under their devices' names. + Value filters the
   run's values and ticks the plotted ones, 16 at most. Follow appears only for a run being written; All is the
   default and the presets end at the run's end; the axis defaults to "From run start (s)". The empty states are the
   designer's. `TracePlot.recording` gives the Plot the Trend's words and rules (UX).
