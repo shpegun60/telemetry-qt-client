@@ -31,3 +31,10 @@ function fill(words, ...values) {
 function shortError(text) {
     return text.length > 60 ? text.substring(0, 57) + "…" : text
 }
+
+// "NUCLEO-H7S3L8" of "NUCLEO-H7S3L8 1D003F0012…3333", what may be shortened of a device's name with its sign: the sign is
+// the beginning of its ID, and that may not.
+function nameAlone(called, id) {
+    const space = called.lastIndexOf(" "), sign = called.slice(space + 1).split("…")[0]
+    return space > 0 && sign.length > 0 && id.startsWith(sign) ? called.slice(0, space) : called
+}

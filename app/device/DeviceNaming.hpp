@@ -51,6 +51,8 @@ public:
     Q_INVOKABLE QString called(const QString& id, const QString& own, bool keeps) const;
     // The same with the sign beside it where the name does not tell which one it is; "" without a name.
     Q_INVOKABLE QString told(const QString& id, const QString& own, bool keeps) const;
+    // The two together, as every line has them.
+    Q_INVOKABLE QString withSign(const QString& name, const QString& sign) const;
     // And of each entry of Recent, {device, name, keeps}: two of a list with one name have their signs.
     Q_INVOKABLE QStringList calledAll(const QVariantList& recent) const;
     // Those of Recent as the library asks for them, {id, name, keeps}.

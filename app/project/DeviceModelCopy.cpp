@@ -2,6 +2,7 @@
 #include "DeviceModelCopy.hpp"
 #include "device/DeviceNaming.hpp"
 
+#include <Telemetry/UX/DeviceNames.hpp>
 #include <Telemetry/UX/SameDevice.hpp>
 
 #include <QtCore/QDir>
@@ -74,7 +75,7 @@ QString KeptMapNote::words(const QString& sign, const QDateTime& now) const
     const auto at = day == now.date() ? DeviceModelCopy::tr("at %1").arg(when.toString(QStringLiteral("HH:mm")))
                                       : DeviceModelCopy::tr("on %1").arg(QLocale::c().toString(day, day.year() == now.date().year()
                                             ? QStringLiteral("d MMMM") : QStringLiteral("d MMMM yyyy")));
-    const auto whose = sign.isEmpty() ? called() : called() + QLatin1Char(' ') + sign;
+    const auto whose = telemetry::ux::DeviceNames::withSign(called(), sign);
     return place.isEmpty() || !id.isEmpty() ? DeviceModelCopy::tr("%1, as it was %2").arg(whose, at)
                                             : DeviceModelCopy::tr("what was on %1 %2").arg(place, at);
 }

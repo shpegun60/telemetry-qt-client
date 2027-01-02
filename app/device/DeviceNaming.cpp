@@ -82,8 +82,7 @@ QString DeviceNaming::called(const QString& id, const QString& own, bool keeps) 
 QString DeviceNaming::told(const QString& id, const QString& own, bool keeps) const
 {
     const telemetry::ux::DeviceSaid device{.id = id, .name = own, .keeps = keeps};
-    const auto mark = signOf(device);
-    return mark.isEmpty() ? device.shown() : device.shown() + QLatin1Char(' ') + mark;
+    return withSign(device.shown(), signOf(device));
 }
 
 namespace {
@@ -100,6 +99,11 @@ QVariantList devicesOf(const QVariantList& recent)
     return devices;
 }
 } // namespace
+
+QString DeviceNaming::withSign(const QString& name, const QString& sign) const
+{
+    return DeviceNames::withSign(name, sign);
+}
 
 QStringList DeviceNaming::calledAll(const QVariantList& recent) const
 {

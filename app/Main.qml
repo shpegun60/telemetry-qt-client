@@ -72,7 +72,7 @@ ApplicationWindow {
     readonly property string deviceTitle: telemetrySession.shownName.length > 0 ? telemetrySession.shownName : activeText
     readonly property string applicationTitle: project.active ? qsTr("%1 — Telemetry Client").arg(project.name) : qsTr("Telemetry Client")
     // Two windows of two boards with one name are told apart by the sign.
-    readonly property string titleDevice: deviceNaming.sign.length > 0 ? deviceTitle + " " + deviceNaming.sign : deviceTitle
+    readonly property string titleDevice: deviceNaming.withSign(deviceTitle, deviceNaming.sign)
     title: connection.filesOnly ? Format.fill(qsTr("%1 (files only) — %2"), titleDevice.length > 0 ? titleDevice : qsTr("Device"), applicationTitle)
          : connection.ready && titleDevice.length > 0 ? Format.fill(qsTr("%1 — %2"), titleDevice, applicationTitle) : applicationTitle
     color: Theme.surfaceWindow
