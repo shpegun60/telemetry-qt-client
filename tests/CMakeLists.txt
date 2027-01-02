@@ -146,6 +146,12 @@ qt_add_executable(telemetry-own-program-checks
     program/FollowCheck.cpp)
 target_link_libraries(telemetry-own-program-checks PRIVATE telemetry_qt_client_lib telemetry_demo_device_lib Telemetry::core Qt6::Core)
 qt_import_qml_plugins(telemetry-own-program-checks)
+# The version that a program which is made asks for is the library's: said there alone.
+file(STRINGS "${PROJECT_SOURCE_DIR}/third-party/telemetry-ux/VERSION" checks_ux_version LIMIT_COUNT 1)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/third-party/telemetry-ux/VERSION")
+foreach(each IN ITEMS telemetry-own-program-checks telemetry-qt-client-checks)
+    target_compile_definitions(${each} PRIVATE CHECKS_UX_VERSION="${checks_ux_version}")
+endforeach()
 add_test(NAME own-program COMMAND telemetry-own-program-checks)
 
 # The recording store's and reader's own checks are telemetry-ux's, where they are.

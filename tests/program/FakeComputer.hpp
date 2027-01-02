@@ -19,6 +19,9 @@ inline const QString suffix = QStringLiteral(".exe"), kitName = QStringLiteral("
 #else
 inline const QString suffix, kitName = QStringLiteral("gcc_64"), kitWord = QStringLiteral("GCC");
 #endif
+// The library's own version, which the program that is made asks for, and one that comes after it.
+inline const QString uxVersion = QStringLiteral(CHECKS_UX_VERSION), uxNeeded = uxVersion.section(u'.', 0, 1);
+inline const QString uxLater = QStringLiteral("%1.%2.0").arg(uxVersion.section(u'.', 0, 0)).arg(uxVersion.section(u'.', 1, 1).toInt() + 1);
 
 struct Fake {
     QTemporaryDir folder;
@@ -77,7 +80,7 @@ struct Fake {
         python(QStringLiteral("pythons/new"), QStringLiteral("3.13.1"));
         qt(QStringLiteral("Qt"), QStringLiteral("6.12.0"));
         tools(QStringLiteral("Qt"));
-        libraries(QStringLiteral("Telemetry"), QStringLiteral("1.6.0"), QStringLiteral("1.16.0"), QStringLiteral("Qt/6.12.0/") + kitName);
+        libraries(QStringLiteral("Telemetry"), QStringLiteral("1.6.0"), uxVersion, QStringLiteral("Qt/6.12.0/") + kitName);
     }
 
     telemetry_client::ProgramComputer computer() const
