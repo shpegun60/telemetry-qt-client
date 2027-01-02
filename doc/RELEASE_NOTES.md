@@ -2,6 +2,10 @@
 
 ## Not released yet
 
+- **A serial line that loses an answer now and then no longer ends the connection** (SDK 1.7.0). A reading is asked for again, and its value comes some hundred milliseconds later; what changes something in the device is sent once, as ever. Where the line loses the
+  same answer three times, the header, Problems and the Log say so: "The line on COM6 loses answers: a value was asked for three times and did not arrive. A shorter or a shielded cable helps, or a lower baud rate." How many
+  were lost and asked for again stands in the tip on the header's state: one in an hour is nothing, several in a minute are a cable that is too long or a rate too high for it.
+- **A serial device that answers nothing any more is noticed after 10 s** while it is polled or recorded, where it took 30. So a recording looks for it sooner, and the hole in it is shorter.
 - **"Pump 3 was here, 14:20"** stands at a port in the list of the serial ports: who was there last, and when it went. It never says that it is there; which board is at a port is known once it is connected. A port where the last one had no ID says nothing.
   It is known since the program was started, as Recent is.
 - **Recent connections are called as their devices are now**, by the name that you gave one since as well, with the address under it. Two boards of one kind have the signs of their IDs, and the time is that of the end of the connection.

@@ -93,7 +93,7 @@ function intoWidgets(now) {
 function submodules(now) {
     const from = "https://github.com/shpegun60/"
     return ["git submodule add " + from + "telemetry-sdk third-party/telemetry-sdk", // untranslated: commands
-            "git -C third-party/telemetry-sdk checkout v" + (now.sdkVersion || "1.6.0"), // untranslated: commands
+            "git -C third-party/telemetry-sdk checkout v" + (now.sdkVersion || "1.7.0"), // untranslated: commands
             "git submodule add " + from + "telemetry-ux third-party/telemetry-ux", // untranslated: commands
             "git -C third-party/telemetry-ux checkout v" + (now.uxVersion || "1.12.0"), // untranslated: commands
             "git submodule add " + from + "cobs third-party/cobs"].join("\n") // untranslated: commands
