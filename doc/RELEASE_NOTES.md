@@ -1,6 +1,8 @@
 # Release notes
 
-## Not released yet
+## 1.13.0 (January 2027)
+
+On SDK 1.7.0 (`a6e7ff1`) and UX 1.17.0 (`267d4a4`); what changed for a host is in the UX's MIGRATION.md.
 
 - **A serial line that loses an answer now and then no longer ends the connection** (SDK 1.7.0). A reading is asked for again, and its value comes some hundred milliseconds later; what changes something in the device is sent once, as ever. Where the line loses the
   same answer three times, the header, Problems and the Log say so: "The line on COM6 loses answers: a value was asked for three times and did not arrive. A shorter or a shielded cable helps, or a lower baud rate." How many
