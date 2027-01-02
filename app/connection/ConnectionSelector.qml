@@ -118,13 +118,13 @@ Basic.Button {
         }
         function onPanelRequested(focusTarget) { selector.open(focusTarget) }
     }
-    // What a form can say of the places it offers: who was there last.
-    Binding {
-        target: methodForm.item
-        when: methodForm.status === Loader.Ready && methodForm.item !== null && methodForm.item.recent !== undefined
-        property: "recent"
-        value: selector.controller.recentShown.filter(entry => entry.method === selector.controller.selectedId)
-        restoreMode: Binding.RestoreNone
+    // What a form can say of the places it offers: who was there last. Told when it is loaded and when that changes: a
+    // Binding with the loader's item for its target begins anew in the middle of the loading.
+    readonly property var recentOfMethod: controller.recentShown.filter(entry => entry.method === controller.selectedId)
+    onRecentOfMethodChanged: tellRecent()
+    function tellRecent() {
+        if (methodForm.status === Loader.Ready && "recent" in methodForm.item)
+            methodForm.item.recent = recentOfMethod
     }
     Connections {
         target: methodForm.item
@@ -269,6 +269,7 @@ Basic.Button {
                         id: methodForm
                         objectName: "methodForm"
                         Layout.fillWidth: true
+                        onLoaded: selector.tellRecent()
                     }
                     Label {
                         objectName: "selectionProblem"
