@@ -2,6 +2,14 @@
 
 ## Not released yet
 
+- **A device can say that it has no room for a file, or that it does not take it just now**, with the SDK after 1.7.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for its 64 KiB", "the device cannot do it
+  just now, try again in a moment". *Write again…* is there as for any other. **Older versions of this program lose the connection by it over TCP.**
+- **An error that a device made later than this program reports ends no connection any more:** "the device reported an error this program does not know (number 12)", of that one request.
+
+## 1.13.0 (January 2027)
+
+On SDK 1.7.0 (`a6e7ff1`) and UX 1.17.0 (`267d4a4`); what changed for a host is in the UX's MIGRATION.md.
+
 - **A serial line that loses an answer now and then no longer ends the connection** (SDK 1.7.0). A reading is asked for again, and its value comes some hundred milliseconds later; what changes something in the device is sent once, as ever. Where the line loses the
   same answer three times, the header, Problems and the Log say so: "The line on COM6 loses answers: a value was asked for three times and did not arrive. A shorter or a shielded cable helps, or a lower baud rate." How many
   were lost and asked for again stands in the tip on the header's state: one in an hour is nothing, several in a minute are a cable that is too long or a rate too high for it.
@@ -14,9 +22,6 @@
 - **A project that is opened while a device is connected keeps its Modbus map at once.** It had none until the next connection, and *Device › Export Modbus Map* was grey when the device had gone.
 - **An answer that the disk did not take says what it is.** When the recording had gone on by itself, closing the window showed "History could not be saved" with no word below it, *Discard* was grey, and the program did not close. Now it says of when the answer
   is, what was wrong with the disk and when the recording went on, and *Discard and close* does that. A second one is kept beside it, where it was dropped without a word, and a kept one no longer ends the recording at the next break of the connection.
-- **A device can say that it has no room for a file, or that it does not take it just now**, with the SDK after 1.7.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for its 64 KiB", "the device cannot do it
-  just now, try again in a moment". *Write again…* is there as for any other. **Older versions of this program lose the connection by it over TCP.**
-- **An error that a device made later than this program reports ends no connection any more:** "the device reported an error this program does not know (number 12)", of that one request.
 - **A name that turns the text after it round is refused**, for the ID beside it read backwards (U+202E and its like). Of a device's own name such a mark is left out.
 - **The window does not wait for the list of names** when another program holds its file. It stood for 45 ms once a second, for 40 s at most.
 

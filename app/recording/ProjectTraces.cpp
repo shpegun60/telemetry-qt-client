@@ -111,7 +111,7 @@ void ProjectTraces::readBeside()
     const auto took = [this, folder = request.folder, file = request.file, stamp](HistoryResult result) {
         reading_ = false;
         // Another project meanwhile, or its files are taken away.
-        if (folder != this->folder()) return lookBeside();
+        if (folder != this->folder()) return lookAround();
         // Another program held it for a moment, or it is damaged: it is looked at again when the list opens the next time.
         if (result.cancelled || !result.error.isEmpty()) {
             besides_.remove(file);
