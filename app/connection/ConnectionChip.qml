@@ -54,7 +54,7 @@ Rectangle {
             lines.push(place)
         // A serial line may lose one now and then: its value came all the same, and nothing else says so.
         if (session.ready && session.lostAnswers > 0) {
-            const last = session.lastLostAnswer.toLocaleTimeString(Qt.locale(), "HH:mm")
+            const last = session.lastLostAnswer.toLocaleTimeString(Qt.locale(), "HH:mm") // untranslated: a format
             lines.push(session.lostAnswers === 1 ? qsTr("1 answer was lost on the line and asked for again, at %1").arg(last)
                 : qsTr("%L1 answers were lost on the line and asked for again, the last at %2").arg(session.lostAnswers).arg(last))
         }
