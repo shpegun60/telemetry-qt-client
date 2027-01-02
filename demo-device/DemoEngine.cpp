@@ -39,6 +39,7 @@ DemoEngine::Result DemoEngine::start(const DemoDevice::Options& options, const Q
     Result result;
     // The device model is process-lived; the profile is chosen before listening.
     emulator::setProfile(options.profile);
+    emulator::setFileAnswer(options.files);
     auto& device = emulator::device();
     if (!options.configFile.isEmpty()) {
         store_ = std::make_unique<emulator::ConfigStore>(options.configFile);

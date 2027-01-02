@@ -193,6 +193,11 @@ completes the file. `settings.csv` has `save()`, so the client is told it is kep
 `capture.bin` has none, so a write lasts until the emulator closes and the client
 says "kept until the device restarts". Nothing is written to disk.
 
+To see what the client says of a device that does not take a file, start the program
+with `--files no-room`, and it has room for 16 KiB, so for `settings.csv` and not for
+`capture.bin`; or with `--files busy`, and it answers *not now* for five seconds from the
+first piece on, and then takes what is written again. In a check: `Options::files`.
+
 **Capabilities:** both allow up to 32 items and 4096-byte payload budgets. The
 transport buffers are 8192 bytes each, and incoming pending bytes are limited to
 16384.

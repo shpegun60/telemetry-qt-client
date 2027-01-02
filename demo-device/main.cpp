@@ -54,6 +54,9 @@ int main(int argc, char** argv)
                        QStringLiteral("bytes"), QStringLiteral("0")});
     options.addOption({QStringLiteral("trace-encoded"), QStringLiteral("Print bounded-test Encoded reply summaries to stdout")});
     options.addOption({QStringLiteral("config-file"), QStringLiteral("Opt in to explicit configuration persistence at this path"), QStringLiteral("path")});
+    options.addOption({QStringLiteral("files"), QStringLiteral(
+        "What its files answer to a write: take, no-room (beyond 16 KiB) or busy (for five seconds, then it takes them)"),
+        QStringLiteral("answer"), QStringLiteral("take")});
     options.addOption({QStringLiteral("device-id"), QStringLiteral("The id its identity file gives (default: derived from this computer)"), QStringLiteral("id")});
     options.addOption({QStringLiteral("device-name"), QStringLiteral("The name its identity file gives"), QStringLiteral("name"), QStringLiteral("Emulated device")});
     options.process(app);
@@ -97,6 +100,11 @@ int main(int argc, char** argv)
         QTextStream(stderr) << "Invalid port/timeout/configuration path or conflicting profiles" << Qt::endl;
         return 2;
     }
+    const auto files = options.value(QStringLiteral("files"));
+    if (files != QStringLiteral("take") && files != QStringLiteral("no-room") && files != QStringLiteral("busy")) {
+        QTextStream(stderr) << "--files takes take, no-room or busy" << Qt::endl;
+        return 2;
+    }
     if (watchLoad)
         emulator::load::install();
     demo::DemoDevice device;
@@ -111,6 +119,9 @@ int main(int argc, char** argv)
     settings.paused = options.isSet(QStringLiteral("pause"));
     settings.pushFrameBytes = options.value(QStringLiteral("push-frame-bytes")).toULongLong();
     settings.configFile = options.value(QStringLiteral("config-file"));
+    settings.files = files == QStringLiteral("no-room") ? emulator::FileAnswer::NoRoom
+                     : files == QStringLiteral("busy")  ? emulator::FileAnswer::Busy
+                                                        : emulator::FileAnswer::Takes;
     settings.deviceId = options.value(QStringLiteral("device-id"));
     settings.deviceName = options.value(QStringLiteral("device-name"));
     // No window here: the device stays on the main thread, as the checks that drive this process expect.

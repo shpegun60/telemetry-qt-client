@@ -87,6 +87,10 @@ telemetry::Workspace& workspace() noexcept;
 // The application's own files, which every model serves after its
 // system files: a log, a settings table, a 1 MiB capture and a note.
 std::array<resource::FileEntry, 4> demoFiles();
+// What its files answer to a write, to be seen and to be checked. NoRoom: there is room for
+// 16 KiB, which the small one fits into. Busy: not now, for five seconds from the first piece on.
+enum class FileAnswer : std::uint8_t { Takes, NoRoom, Busy };
+void setFileAnswer(FileAnswer answer) noexcept;
 // /telemetry/values.bin for the model in use: every Field's value at each read.
 resource::FileEntry valuesFile();
 // /telemetry/modbus.bin for the model in use: the Basic tree's Modbus map, laid
