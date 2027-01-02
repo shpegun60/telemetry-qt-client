@@ -13,12 +13,13 @@ qt_add_executable(telemetry-qt-client-checks
     project/KeptMapCheck.cpp project/KeptMapCheck.hpp
     connection/LookAgain.cpp connection/LookAgain.hpp
     watch/PlotDrops.cpp watch/PlotDrops.hpp
-    watch/ArraysTab.cpp watch/ArraysTab.hpp
+    watch/ArraysTab.cpp watch/ArraysTab.hpp AnswerQuestion.hpp
     watch/Watchlist.cpp watch/Watchlist.hpp watch/WatchlistBatch.cpp watch/WatchPushFit.cpp watch/WatchMeasure.cpp watch/StampMeasure.cpp
     device/Batch.cpp device/Batch.hpp
     device/DeviceNamesCheck.cpp device/DeviceNamesCheck.hpp
     device/DevicePlacesCheck.cpp device/DevicePlacesCheck.hpp
     device/CloseDuringCall.cpp device/CloseDuringCall.hpp
+    device/QuestionAndDecimals.cpp device/QuestionAndDecimals.hpp
     device/CloseTogether.cpp device/CloseTogether.hpp device/HeldLink.hpp
     files/WideValues.cpp files/WideValues.hpp
     files/FilesOnly.cpp files/FilesOnly.hpp

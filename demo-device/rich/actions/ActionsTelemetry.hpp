@@ -1,5 +1,6 @@
 // The actions branch: Fields, Commands and Services side by side in one
-// group. Reset takes no argument, SetSpeed takes one; Measure returns a
+// group. Reset takes no argument, SetSpeed takes two, and both say that a
+// person is to be asked first, ask(), and why; Measure returns a
 // struct, Sweep answers after 2.5 s (the device server holds its reply), and
 // Calibrate always fails. Speed and Runs show what they did. MIT.
 #ifndef TELEMETRY_CLIENT_EMULATOR_RICH_ACTIONS_TELEMETRY_HPP
@@ -49,8 +50,9 @@ inline ts::ServiceResult<Measurement> calibrate(const CalibrateRequest& request)
 }
 
 inline constexpr auto branch =
-    ts::group("actions", ts::field<&speed>("Speed"), ts::field<&runs>("Runs"), ts::command<&reset>("Reset"),
-              ts::command<&setSpeed>("SetSpeed"), ts::service<&measure>("Measure"), ts::service<&sweep>("Sweep"),
-              ts::service<&calibrate>("Calibrate"));
+    ts::group("actions", ts::field<&speed>("Speed"), ts::field<&runs>("Runs"),
+              ts::command<&reset>("Reset").ask("The speed goes back to Normal, and the runs to 0."),
+              ts::command<&setSpeed>("SetSpeed").ask("The drive changes its speed at once."),
+              ts::service<&measure>("Measure"), ts::service<&sweep>("Sweep"), ts::service<&calibrate>("Calibrate"));
 } // namespace emulator::actions::tlm
 #endif

@@ -34,6 +34,7 @@ static_assert(ts::idOf<model, "measure/Voltage">() == 0 && ts::idOf<model, "devi
 // Named handles: each path is checked here, once.
 constexpr auto voltage = ts::endpoint<model, "measure/Voltage">;
 constexpr auto phaseBVoltage = ts::endpoint<model, "power/metrology/phaseB/Voltage">;
+constexpr auto energy = ts::endpoint<model, "power/metrology/Energy">;
 constexpr auto h3 = ts::endpoint<model, "power/metrology/harmonics/phaseC/H3">;
 constexpr auto spectrum = ts::endpoint<model, "power/metrology/Spectrum">;
 constexpr auto window = ts::endpoint<model, "power/metrology/Spectrum.Window">;
@@ -74,10 +75,11 @@ bool richSelfTest()
     const auto keptSpectrum = power::tlm::instance.spectrum();
     const auto order3 = h3.read();
     const auto phaseB = phaseBVoltage.read();
+    const auto taken = energy.read(), takenSince = energy.read();
     const bool reads = voltage.read() == basic::state.voltage && phaseB && std::fabs(*phaseB - 229.4f) < 2.0f &&
                        order3 && *order3 > 8.9f && *order3 < 11.1f && innerX.read() == -12 &&
                        u64Max.read() == 18446744073709551615u && deepest.read() == 7 && frequency.read() == 1.0f &&
-                       waveState.read().has_value();
+                       waveState.read().has_value() && taken && takenSince && *taken >= 1284.5 && *takenSince >= *taken;
     // A write outside 0..100 is refused and leaves the value.
     const bool refusal = limited.write(150.0f) == ts::WriteResult::InvalidValue && limited.read() == keptLimited &&
                          limited.write(50.0f) == ts::WriteResult::Applied && limited.read() == 50.0f;
