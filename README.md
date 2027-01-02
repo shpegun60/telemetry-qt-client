@@ -139,6 +139,22 @@ device.
   Field access uses `r-` / `rw` / `-w` / `--`, like Device files; full access
   words and read errors remain in tooltips. Slow tree previews have no age
   column or routine TTL-stale label; session changes still invalidate values.
+- **A question before a Command.** A firmware may say of a Command or a Service that a person is to be asked first, and
+  why. *Execute*, *Call*, Ctrl+Enter and *Execute Batch* then ask in its words: "Run SetSpeed on Pump 3? The drive changes its
+  speed at once." A Batch asks once, before it starts, about all in it that want it. **Cancel** has
+  the keys, and for as long as a double click takes the question takes no press. What goes at **Run** is exactly what
+  was asked about, on the device that was named; where that is another thing by then, nothing is sent and the line says why. It
+  guards against a slip of the hand and is no lock. The emulated device shows it: `actions/SetSpeed` and `actions/Reset`.
+- **Numbers as a person reads them.** A firmware may say how many digits after the point are enough: 230.1 V where 230.1234 was read.
+  The emulated device shows it in `power/metrology`.
+
+  | | |
+  | --- | --- |
+  | **shown so** | the rows of the Watchlist, with *Min*, *Max* and *Mean*, and of the Device tree, Details, the Batch, the chips of the Plot, its *Measure*, and the cursor over an array |
+  | **whole** | the tooltip of each of them, an editor, what is typed, *Copy* and a copied table, limits, the Log and Problems, a saved set of values, a recording with the Trend and its list, every export, and the values of a file in the Viewer |
+
+  A value near a limit is shown whole where it would read on the other side of it. Of a firmware that says nothing every digit is shown,
+  as before.
 - **Preview values:** the Device tree reads visible scalar Fields and expanded
   aggregates slowly through the existing connection. It never selects an editor
   or replaces a draft. Its toggle starts off; reading in the background is
@@ -436,6 +452,7 @@ environment so the executables can find the matching Qt DLLs and SQLite plugin.
 | Real TCP recording, accepted Stop/disconnect, visible storage refusal, and a recording that goes on after a break with the same device alone | `telemetry-watch-recording-checks` |
 | Native Start/project choice, Cancel, preserved Fields, Stop/commit and Close/drain | `telemetry-qt-client-checks --recording-window-check` |
 | Closing the window while another program holds the recording's file: said with the time, waited for, Close now, or the loss said first | `telemetry-qt-client-checks --close-while-saving-check wait`, `now` and `lost` |
+| What the device says for a person: asked before a Command and before a Batch, nothing sent without *Run*; decimals in the rows, whole in the tooltip and where it is copied | `telemetry-qt-client-checks --question-check` |
 | Closing the window while the device has not answered a write, a Command, a Service or a Batch: waited for, asked about, open when the answer is lost | `telemetry-qt-client-checks --close-during-call-check` |
 | Closing the window over several things at once - a file being written, an answer awaited, a document not saved, the project's file gone, a recording: each asked about once, Cancel takes the answers back | `telemetry-qt-client-checks --close-together-check file+call+document+missing+recording+held` |
 | New and Open with typed input, the conversion question, rename, the hidden project file, imported/local documents, restoration and path-safe file navigation | `telemetry-qt-client-checks --project-check` |

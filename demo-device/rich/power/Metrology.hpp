@@ -1,5 +1,5 @@
 // The emulated three-phase meter: per-phase voltage, current, power and THD,
-// fifty harmonic orders per phase, and a 64-bin spectrum. Every value is
+// the energy of all three, fifty harmonic orders per phase, and a 64-bin spectrum. Every value is
 // computed from the computer's monotonic time when it is read. It knows
 // nothing of telemetry; PowerTelemetry.hpp publishes it. MIT.
 #ifndef TELEMETRY_CLIENT_EMULATOR_RICH_METROLOGY_HPP
@@ -38,7 +38,6 @@ public:
     // 230.0, 229.4 and 230.8 V, each swinging 0.4 % over 37 s, with 0.05 V of noise.
     float voltage(std::size_t phase) const noexcept
     {
-        static constexpr double nominal[phases] = {230.0, 229.4, 230.8};
         const double t = rich::seconds();
         return float(nominal[phase] * (1.0 + 0.004 * std::sin(twoPi * (t / 37.0 + double(phase) / 3.0))) +
                      0.05 * noise_.gaussian());
@@ -54,6 +53,17 @@ public:
     float power(std::size_t phase) const noexcept
     {
         return voltage(phase) * current(phase) * 0.92f;
+    }
+
+    // What the three phases have taken, in kWh: 1284.5 when the emulator begins, and about a hundredth more every 4 s. Of
+    // the nominal voltages and without noise, so it only grows, as a meter's does.
+    double energy() const noexcept
+    {
+        const double t = rich::seconds();
+        double wattSeconds = 0;
+        for (std::size_t phase = 0; phase < phases; ++phase)
+            wattSeconds += nominal[phase] * 0.92 * (12.0 * t + 6.0 * (loadedSince(phase, t) - loadedSince(phase, 0)));
+        return 1284.5 + wattSeconds / 3.6e6;
     }
 
     // Between 3 and 6 %, higher while the phase carries its extra load.
@@ -131,10 +141,18 @@ public:
 
 private:
     static constexpr double twoPi = 6.283185307179586;
+    static constexpr double nominal[phases] = {230.0, 229.4, 230.8};
 
     static double loaded(std::size_t phase) noexcept
     {
         return std::fmod(rich::seconds() + 6000.0 - 20.0 * double(phase), 60.0) < 15.0 ? 1.0 : 0.0;
+    }
+
+    // For how many seconds the phase has carried its extra load by t, from a minute long before the beginning.
+    static double loadedSince(std::size_t phase, double t) noexcept
+    {
+        const double at = t + 6000.0 - 20.0 * double(phase), minutes = std::floor(at / 60.0);
+        return 15.0 * minutes + std::fmin(at - 60.0 * minutes, 15.0);
     }
 
     double weightAt(std::size_t i, std::size_t n) const noexcept

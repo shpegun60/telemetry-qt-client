@@ -33,9 +33,9 @@ across reconnects.
 
 | Model | What it serves | Fields | Descriptor |
 | --- | --- | ---: | ---: |
-| **Rich**, the default | the Basic tree, then `power`, `types`, `actions`, `edge` and `waves` | 295 | 12,859 bytes |
+| **Rich**, the default | the Basic tree, then `power`, `types`, `actions`, `edge` and `waves` | 296 | 13,236 bytes |
 | **Basic** | the original tree: `measure`, `device`, `signals`, `control`, `demo` | 72 | 3,656 bytes |
-| **Large** | Rich, then `scale`: eleven banks of 64 values and one 6 KiB array | 1,000 | 32,329 bytes |
+| **Large** | Rich, then `scale`: eleven banks of 64 values and one 6 KiB array | 1,001 | 32,706 bytes |
 
 - **Every model starts with the Basic tree**, and the others mount their groups
   after it, so a path and an ID the Basic tree has are the same in all three:
@@ -57,9 +57,9 @@ in [BasicTree.hpp](BasicTree.hpp), so all three models mount the same ones.
 
 | Branch | Class | Telemetry file | What it is for |
 | --- | --- | --- | --- |
-| `power/metrology` | [Metrology.hpp](rich/power/Metrology.hpp) | [PowerTelemetry.hpp](rich/power/PowerTelemetry.hpp) | `phaseA..C/{Voltage, Current, Power, THD}`, `harmonics/phaseA..C/H1..H50` (% of H1) and `Spectrum {Bins f32[64], Window, Limits {Min, Max}}` |
+| `power/metrology` | [Metrology.hpp](rich/power/Metrology.hpp) | [PowerTelemetry.hpp](rich/power/PowerTelemetry.hpp) | `phaseA..C/{Voltage, Current, Power, THD}`, `harmonics/phaseA..C/H1..H50` (% of H1), `Spectrum {Bins f32[64], Window, Limits {Min, Max}}` and `Energy`, f64. What a person reads off says its unit and how many digits after the point are enough (`.unit("V").decimals(1)`); the harmonics say neither, so they stand with every digit beside it |
 | `types` | [Samples.hpp](rich/types/Samples.hpp) | [TypesTelemetry.hpp](rich/types/TypesTelemetry.hpp) | `scalars`: u8..u64, i8..i64, f32, f64 and bool, each writable beside a read-only twin at the type's extreme (`U8Max`, `I64Min`, `F32Max`, `F64Min`, `BoolTrue`); `enums`: `Mode`, `Level` (codes -2 and -1 among them), `Unnamed` (a code `Mode` does not name); `structs`: `Nested` (three levels: Outer, Middle, Inner), `Points` (an array of structs), `Calibration` (a struct holding an array); `arrays`: `Bytes` u8[16], `Wave` i16[32], `Flags` bool[8]; `Limited`, which refuses a write outside 0..100 |
-| `actions` | [Actions.hpp](rich/actions/Actions.hpp) | [ActionsTelemetry.hpp](rich/actions/ActionsTelemetry.hpp) | Fields, Commands and Services in one group: `Speed`, `Runs`; `Reset` (no argument), `SetSpeed` (an argument; a ramp over 10 s is refused); `Measure` (returns a struct), `Sweep` (answers after 2.5 s), `Calibrate` (always fails) |
+| `actions` | [Actions.hpp](rich/actions/Actions.hpp) | [ActionsTelemetry.hpp](rich/actions/ActionsTelemetry.hpp) | Fields, Commands and Services in one group: `Speed`, `Runs`; `Reset` (no argument), `SetSpeed` (two arguments; a ramp over 10 s is refused), both marked with `.ask("...")`, so a client asks a person before it sends them; `Measure` (returns a struct), `Sweep` (answers after 2.5 s), `Calibrate` (always fails) |
 | `edge` | [Edge.hpp](rich/edge/Edge.hpp) | [EdgeTelemetry.hpp](rich/edge/EdgeTelemetry.hpp) | `level1/.../level7/Depth`, eight levels with `edge`, the deepest a descriptor allows; a Field whose name is 63 bytes, one short of the ceiling; `chain/only/child/Value`, groups of one child each; `mixed` with a subgroup, a Field, a Command and a Service; `empty`, a group with nothing in it |
 | `waves` | [Waves.hpp](rich/waves/Waves.hpp) | [WavesTelemetry.hpp](rich/waves/WavesTelemetry.hpp) | the signals for the Plot and the Trend, below |
 | `scale` (Large only) | [Bank.hpp](rich/scale/Bank.hpp) | [ScaleTelemetry.hpp](rich/scale/ScaleTelemetry.hpp) | `bank00..bank10/V00..V63`, and `Big`, f32[1536] (6 KiB), more than a Batch reply carries |
@@ -88,7 +88,10 @@ keeps every wave's phase, so nothing jumps.
 `power/metrology` reads as a three-phase meter: 230.0, 229.4 and 230.8 V, each
 swinging 0.4 % over 37 s with 0.05 V of noise; 12 A, and 18 A for 15 s of every
 minute, phase B 20 s after A and C 40 s; Power at a power factor of 0.92; THD
-between 3 and 6 %, higher under load. A harmonic is 30/n % of H1 for odd
+between 3 and 6 %, higher under load. `Energy` is what the three phases have
+taken, 1284.50 kWh when the emulator begins and a hundredth more every 4 s: in
+the Watchlist two digits move slowly, and its tooltip has the rest. A harmonic
+is 30/n % of H1 for odd
 orders to the 13th, 8/n % above, 0.3 % for even ones, each swinging 10 % at
 1/7 Hz: H1..H16 is more curves than a Plot has colours. The `Spectrum` is the
 DFT of a waveform with lines at bins 1, 3, 5 and 7, its fundamental 1-3 % off

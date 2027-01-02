@@ -2,10 +2,10 @@
 #ifndef TELEMETRY_CLIENT_ASKED_WRITE_HPP
 #define TELEMETRY_CLIENT_ASKED_WRITE_HPP
 #pragma once
+#include "AnswerQuestion.hpp"
 #include "App.hpp"
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
-#include <QtCore/QPointer>
 #include <QtCore/QThread>
 #include <QtQuick/QQuickItem>
 #include <algorithm>
@@ -63,20 +63,14 @@ public:
             words += (button->isEnabled() ? QStringLiteral("%1") : QStringLiteral("(%1)")).arg(button->property("text").toString());
         return out.join(QStringLiteral(" / ")) + QStringLiteral(" > ") + words.join(QStringLiteral(", "));
     }
-    // "filesQuestionWrite": false where it is not there or grey. One that has just taken the place of another is not answered by the second press of a double click.
+    // "filesQuestionWrite": false where it is not there or grey.
     bool press(const char* name) const
     {
         const auto number = app_.files().question().value(QStringLiteral("number"));
-        const QPointer<QQuickItem> button(dialog() ? part(QLatin1String(name)) : nullptr);
-        if (!button || !button->isVisible() || !button->isEnabled())
+        auto* button = dialog() ? part(QLatin1String(name)) : nullptr;
+        if (!button || !button->isVisible() || !button->isEnabled() || !answerQuestion(button))
             return false;
-        return until([&] {
-            if (app_.files().question().value(QStringLiteral("number")) != number)
-                return true;
-            if (button)
-                QMetaObject::invokeMethod(button, "clicked");
-            return app_.files().question().value(QStringLiteral("number")) != number;
-        }, 2000);
+        return until([&] { return app_.files().question().value(QStringLiteral("number")) != number; }, 2000);
     }
     QQuickItem* part(const QString& name) const
     {

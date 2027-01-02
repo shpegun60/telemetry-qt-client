@@ -66,15 +66,17 @@ either without the other.
 
 ```qml
 TelemetryCommand { id: restart; session: dev; path: "system/Restart" }
-Button { text: qsTr("Restart"); enabled: restart.available && !restart.busy; onClicked: restart.execute() }
+Button { text: qsTr("Restart"); enabled: restart.available && !restart.busy; onClicked: restart.press() }
 
 TelemetryService { id: scale; session: dev; path: "control/Scale" }
-Button { onClicked: scale.call({ value: 2, factor: 3 }) }
+Button { onClicked: scale.press({ value: 2, factor: 3 }) }
 Label { text: scale.response?.result ?? "–" }
 ```
 
 | Both | |
 | --- | --- |
+| `press(request)` | for a button: where the device wants a person asked about this one, or it may have run already, it asks first, with the panels' own question, and sends at *Run* (new in UX 1.18.0, may still change) |
+| `execute(request)`, `call(request)` | for what the program sends by itself, from a timer or one after another: they ask nobody |
 | `available`, `problem` | the device has it and the session allows changes; if not, why |
 | `busy` | a call is on its way; a second one meanwhile is refused, not queued: a Command is not a slider |
 | `outcome` | `None`, `Done`, `Accepted` (the device took the Command and has not said it is finished), `Refused`, `Unknown` - **`Unknown` when the reply was lost: it may have run**, and nothing repeats it by itself |

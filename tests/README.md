@@ -179,7 +179,11 @@ refusing the close. `--close-during-write-check` starts a write to the device an
 closes the window: it asks, its default is to wait, and the window closes only when
 the file is written and read back the same. A write that stops part way, ends with a
 question, was not checked or was cancelled before its turn leaves it open with that on
-the screen. `--close-during-call-check` closes the window while the rich model has not answered
+the screen. `--question-check` runs `actions/SetSpeed` and `actions/Reset` of the rich model in Details and in a
+Batch: each time it is asked first, in the device's words, and sent at *Run* alone; and its meter's values are drawn with
+as many digits as it says, whole in the tooltip and in the copied table. `--screenshot question.png` keeps four pictures.
+A check answers a question of the library with `AnswerQuestion.hpp`, after the time of a double click and with the
+mouse: the button's own signal would go past what guards it. `--close-during-call-check` closes the window while the rich model has not answered
 a Service that takes 2.5 s, a Batch with it, or a Command: the window waits, asks when the answer takes longer
 than a moment (`--screenshot` captures the question), stays open when it is lost, and closes by
 itself without a question when a Command is answered at once. A value applied in Details, one written from the

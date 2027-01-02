@@ -5,6 +5,7 @@
 #include "connection/SmokeTest.hpp"
 #include "device/Batch.hpp"
 #include "device/CloseDuringCall.hpp"
+#include "device/QuestionAndDecimals.hpp"
 #include "device/CloseTogether.hpp"
 #include "connection/Lifecycle.hpp"
 #include "connection/EmulatedInputs.hpp"
@@ -1165,6 +1166,7 @@ int main(int argc, char** argv)
     arguments.addOption({QStringLiteral("value-limits-check"), QStringLiteral("Details shows the device's units, ranges and defaults")});
     arguments.addOption({QStringLiteral("kind-words-check"), QStringLiteral("Every kind glyph in every window sits on a row that says its kind in words, and every row's text stays inside its row")});
     arguments.addOption({QStringLiteral("plot-drops-check"), QStringLiteral("Values dragged onto the Plot from the Device tree and from the Watchlist, as a list and as a tree")});
+    arguments.addOption({QStringLiteral("question-check"), QStringLiteral("What the device says for a person: asked before a Command and before a Batch, and decimals in the rows; whole where it is copied")});
     arguments.addOption({QStringLiteral("arrays-check"), QStringLiteral("An array of the device as a picture, from the row menus of the Device tree, Details and the Watchlist, and kept in the project")});
     arguments.addOption({QStringLiteral("own-program-check"), QStringLiteral("\"Your own Qt program\": where it starts, nothing asked before it is opened, it follows the Watchlist, the Plot and the connection, Qt Creator after the question")});
     arguments.addOption({QStringLiteral("own-program-close-check"), QStringLiteral("\"Your own Qt program\": the client closed while the files of a program are made ends, with no window left")});
@@ -1243,6 +1245,7 @@ int main(int argc, char** argv)
                       int(arguments.isSet(QStringLiteral("recent-double-click-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-write-check"))) +
                       int(arguments.isSet(QStringLiteral("close-during-call-check"))) +
+                      int(arguments.isSet(QStringLiteral("question-check"))) +
                       int(arguments.isSet(QStringLiteral("close-together-check"))) +
                       int(arguments.isSet(QStringLiteral("write-questions-check"))) +
                       int(arguments.isSet(QStringLiteral("retired-panel-check"))) +
@@ -1286,7 +1289,7 @@ int main(int argc, char** argv)
         ? arguments.value(QStringLiteral("settings-file")) : temporary.filePath(QStringLiteral("settings.ini"));
     // Never the user's own list of recent projects.
     options.recentProjectsFile = temporary.filePath(QStringLiteral("recent-projects.ini"));
-    if (arguments.isSet(QStringLiteral("project")) || filesCheck || commandPaletteCheck || keyboardWalkCheck || kindWordsCheck || rowMenusCheck || valueLimitsCheck || logLinesCheck ||
+    if (arguments.isSet(QStringLiteral("project")) || arguments.isSet(QStringLiteral("question-check")) || filesCheck || commandPaletteCheck || keyboardWalkCheck || kindWordsCheck || rowMenusCheck || valueLimitsCheck || logLinesCheck ||
         arguments.isSet(QStringLiteral("endpoint-requests-check")) || arguments.isSet(QStringLiteral("file-menus-check"))) {
         options.project = arguments.isSet(QStringLiteral("project"))
             ? arguments.value(QStringLiteral("project")) : temporary.filePath(QStringLiteral("project/project.tproj"));
@@ -1448,6 +1451,8 @@ int main(int argc, char** argv)
             return runCloseDuringWriteCheck(app, window, temporary.path());
         if (arguments.isSet(QStringLiteral("close-together-check")))
             return runCloseTogetherCheck(app, window, temporary.path(), arguments.value(QStringLiteral("close-together-check")));
+        if (arguments.isSet(QStringLiteral("question-check")))
+            return runQuestionAndDecimalsCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("close-during-call-check")))
             return runCloseDuringCallCheck(app, window, arguments.value(QStringLiteral("screenshot")));
         if (arguments.isSet(QStringLiteral("write-questions-check")))

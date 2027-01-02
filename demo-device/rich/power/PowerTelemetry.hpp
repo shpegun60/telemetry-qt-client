@@ -1,6 +1,8 @@
 // The power branch: everything telemetry knows about the emulated meter, in
 // one file. power/metrology holds a group per phase (Voltage, Current, Power,
-// THD), harmonics/phaseA..C with H1..H50, and the Spectrum. The small
+// THD), harmonics/phaseA..C with H1..H50, the Spectrum and the Energy. What a
+// person reads off says how many digits after the point are enough, decimals():
+// 230.1 V. The harmonics say nothing, so they stand with every digit. The small
 // functions adapt the plain Metrology class to the signatures an endpoint
 // takes. Type names are automatic: power::Spectrum, power::Window,
 // power::Limits. MIT.
@@ -31,6 +33,7 @@ float thd() noexcept { return instance.thd(Phase); }
 template<std::size_t Phase, unsigned Order>
 float harmonic() noexcept { return instance.harmonic(Phase, Order); }
 
+inline double energy() noexcept { return instance.energy(); }
 inline Spectrum spectrum() noexcept { return instance.spectrum(); }
 inline ts::WriteResult setSpectrum(const Spectrum& value) noexcept
 {
@@ -52,9 +55,9 @@ inline constexpr auto orderNames = [] {
 template<std::size_t Phase>
 constexpr auto phase()
 {
-    return ts::group(phaseNames[Phase], ts::field<&voltage<Phase>>("Voltage"),
-                     ts::field<&current<Phase>>("Current"), ts::field<&power<Phase>>("Power"),
-                     ts::field<&thd<Phase>>("THD"));
+    return ts::group(phaseNames[Phase], ts::field<&voltage<Phase>>("Voltage").unit("V").decimals(1),
+                     ts::field<&current<Phase>>("Current").unit("A").decimals(2),
+                     ts::field<&power<Phase>>("Power").unit("W").decimals(0), ts::field<&thd<Phase>>("THD").unit("%").decimals(1));
 }
 
 template<std::size_t Phase, std::size_t... Index>
@@ -69,6 +72,6 @@ inline constexpr auto branch = ts::group(
               ts::group("harmonics", harmonicsOf<0>(std::make_index_sequence<Metrology::orders>{}),
                         harmonicsOf<1>(std::make_index_sequence<Metrology::orders>{}),
                         harmonicsOf<2>(std::make_index_sequence<Metrology::orders>{})),
-              ts::field<&spectrum, &setSpectrum>("Spectrum")));
+              ts::field<&spectrum, &setSpectrum>("Spectrum"), ts::field<&energy>("Energy").unit("kWh").decimals(2)));
 } // namespace emulator::power::tlm
 #endif

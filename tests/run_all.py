@@ -300,6 +300,9 @@ def main() -> int:
         # Never on the desktop: a drag that begins there is the system's, with its own mouse.
         Check('Plot drops: a value dragged from the Device tree and from the Watchlist, as a list and as a tree, is drawn; + Value is offered; the tree keeps its units',
             [checks, '-platform', 'offscreen', '--plot-drops-check']),
+        # Offscreen like the drops: it presses in the window and takes no focus from the desktop.
+        Check('What the device says for a person: asked before a Command, with values or none, and before a Batch; decimals in the rows, whole in the tooltip and where it is copied',
+            [checks, '-platform', 'offscreen', '--question-check', '--screenshot', output / 'question.png']),
         # Offscreen like the drops: it types into the window and takes no focus from the desktop.
         Check('Arrays: an array of the device as a picture from the three row menus, its step kept in the project, nothing read behind another tab, a layout of before',
             [checks, '-platform', 'offscreen', '--arrays-check']),
