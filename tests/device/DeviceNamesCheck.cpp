@@ -283,7 +283,8 @@ bool runDeviceNamesCheck(telemetry_client::App& app, QQuickWindow& window, const
     check([&] { return !pressable() && text("renameDeviceProblem") == QStringLiteral("Nothing of it can be seen."); }, [&] { return QStringLiteral("nothing to be seen: \"%1\"").arg(text("renameDeviceProblem")); });
     type(odd);
     QTest::keyClick(&window, Qt::Key_Return);
-    check([&] { return shut() && header() == QStringLiteral("Connected \u00b7 ") + odd && window.title() == odd + QStringLiteral(" \u2014 Telemetry Client"); }, [&] { return QStringLiteral("whatever signs are in it: \"%1\" \"%2\"").arg(header(), window.title()); });
+    // The header finds its room a moment after the name.
+    check([&] { return shut() && await([&] { return header() == QStringLiteral("Connected \u00b7 ") + odd; }) && window.title() == odd + QStringLiteral(" \u2014 Telemetry Client"); }, [&] { return QStringLiteral("whatever signs are in it: \"%1\" \"%2\"").arg(header(), window.title()); });
     const auto renamed = app.eventLog().index(0, 0).data(ux::LogModel::LineRole).toString();
     check([&] { return renamed.contains(QStringLiteral("NUCLEO-H7S3L8 (%1) is called %2 on this computer").arg(Nucleo, odd)); }, [&] { return QStringLiteral("and in the Log: \"%1\"").arg(renamed); });
     // The list is in somebody's hands as Rename is pressed: why not, and as soon as it is free it can be pressed.
