@@ -405,6 +405,9 @@ It requires **Python 3.11 or newer**, using only its standard library:
 python tests/run_all.py --build build/verify --output-dir C:/telemetry-check-results/new-run
 ```
 
+On each pull request GitHub builds the client whole, on Windows and on Linux, and runs what needs no desktop
+([tests/README.md](tests/README.md#on-github)); the full suite on a desktop stays with whoever makes a release.
+
 The output directory must be new and outside the source workspace; the path
 above is an example. These checks use disposable emulated devices and change
 their state; do not direct them at physical hardware. Run from the same Qt tool

@@ -52,7 +52,9 @@ private:
         bool platform = type == QtWarningMsg && qGuiApp &&
             QGuiApplication::platformName() == QStringLiteral("offscreen") &&
             (text == QStringLiteral("This plugin does not support propagateSizeHints()") ||
-             text == QStringLiteral("This plugin does not support raise()"));
+             text == QStringLiteral("This plugin does not support raise()") ||
+             // Qt's own, once in ten runs of a check with several windows on GitHub's Windows, and seen on no desktop.
+             text == QStringLiteral("QUnifiedTimer::stopAnimationDriver: driver is not running"));
 #ifdef Q_OS_WIN
         platform = platform || (type == QtWarningMsg && text.startsWith(QStringLiteral("setGeometry: Unable to set geometry ")));
 #endif

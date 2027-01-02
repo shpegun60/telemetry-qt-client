@@ -42,6 +42,16 @@ bool await(const std::function<bool()>& done, int limit = 15000)
     return done();
 }
 void settle(int milliseconds = 100) { (void)await([] { return false; }, milliseconds); }
+// Past the half second after a question in which the next one takes no press. Its clock goes by the window's pictures, and where
+// those come slowly it is behind this one's.
+void settled(QObject* dialog)
+{
+    settle(700); // longer than a double click
+    (void)await([&] {
+        const auto inside = dialog ? dialog->children() : QObjectList();
+        return std::none_of(inside.begin(), inside.end(), [](const QObject* each) { return each->inherits("QQmlTimer") && each->property("running").toBool(); });
+    }, 5000);
+}
 QVariant evaluate(QObject* object, const QString& text)
 {
     QQmlExpression code(qmlContext(object), object, text);
@@ -233,7 +243,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(replaceOn({settings, events}) && opened(replace), QStringLiteral("two copies are to be replaced: that is asked"));
     QStringList asked;
     for (int i = 0; i < 4 && visible(replace); ++i) {
-        settle(700); // longer than a double click
+        settled(replace);
         asked << title(replace);
         press(replace, cancel);
         settle(300);
@@ -248,26 +258,26 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     // The next question stands where the last one stood: a double click answers one of them.
     CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("asked again"));
     const auto first = title(replace);
-    settle(700);
+    settled(replace);
     press(replace, over);
     const bool next = await([&] { return visible(replace) && title(replace) != first; }, 3000);
     press(replace, over);
     settle(200);
     const auto kept = [&] { return int(read(copyOf(settings)) != device.value(settings)) + int(read(copyOf(events)) != device.value(events)); };
     CHECK(next && visible(replace) && idle() && kept() == 1, QStringLiteral("the second press of a double click does not answer the next question: %1 copy kept").arg(kept()));
-    settle(700);
+    settled(replace);
     press(replace, over);
     CHECK(await([&] { return !visible(replace) && kept() == 0; }, 3000) && shows(settings) && shows(events), QStringLiteral("a press of its own does"));
 
     CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("asked again, for Cancel"));
     const auto one1 = title(replace);
-    settle(700);
+    settled(replace);
     press(replace, cancel);
     (void)await([&] { return visible(replace) && title(replace) != one1; }, 3000);
     press(replace, cancel);
     settle(200);
     CHECK(visible(replace) && title(replace) != one1, QStringLiteral("nor does the second press of one on Cancel: \"%1\" is still asked").arg(visible(replace) ? title(replace) : QString()));
-    settle(700);
+    settled(replace);
     if (visible(replace))
         press(replace, cancel);
     CHECK(await([&] { return !visible(replace); }, 2000) && kept() == 2, QStringLiteral("both are answered, both copies kept"));
@@ -276,7 +286,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(change({settings, events}) && replaceOn({settings, events}) && opened(replace), QStringLiteral("and once more"));
     app.connection().disconnect();
     (void)await([&] { return !app.connection().ready(); });
-    settle(700);
+    settled(replace);
     press(replace, cancel);
     settle(300);
     CHECK(app.eventLog().text().contains(QStringLiteral("was not opened: the connection ended.")) && !visible(replace),
@@ -296,7 +306,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(leaves() && connected() && copyOf(settings) != ofTwin && replaceOn({settings}) && opened(replace), QStringLiteral("the first one's is asked about"));
     const auto ofFirst = copyOf(settings);
     CHECK(leaves() && connects(second), QStringLiteral("and the second is there meanwhile"));
-    settle(700);
+    settled(replace);
     press(replace, over);
     settle(300);
     CHECK(idle() && read(ofTwin) == changed(device.value(settings)) && read(ofFirst) == changed(device.value(settings)),
@@ -362,7 +372,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(copy && askFor(readme) && !words(replace).contains(QStringLiteral("not saved")), QStringLiteral("asked about: %1").arg(words(replace)));
     copy->setEditing(true);
     (void)copy->overwrite(1, QByteArray("ABC"));
-    settle(700);
+    settled(replace);
     press(replace, over);
     settle(700);
     CHECK(copy->modified() && visible(replace) && words(replace).contains(QStringLiteral("not saved")),
@@ -413,7 +423,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     const auto itsBytes = changed(read(itsCopy));
     CHECK(write(itsCopy, itsBytes) && join(peer) && copyOf(settings) != itsCopy && askFor(settings), QStringLiteral("the first device's changed copy is asked about"));
     CHECK(join(twin), QStringLiteral("the other device takes its place under the question"));
-    settle(700);
+    settled(replace);
     if (visible(replace))
         press(replace, over);
     settle(500);
@@ -504,7 +514,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     const auto question = title(taken) + words(taken);
     CHECK(several({events, readme}, c) && visible(taken) && title(taken) + words(taken) == question,
           QStringLiteral("a second download leaves the question as it is: %1 / %2").arg(title(taken), words(taken)));
-    settle(700);
+    settled(taken);
     press(taken, QStringLiteral("Skip those"));
     CHECK(await([&] { return read(a + events) == device.value(events) && read(c + readme) == device.value(readme); }, 5000) && idle() && read(a + settings) == mine,
           QStringLiteral("answered, the first does what was said, and the second follows"));
@@ -515,10 +525,10 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
             QFile::remove(c + path);
         }
         CHECK(write(a + settings, mine) && write(c + readme, mine) && several({settings, events}, a) && opened(taken) && several({events, readme}, c), QStringLiteral("two folders with a file each"));
-        settle(700);
+        settled(taken);
         press(taken, answer);
         CHECK(await([&] { return visible(taken) && words(taken).contains(QStringLiteral("readme.txt")); }, 2000), QStringLiteral("after %1 the second is asked about: %2").arg(answer, words(taken)));
-        settle(700);
+        settled(taken);
         press(taken, cancel);
         CHECK(await([&] { return !visible(taken); }, 2000) && idle() && read(a + settings) == mine && read(c + readme) == mine, QStringLiteral("and both files are there"));
     }
@@ -527,11 +537,11 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
         press(taken, cancel);
     // A file that came into the folder since is not among those that were named.
     CHECK(QFile::remove(a + events) && several({settings, events}, a) && opened(taken) && write(a + events, mine), QStringLiteral("events.csv comes into the folder while it is asked about settings.csv"));
-    settle(700);
+    settled(taken);
     press(taken, QStringLiteral("Skip those"));
     settle(500);
     CHECK(idle() && read(a + events) == mine && visible(taken) && words(taken).contains(QStringLiteral("logs/events.csv")), QStringLiteral("it is asked about too"));
-    settle(700);
+    settled(taken);
     if (visible(taken))
         press(taken, cancel);
     (void)await([&] { return !visible(taken); }, 2000);
@@ -540,20 +550,20 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     const QByteArray later("saved while it was asked about\n");
     CHECK(write(a + settings, mine) && write(a + events, mine) && several({settings, events, readme}, a) && opened(taken) && write(a + settings, later),
           QStringLiteral("two of three are there, and settings.csv is saved while they are asked about"));
-    settle(700);
+    settled(taken);
     press(taken, QStringLiteral("Replace"));
     settle(500);
     CHECK(idle() && read(a + settings) == later && visible(taken) && words(taken).contains(QStringLiteral("config/settings.csv")) && !words(taken).contains(QStringLiteral("logs/events.csv")),
           QStringLiteral("Replace asks again, about that one alone: %1").arg(words(taken)));
     shot("-files-changed.png");
-    settle(700);
+    settled(taken);
     press(taken, QStringLiteral("Skip those"));
     CHECK(await([&] { return read(a + events) == device.value(events) && read(a + readme) == device.value(readme); }, 5000) && idle() && read(a + settings) == later,
           QStringLiteral("skipped, it stays as it was saved, and the others are downloaded"));
     // One file has its place by name, and nothing to ask: it does not wait behind a question about others.
     const auto named = folder + QStringLiteral("/a/later.txt");
     CHECK(several({settings, events}, a) && opened(taken) && one(readme, named) && idle() && read(named) == device.value(readme) && visible(taken), QStringLiteral("a file with a place of its own is downloaded while others are asked about"));
-    settle(700);
+    settled(taken);
     press(taken, cancel);
     CHECK(await([&] { return !visible(taken); }, 2000) && idle(), QStringLiteral("and the question is answered after it"));
     // The place is chosen on one device and answered when another of the same kind is there: its file is not the one.
@@ -620,7 +630,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     settle(300);
     CHECK(!visible(replace) && idle() && await([&] { return read(latestOf(capture)).size() > 1000; }, 5000) && read(copyOf(capture)) == mine, QStringLiteral("Read again there brings the device's beside it"));
     CHECK(replaceOn({capture}) && opened(replace) && words(replace).contains(QStringLiteral("not known")), QStringLiteral("to be replaced, it is asked about: %1").arg(words(replace)));
-    settle(700);
+    settled(replace);
     press(replace, over);
     CHECK(await([&] { return shows(capture) && read(copyOf(capture)).size() > 1000; }, 5000), QStringLiteral("and replaced by the word of the person, it is shown"));
     evaluate(root, QStringLiteral("closeAllViewerTabs()"));
@@ -695,7 +705,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(under && under->modified() && opened(overEdits), QStringLiteral("the device's readme.txt is downloaded over one with edits not saved, and that is asked about: %1 / %2")
                                                                .arg(title(overEdits), words(overEdits)));
     shot("-downloaded-over.png");
-    settle(700);
+    settled(overEdits);
     press(overEdits, keep);
     CHECK(await([&] { return !visible(overEdits); }, 2000) && under && under->modified() && read(noted) == device.value(readme), QStringLiteral("the edits are kept, the download too"));
     // Undone, they can be done again. Till then the tab has the file from before, and says that it is not the one on the disk.
@@ -734,13 +744,13 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     CHECK(await([&] { return textOf(noted) == fresh; }, 1000), QStringLiteral("discarded later, they leave the downloaded file: \"%1\"").arg(QString::fromUtf8(textOf(noted).left(24)).simplified()));
     under = over2();
     CHECK(under && opened(overEdits), QStringLiteral("once more"));
-    settle(700);
+    settled(overEdits);
     press(overEdits, show);
     CHECK(await([&] { return !visible(overEdits) && textOf(noted) == fresh; }, 2000) && under && !under->modified(), QStringLiteral("the downloaded file is shown, the edits dropped as was said"));
     // Undone, and the downloaded file taken from the menu.
     under = over2();
     CHECK(under && opened(overEdits), QStringLiteral("again"));
-    settle(700);
+    settled(overEdits);
     press(overEdits, keep);
     settle(300);
     if (under)
@@ -774,7 +784,7 @@ bool runFileQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, con
     settle(300);
     under = over2();
     CHECK(under && opened(overEdits), QStringLiteral("and again, to save them"));
-    settle(700);
+    settled(overEdits);
     press(overEdits, keep);
     (void)await([&] { return !visible(overEdits); }, 2000);
     const auto refused = under ? under->save() : QString(), wrote = under ? under->saveOver() : QStringLiteral("not there");

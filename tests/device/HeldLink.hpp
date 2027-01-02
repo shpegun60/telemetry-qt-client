@@ -5,6 +5,7 @@
 #pragma once
 #include <QtCore/QByteArray>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtNetwork/QTcpServer>
 #include <QtNetwork/QTcpSocket>
 
@@ -27,8 +28,15 @@ public:
             QObject::connect(device_, &QTcpSocket::readyRead, &listener_, [this] { answer(); });
             QObject::connect(client_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
             QObject::connect(device_, &QTcpSocket::disconnected, &listener_, [this] { end(); });
-            // No device there: nobody answers here either.
-            QObject::connect(device_, &QTcpSocket::errorOccurred, &listener_, [this] { end(); });
+            // No device there: nobody answers here either. Windows says so after two seconds and the others at once, and a check
+            // that looks at a try while it is under way needs that time.
+            QObject::connect(device_, &QTcpSocket::errorOccurred, &listener_, [this, client = client_] {
+#ifdef Q_OS_WIN
+                end();
+#else
+                QTimer::singleShot(2000, &listener_, [this, client] { if (client && client == client_) end(); });
+#endif
+            });
             device_->connectToHost(QHostAddress(QHostAddress::LocalHost), leadsTo_);
         });
         return listener_.listen(QHostAddress::LocalHost, 0);

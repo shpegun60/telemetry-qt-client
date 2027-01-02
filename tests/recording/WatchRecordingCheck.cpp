@@ -939,7 +939,8 @@ void goesOnWithItsDevice(const QString& root)
         CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches")).toLongLong() == f.recording->committed().toLongLong());
         CHECK(db.scalar(QStringLiteral("SELECT count(*) FROM batches WHERE session=1")).toLongLong() == first);
         // Mostly no value came in the session that broke at once; where one did, that is a piece of the run with a break on each side.
-        breaks = db.scalar(QStringLiteral("SELECT count(DISTINCT session) FROM batches")).toInt() - 1;
+        // A request without an answer is in the file as well, and is none.
+        breaks = db.scalar(QStringLiteral("SELECT count(DISTINCT session) FROM samples WHERE raw IS NOT NULL")).toInt() - 1;
         CHECK(db.scalar(QStringLiteral("SELECT (SELECT min(start_ns) FROM batches WHERE session=2)-(SELECT max(end_ns) FROM batches WHERE session=1)")).toLongLong() > 400'000'000);
     }
     // One run in the Trend, with its breaks and why; what is shown stayed as it was.

@@ -15,6 +15,8 @@ Rectangle {
     // The same rows once more are no change: a button keeps the keys while it is looked again.
     readonly property string key: JSON.stringify(needs.rows)
     readonly property var rows: JSON.parse(key)
+    // The column of the names, as wide as the widest of them in the font that there is.
+    readonly property real nameWidth: { void sample.font; return Math.max(Type.bodyPixels * 8.5, ...rows.map(row => Math.ceil(names.advanceWidth(Words.needName(row))) + 1)) }
     readonly property int firstMissing: rows.findIndex(row => row.state !== "there" && row.state !== "")
     color: Theme.surface
     border.color: Theme.outlineVariant
@@ -30,6 +32,8 @@ Rectangle {
             list.pageRequested(row.key)
     }
 
+    Label { id: sample; visible: false; font.weight: Type.headingWeight }
+    FontMetrics { id: names; font: sample.font }
     ColumnLayout {
         id: all
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: Type.columnGap }
@@ -73,7 +77,7 @@ Rectangle {
                 Label {
                     text: Words.needName(row.modelData)
                     font.weight: Type.headingWeight
-                    Layout.preferredWidth: Type.bodyPixels * 8.5
+                    Layout.preferredWidth: list.nameWidth
                     Layout.alignment: Qt.AlignTop
                 }
                 GridLayout {

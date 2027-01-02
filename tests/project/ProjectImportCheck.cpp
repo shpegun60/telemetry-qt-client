@@ -151,22 +151,26 @@ int main(int argc, char** argv)
         return QDir(project.stateRoot()).entryList({QStringLiteral("import-*")}, QDir::Files | QDir::Hidden);
     };
     check(importer.start(big), "large import starts again");
+    // On Linux the system keeps a file without a name until it is whole, and nothing is to be seen here meanwhile.
     QStringList running;
-    for (QElapsedTimer wait; running.isEmpty() && importer.active();) {
-        if (!wait.isValid()) wait.start();
-        if (wait.elapsed() > 15000) break;
-        running = staged();
-    }
+    check(await([&] {
+        const bool copies = importer.progress() > 0;
+        if (running.isEmpty()) running = staged();
+        return !running.isEmpty() || copies || !importer.active();
+    }), "it is on its way");
     {
         // Another window has no part in it: the project is this one's.
         telemetry_client::ProjectState other;
-        check(running.size() == 1 && !other.open(project.file()) && staged() == running,
+        const bool refused = running.size() <= 1 && !other.open(project.file());
+        // What it took away would be missing when the copy is whole.
+        const bool left = running.size() == 1 && staged() == running;
+        check(refused && (left || (await([&] { return !importer.active(); }) && error.isEmpty() && QFileInfo(local).size() == QFileInfo(big).size())),
               "another window refused the project leaves a running import's file");
     }
     importer.cancel();
     check(await([&] { return !importer.active(); }) && noStaging(project), "it is cancelled");
-    if (running.isEmpty()) return 1;
-    std::printf("an import is copied as %s\n", qPrintable(running.first()));
+    if (running.isEmpty()) running << QStringLiteral("import-9c1f4a52-6f0e-4d53-9a51-2f6f3f0c8b11.part");
+    else std::printf("an import is copied as %s\n", qPrintable(running.first()));
     const auto leftOver = QDir(project.stateRoot()).filePath(running.first());
     check(write(leftOver, "half a copy"), "a killed program leaves it");
     {

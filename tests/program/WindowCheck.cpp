@@ -78,6 +78,8 @@ void walk(QQuickItem* from, const std::function<void(QQuickItem*)>& visit)
 
 
 const auto S = [](const char* text) { return QString::fromUtf8(text); };
+// A folder of Windows in a sentence, as the system that this runs on writes it.
+const auto here = [](const char* text) { return QString::fromUtf8(text).replace(QLatin1Char('\\'), QDir::separator()); };
 
 // The window with all its stand-ins as a drive with five Fields is connected.
 struct Bench {
@@ -482,7 +484,7 @@ void whatStandsInTheWay(Bench& bench)
     const auto one = [&](QVariantMap problem, const char* where, const char* words, const char* button = "", const char* asked = "") {
         bench.problem(problem);
         const auto state = problem.value(S("state")).toString();
-        check(shown(where) == S(words), QStringLiteral("%1: %2").arg(state, shown(where)));
+        check(shown(where) == S(words) || shown(where) == here(words), QStringLiteral("%1: %2").arg(state, shown(where)));
         check(!bench.enabled(S("createButton")), state + S(" keeps Create grey"));
         if (*button) {
             bench.calls();
@@ -514,7 +516,7 @@ void whatStandsInTheWay(Bench& bench)
     bench.picture(S("state-there"));
     bench.calls();
     bench.press(S("folderProblem_add"));
-    check(bench.calls().contains(S("add C:/Projects/MotorDrive")) && bench.item(S("programTabs"))->property("currentIndex").toInt() == 1, S("Add it to your programs adds it, and shows the list"));
+    check(bench.calls().contains(S("add ") + QUrl(S("file:///C:/Projects/MotorDrive")).toLocalFile()) && bench.item(S("programTabs"))->property("currentIndex").toInt() == 1, S("Add it to your programs adds it, and shows the list"));
     bench.key(Qt::Key_PageUp, Qt::ControlModifier);
     one(V{{state, S("folder-there")}, {about, folder}, {folder, S("C:/Notes")}, {S("count"), 1}, {S("program"), false}, {propose, S("Notes2")}}, "folderProblem",
         "C:\\Notes is there already, with 1 file in it|They stay as they are. Choose another name or another folder.");
@@ -659,7 +661,7 @@ void creating(Bench& bench)
     maker->setProperty("state", S("failed"));
     maker->setProperty("facts", QVariantMap{{S("reason"), S("Input/output error")}, {S("left"), QStringList{S("C:/Projects/MotorDrive")}}, {S("name"), S("MotorDrive")}});
     bench.calm();
-    check(bench.text(S("notCreated_text")) == S("The system said: Input/output error. C:\\Projects\\MotorDrive could not be removed; nothing else was touched."), bench.text(S("notCreated_text")));
+    check(bench.text(S("notCreated_text")) == here("The system said: Input/output error. C:\\Projects\\MotorDrive could not be removed; nothing else was touched."), bench.text(S("notCreated_text")));
     maker->setProperty("state", QString());
 
     // Done.
@@ -667,7 +669,7 @@ void creating(Bench& bench)
                             {S("command"), QStringList{S("C:\\Client\\create_project.py"), S("--name"), S("MotorDrive"), S("--description"), S("descriptor.bin")}}};
     start("createButton");
     finish("created", facts);
-    check(bench.text(S("createdTitle")) == S("MotorDrive is created") && bench.text(S("createdText")) == S("In C:\\Projects\\MotorDrive: 7 files, all yours. This window changes none of them unless you press Update."),
+    check(bench.text(S("createdTitle")) == S("MotorDrive is created") && bench.text(S("createdText")) == here("In C:\\Projects\\MotorDrive: 7 files, all yours. This window changes none of them unless you press Update."),
           bench.text(S("createdText")));
     check(bench.text(S("createdStep1")) == S("Open it in Qt Creator, choose \"MotorDrive on this computer\", and press Run.") &&
           bench.text(S("createdStep2")) == S("Disconnect here: a device talks to one program at a time.") && bench.text(S("createdStep3")) == S("Press Connect in your program. COM6 is filled in."),
@@ -726,7 +728,7 @@ void creating(Bench& bench)
     check(bench.calls() == QStringList{S("showFolder C:/Projects/MotorDrive")}, S("Show in folder"));
     QMetaObject::invokeMethod(bench.needs, "opened", Q_ARG(QString, S("creator")), Q_ARG(QString, S("C:/Projects/MotorDrive")), Q_ARG(bool, false));
     bench.calm();
-    check(bench.text(S("notOpened_text")) == S("Qt Creator did not open. Open C:\\Projects\\MotorDrive\\CMakeLists.txt in it yourself."), bench.text(S("notOpened_text")));
+    check(bench.text(S("notOpened_text")) == here("Qt Creator did not open. Open C:\\Projects\\MotorDrive\\CMakeLists.txt in it yourself."), bench.text(S("notOpened_text")));
     bench.press(S("anotherButton"));
     check(bench.calls().contains(S("again")) && bench.focus() == S("programName"), S("Make another begins at the name: ") + bench.focus());
 

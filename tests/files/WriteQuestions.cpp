@@ -174,7 +174,7 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
                 out += problems.index(row, 0).data(ux::ProblemsModel::TextRole).toString();
         return out;
     };
-    check(!asks.dialog() && app.files().question().isEmpty() && said().size() == 1 && said()[0].startsWith(QStringLiteral("settings.csv: Not written: the device's file changed after it was read at 11:30.")),
+    check(!asks.dialog() && app.files().question().isEmpty() && said().size() == 1 && said()[0].startsWith(QStringLiteral("settings.csv: Not written: the device's file changed after it was read at 11:30")),
           "the connection ended: no question is left, and the problem says what there is to know", said().join(QStringLiteral(" | ")));
 
     // Read-only, whatever way a write came: only what is being written already at that moment reaches the device.

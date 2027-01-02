@@ -405,6 +405,8 @@ int main(int argc, char** argv)
                 CHECK(await([&] { return rowNames(panel, QStringLiteral("valueRow")) == once; }),
                       "Before a press of Read the Field shows its root and three members once each");
                 QSignalSpy reads(provider, &ux::DynamicConfiguratorProvider::readFinished);
+                // Also where the computer is set to show no animation, as a server is: nothing flashes there.
+                panel->setProperty("reducedMotion", false);
                 const auto flashes = panel->property("statusFlashes").toInt();
                 // DT-2: one frame of the second read drew the root twice
                 // ("Config, Config, Gain, Enabled, SamplePeriodMs"), in about

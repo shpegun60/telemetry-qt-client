@@ -1,0 +1,48 @@
+# The client built whole on a clean computer, and its checks that need no desktop, on Windows and on Linux. Those that do
+# need one stay with tests/run_all.py on a person's computer; it knows which they are (NEEDS_DESKTOP). MIT.
+name: Client
+
+on:
+  # A push to main: main.yml, which begins this one only for a commit that has not been through it.
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to a pull request ends the run of the older one.
+  group: client-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# No secret is used, so a pull request from a fork runs the same.
+permissions:
+  contents: read
+
+jobs:
+  # What people get: the kit that Qt's installer gives.
+  windows:
+    name: Windows, MinGW
+    uses: ./.github/workflows/client-on.yml
+    with:
+      runner: windows-2022
+      system: windows
+  linux:
+    name: Linux, GCC
+    uses: ./.github/workflows/client-on.yml
+    with:
+      runner: ubuntu-24.04
+      system: linux
+
+  # The one that may be asked for before a merge. It always runs, for a check that was skipped would count as passed.
+  whole:
+    name: The client, built and checked
+    if: always()
+    needs: [windows, linux]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job has passed
+        env:
+          WINDOWS: ${{ needs.windows.result }}
+          LINUX: ${{ needs.linux.result }}
+        run: |
+          echo "Windows: $WINDOWS, Linux: $LINUX"
+          test "$WINDOWS $LINUX" = 'success success'
