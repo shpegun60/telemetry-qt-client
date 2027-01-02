@@ -255,7 +255,16 @@ bool runDevicePlacesCheck(telemetry_client::App& app, QQuickWindow& window, cons
     auto* picker = trend ? trend->findChild<QQuickItem*>(QStringLiteral("trendRunPicker")) : nullptr;
     if (!check(picker && picker->isVisible(), QStringLiteral("the picker of the runs is there")))
         return false;
-    const auto press = [&](QQuickItem* item) { QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint()); };
+    // Where it stands still: a list that has just opened gives its rows their places within the next frames.
+    const auto press = [&](QQuickItem* item) {
+        const auto middle = [item] { return item->mapToScene(QPointF(item->width() / 2, item->height() / 2)); };
+        for (auto at = middle(); ; at = middle()) {
+            QTest::qWait(60);
+            if (at == middle())
+                break;
+        }
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, middle().toPoint());
+    };
     press(picker);
     const auto headings = [&] {
         QStringList out;
