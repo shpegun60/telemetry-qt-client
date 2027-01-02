@@ -213,7 +213,9 @@ library's (telemetry-ux, `tests/qml_files` holds every order of ends); `files/As
 answers them as a person does. The connection ends with a question on the screen: it goes, and
 Problems says what there is to know. Then Read-only at the moment a write waits, compares, is being
 written, is asked about, is asked for by the window and past it: only the one that is being written
-reaches the device, and the others say why. Nor is the device renamed. At the end a write is cut
+reaches the device, and the others say why. Nor is the device renamed. Then the emulated device has room for
+16 KiB, and takes no file for five seconds (`Options::files`): each in its own words, with *Write again…*, and the same write is good
+once it can be. At the end a write is cut
 and another project is opened: the program says what the device has, and the copy stays in the project it is of.
 Its links are pressed in Problems and in Transfers without a connection, on another device, Read-only and in that other
 project: nothing goes, and why is read at the foot of the window and in the Log.

@@ -4,6 +4,7 @@
 #include "AskedWrite.hpp"
 #include "App.hpp"
 #include "DemoDevice.hpp"
+#include "Device.hpp"
 #include <Telemetry/UX/DeviceBytes.hpp>
 #include <Telemetry/UX/DeviceFileTransfers.hpp>
 #include <Telemetry/UX/DeviceFilesModel.hpp>
@@ -301,6 +302,53 @@ bool runWriteQuestionsCheck(telemetry_client::App& app, QQuickWindow& window, co
     row = begins(small);
     (void)idle();
     check(transfers.stateAt(row) == int(State::Written) && held(small) == small.bytes, "allowed again, it is written", words(row));
+
+    // A device that has no room for it, and one that does not take it just now: each in its own words, with the way on that every write has.
+    const auto startsAgain = [&](emulator::FileAnswer answer) {
+        connection.disconnect();
+        (void)await([&] { return !connection.ready(); });
+        peer.stop();
+        options.files = answer;
+        return peer.start(options) && connects();
+    };
+    const auto waysOn = [&](const Copy& copy) {
+        QStringList out;
+        for (const auto& way : app.files().troubleOf(copy.local).value(QStringLiteral("ways")).toList())
+            out << way.toMap().value(QStringLiteral("text")).toString();
+        return out.join(QStringLiteral(", "));
+    };
+    // To its end. Its row comes once what the device had is on the disk, and that may still be busy with the large one.
+    const auto writes = [&](const Copy& copy) {
+        const auto last = [&] { return transfers.rowCount() > 0 ? transfers.idAt(transfers.rowCount() - 1) : QString(); };
+        const auto before = last();
+        (void)begins(copy);
+        (void)await([&] { return last() != before; });
+        row = transfers.rowCount() - 1;
+        (void)idle();
+    };
+    check(startsAgain(emulator::FileAnswer::NoRoom) && edit(big, 'N') && edit(small, 'N'), "a device with room for 16 KiB, and two copies");
+    lock(false);
+    writes(big);
+    check(transfers.stateAt(row) == int(State::Failed) && words(row).startsWith(QStringLiteral("Writing stopped at ")) &&
+              words(row).contains(QStringLiteral(": there is no room on the device for the rest. The device's capture.bin may now be part old, part new")) &&
+              waysOn(big).startsWith(QStringLiteral("Write again")),
+          "the large one stops where the room ends", words(row) + QStringLiteral(" > ") + waysOn(big));
+    check(asks.comes("partial") && asks.shown().contains(QStringLiteral("there is no room on the device")) && asks.press("filesQuestionCancel"), "and it is asked what is to be done, with the reason", asks.shown());
+    writes(small);
+    check(transfers.stateAt(row) == int(State::Written) && held(small) == small.bytes, "the small one fits", words(row));
+    check(startsAgain(emulator::FileAnswer::Busy) && edit(small, 'Y'), "a device that writes its file itself just then");
+    lock(false);
+    writes(small);
+    check(transfers.stateAt(row) == int(State::Failed) && words(row) == QStringLiteral("Not written: the device cannot do it just now, try again in a moment") &&
+              waysOn(small).startsWith(QStringLiteral("Write again")) && held(small) == small.device,
+          "not now, and that it can be tried again", words(row) + QStringLiteral(" > ") + waysOn(small));
+    settle(5200);
+    writes(small);
+    check(transfers.stateAt(row) == int(State::Written) && held(small) == small.bytes, "a moment later the same is taken", words(row));
+    check(startsAgain(emulator::FileAnswer::Takes) && edit(big, 'M'), "the device as it was");
+    lock(false);
+    writes(big);
+    check(transfers.stateAt(row) == int(State::Written) && held(big) == big.bytes && said().isEmpty(), "and nothing is left to be said", words(row) + QStringLiteral(" | ") + said().join(QStringLiteral(" | ")));
 
     // Stopped part way, and then another project is opened: the copy stays in its own, and what the device had can go back from there.
     check(connects() && edit(big, 'D'), "the large file once more, and a copy that differs from it");

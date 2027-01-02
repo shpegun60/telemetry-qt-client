@@ -75,7 +75,7 @@ Label { text: scale.response?.result ?? "–" }
 
 | Both | |
 | --- | --- |
-| `press(request)` | for a button: where the device wants a person asked about this one, or it may have run already, it asks first, with the panels' own question, and sends at *Run* (new after UX 1.17.0, may still change) |
+| `press(request)` | for a button: where the device wants a person asked about this one, or it may have run already, it asks first, with the panels' own question, and sends at *Run* (new in UX 1.18.0, may still change) |
 | `execute(request)`, `call(request)` | for what the program sends by itself, from a timer or one after another: they ask nobody |
 | `available`, `problem` | the device has it and the session allows changes; if not, why |
 | `busy` | a call is on its way; a second one meanwhile is refused, not queued: a Command is not a slider |

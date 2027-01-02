@@ -11,6 +11,7 @@
 #include <resource/FileSystem.hpp>
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <span>
@@ -167,6 +168,24 @@ std::vector<std::byte> captureBytes()
     return bytes;
 }
 
+// Of both files, and of the device that is served: set before its first client comes.
+FileAnswer fileAnswer = FileAnswer::Takes;
+std::optional<std::chrono::steady_clock::time_point> busyUntil;
+constexpr std::size_t fileRoom = 16 * 1024;
+constexpr auto fileBusy = std::chrono::seconds(5);
+
+resource::Status refusal(std::size_t end)
+{
+    if (fileAnswer == FileAnswer::NoRoom && end > fileRoom)
+        return resource::Status::NoRoom;
+    if (fileAnswer != FileAnswer::Busy)
+        return resource::Status::Ok;
+    const auto now = std::chrono::steady_clock::now();
+    if (!busyUntil)
+        busyUntil = now + fileBusy;
+    return now < *busyUntil ? resource::Status::Busy : resource::Status::Ok;
+}
+
 // A demo file the client may write: the pieces of a write kept apart and
 // applied when the final one completes the file, whose size never changes.
 // With Savable it keeps what it was given (save() answers at once); without,
@@ -195,6 +214,8 @@ struct WritableFile {
             taken = 0;
         if (cursor != taken || in.size() > bytes.size() - taken)
             return {resource::Status::InvalidCursor, cursor};
+        if (const auto no = refusal(taken + in.size()); no != resource::Status::Ok)
+            return {no, cursor};
         std::copy(in.begin(), in.end(), incoming.begin() + static_cast<std::ptrdiff_t>(taken));
         taken += in.size();
         if (!final)
@@ -313,6 +334,11 @@ std::optional<resource::FileEntry> modbusFile()
 Device& device() noexcept { return state; }
 void setProfileOverride(const ProfileOverride* profile) noexcept { standIn = profile; }
 void setProfile(Profile profile) noexcept { chosen = profile; }
+void setFileAnswer(FileAnswer answer) noexcept
+{
+    fileAnswer = answer;
+    busyUntil.reset();
+}
 Profile profile() noexcept { return chosen; }
 std::size_t fieldCount(Profile profile) noexcept
 {

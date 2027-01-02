@@ -6,13 +6,18 @@
   transfer into another; clear the Batch and fill it again, and that two or three times. Then the program was gone, without a word, and what had not been saved with it. It was seen with the library of 1.13.0; the same lines are in every version since 1.0.0, and whether each of
   them ends by it nobody has tried.
 - **A Command that the device wants confirmed is asked about first**, in the device's own words: "Run SetSpeed on Pump 3? The drive changes its speed at once." So in Details, by the button and by Ctrl+Enter, and once for a whole Batch, before it starts. **Cancel** has the keys. What
-  goes at **Run** is exactly what was asked about, on the device that was named; where the Batch, the values or the device are others by then, nothing is sent, and the line says why. The firmware has to say it, with an SDK after 1.7.0; any other asks as it did, where the same may have run already. That button
+  goes at **Run** is exactly what was asked about, on the device that was named; where the Batch, the values or the device are others by then, nothing is sent, and the line says why. The firmware has to say it, with SDK 1.8.0; any other asks as it did, where the same may have run already. That button
   says *Run* now, where it said *Send again*.
 - **The second press of a double click answers no question** about a Command or about a file. The question opens under the pointer, and nobody has read it yet.
 - **Numbers with as many digits after the point as the device says**: 230.1 V where 230.1234 stood, in the Watchlist, the Device tree, Details, the Batch and the Plot. The tooltip, an editor, *Copy*, a recording, the Trend and every export have the whole number ([where which](../README.md#the-window)). Of a
   firmware that says nothing of it all digits stand as before.
 - ***Min*, *Max* and *Mean* of the Watchlist stand under their titles.** They stood aside of them by the width of *Value*.
 - **Without a board:** the emulated device shows both. `actions/SetSpeed` and `actions/Reset` ask, one with values and one without, and `power/metrology` has a voltage, a current, a power and, new, an energy with digits of their own. What you had plotted or watched of it stays.
+- **A device can say that it has no room for a file, or that it does not take it just now**, with SDK 1.8.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for a file of 64 KiB", "the device cannot do it
+  just now, try again in a moment". *Write again…* is there as for any other. **Older versions of this program lose the connection by it over TCP.**
+- **Values that a device pushes come more often over a serial line,** where its firmware is built with SDK 1.8.0: it agrees with this program once on which they are, and sends the numbers alone. **Give out this program first and then that firmware:** an older version of this one gets nothing pushed by
+  it and asks for the values, as it does of a device that pushes none.
+- **An error that a device made later than this program reports ends no connection any more:** "the device reported an error this program does not know (number 12)", of that one request.
 
 ## 1.13.0 (January 2027)
 

@@ -18,6 +18,7 @@
 class DeviceServer;
 namespace emulator {
 enum class Profile : std::uint8_t; // Device.hpp: Basic, Rich, Large
+enum class FileAnswer : std::uint8_t; // Device.hpp: Takes, NoRoom, Busy
 }
 
 namespace demo {
@@ -69,6 +70,7 @@ public:
         QString configFile;         // opt-in persistence of device.Config
         QString deviceId;           // empty: one derived from this computer
         bool withoutId = false;     // says no ID, as a board whose firmware has none (checks)
+        emulator::FileAnswer files{}; // what its files say to a write; Takes
         QString deviceName = QStringLiteral("Emulated device");
         // The device runs on a thread of its own, so a busy window cannot stop
         // it producing. Off: it lives on the calling thread, which a check that
