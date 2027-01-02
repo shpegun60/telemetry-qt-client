@@ -1338,7 +1338,11 @@ void keptAnswers(const QString& root)
     CHECK(!f.recording->hasUnsavedTerminal() && f.recording->unsavedWords().isEmpty() && f.recording->unsavedTerminalJson().isEmpty());
     stops();
     CHECK(f.recording->hasUnsavedTerminal() && goesOn());
+    // That it has to wait is told with Stop itself: Discard would be lit for a moment, and do nothing.
+    int waits = 0;
+    const auto telling = QObject::connect(f.recording.get(), &WatchRecording::changed, f.recording.get(), [&] { waits += !f.recording->unsavedDiscardable(); });
     f.recording->stop();
+    CHECK(waits > 0 && QObject::disconnect(telling));
     CHECK(f.recording->busy() && !f.recording->unsavedDiscardable() && !f.recording->discardUnsavedTerminal() && f.recording->hasUnsavedTerminal());
     CHECK(await([&] { return !f.recording->busy(); }) && f.recording->error().isEmpty() && f.recording->unsavedDiscardable() && f.recording->discardUnsavedTerminal());
     CHECK(f.recording->accepted() == f.recording->committed() && cable.runs() == 1 && cable.still());

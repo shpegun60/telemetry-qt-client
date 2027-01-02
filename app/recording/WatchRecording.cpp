@@ -769,6 +769,8 @@ void WatchRecording::halt(const QString& reason, End end)
     stopping_ = true;
     QPointer<WatchRecording> alive(this);
     if (provider_) provider_->stopWatch();
+    // What is kept is not put away while the run ends (unsavedDiscardable): told now, and not a turn later.
+    if (alive && hasUnsavedTerminal()) say();
     if (!alive) return;
     queueUpdate();
 }
