@@ -2,6 +2,9 @@
 
 ## Not released yet
 
+- **A device that this program has seen before is there at once.** Its description is read once and known again by its first piece: with 1,000 Fields on a serial line of 115,200 baud a quarter of a second to the first value where it was 3.4 s, after every break, for another board with the
+  same firmware, and the next time this program is started. "Connecting… 40 %" is hardly seen any more. What is kept lies in this program's cache (on Windows `%LOCALAPPDATA%\Telemetry\Telemetry Client\cache\descriptions`), at the most 16 MiB; it may be emptied at any time, and that costs one
+  reading. The names, types and units of a device's values are in it, and no value.
 - **A device can say that it has no room for a file, or that it does not take it just now**, with the SDK after 1.7.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for a file of 64 KiB", "the device cannot do it
   just now, try again in a moment". *Write again…* is there as for any other. **Older versions of this program lose the connection by it over TCP.**
 - **An error that a device made later than this program reports ends no connection any more:** "the device reported an error this program does not know (number 12)", of that one request.
