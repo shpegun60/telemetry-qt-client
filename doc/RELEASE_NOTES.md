@@ -2,7 +2,7 @@
 
 ## Not released yet
 
-- **A device can say that it has no room for a file, or that it does not take it just now**, with the SDK after 1.7.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for its 64 KiB", "the device cannot do it
+- **A device can say that it has no room for a file, or that it does not take it just now**, with the SDK after 1.7.0 in its firmware. It is in words in Transfers, Problems and the Log: "Not written: there is no room on the device for a file of 64 KiB", "the device cannot do it
   just now, try again in a moment". *Write again…* is there as for any other. **Older versions of this program lose the connection by it over TCP.**
 - **An error that a device made later than this program reports ends no connection any more:** "the device reported an error this program does not know (number 12)", of that one request.
 
